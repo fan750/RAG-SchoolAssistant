@@ -30,6 +30,7 @@ SRS v1.0 之前直接改 `docs/02-SRS/`。之后的需求改动一律先开变�
 - 改 `docs/02-SRS/SRS-*.md` 时同步更新 `docs/02-SRS/追溯矩阵-*.md`，并在文档末尾的变更记录登记。
 - 每份新文档末尾加「AI 使用声明」：工具、用途、人工审定人。
 - 模型图源放 `models/`。PlantUML 加 `!pragma layout smetana`，不依赖 Graphviz。
+- 知识条目状态图、TLA+ 模型及检查脚本放 `models/状态图/知识条目状态图/`；statechart、Pele 和故障检查的重现命令见 `docs/03-需求分析/知识条目状态图-v0.1-草稿.md` §6。
 
 ## 代码约定
 
