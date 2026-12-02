@@ -1,0 +1,25 @@
+{
+  "source_sha256": "9e30b0f9d85835a69648e6ece6634f6cf0c1f5c49b74431ecf58febd70cef238",
+  "faults": [
+    {
+      "fault": "unsupported_fact",
+      "rule": "FinalFactsHaveCitations",
+      "caught": true
+    },
+    {
+      "fault": "false_refusal",
+      "rule": "RefuseExactlyWhenNothingKnown",
+      "caught": true
+    },
+    {
+      "fault": "missing_help",
+      "rule": "RefusalHasHelp",
+      "caught": true
+    },
+    {
+      "fault": "excessive_retry",
+      "rule": "OnlyOneCorrection",
+      "caught": true
+    }
+  ]
+}
