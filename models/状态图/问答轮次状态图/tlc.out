@@ -21,4 +21,3 @@ Model checking completed. No error has been found.
 The depth of the complete state graph search is 5.
 The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 6 and the 95th percentile is 4).
 Finished in 00s at (2026-12-02 15:44:32)
-
