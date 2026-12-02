@@ -6,7 +6,7 @@ skinparam defaultFontSize 15
 skinparam shadowing false
 skinparam roundcorner 10
 skinparam ArrowColor #607E95
-skinparam conditionStyle diamond
+skinparam conditionStyle inside
 skinparam activity {
  BackgroundColor #EDF4FC
  BorderColor #8AA3BC
@@ -23,53 +23,38 @@ skinparam noteBorderColor #CBD6E1
 skinparam legendBackgroundColor #F4F7FB
 skinparam legendBorderColor #BECEDD
 title 活动发布活动图\nUC-05 · 发布或修改本人活动
-|活动组织者|
 start
-:进入发布 / 修改入口\n（前置：已登录）;
-|活动服务|
-if (角色有效且\n新建或修改本人活动？) then (是)
-else (否)
- :返回 403，禁止操作;
- stop
-endif
-|活动组织者|
-repeat
- :填写 / 修改活动信息;
- note right
-  标题、时间、地点、来源链接、场景、有效期
-  有效期不得早于开始时间
- end note
- |活动服务|
- :校验必填项与有效期;
-backward :标出无效字段，提示修改;
-repeat while (字段无效？) is (是) not (否)
-|活动组织者|
-:确认并提交;
-|活动服务|
-if (后端再次校验\n权限、归属、字段通过？) then (是)
-else (否)
- :拒绝提交并说明原因\n（越权 403；字段错误提示修改）;
- stop
-endif
-|知识采集与发布|
-:保存条目与发布元数据\n发布人、来源、发布时间、有效期;
-:切片并向量化，保留来源位置;
-if (索引处理成功？) then (是)
-else (否)
- :标记「待处理」\n组织者及管理员可见;
- if (管理员后续重试成功？) then (是)
- else (否 / 尚未重试)
-  :保留待处理状态与异常记录;
+partition "01 已登录组织者与活动服务 · 填写及提交" {
+ repeat
+  :组织者填写 / 修改活动信息\n标题、时间、地点、来源链接、场景、有效期;
+  :校验必填项与有效期;
+ backward :标出错误，提示组织者修改;
+ repeat while (字段无效？) is (是) not (否)
+ :组织者确认并提交;
+ if (后端复核\n权限、归属或字段失败？) then (是)
+  :拒绝提交并说明原因\n越权返回 403，字段无效提示修改;
   stop
  endif
-endif
-:条目「已发布」且可检索;
-|活动组织者|
-:看到「已发布」\n下一次提问可检索并带来源;
+}
+partition "02 知识采集与发布 · 入库及索引" {
+ :保存条目与发布元数据\n发布人、来源、发布时间、有效期;
+ :切片并向量化，保留来源位置;
+ if (向量化失败？) then (是)
+  :显示「待处理」\n管理员可见并可重试;
+  if (后续重试成功？) then (否 / 尚未重试)
+   :保留待处理状态与异常记录;
+   stop
+  else (是)
+  endif
+ endif
+ :条目「已发布」且可检索;
+}
+:组织者看到「已发布」\n下一次提问可检索并带来源;
 stop
 legend bottom left
-  权限及字段后端复核；失败不显示发布成功。
-  管理员只处理异常，不增设组织者发布的必经审核。
+  权限与字段由后端复核；失败不显示发布成功。
+  修改非本人活动返回 403；有效期不得早于开始时间。
+  管理员只处理异常，不增设组织者发布的必经审核；重试可稍后发生。
   AI 辅助：Codex / pstack architect · 人工审定待 PR Review
 endlegend
 @enduml
