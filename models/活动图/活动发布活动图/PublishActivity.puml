@@ -1,0 +1,60 @@
+@startuml PublishActivity
+
+!pragma layout smetana
+skinparam defaultFontName Microsoft YaHei
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam roundcorner 10
+skinparam ArrowColor #607E95
+skinparam conditionStyle inside
+skinparam activity {
+ BackgroundColor #EDF4FC
+ BorderColor #8AA3BC
+ DiamondBackgroundColor #FFF4DE
+ DiamondBorderColor #C5A46B
+ StartColor #496780
+ EndColor #496780
+ BarColor #8AA3BC
+}
+skinparam swimlaneBorderColor #CFD9E4
+skinparam swimlaneTitleBackgroundColor #EAF2FB
+skinparam noteBackgroundColor #FAFBFD
+skinparam noteBorderColor #CBD6E1
+skinparam legendBackgroundColor #F4F7FB
+skinparam legendBorderColor #BECEDD
+title 活动发布活动图\nUC-05 · 发布或修改本人活动
+start
+partition "01 已登录组织者与活动服务 · 填写及提交" {
+ repeat
+  :组织者填写 / 修改活动信息\n标题、时间、地点、来源链接、场景、有效期;
+  :校验必填项与有效期;
+ backward :标出错误，提示组织者修改;
+ repeat while (字段无效？) is (是) not (否)
+ :组织者确认并提交;
+ if (后端复核\n权限、归属或字段失败？) then (是)
+  :拒绝提交并说明原因\n越权返回 403，字段无效提示修改;
+  stop
+ endif
+}
+partition "02 知识采集与发布 · 入库及索引" {
+ :保存条目与发布元数据\n发布人、来源、发布时间、有效期;
+ :切片并向量化，保留来源位置;
+ if (向量化失败？) then (是)
+  :显示「待处理」\n管理员可见并可重试;
+  if (后续重试成功？) then (否 / 尚未重试)
+   :保留待处理状态与异常记录;
+   stop
+  else (是)
+  endif
+ endif
+ :条目「已发布」且可检索;
+}
+:组织者看到「已发布」\n下一次提问可检索并带来源;
+stop
+legend bottom left
+  权限与字段由后端复核；失败不显示发布成功。
+  修改非本人活动返回 403；有效期不得早于开始时间。
+  管理员只处理异常，不增设组织者发布的必经审核；重试可稍后发生。
+  AI 辅助：Codex / pstack architect · 人工审定待 PR Review
+endlegend
+@enduml
