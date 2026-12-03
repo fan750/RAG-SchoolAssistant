@@ -30,6 +30,7 @@ SRS v1.0 之前直接改 `docs/02-SRS/`。之后的需求改动一律先开变�
 - 改 `docs/02-SRS/SRS-*.md` 时同步更新 `docs/02-SRS/追溯矩阵-*.md`，并在文档末尾的变更记录登记。
 - 每份新文档末尾加「AI 使用声明」：工具、用途、人工审定人。
 - 模型图源放 `models/`。PlantUML 加 `!pragma layout smetana`，不依赖 Graphviz。
+- 分析类图源和 SVG 放 `models/类图/`；`python models/类图/render_analysis.py` 生成固定分区预览，PlantUML 校验命令见 `docs/03-需求分析/分析类图-v0.1-草稿.md` §5，提交前运行 `git diff --check`。
 - 第 12 周新增状态图、顺序图、活动图的图源与预览放 `models/` 对应目录；各图的生成命令、追溯和检查范围见 `docs/03-需求分析/` 中同名配套说明。
 
 ## 代码约定
