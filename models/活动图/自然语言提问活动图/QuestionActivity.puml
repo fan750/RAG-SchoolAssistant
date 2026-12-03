@@ -1,0 +1,79 @@
+@startuml QuestionActivity
+
+!pragma layout smetana
+skinparam defaultFontName Microsoft YaHei
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam roundcorner 10
+skinparam ArrowColor #607E95
+skinparam conditionStyle inside
+skinparam activity {
+ BackgroundColor #EDF4FC
+ BorderColor #8AA3BC
+ DiamondBackgroundColor #FFF4DE
+ DiamondBorderColor #C5A46B
+ StartColor #496780
+ EndColor #496780
+ BarColor #8AA3BC
+}
+skinparam swimlaneBorderColor #CFD9E4
+skinparam swimlaneTitleBackgroundColor #EAF2FB
+skinparam noteBackgroundColor #FAFBFD
+skinparam noteBorderColor #CBD6E1
+skinparam legendBackgroundColor #F4F7FB
+skinparam legendBorderColor #BECEDD
+title 自然语言提问活动图\nUC-11 · 逐项查证与结果判定
+start
+partition "01 用户与账号权限 · 保留问题并登录" {
+ :用户输入问题;
+ :访问校验（UC-01 / UC-04）\n未登录先保留问题并登录，成功后恢复问题;
+ if (登录或权限校验失败？) then (是)
+  :显示失败原因或返回 403 / 404\n登录失败 / 取消不建立会话;
+  stop
+ else (否)
+ endif
+}
+partition "02 问答模块 · 检索与引用校验" {
+ :结合最近配置轮数与场景改写查询;
+ :混合检索当前发布、可访问、未过期资料\n重排并逐项查证，读取待核实状态;
+ if (有候选事实证据？) then (是)
+  :调用模型生成草稿（后端项目凭据）;
+  :校验每项事实的引用;
+  if (引用有误？) then (是)
+   :补正一次并再次校验;
+  else (否)
+  endif
+  :只保留有有效引用支持的事实;
+ else (否)
+ endif
+}
+partition "03 问答模块 · 判定最终结果" {
+ if (还有有效事实？) then (有)
+  if (所问事项全部有据？) then (是)
+   :逐项回答并附引用;
+  else (否)
+   :回答有据事项并附引用;
+   if (存在相关已知待核实状态？) then (有)
+    :提示「公告有更新，地点待核实」\n附原公告链接;
+   else (无)
+    :其余事项说明「暂未确认」;
+   endif
+  endif
+ else (无)
+  if (存在相关已知待核实状态？) then (有)
+   :只给待核实提示与原公告链接;
+  else (无)
+   :拒答，提供知识库求助渠道;
+  endif
+ endif
+}
+:问题与最终回答写入本人的会话\n展示结果、引用及反馈入口;
+stop
+legend bottom left
+  A → B 待审：地点 A / B 均不作答为当前地点；B 发布后只用 B。
+  访问校验含角色与会话归属：角色越权 403，他人会话 404。
+  上下文只用于理解问题；待审内容不作为检索证据。
+  引用含来源元数据、片段 ≤ 200 字与原文位置；历史引用标记状态。
+  AI 辅助：Codex / pstack architect · 人工审定待 PR Review
+endlegend
+@enduml
