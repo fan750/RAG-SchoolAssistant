@@ -1,0 +1,11 @@
+# Python 缓存
+__pycache__/
+*.py[cod]
+
+# 系统杂项
+.DS_Store
+Thumbs.db
+
+# 本地临时渲染目录
+.render/
+.render-tmp/
