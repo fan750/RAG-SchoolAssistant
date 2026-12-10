@@ -25,7 +25,7 @@
 ### 1.2 输入与核对对象
 
 - 需求基线：[SRS v1.0](../02-SRS/SRS-v1.0.md)。
-- 类模型基准：[分析类图 v0.1 草稿](分析类图-v0.1-草稿.md) 与 [`models/类图/AnalysisClasses.puml`](../../models/类图/AnalysisClasses.puml)。
+- 类模型基准：[分析类图 v1.0](分析类图-v1.0.md) 与 [`models/类图/AnalysisClasses.puml`](../../models/类图/AnalysisClasses.puml)。本文走查时以 v0.1 草稿为基准，修订已并入 v1.0；核对结论仍以本文 §4、§5 的原始记录为准。
 - 建模约定：[校园助手分析建模指南 v0.1](校园助手分析建模指南-v0.1.md)。
 - 现有草稿：`docs/03-需求分析/` 下 10 份 `*-v0.1-草稿.md`。其中分析类图作为 CRC 与类名基准，其余 9 份逐一核对：
 
