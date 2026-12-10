@@ -36,6 +36,10 @@ ValidateDraft ==
         /\ phase' = IF checked = evidence THEN "Resolve" ELSE "Repair"
     /\ UNCHANGED <<evidence, pendingChange, output, retries, result, help>>
 
+\* UC-11 alternative 7a: at most one repair. Facts that still lack a supporting
+\* citation are dropped. If no fact survives and there is no known pending-change
+\* state, ReturnResult must refuse with help; if a pending-change state is known,
+\* the outcome is PendingOnly rather than refusal (AC-11d).
 \* Correct once; preserve previously validated facts even if the rest fail.
 RepairOnce ==
     /\ phase = "Repair"
@@ -80,6 +84,11 @@ RefusalHasHelp == phase = "Done" => (help <=> result = "Refused")
 PendingPromptIsNotRefusal ==
     phase = "Done" /\ output = {} /\ pendingChange => result = "PendingOnly" /\ ~help
 KnownFactsArePreserved == phase = "Done" => validated \subseteq output
+
+\* UC-11 alternative 7a: a failed single repair with nothing known must refuse.
+RepairFailureWithoutPendingRefuses ==
+    phase = "Done" /\ retries = 1 /\ output = {} /\ ~pendingChange => result = "Refused"
+
 OutcomeMatchesFacts ==
     phase = "Done" =>
         /\ ((result = "Complete") <=> output = Fields)
