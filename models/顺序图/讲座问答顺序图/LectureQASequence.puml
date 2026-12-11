@@ -1,7 +1,7 @@
 @startuml LectureQASequence
-
 !pragma layout smetana
 !pragma teoz true
+title 讲座问答顺序图 v1.0\nUC-11 · UC-13 · UC-15
 skinparam defaultFontName Microsoft YaHei
 skinparam defaultFontSize 15
 skinparam shadowing false
@@ -22,48 +22,62 @@ skinparam sequence {
  DividerBorderColor #BECEDD
 }
 hide footbox
-title 讲座问答顺序图\nUC-11 · UC-13 · UC-15
 actor "已登录用户" as User
 boundary "校园助手" as UI
-participant "问答模块" as QA
+participant "问答会话" as Conversation
+participant "问答轮次" as Turn
+participant "回答" as Answer
+participant "引用" as Citation
 database "知识发布视图" as Knowledge
-participant "大模型 API" as LLM
+participant "大模型服务（API）" as LLM
 
 == 01 查证当前资料 ==
 User -> UI : 提问：讲座几点、在哪？
-UI -> QA : 问题、场景与应用会话
-ref over UI,QA : G0 身份、角色与会话归属校验\n失败返回登录 / 403 / 404 并终止
-QA -> QA : 结合最近配置轮数改写查询
-QA -> Knowledge : 按场景检索可访问的当前发布资料\n仅未过期；查询相关待核实状态
-Knowledge --> QA : 排序候选、来源位置与状态元数据
+UI -> Turn : 问题、场景与应用会话
+ref over UI,Turn : G0 身份、角色与会话归属校验\n失败返回登录 / 403 / 404 并终止
+Turn -> Conversation : 获取最近轮次(轮数限制)
+Conversation --> Turn : 最近配置轮次的脱敏问题
+Turn -> Turn : 改写查询：结合最近配置轮数
+Turn -> Turn : 检索已发布资料(场景, 权限)\n仅当前、已发布、未过期；查询相关待核实状态
+Turn -> Knowledge : 读取当前、已发布、未过期的候选
+Knowledge --> Turn : 排序候选、来源位置与状态元数据
 
 == 02 生成与引用校验 ==
 alt 有候选事实证据
- QA -> LLM : 按逐项证据生成草稿\n后端使用项目凭据
- LLM --> QA : 草稿与事实引用
- QA -> QA : 校验引用是否支持每项事实
+ Turn -> LLM : 基于证据生成草稿()\n后端使用项目凭据
+ LLM --> Turn : 草稿与事实引用
+ Turn -> Citation : 校验是否支持事实()
+ Citation --> Turn : 支持 / 不支持
  opt 校验失败
-  QA -> LLM : 补正一次：补齐或更正引用
-  LLM --> QA : 修正草稿
-  QA -> QA : 再校验；只保留有效事实
+  Turn -> LLM : 补正一次：补齐或更正引用
+  LLM --> Turn : 修正草稿
+  Turn -> Citation : 再校验；只保留有效事实
+  Citation --> Turn : 有效事实与引用
  end
 else 无候选事实证据
- QA -> QA : 不生成事实答案，准备状态提示
+ Turn -> Turn : 不生成事实答案，准备状态提示
 end
 
 == 03 返回用户可见结果 ==
-QA -> QA : 按有效事实与待核实状态判定结果\n问题与最终回答写入本人的会话
-QA --> UI : 事实与逐项引用、未确认提示\n原文位置、来源元数据及反馈入口
-UI --> User : 展示下列对应结果；拒答同时给求助入口
+Turn -> Turn : 判定最终结果()：完整 / 部分缺证据 /\n部分改址待核实 / 仅待核实 / 拒答
+Turn -> Answer : 输出有引用支持的事实()：\n事实、待核实提示与求助入口
+Turn -> Conversation : 追加轮次(轮次)：问题与最终回答写回本人会话
+Answer -> Citation : 获取来源与当前状态()
+Citation -> Knowledge : 读取原文位置、来源元数据与状态
+Knowledge --> Citation : 当前来源与状态元数据
+Citation --> Answer : 逐项引用与来源状态
+Answer --> UI : 事实与逐项引用、未确认提示\n原文链接及反馈入口
+UI --> User : 展示对应结果；拒答同时给求助入口
 legend bottom left
-  <b>五种互斥结果（校验完成后判定）</b>
-  全部有据               → 逐项回答并附引用
-  部分有据 · 无已知待审   → 回答有据事项；其余「暂未确认」
-  部分有据 · 已知改址待审 → 回答有据事项；「公告有更新，地点待核实」+ 原链接
-  无有效事实 · 已知待核实 → 只给待核实提示 + 原链接
-  无有效事实 · 无待核实   → 拒答 + 知识库求助渠道
-  <b>版本约束</b>  A → B 待审不答地点 A / B；B 发布后只答 B。
+  <b>五种互斥结果（判定最终结果() 的枚举，与类图一致）</b>
+  完整          → 完整回答并附引用
+  部分缺证据    → 部分回答，其余「暂未确认」
+  部分改址待核实 → 部分回答，地点待核实 + 原公告链接
+  仅待核实      → 仅待核实提示 + 原公告链接
+  拒答          → 拒答 + 知识库求助渠道
+  <b>改址口径</b> A → B 待审：时间有独立证据可答，地点 A / B 均不答；
+  B 审核发布后只答 B。退回待审新版后的规则待确认。
   引用：标题、发布单位、发布时间、有效期、片段 ≤ 200 字及原文定位链接。
-  AI 辅助：Codex / pstack architect · 人工审定待 PR Review
+  AI 辅助：Codex（v0.1）· Claude Code（v1.0）· 人工审定：范羽 2026-12-10
 endlegend
 @enduml

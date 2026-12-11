@@ -1,5 +1,4 @@
 @startuml CorrectionActivity
-
 !pragma layout smetana
 skinparam defaultFontName Microsoft YaHei
 skinparam defaultFontSize 15
@@ -22,43 +21,52 @@ skinparam noteBackgroundColor #FAFBFD
 skinparam noteBorderColor #CBD6E1
 skinparam legendBackgroundColor #F4F7FB
 skinparam legendBorderColor #BECEDD
-title 信息纠错活动图\nUC-06 · 提交与后续处理
+title 信息纠错活动图 v1.0\nUC-06 · 提交与后续处理
 start
-partition "01 用户与账号权限 · 进入纠错" {
+partition "账号与权限" {
  :用户在已返回的回答上点击「纠错」;
- if (未登录？) then (是)
-  :转 UC-01 登录，保留原回答与入口;
+ if (应用会话.检查有效性()\n未登录？) then (是)
+  :转 UC-01 登录\n保留原回答与纠错入口;
   if (登录失败或取消？) then (是)
    :显示原因，不创建会话或纠错单;
    stop
   endif
   :登录成功，返回原回答并恢复纠错入口;
+ else (否)
+  :已登录，继续;
  endif
 }
-partition "02 用户与问答模块 · 提交纠错单" {
- :核对回答可访问性，预填表单\n回答 ID、问题、引用条目 ID;
+partition "智能问答" {
+ :核对回答可访问性\n预填回答 ID、问题、引用条目 ID;
+ if (无权访问该回答？) then (是)
+  :不返回内容，不创建纠错单;
+  stop
+ endif
  repeat
-  :用户选择类型并填写说明\n信息过期 / 信息错误 / 引用错误 / 其他;
-  :后端校验类型、说明与关联信息;
- backward :标出错误，不提交;
- repeat while (校验不通过？) is (是) not (否)
- :创建纠错单，状态「待处理」\n关联回答与引用条目，管理员队列可见;
- :用户在「我的纠错」看到待处理;
-}
-partition "03 知识库管理员 · 后续异步处理" {
- if (管理员稍后已处理？) then (否)
+  :纠错单.提交非空说明()\n类型：信息过期 / 信息错误 / 引用错误 / 其他;
+  backward :标出错误，不提交;
+ repeat while (类型或说明为空？) is (是) not (否)
+ :创建纠错单，状态「待处理」\n关联回答与引用条目\n记录提交人与创建时间;
+ :用户在「我的纠错」看到「待处理」;
+ note right
+  管理员后续处理异步发生，用户无需在线等待。
+  管理员处理是否独立用例属 SRS Q-6；本图只表达
+  AC-06c 已约定的后续结果，不新增审核标准。
+ end note
+ if (知识库管理员稍后已处理？) then (否)
   :保留「待处理」;
   stop
  else (是)
-  :记录处理决定与结果\n更新为「已采纳」或「已驳回」;
+  :纠错单.记录处理结果()\n记录处理人、时间、决定与结果\n状态更新为「已采纳」或「已驳回」;
  endif
+ :用户查看「我的纠错」\n得到处理状态与结果;
 }
-:用户查看「我的纠错」\n得到处理状态与结果;
 stop
 legend bottom left
-  管理员后续处理异步发生；用户无需在线等待。
-  说明为空不提交；无权访问的回答不返回内容、不创建纠错单。
-  采纳纠错不等同于自动发布知识版本；处理用例边界见 SRS Q-6。
-  AI 辅助：Codex / pstack architect · 人工审定待 PR Review
+  分区名采用分析包名；参与者写在动作节点中，不混入分区名。
+  登录失败或取消不建立会话；无权访问的回答不返回内容、不创建纠错单。
+  说明为空不提交；提交成功只表示「待处理」，不等于已采纳。
+  采纳纠错不等同于自动发布知识版本；管理员处理边界见 SRS Q-6。
+  AI 辅助：Codex（v0.1）· Claude Code（v1.0）· 人工审定：范羽 2026-12-10
 endlegend
 @enduml
