@@ -1,7 +1,7 @@
 @startuml IngestionSequence
 !pragma layout smetana
 !pragma teoz true
-title 公告采集审核顺序图\nUC-23 · UC-24 · UC-09
+title 公告采集审核顺序图 v1.0\nUC-23 · UC-24 · UC-09
 skinparam defaultFontName Microsoft YaHei
 skinparam defaultFontSize 15
 skinparam shadowing false
@@ -21,56 +21,74 @@ skinparam sequence {
 }
 hide footbox
 actor "定时任务" as Timer
-participant "公开来源" as Source
-participant "知识采集与发布" as Ingest
-participant "视觉模型" as Vision
+participant "公开网页\n（新闻网／体育部）" as Web
+participant "采集任务" as Crawl
+participant "知识条目" as Entry
+participant "条目版本" as Version
+participant "原文快照" as Snapshot
+participant "海报抽取结果" as Extraction
+participant "视觉模型服务" as Vision
+participant "审核记录" as Review
 actor "知识库管理员" as Admin
 database "知识发布视图" as Published
 
 == 01 采集与去重 ==
-Timer -> Ingest : 按来源配置触发同步
+Timer -> Crawl : 按来源配置触发同步
 loop 各来源的公告（只抓公开页面；默认间隔 ≥ 1 秒）
- Ingest -> Source : 读取列表与原文，复查已有 URL
- Source --> Ingest : 正文 / 海报及来源信息
- ref over Source,Ingest : E1 采集异常：记录并跳过失败项，其他来源继续
- Ingest -> Ingest : 比较同 URL 内容（含海报）
+ Crawl -> Crawl : 同步并比较内容()
+ Crawl -> Web : 读取列表与原文，复查已有 URL
+ Web --> Crawl : 正文 / 海报及来源信息
+ ref over Crawl,Web : E1 采集异常：记录失败并继续其他文章\n其他来源继续
+ Crawl -> Crawl : 计算内容指纹(正文及海报)
+ Crawl -> Version : 比较字段差异(旧版)
  alt 与已采集版本相同
-  Ingest -> Ingest : 沿用条目与版本，不新增快照
+  Crawl -> Entry : 沿用条目与版本，不新增快照
  else 新公告或内容变更
-  Ingest -> Ingest : 保存待审版本、原文快照与来源时间
+  Crawl -> Entry : 接收变更版本(内容指纹)
+  Entry -> Version : 同条目下保存待审版本
+  Crawl -> Snapshot : 保存原文快照与来源时间
   alt 文字正文
-   Ingest -> Ingest : 解析切片，保留原文位置
+   Version -> Version : 解析切片()，保留原文位置
   else 纯图片正文
-   Ingest -> Vision : 保留原图并请求字段抽取\n后端使用项目凭据
-   Vision --> Ingest : 字段与置信度 / 重试后失败
-   Ingest -> Ingest : 低置信字段标红；失败转人工填写
+   Version -> Extraction : 保存海报抽取结果
+   Extraction -> Vision : 请求字段抽取\n后端使用项目凭据
+   Vision --> Extraction : 字段与置信度 / 重试后失败
+   Extraction -> Extraction : 标记低置信字段()；失败转人工填写
   end
  end
 end
-Ingest --> Timer : 本轮同步结果与待处理摘要
+opt 来源连续失败
+ Crawl -> Crawl : 标记来源失败并告警管理员()\n（不复用活动订阅的「通知」）
+end
+Crawl --> Timer : 本轮同步结果与待处理摘要
 
 == 02 人工确认（异步发生） ==
-Admin -> Ingest : 查看待审内容、原图与版本差异\n应用会话 + 管理员角色校验
-Ingest --> Admin : 待审版本、异常及需补录字段
+Admin -> Entry : 查看待审内容、原图与版本差异\n应用会话 + 管理员角色校验
+Entry --> Admin : 待审版本、异常及需补录字段
 opt 字段需人工确认或抽取失败
- Admin -> Ingest : 填写并确认字段，检查切片
+ Admin -> Extraction : 人工确认或补录()，检查切片
 end
 
 == 03 审核与生效 ==
+Admin -> Review : 记录审核留痕()：审核人、时间、决定与意见
 alt 审核通过且处理就绪
- Admin -> Ingest : 发布选定版本
- Ingest -> Ingest : 记录审核人、时间与决定
- Ingest -> Published : 发布及索引生效：切换唯一当前版本
- Published --> Ingest : 新版可检索，旧版退出当前范围
- Ingest --> Admin : 已发布；列表与问答读取新版
+ Admin -> Version : 更新审核状态(决定)：已发布
+ Version -> Version : 生成向量并建立索引()
+ Entry -> Entry : 切换当前发布版本(版本)
+ Entry -> Published : 投影当前版本与待核实状态\n（知识条目与条目版本的只读投影）
+ Entry --> Admin : 已发布；列表与问答读取新版
 else 未通过或未就绪
- Admin -> Ingest : 记录审核决定 / 保留待处理
- Ingest --> Admin : 显示审核结果；待审内容不进入发布视图
+ Admin -> Version : 更新审核状态(决定)：已退回或保持待处理
+ Version --> Admin : 显示审核结果；待审内容不进入发布视图
 end
 legend bottom left
-  <b>改址规则</b>  A → B 待审：地点待核实，A / B 均不作答为当前地点。
-  新版发布：仅用 B；时间仍需独立有效证据。退回后的恢复规则待确认。
+  <b>改址规则（与类图、状态图、其余顺序图一致）</b>
+  同 URL A → B 待审：知识条目投影「变更待核实」，地点待核实，A / B 均不作当前地点；
+  时间仍须独立有效证据，可回答有据的时间并附原公告链接。
+  新版审核发布：切换当前版本，只报 B；旧版保留用于历史引用。
+  退回待审新版后旧地点何时恢复待确认，本图不画自动回滚。
+  <b>边界</b> 定时任务为外部调度器；知识发布视图为只读投影；视觉模型服务为外部服务。
   E1 的来源重试、文章失败与解析异常详见配套说明，不展开底层重试调用。
-  AI 辅助：Codex / pstack architect · 人工审定待 PR Review
+  AI 辅助：Codex（v0.1）· Claude Code（v1.0）· 人工审定：范羽 2026-12-10
 endlegend
 @enduml

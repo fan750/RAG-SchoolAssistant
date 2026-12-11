@@ -1,7 +1,7 @@
 @startuml VisitorSequence
-
 !pragma layout smetana
 !pragma teoz true
+title 访客浏览顺序图 v1.0\nUC-02 · 校园信息入口
 skinparam defaultFontName Microsoft YaHei
 skinparam defaultFontSize 15
 skinparam shadowing false
@@ -22,27 +22,29 @@ skinparam sequence {
  DividerBorderColor #BECEDD
 }
 hide footbox
-title 访客浏览顺序图\nUC-02 · 校园信息入口
 actor "访客" as Visitor
 boundary "校园信息页" as UI
-participant "公开信息模块" as Public
+participant "知识条目" as Entry
+participant "条目版本" as Version
 database "知识发布视图" as Knowledge
 
 == 01 读取公开列表 ==
 Visitor -> UI : 打开「校园信息」
-UI -> Public : 请求近期讲座、公告（无需登录）
-Public -> Knowledge : 读取当前已发布且公开的条目\n排除首次待审与已下架内容
-Knowledge --> Public : 当前字段、确认依据、原公告链接\n及相关待核实状态
+UI -> Entry : 请求近期讲座、公告（无需登录）
+Entry -> Entry : 判断默认检索可见性(访问者)\n只保留已发布、公开、未过期条目
+Entry -> Knowledge : 读取当前发布版本与待核实状态\n排除首次待审与已下架内容
+Knowledge --> Entry : 当前字段、确认依据、原公告链接\n及相关待核实状态
 
 == 02 逐项确定展示内容 ==
 loop 每条可展示的公告
- alt 已知改址待审
-  Public -> Public : 隐去旧、新地点值\n显示「公告有更新，地点待核实」
+ alt 已知改址待审（投影为「变更待核实」）
+  Entry -> Entry : 投影展示状态()：隐去旧、新地点值\n显示「公告有更新，地点待核实」
  else 没有已知地点待审状态
-  Public -> Public : 仅展示有依据的时间、地点\n未确认字段不显示为确定信息
+  Entry -> Version : 读取已确认字段与依据
+  Version --> Entry : 有依据的时间、地点；未确认字段不作确定值
  end
 end
-Public --> UI : 列表与原公告链接（可为空）
+Entry --> UI : 列表与原公告链接（可为空）
 UI --> Visitor : 展示已确认字段及状态提示\n不显示提问、订阅入口
 opt 访客点击原公告
  UI --> Visitor : 打开原公告链接，供核对
@@ -51,13 +53,17 @@ end
 == 03 另行访问受限地址（可选） ==
 opt 访客直接访问需要登录的地址
  Visitor -> UI : 打开受限地址
- ref over Visitor,Public : UC-01 登录：保留原地址；失败 / 取消不建立会话
+ ref over Visitor,Entry : UC-01 登录：保留原地址；失败 / 取消不建立会话
  UI --> Visitor : 登录成功回到原地址；失败显示原因
 end
 legend bottom left
-  <b>版本例子</b>  A → B 待审：地点待核实，时间仍需独立证据。
-  B 审核发布后：列表读取 B，旧版退出当前范围。
+  <b>改址口径（与类图、状态图、其余顺序图一致）</b>
+  同 URL A → B 待审：投影「变更待核实」，地点待核实，不显示 A 或 B 为当前地点；
+  时间若有独立已确认依据可显示，并附原公告链接。
+  B 审核发布后：列表只读取 B，旧版退出当前范围。
+  退回待审新版后的规则待确认，与其余两图一致。
   「近期」时间范围待确认；空列表不使用待审内容补齐。
-  AI 辅助：Codex / pstack architect · 人工审定待 PR Review
+  <b>边界</b> 校园信息页为界面边界；知识发布视图为知识条目与条目版本的只读投影。
+  AI 辅助：Codex（v0.1）· Claude Code（v1.0）· 人工审定：范羽 2026-12-10
 endlegend
 @enduml
