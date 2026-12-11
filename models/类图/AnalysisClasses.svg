@@ -1,58 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="2398" viewBox="0 0 2400 2398" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="2559" viewBox="0 0 2400 2559" role="img" aria-labelledby="title desc">
 <title id="title">校园助手分析类图 · 28 个分析类</title>
 <desc id="desc">上方为知识采集与智能问答，下方为账号、活动、运营。跨模块关系以 C 编号在底部完整列出。</desc>
-<metadata>source-sha256:c964daf176f98e5b0656b3f6cba840399e650e48138a4ac8cfb77388d770ea5f</metadata>
+<metadata>source-sha256:605f708d9906dc6a6eda4a6b2dd7a408ddb6cfc88a3bcf57dbf7f59374bdf383</metadata>
 <style>text{font-family:'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif}.name{font-size:18px;font-weight:700;fill:#172B40}.member{font-size:15px;fill:#475569}.operation{font-size:15px;fill:#176B62}.edge{fill:none;stroke:#718399;stroke-width:1.5;stroke-linejoin:round}.edge-label{font-size:13px;fill:#42566F;paint-order:stroke;stroke:#FFFFFF;stroke-width:5;stroke-linejoin:round}</style>
 <rect width="100%" height="100%" fill="#F2F5F9"/>
 <text x="48" y="64" font-size="34" fill="#12283D" font-weight="700" text-anchor="start" class="">校园助手 / 分析类图</text>
-<text x="48" y="101" font-size="17" fill="#475569" font-weight="400" text-anchor="start" class="">SRS v1.0  ·  业务对象、职责与多重性  ·  第 12 周评审稿</text>
+<text x="48" y="101" font-size="17" fill="#475569" font-weight="400" text-anchor="start" class="">SRS v1.0  ·  业务对象、职责与多重性  ·  第 13 周定稿</text>
 <text x="2352" y="65" font-size="17" fill="#315978" font-weight="700" text-anchor="end" class="">28 CLASSES / 05 MODULES</text>
-<text x="2352" y="100" font-size="15" fill="#64748B" font-weight="400" text-anchor="end" class="">v0.1  /  2026.12.02</text>
-<rect x="48" y="160" width="1128" height="1103" rx="14" fill="#FFFFFF" stroke="#DCE4ED"/>
+<text x="2352" y="100" font-size="15" fill="#64748B" font-weight="400" text-anchor="end" class="">v1.0  /  2026.12.10</text>
+<rect x="48" y="160" width="1128" height="1241" rx="14" fill="#FFFFFF" stroke="#DCE4ED"/>
 <rect x="70" y="184" width="42" height="38" rx="8" fill="#EAF6F1" stroke="none"/>
 <text x="91" y="210" font-size="17" fill="#16816A" font-weight="700" text-anchor="middle" class="">01</text>
 <text x="126" y="205" font-size="23" fill="#172B40" font-weight="700" text-anchor="start" class="">知识采集与发布</text>
 <text x="126" y="232" font-size="14" fill="#64748B" font-weight="400" text-anchor="start" class="">公开来源 → 版本治理 → 原文证据</text>
-<rect x="1224" y="160" width="1128" height="1103" rx="14" fill="#FFFFFF" stroke="#DCE4ED"/>
+<rect x="1224" y="160" width="1128" height="1241" rx="14" fill="#FFFFFF" stroke="#DCE4ED"/>
 <rect x="1246" y="184" width="42" height="38" rx="8" fill="#EDF4FD" stroke="none"/>
 <text x="1267" y="210" font-size="17" fill="#2563A6" font-weight="700" text-anchor="middle" class="">02</text>
 <text x="1302" y="205" font-size="23" fill="#172B40" font-weight="700" text-anchor="start" class="">智能问答</text>
 <text x="1302" y="232" font-size="14" fill="#64748B" font-weight="400" text-anchor="start" class="">会话与查证 → 回答 → 引用及反馈</text>
-<rect x="48" y="1293" width="736" height="655" rx="14" fill="#FFFFFF" stroke="#DCE4ED"/>
-<rect x="70" y="1317" width="42" height="38" rx="8" fill="#F3EFF9" stroke="none"/>
-<text x="91" y="1343" font-size="17" fill="#7355A2" font-weight="700" text-anchor="middle" class="">03</text>
-<text x="126" y="1338" font-size="23" fill="#172B40" font-weight="700" text-anchor="start" class="">账号与权限</text>
-<text x="126" y="1365" font-size="14" fill="#64748B" font-weight="400" text-anchor="start" class="">身份、角色与资源归属</text>
-<rect x="832" y="1293" width="736" height="655" rx="14" fill="#FFFFFF" stroke="#DCE4ED"/>
-<rect x="854" y="1317" width="42" height="38" rx="8" fill="#FCF3E9" stroke="none"/>
-<text x="875" y="1343" font-size="17" fill="#B46B27" font-weight="700" text-anchor="middle" class="">04</text>
-<text x="910" y="1338" font-size="23" fill="#172B40" font-weight="700" text-anchor="start" class="">活动服务</text>
-<text x="910" y="1365" font-size="14" fill="#64748B" font-weight="400" text-anchor="start" class="">活动发布与订阅通知</text>
-<rect x="1616" y="1293" width="736" height="655" rx="14" fill="#FFFFFF" stroke="#DCE4ED"/>
-<rect x="1638" y="1317" width="42" height="38" rx="8" fill="#FAEFF4" stroke="none"/>
-<text x="1659" y="1343" font-size="17" fill="#A34D72" font-weight="700" text-anchor="middle" class="">05</text>
-<text x="1694" y="1338" font-size="23" fill="#172B40" font-weight="700" text-anchor="start" class="">运营与评测</text>
-<text x="1694" y="1365" font-size="14" fill="#64748B" font-weight="400" text-anchor="start" class="">固定题集与质量复查</text>
+<rect x="48" y="1431" width="736" height="678" rx="14" fill="#FFFFFF" stroke="#DCE4ED"/>
+<rect x="70" y="1455" width="42" height="38" rx="8" fill="#F3EFF9" stroke="none"/>
+<text x="91" y="1481" font-size="17" fill="#7355A2" font-weight="700" text-anchor="middle" class="">03</text>
+<text x="126" y="1476" font-size="23" fill="#172B40" font-weight="700" text-anchor="start" class="">账号与权限</text>
+<text x="126" y="1503" font-size="14" fill="#64748B" font-weight="400" text-anchor="start" class="">身份、角色与资源归属</text>
+<rect x="832" y="1431" width="736" height="678" rx="14" fill="#FFFFFF" stroke="#DCE4ED"/>
+<rect x="854" y="1455" width="42" height="38" rx="8" fill="#FCF3E9" stroke="none"/>
+<text x="875" y="1481" font-size="17" fill="#B46B27" font-weight="700" text-anchor="middle" class="">04</text>
+<text x="910" y="1476" font-size="23" fill="#172B40" font-weight="700" text-anchor="start" class="">活动服务</text>
+<text x="910" y="1503" font-size="14" fill="#64748B" font-weight="400" text-anchor="start" class="">活动发布与订阅通知</text>
+<rect x="1616" y="1431" width="736" height="678" rx="14" fill="#FFFFFF" stroke="#DCE4ED"/>
+<rect x="1638" y="1455" width="42" height="38" rx="8" fill="#FAEFF4" stroke="none"/>
+<text x="1659" y="1481" font-size="17" fill="#A34D72" font-weight="700" text-anchor="middle" class="">05</text>
+<text x="1694" y="1476" font-size="23" fill="#172B40" font-weight="700" text-anchor="start" class="">运营与评测</text>
+<text x="1694" y="1503" font-size="14" fill="#64748B" font-weight="400" text-anchor="start" class="">固定题集与质量复查</text>
 <g data-relation="0" data-from="User" data-to="Role">
 <title>被分配</title>
-<polyline class="edge" points="382,1475 448,1475"/>
-<text x="415.0" y="1462" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">被分配</text>
-<text x="399" y="1494" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
-<text x="431" y="1494" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1..*</text>
+<polyline class="edge" points="382,1613 448,1613"/>
+<text x="415.0" y="1600" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">被分配</text>
+<text x="399" y="1632" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
+<text x="431" y="1632" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1..*</text>
 </g>
 <g data-relation="1" data-from="User" data-to="AppSession">
 <title>建立</title>
-<polyline class="edge" points="232.0,1604 232.0,1688"/>
-<text x="245.0" y="1651.0" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="edge-label">建立</text>
-<text x="210.0" y="1626" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
-<text x="210.0" y="1676" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
+<polyline class="edge" points="232.0,1742 232.0,1826"/>
+<text x="245.0" y="1789.0" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="edge-label">建立</text>
+<text x="210.0" y="1764" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
+<text x="210.0" y="1814" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
 </g>
 <g data-relation="2" data-from="User" data-to="Audit">
 <title>操作人</title>
-<polyline class="edge" points="298.0,1604 298.0,1654 532.0,1654 532.0,1688"/>
-<text x="415.0" y="1644" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">操作人</text>
-<text x="278.0" y="1626" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
-<text x="552.0" y="1676" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
+<polyline class="edge" points="298.0,1742 298.0,1792 532.0,1792 532.0,1826"/>
+<text x="415.0" y="1782" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">操作人</text>
+<text x="278.0" y="1764" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
+<text x="552.0" y="1814" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
 </g>
 <g data-relation="3" data-from="Source" data-to="Crawl">
 <title>按来源执行</title>
@@ -64,65 +64,65 @@
 </g>
 <g data-relation="4" data-from="Crawl" data-to="Version">
 <title>本轮新建或沿用</title>
-<polyline class="edge" points="598.0,471 598.0,555"/>
-<text x="611.0" y="518.0" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="edge-label">新建 / 沿用</text>
-<text x="576.0" y="493" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
-<text x="576.0" y="543" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
+<polyline class="edge" points="598.0,540 598.0,624"/>
+<text x="611.0" y="587.0" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="edge-label">新建 / 沿用</text>
+<text x="576.0" y="562" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
+<text x="576.0" y="612" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
 </g>
 <g data-relation="5" data-from="Import" data-to="Version">
 <title>成功导入或识别重复</title>
-<polyline class="edge" points="898.0,471 898.0,521 664.0,521 664.0,555"/>
-<text x="781.0" y="511" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">导入 / 复用</text>
+<polyline class="edge" points="898.0,471 898.0,590 664.0,590 664.0,624"/>
+<text x="781.0" y="580" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">导入 / 复用</text>
 <text x="878.0" y="493" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
-<text x="684.0" y="543" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..1</text>
+<text x="684.0" y="612" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..1</text>
 </g>
 <g data-relation="6" data-from="Entry" data-to="Version">
 <title>版本归属</title>
-<polyline class="edge" points="382,629 448,629"/>
-<polygon fill="#718399" points="382,629 390,634 398,629 390,624"/>
-<text x="415.0" y="616" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">拥有版本</text>
-<text x="399" y="648" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
-<text x="431" y="648" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1..*</text>
+<polyline class="edge" points="382,698 448,698"/>
+<polygon fill="#718399" points="382,698 390,703 398,698 390,693"/>
+<text x="415.0" y="685" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">拥有版本</text>
+<text x="399" y="717" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
+<text x="431" y="717" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1..*</text>
 </g>
 <g data-relation="7" data-from="Entry" data-to="Version">
 <title>当前发布版本 {属于本条目}</title>
-<polyline class="edge" points="382,703 448,703"/>
-<path class="edge" d="M 438 708 L 448 703 L 438 698"/>
-<text x="415.0" y="690" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">当前版本</text>
-<text x="399" y="722" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..1</text>
-<text x="431" y="722" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..1</text>
+<polyline class="edge" points="382,772 448,772"/>
+<path class="edge" d="M 438 777 L 448 772 L 438 767"/>
+<text x="415.0" y="759" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">当前版本</text>
+<text x="399" y="791" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..1</text>
+<text x="431" y="791" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..1</text>
 </g>
 <g data-relation="8" data-from="Version" data-to="Snapshot">
 <title>保留原始依据</title>
-<polyline class="edge" points="532.0,850 532.0,946 298.0,946 298.0,980"/>
-<polygon fill="#718399" points="532.0,850 527.0,858 532.0,866 537.0,858"/>
-<text x="415.0" y="936" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">原始依据</text>
-<text x="512.0" y="872" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
-<text x="318.0" y="968" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1..*</text>
+<polyline class="edge" points="532.0,965 532.0,1084 298.0,1084 298.0,1118"/>
+<polygon fill="#718399" points="532.0,965 527.0,973 532.0,981 537.0,973"/>
+<text x="415.0" y="1074" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">原始依据</text>
+<text x="512.0" y="987" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
+<text x="318.0" y="1106" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1..*</text>
 </g>
 <g data-relation="9" data-from="Version" data-to="Chunk">
 <title>解析得到</title>
-<polyline class="edge" points="598.0,850 598.0,980"/>
-<polygon fill="#718399" points="598.0,850 593.0,858 598.0,866 603.0,858"/>
-<text x="611.0" y="920.0" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="edge-label">解析得到</text>
-<text x="576.0" y="872" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
-<text x="576.0" y="968" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
+<polyline class="edge" points="598.0,965 598.0,1118"/>
+<polygon fill="#718399" points="598.0,965 593.0,973 598.0,981 603.0,973"/>
+<text x="611.0" y="1046.5" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="edge-label">解析得到</text>
+<text x="576.0" y="987" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
+<text x="576.0" y="1106" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
 </g>
 <g data-relation="10" data-from="Version" data-to="Extraction">
 <title>海报抽取及重试记录</title>
-<polyline class="edge" points="664.0,850 664.0,946 898.0,946 898.0,980"/>
-<polygon fill="#718399" points="664.0,850 659.0,858 664.0,866 669.0,858"/>
-<text x="781.0" y="936" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">海报抽取</text>
-<text x="644.0" y="872" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
-<text x="918.0" y="968" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
+<polyline class="edge" points="664.0,965 664.0,1084 898.0,1084 898.0,1118"/>
+<polygon fill="#718399" points="664.0,965 659.0,973 664.0,981 669.0,973"/>
+<text x="781.0" y="1074" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">海报抽取</text>
+<text x="644.0" y="987" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
+<text x="918.0" y="1106" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
 </g>
 <g data-relation="11" data-from="Version" data-to="Review">
 <title>审核留痕</title>
-<polyline class="edge" points="748,629 814,629"/>
-<polygon fill="#718399" points="748,629 756,634 764,629 756,624"/>
-<text x="781.0" y="616" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">审核留痕</text>
-<text x="765" y="648" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
-<text x="797" y="648" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
+<polyline class="edge" points="748,698 814,698"/>
+<polygon fill="#718399" points="748,698 756,703 764,698 756,693"/>
+<text x="781.0" y="685" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">审核留痕</text>
+<text x="765" y="717" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
+<text x="797" y="717" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
 </g>
 <g data-relation="12" data-from="Conversation" data-to="Turn">
 <title>按轮次顺序包含</title>
@@ -134,33 +134,33 @@
 </g>
 <g data-relation="13" data-from="Turn" data-to="Answer">
 <title>完成后恰有一份</title>
-<polyline class="edge" points="1774.0,540 1774.0,624"/>
-<polygon fill="#718399" points="1774.0,540 1769.0,548 1774.0,556 1779.0,548"/>
-<text x="1787.0" y="587.0" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="edge-label">完成后恰有一份</text>
-<text x="1752.0" y="562" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
-<text x="1752.0" y="612" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..1</text>
+<polyline class="edge" points="1774.0,563 1774.0,647"/>
+<polygon fill="#718399" points="1774.0,563 1769.0,571 1774.0,579 1779.0,571"/>
+<text x="1787.0" y="610.0" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="edge-label">完成后恰有一份</text>
+<text x="1752.0" y="585" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
+<text x="1752.0" y="635" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..1</text>
 </g>
 <g data-relation="14" data-from="Answer" data-to="Citation">
 <title>逐事实引用</title>
-<polyline class="edge" points="1774.0,873 1774.0,957"/>
-<polygon fill="#718399" points="1774.0,873 1769.0,881 1774.0,889 1779.0,881"/>
-<text x="1787.0" y="920.0" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="edge-label">逐事实引用</text>
-<text x="1752.0" y="895" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
-<text x="1752.0" y="945" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
+<polyline class="edge" points="1774.0,942 1774.0,1026"/>
+<polygon fill="#718399" points="1774.0,942 1769.0,950 1774.0,958 1779.0,950"/>
+<text x="1787.0" y="989.0" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="edge-label">逐事实引用</text>
+<text x="1752.0" y="964" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
+<text x="1752.0" y="1014" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
 </g>
 <g data-relation="17" data-from="Answer" data-to="Feedback">
 <title>每个用户最多一条</title>
-<polyline class="edge" points="1624,698 1558,698"/>
-<text x="1591.0" y="685" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">用户反馈</text>
-<text x="1607" y="717" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
-<text x="1575" y="717" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
+<polyline class="edge" points="1624,721 1558,721"/>
+<text x="1591.0" y="708" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">用户反馈</text>
+<text x="1607" y="740" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
+<text x="1575" y="740" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
 </g>
 <g data-relation="18" data-from="Answer" data-to="Correction">
 <title>被纠错</title>
-<polyline class="edge" points="1924,698 1990,698"/>
-<text x="1957.0" y="685" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">被纠错</text>
-<text x="1941" y="717" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
-<text x="1973" y="717" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
+<polyline class="edge" points="1924,721 1990,721"/>
+<text x="1957.0" y="708" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">被纠错</text>
+<text x="1941" y="740" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
+<text x="1973" y="740" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
 </g>
 <g data-relation="20" data-from="Turn" data-to="Ticket">
 <title>拒答后提交</title>
@@ -171,80 +171,80 @@
 </g>
 <g data-relation="21" data-from="Event" data-to="Venue">
 <title>地点可关联</title>
-<polyline class="edge" points="1166,1475 1232,1475"/>
-<text x="1199.0" y="1445" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">地点可关</text>
-<text x="1199.0" y="1462" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">联</text>
-<text x="1183" y="1494" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
-<text x="1215" y="1494" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..1</text>
+<polyline class="edge" points="1166,1613 1232,1613"/>
+<text x="1199.0" y="1583" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">地点可关</text>
+<text x="1199.0" y="1600" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">联</text>
+<text x="1183" y="1632" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
+<text x="1215" y="1632" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..1</text>
 </g>
 <g data-relation="23" data-from="Event" data-to="Subscription">
 <title>被订阅</title>
-<polyline class="edge" points="1016.0,1650 1016.0,1734"/>
-<text x="1029.0" y="1697.0" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="edge-label">被订阅</text>
-<text x="994.0" y="1672" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
-<text x="994.0" y="1722" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
+<polyline class="edge" points="1016.0,1811 1016.0,1895"/>
+<text x="1029.0" y="1858.0" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="edge-label">被订阅</text>
+<text x="994.0" y="1833" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
+<text x="994.0" y="1883" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
 </g>
 <g data-relation="24" data-from="Subscription" data-to="Notification">
 <title>产生</title>
-<polyline class="edge" points="1166,1808 1232,1808"/>
-<text x="1199.0" y="1795" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">产生</text>
-<text x="1183" y="1827" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
-<text x="1215" y="1827" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
+<polyline class="edge" points="1166,1969 1232,1969"/>
+<text x="1199.0" y="1956" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">产生</text>
+<text x="1183" y="1988" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1</text>
+<text x="1215" y="1988" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
 </g>
 <g data-relation="27" data-from="EvalRun" data-to="EvalCase">
 <title>使用固定版本</title>
-<polyline class="edge" points="1950,1475 2016,1475"/>
-<text x="1983.0" y="1445" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">使用固定</text>
-<text x="1983.0" y="1462" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">版本</text>
-<text x="1967" y="1494" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
-<text x="1999" y="1494" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1..*</text>
+<polyline class="edge" points="1950,1613 2016,1613"/>
+<text x="1983.0" y="1583" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">使用固定</text>
+<text x="1983.0" y="1600" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">版本</text>
+<text x="1967" y="1632" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">0..*</text>
+<text x="1999" y="1632" font-size="15" fill="#475569" font-weight="400" text-anchor="middle" class="edge-label">1..*</text>
 </g>
 <g data-class="User"><title>用户</title>
-<rect x="82" y="1401" width="300" height="203" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="83" y="1402" width="298" height="46" rx="7" fill="#F3EFF9" stroke="none"/>
-<rect x="83" y="1433" width="298" height="15" rx="0" fill="#F3EFF9" stroke="none"/>
-<text x="98" y="1431" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">用户</text>
-<text x="370" y="1430" font-size="10" fill="#7355A2" font-weight="700" text-anchor="end" class="">C08 · C09 · C10</text>
-<text x="96" y="1472" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">项目用户ID : 标识</text>
-<text x="96" y="1495" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">校方身份映射 : 受限标识</text>
-<path d="M96 1510 H368" stroke="#E4EAF0"/>
-<text x="96" y="1530" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 检查操作权限(操作)</text>
-<text x="96" y="1553" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 检查资源归属(资源)</text>
-<text x="96" y="1576" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 分配固定角色(角色)</text>
+<rect x="82" y="1539" width="300" height="203" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="83" y="1540" width="298" height="46" rx="7" fill="#F3EFF9" stroke="none"/>
+<rect x="83" y="1571" width="298" height="15" rx="0" fill="#F3EFF9" stroke="none"/>
+<text x="98" y="1569" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">用户</text>
+<text x="370" y="1568" font-size="10" fill="#7355A2" font-weight="700" text-anchor="end" class="">C08 · C09 · C10</text>
+<text x="96" y="1610" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">项目用户ID : 标识</text>
+<text x="96" y="1633" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">校方身份映射 : 受限标识</text>
+<path d="M96 1648 H368" stroke="#E4EAF0"/>
+<text x="96" y="1668" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 检查操作权限(操作)</text>
+<text x="96" y="1691" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 检查资源归属(资源)</text>
+<text x="96" y="1714" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 分配固定角色(角色)</text>
 </g>
 <g data-class="Role"><title>角色</title>
-<rect x="448" y="1401" width="300" height="157" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="449" y="1402" width="298" height="46" rx="7" fill="#F3EFF9" stroke="none"/>
-<rect x="449" y="1433" width="298" height="15" rx="0" fill="#F3EFF9" stroke="none"/>
-<text x="464" y="1431" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">角色</text>
-<text x="462" y="1472" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">名称 : 固定五类角色</text>
-<text x="462" y="1495" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">可用操作 : 权限集合</text>
-<path d="M462 1510 H734" stroke="#E4EAF0"/>
-<text x="462" y="1530" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 允许(操作) : 布尔</text>
+<rect x="448" y="1539" width="300" height="157" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="449" y="1540" width="298" height="46" rx="7" fill="#F3EFF9" stroke="none"/>
+<rect x="449" y="1571" width="298" height="15" rx="0" fill="#F3EFF9" stroke="none"/>
+<text x="464" y="1569" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">角色</text>
+<text x="462" y="1610" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">名称 : 固定五类角色</text>
+<text x="462" y="1633" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">可用操作 : 权限集合</text>
+<path d="M462 1648 H734" stroke="#E4EAF0"/>
+<text x="462" y="1668" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 允许(操作) : 布尔</text>
 </g>
 <g data-class="AppSession"><title>应用会话</title>
-<rect x="82" y="1688" width="300" height="203" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="83" y="1689" width="298" height="46" rx="7" fill="#F3EFF9" stroke="none"/>
-<rect x="83" y="1720" width="298" height="15" rx="0" fill="#F3EFF9" stroke="none"/>
-<text x="98" y="1718" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">应用会话</text>
-<text x="96" y="1759" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">会话ID : 标识</text>
-<text x="96" y="1782" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">有效期 : 时间</text>
-<text x="96" y="1805" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">原访问路径 : 地址</text>
-<path d="M96 1820 H368" stroke="#E4EAF0"/>
-<text x="96" y="1840" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 检查有效性()</text>
-<text x="96" y="1863" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 恢复访问路径()</text>
+<rect x="82" y="1826" width="300" height="203" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="83" y="1827" width="298" height="46" rx="7" fill="#F3EFF9" stroke="none"/>
+<rect x="83" y="1858" width="298" height="15" rx="0" fill="#F3EFF9" stroke="none"/>
+<text x="98" y="1856" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">应用会话</text>
+<text x="96" y="1897" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">会话ID : 标识</text>
+<text x="96" y="1920" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">有效期 : 时间</text>
+<text x="96" y="1943" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">原访问路径 : 地址</text>
+<path d="M96 1958 H368" stroke="#E4EAF0"/>
+<text x="96" y="1978" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 检查有效性()</text>
+<text x="96" y="2001" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 恢复访问路径()</text>
 </g>
 <g data-class="Audit"><title>审计记录</title>
-<rect x="448" y="1688" width="300" height="203" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="449" y="1689" width="298" height="46" rx="7" fill="#F3EFF9" stroke="none"/>
-<rect x="449" y="1720" width="298" height="15" rx="0" fill="#F3EFF9" stroke="none"/>
-<text x="464" y="1718" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">审计记录</text>
-<text x="462" y="1759" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">操作人ID : 项目用户标识</text>
-<text x="462" y="1782" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">对象类型及ID : 标识</text>
-<text x="462" y="1805" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">操作时间 : 时间</text>
-<text x="462" y="1828" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">变更前后摘要 : 脱敏记录</text>
-<path d="M462 1843 H734" stroke="#E4EAF0"/>
-<text x="462" y="1863" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 记录角色变更或会话删除()</text>
+<rect x="448" y="1826" width="300" height="203" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="449" y="1827" width="298" height="46" rx="7" fill="#F3EFF9" stroke="none"/>
+<rect x="449" y="1858" width="298" height="15" rx="0" fill="#F3EFF9" stroke="none"/>
+<text x="464" y="1856" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">审计记录</text>
+<text x="462" y="1897" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">操作人ID : 项目用户标识</text>
+<text x="462" y="1920" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">对象类型及ID : 标识</text>
+<text x="462" y="1943" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">操作时间 : 时间</text>
+<text x="462" y="1966" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">变更前后摘要 : 脱敏记录</text>
+<path d="M462 1981 H734" stroke="#E4EAF0"/>
+<text x="462" y="2001" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 记录角色变更或会话删除()</text>
 </g>
 <g data-class="Source"><title>来源配置</title>
 <rect x="82" y="268" width="300" height="203" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
@@ -259,16 +259,19 @@
 <text x="96" y="443" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 配置公开来源()</text>
 </g>
 <g data-class="Crawl"><title>采集任务</title>
-<rect x="448" y="268" width="300" height="203" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="448" y="268" width="300" height="272" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
 <rect x="449" y="269" width="298" height="46" rx="7" fill="#EAF6F1" stroke="none"/>
 <rect x="449" y="300" width="298" height="15" rx="0" fill="#EAF6F1" stroke="none"/>
 <text x="464" y="298" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">采集任务</text>
 <text x="462" y="339" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">开始及结束时间 : 时间</text>
 <text x="462" y="362" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">执行状态 : 处理中/成功/失败</text>
 <text x="462" y="385" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">文章处理结果 : 结果集合</text>
-<path d="M462 400 H734" stroke="#E4EAF0"/>
-<text x="462" y="420" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 同步并比较内容()</text>
-<text x="462" y="443" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 记录失败并继续其他文章()</text>
+<text x="462" y="408" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">失败原因及重试次数 : 文本</text>
+<path d="M462 423 H734" stroke="#E4EAF0"/>
+<text x="462" y="443" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 同步并比较内容()</text>
+<text x="462" y="466" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 计算内容指纹(正文及海报) : 指纹</text>
+<text x="462" y="489" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 记录失败并继续其他文章()</text>
+<text x="462" y="512" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 标记来源失败并告警管理员()</text>
 </g>
 <g data-class="Import"><title>导入任务</title>
 <rect x="814" y="268" width="300" height="203" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
@@ -283,92 +286,97 @@
 <text x="828" y="443" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 解析或标记需人工处理()</text>
 </g>
 <g data-class="Entry"><title>知识条目</title>
-<rect x="82" y="555" width="300" height="341" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="83" y="556" width="298" height="46" rx="7" fill="#EAF6F1" stroke="none"/>
-<rect x="83" y="587" width="298" height="15" rx="0" fill="#EAF6F1" stroke="none"/>
-<text x="98" y="585" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">知识条目</text>
-<text x="370" y="584" font-size="10" fill="#16816A" font-weight="700" text-anchor="end" class="">C03 · C04</text>
-<text x="96" y="626" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">条目ID : 标识</text>
-<text x="96" y="649" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">来源链接 : 地址</text>
-<text x="96" y="672" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">场景及可见性 : 分类</text>
-<text x="96" y="695" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">有效期 : 时间[0..1]</text>
-<text x="96" y="718" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">发布状态 : 首次待审/已发布/已过期/已</text>
-<text x="96" y="741" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">下架</text>
-<text x="96" y="764" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">待核实字段 : 字段集合</text>
-<path d="M96 779 H368" stroke="#E4EAF0"/>
-<text x="96" y="799" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 接收变更版本(内容指纹)</text>
-<text x="96" y="822" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 切换当前发布版本(版本)</text>
-<text x="96" y="845" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 判断默认检索可见性(用户)</text>
-<text x="96" y="868" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 到期或手动下架()</text>
+<rect x="82" y="624" width="300" height="410" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="83" y="625" width="298" height="46" rx="7" fill="#EAF6F1" stroke="none"/>
+<rect x="83" y="656" width="298" height="15" rx="0" fill="#EAF6F1" stroke="none"/>
+<text x="98" y="654" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">知识条目</text>
+<text x="370" y="653" font-size="10" fill="#16816A" font-weight="700" text-anchor="end" class="">C03 · C04</text>
+<text x="96" y="695" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">条目ID : 标识</text>
+<text x="96" y="718" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">来源链接 : 地址</text>
+<text x="96" y="741" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">场景及可见性 : 分类</text>
+<text x="96" y="764" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">有效期 : 时间[0..1]</text>
+<text x="96" y="787" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">发布状态 : 首次待审/已发布/已过期/已</text>
+<text x="96" y="810" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">下架</text>
+<text x="96" y="833" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">待核实字段 : 字段集合</text>
+<path d="M96 848 H368" stroke="#E4EAF0"/>
+<text x="96" y="868" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 接收变更版本(内容指纹)</text>
+<text x="96" y="891" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 切换当前发布版本(版本)</text>
+<text x="96" y="914" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 判断默认检索可见性(访问者)</text>
+<text x="96" y="937" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 投影展示状态() : 首次待审/已发布/</text>
+<text x="96" y="960" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">变更待核实/已过期/已下架</text>
+<text x="96" y="983" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 同步有效期(活动有效期)</text>
+<text x="96" y="1006" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 到期或手动下架()</text>
 </g>
 <g data-class="Version"><title>条目版本</title>
-<rect x="448" y="555" width="300" height="295" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="449" y="556" width="298" height="46" rx="7" fill="#EAF6F1" stroke="none"/>
-<rect x="449" y="587" width="298" height="15" rx="0" fill="#EAF6F1" stroke="none"/>
-<text x="464" y="585" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">条目版本</text>
-<text x="736" y="584" font-size="10" fill="#16816A" font-weight="700" text-anchor="end" class="">C02</text>
-<text x="462" y="626" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">版本ID及内容指纹 : 标识</text>
-<text x="462" y="649" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">标题及发布单位 : 文本</text>
-<text x="462" y="672" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">原发布时间 : 时间[0..1]</text>
-<text x="462" y="695" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">审核状态 : 待审核/已发布/已退回</text>
-<text x="462" y="718" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">解析及索引状态 : 待处理/成功/失败</text>
-<text x="462" y="741" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">内容字段及确认状态 : 字段集合</text>
-<path d="M462 756 H734" stroke="#E4EAF0"/>
-<text x="462" y="776" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 比较字段差异(旧版)</text>
-<text x="462" y="799" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 解析切片()</text>
-<text x="462" y="822" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 记录审核结果()</text>
+<rect x="448" y="624" width="300" height="341" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="449" y="625" width="298" height="46" rx="7" fill="#EAF6F1" stroke="none"/>
+<rect x="449" y="656" width="298" height="15" rx="0" fill="#EAF6F1" stroke="none"/>
+<text x="464" y="654" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">条目版本</text>
+<text x="736" y="653" font-size="10" fill="#16816A" font-weight="700" text-anchor="end" class="">C02</text>
+<text x="462" y="695" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">版本ID及内容指纹 : 标识</text>
+<text x="462" y="718" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">标题及发布单位 : 文本</text>
+<text x="462" y="741" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">原发布时间 : 时间[0..1]</text>
+<text x="462" y="764" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">审核状态 : 待审核/已发布/已退回</text>
+<text x="462" y="787" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">解析及索引状态 : 待处理/成功/失败</text>
+<text x="462" y="810" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">内容字段及确认状态 : 字段集合</text>
+<path d="M462 825 H734" stroke="#E4EAF0"/>
+<text x="462" y="845" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 比较字段差异(旧版)</text>
+<text x="462" y="868" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 解析切片()</text>
+<text x="462" y="891" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 生成向量并建立索引()</text>
+<text x="462" y="914" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 重试向量化()</text>
+<text x="462" y="937" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 更新审核状态(决定)</text>
 </g>
 <g data-class="Snapshot"><title>原文快照</title>
-<rect x="82" y="980" width="300" height="180" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="83" y="981" width="298" height="46" rx="7" fill="#EAF6F1" stroke="none"/>
-<rect x="83" y="1012" width="298" height="15" rx="0" fill="#EAF6F1" stroke="none"/>
-<text x="98" y="1010" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">原文快照</text>
-<text x="96" y="1051" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">保存时间 : 时间</text>
-<text x="96" y="1074" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">来源链接 : 地址</text>
-<text x="96" y="1097" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">HTML或文件或原图定位 : 地址</text>
-<path d="M96 1112 H368" stroke="#E4EAF0"/>
-<text x="96" y="1132" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 读取原始内容()</text>
+<rect x="82" y="1118" width="300" height="180" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="83" y="1119" width="298" height="46" rx="7" fill="#EAF6F1" stroke="none"/>
+<rect x="83" y="1150" width="298" height="15" rx="0" fill="#EAF6F1" stroke="none"/>
+<text x="98" y="1148" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">原文快照</text>
+<text x="96" y="1189" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">保存时间 : 时间</text>
+<text x="96" y="1212" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">来源链接 : 地址</text>
+<text x="96" y="1235" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">HTML或文件或原图定位 : 地址</text>
+<path d="M96 1250 H368" stroke="#E4EAF0"/>
+<text x="96" y="1270" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 读取原始内容()</text>
 </g>
 <g data-class="Extraction"><title>海报抽取结果</title>
-<rect x="814" y="980" width="300" height="249" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="815" y="981" width="298" height="46" rx="7" fill="#EAF6F1" stroke="none"/>
-<rect x="815" y="1012" width="298" height="15" rx="0" fill="#EAF6F1" stroke="none"/>
-<text x="830" y="1010" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">海报抽取结果</text>
-<text x="828" y="1051" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">时间/地点/主讲人/主办单位/摘要 : 字</text>
-<text x="828" y="1074" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">段</text>
-<text x="828" y="1097" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">字段置信度 : 数值集合</text>
-<text x="828" y="1120" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">人工确认结果 : 字段集合</text>
-<text x="828" y="1143" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">抽取状态及失败原因 : 文本</text>
-<path d="M828 1158 H1100" stroke="#E4EAF0"/>
-<text x="828" y="1178" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 标记低置信字段()</text>
-<text x="828" y="1201" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 人工确认或补录()</text>
+<rect x="814" y="1118" width="300" height="249" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="815" y="1119" width="298" height="46" rx="7" fill="#EAF6F1" stroke="none"/>
+<rect x="815" y="1150" width="298" height="15" rx="0" fill="#EAF6F1" stroke="none"/>
+<text x="830" y="1148" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">海报抽取结果</text>
+<text x="828" y="1189" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">时间/地点/主讲人/主办单位/摘要 : 字</text>
+<text x="828" y="1212" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">段</text>
+<text x="828" y="1235" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">字段置信度 : 数值集合</text>
+<text x="828" y="1258" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">人工确认结果 : 字段集合</text>
+<text x="828" y="1281" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">抽取状态及失败原因 : 文本</text>
+<path d="M828 1296 H1100" stroke="#E4EAF0"/>
+<text x="828" y="1316" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 标记低置信字段()</text>
+<text x="828" y="1339" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 人工确认或补录()</text>
 </g>
-<g data-class="Chunk"><title>文档片段</title>
-<rect x="448" y="980" width="300" height="203" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="449" y="981" width="298" height="46" rx="7" fill="#EAF6F1" stroke="none"/>
-<rect x="449" y="1012" width="298" height="15" rx="0" fill="#EAF6F1" stroke="none"/>
-<text x="464" y="1010" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">文档片段</text>
-<text x="736" y="1009" font-size="10" fill="#16816A" font-weight="700" text-anchor="end" class="">C01</text>
-<text x="462" y="1051" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">片段ID : 标识</text>
-<text x="462" y="1074" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">原文文本 : 文本</text>
-<text x="462" y="1097" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">页码或段落定位 : 位置</text>
-<text x="462" y="1120" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">表头及表格内容 : 文本[0..1]</text>
-<path d="M462 1135 H734" stroke="#E4EAF0"/>
-<text x="462" y="1155" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 定位原文()</text>
+<g data-class="Chunk"><title>文档片段（切片）</title>
+<rect x="448" y="1118" width="300" height="203" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="449" y="1119" width="298" height="46" rx="7" fill="#EAF6F1" stroke="none"/>
+<rect x="449" y="1150" width="298" height="15" rx="0" fill="#EAF6F1" stroke="none"/>
+<text x="464" y="1148" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">文档片段（切片）</text>
+<text x="736" y="1147" font-size="10" fill="#16816A" font-weight="700" text-anchor="end" class="">C01</text>
+<text x="462" y="1189" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">片段ID : 标识</text>
+<text x="462" y="1212" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">原文文本 : 文本</text>
+<text x="462" y="1235" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">页码或段落定位 : 位置</text>
+<text x="462" y="1258" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">表头及表格内容 : 文本[0..1]</text>
+<path d="M462 1273 H734" stroke="#E4EAF0"/>
+<text x="462" y="1293" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 定位原文()</text>
 </g>
 <g data-class="Review"><title>审核记录</title>
-<rect x="814" y="555" width="300" height="180" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="815" y="556" width="298" height="46" rx="7" fill="#EAF6F1" stroke="none"/>
-<rect x="815" y="587" width="298" height="15" rx="0" fill="#EAF6F1" stroke="none"/>
-<text x="830" y="585" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">审核记录</text>
-<text x="828" y="626" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">审核人ID : 项目用户标识</text>
-<text x="828" y="649" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">审核时间 : 时间</text>
-<text x="828" y="672" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">决定及意见 : 文本</text>
-<path d="M828 687 H1100" stroke="#E4EAF0"/>
-<text x="828" y="707" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 记录人工审核()</text>
+<rect x="814" y="624" width="300" height="180" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="815" y="625" width="298" height="46" rx="7" fill="#EAF6F1" stroke="none"/>
+<rect x="815" y="656" width="298" height="15" rx="0" fill="#EAF6F1" stroke="none"/>
+<text x="830" y="654" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">审核记录</text>
+<text x="828" y="695" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">审核人ID : 项目用户标识</text>
+<text x="828" y="718" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">审核时间 : 时间</text>
+<text x="828" y="741" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">决定及意见 : 文本</text>
+<path d="M828 756 H1100" stroke="#E4EAF0"/>
+<text x="828" y="776" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 记录审核留痕()</text>
 </g>
 <g data-class="Conversation"><title>问答会话</title>
-<rect x="1258" y="268" width="300" height="226" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="1258" y="268" width="300" height="249" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
 <rect x="1259" y="269" width="298" height="46" rx="7" fill="#EDF4FD" stroke="none"/>
 <rect x="1259" y="300" width="298" height="15" rx="0" fill="#EDF4FD" stroke="none"/>
 <text x="1274" y="298" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">问答会话</text>
@@ -378,11 +386,12 @@
 <text x="1272" y="385" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">创建时间及删除标记 : 状态</text>
 <path d="M1272 400 H1544" stroke="#E4EAF0"/>
 <text x="1272" y="420" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 获取最近轮次(轮数限制)</text>
-<text x="1272" y="443" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 设置或清除场景()</text>
-<text x="1272" y="466" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 删除本人会话()</text>
+<text x="1272" y="443" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 追加轮次(轮次)</text>
+<text x="1272" y="466" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 设置或清除场景()</text>
+<text x="1272" y="489" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 删除本人会话()</text>
 </g>
 <g data-class="Turn"><title>问答轮次</title>
-<rect x="1624" y="268" width="300" height="272" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="1624" y="268" width="300" height="295" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
 <rect x="1625" y="269" width="298" height="46" rx="7" fill="#EDF4FD" stroke="none"/>
 <rect x="1625" y="300" width="298" height="15" rx="0" fill="#EDF4FD" stroke="none"/>
 <text x="1640" y="298" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">问答轮次</text>
@@ -396,59 +405,62 @@
 <text x="1638" y="466" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 检索已发布资料(场景, 权限)</text>
 <text x="1638" y="489" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 基于证据生成草稿()</text>
 <text x="1638" y="512" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 逐项查证并校验引用()</text>
+<text x="1638" y="535" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 判定最终结果() : 结果类型</text>
 </g>
 <g data-class="Answer"><title>回答</title>
-<rect x="1624" y="624" width="300" height="249" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="1625" y="625" width="298" height="46" rx="7" fill="#EDF4FD" stroke="none"/>
-<rect x="1625" y="656" width="298" height="15" rx="0" fill="#EDF4FD" stroke="none"/>
-<text x="1640" y="654" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">回答</text>
-<text x="1638" y="695" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">回答ID : 标识</text>
-<text x="1638" y="718" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">已确认事实 : 事实集合</text>
-<text x="1638" y="741" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">暂未确认事项 : 字段集合</text>
-<text x="1638" y="764" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">待核实提示及原公告链接 : 提示集合</text>
-<text x="1638" y="787" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">结果类型 : 完整/部分/待核实/拒答</text>
-<text x="1638" y="810" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">求助入口 : 地址[0..1]</text>
-<path d="M1638 825 H1910" stroke="#E4EAF0"/>
-<text x="1638" y="845" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 输出有引用支持的事实()</text>
+<rect x="1624" y="647" width="300" height="295" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="1625" y="648" width="298" height="46" rx="7" fill="#EDF4FD" stroke="none"/>
+<rect x="1625" y="679" width="298" height="15" rx="0" fill="#EDF4FD" stroke="none"/>
+<text x="1640" y="677" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">回答</text>
+<text x="1638" y="718" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">回答ID : 标识</text>
+<text x="1638" y="741" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">已确认事实 : 事实集合</text>
+<text x="1638" y="764" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">暂未确认事项 : 字段集合</text>
+<text x="1638" y="787" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">待核实提示及原公告链接 : 提示集合</text>
+<text x="1638" y="810" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">结果类型 : 完整/部分缺证据/部分改址</text>
+<text x="1638" y="833" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">待核实/仅待核实/拒答</text>
+<text x="1638" y="856" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">求助入口 : 地址[0..1]</text>
+<path d="M1638 871 H1910" stroke="#E4EAF0"/>
+<text x="1638" y="891" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 输出有引用支持的事实()</text>
+<text x="1638" y="914" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 生成过期提示(过期引用)</text>
 </g>
 <g data-class="Citation"><title>引用</title>
-<rect x="1624" y="957" width="300" height="203" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="1625" y="958" width="298" height="46" rx="7" fill="#EDF4FD" stroke="none"/>
-<rect x="1625" y="989" width="298" height="15" rx="0" fill="#EDF4FD" stroke="none"/>
-<text x="1640" y="987" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">引用</text>
-<text x="1912" y="986" font-size="10" fill="#2563A6" font-weight="700" text-anchor="end" class="">C01 · C02</text>
-<text x="1638" y="1028" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">支持的事实标识 : 标识集合</text>
-<text x="1638" y="1051" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">原文摘录 : 文本（不超过200字）</text>
-<text x="1638" y="1074" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">跳转链接及位置 : 地址与位置</text>
-<path d="M1638 1089 H1910" stroke="#E4EAF0"/>
-<text x="1638" y="1109" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 校验是否支持事实()</text>
-<text x="1638" y="1132" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 获取来源与当前状态()</text>
+<rect x="1624" y="1026" width="300" height="203" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="1625" y="1027" width="298" height="46" rx="7" fill="#EDF4FD" stroke="none"/>
+<rect x="1625" y="1058" width="298" height="15" rx="0" fill="#EDF4FD" stroke="none"/>
+<text x="1640" y="1056" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">引用</text>
+<text x="1912" y="1055" font-size="10" fill="#2563A6" font-weight="700" text-anchor="end" class="">C01 · C02</text>
+<text x="1638" y="1097" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">支持的事实标识 : 标识集合</text>
+<text x="1638" y="1120" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">原文摘录 : 文本（不超过200字）</text>
+<text x="1638" y="1143" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">跳转链接及位置 : 地址与位置</text>
+<path d="M1638 1158 H1910" stroke="#E4EAF0"/>
+<text x="1638" y="1178" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 校验是否支持事实()</text>
+<text x="1638" y="1201" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 获取来源与当前状态()</text>
 </g>
 <g data-class="Feedback"><title>反馈</title>
-<rect x="1258" y="624" width="300" height="180" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="1259" y="625" width="298" height="46" rx="7" fill="#EDF4FD" stroke="none"/>
-<rect x="1259" y="656" width="298" height="15" rx="0" fill="#EDF4FD" stroke="none"/>
-<text x="1274" y="654" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">反馈</text>
-<text x="1546" y="653" font-size="10" fill="#2563A6" font-weight="700" text-anchor="end" class="">C06</text>
-<text x="1272" y="695" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">提交人ID : 项目用户标识</text>
-<text x="1272" y="718" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">有用性 : 有用/无用</text>
-<text x="1272" y="741" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">更新时间 : 时间</text>
-<path d="M1272 756 H1544" stroke="#E4EAF0"/>
-<text x="1272" y="776" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 修改反馈()</text>
+<rect x="1258" y="647" width="300" height="180" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="1259" y="648" width="298" height="46" rx="7" fill="#EDF4FD" stroke="none"/>
+<rect x="1259" y="679" width="298" height="15" rx="0" fill="#EDF4FD" stroke="none"/>
+<text x="1274" y="677" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">反馈</text>
+<text x="1546" y="676" font-size="10" fill="#2563A6" font-weight="700" text-anchor="end" class="">C06</text>
+<text x="1272" y="718" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">提交人ID : 项目用户标识</text>
+<text x="1272" y="741" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">有用性 : 有用/无用</text>
+<text x="1272" y="764" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">更新时间 : 时间</text>
+<path d="M1272 779 H1544" stroke="#E4EAF0"/>
+<text x="1272" y="799" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 修改反馈()</text>
 </g>
 <g data-class="Correction"><title>纠错单</title>
-<rect x="1990" y="624" width="300" height="226" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="1991" y="625" width="298" height="46" rx="7" fill="#EDF4FD" stroke="none"/>
-<rect x="1991" y="656" width="298" height="15" rx="0" fill="#EDF4FD" stroke="none"/>
-<text x="2006" y="654" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">纠错单</text>
-<text x="2278" y="653" font-size="10" fill="#2563A6" font-weight="700" text-anchor="end" class="">C03</text>
-<text x="2004" y="695" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">提交人ID : 项目用户标识</text>
-<text x="2004" y="718" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">类型及说明 : 文本</text>
-<text x="2004" y="741" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">状态 : 待处理/已采纳/已驳回</text>
-<text x="2004" y="764" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">处理人ID及处理结果 : 文本[0..1]</text>
-<path d="M2004 779 H2276" stroke="#E4EAF0"/>
-<text x="2004" y="799" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 提交非空说明()</text>
-<text x="2004" y="822" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 记录处理结果()</text>
+<rect x="1990" y="647" width="300" height="226" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="1991" y="648" width="298" height="46" rx="7" fill="#EDF4FD" stroke="none"/>
+<rect x="1991" y="679" width="298" height="15" rx="0" fill="#EDF4FD" stroke="none"/>
+<text x="2006" y="677" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">纠错单</text>
+<text x="2278" y="676" font-size="10" fill="#2563A6" font-weight="700" text-anchor="end" class="">C03</text>
+<text x="2004" y="718" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">提交人ID : 项目用户标识</text>
+<text x="2004" y="741" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">类型及说明 : 文本</text>
+<text x="2004" y="764" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">状态 : 待处理/已采纳/已驳回</text>
+<text x="2004" y="787" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">处理人ID及处理结果 : 文本[0..1]</text>
+<path d="M2004 802 H2276" stroke="#E4EAF0"/>
+<text x="2004" y="822" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 提交非空说明()</text>
+<text x="2004" y="845" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 记录处理结果()</text>
 </g>
 <g data-class="Ticket"><title>咨询工单</title>
 <rect x="1990" y="268" width="300" height="226" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
@@ -464,176 +476,177 @@
 <text x="2004" y="466" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 回复并展示到历史()</text>
 </g>
 <g data-class="Event"><title>活动</title>
-<rect x="866" y="1401" width="300" height="249" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="867" y="1402" width="298" height="46" rx="7" fill="#FCF3E9" stroke="none"/>
-<rect x="867" y="1433" width="298" height="15" rx="0" fill="#FCF3E9" stroke="none"/>
-<text x="882" y="1431" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">活动</text>
-<text x="1154" y="1430" font-size="10" fill="#B46B27" font-weight="700" text-anchor="end" class="">C04 · C09</text>
-<text x="880" y="1472" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">活动ID及标题 : 标识与文本</text>
-<text x="880" y="1495" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">类型 : 讲座/赛事/其他</text>
-<text x="880" y="1518" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">开始时间及有效期 : 时间</text>
-<text x="880" y="1541" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">地点文本 : 文本</text>
-<text x="880" y="1564" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">报名入口 : 外部地址[0..1]</text>
-<path d="M880 1579 H1152" stroke="#E4EAF0"/>
-<text x="880" y="1599" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 校验有效期()</text>
-<text x="880" y="1622" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 发布或修改本人活动()</text>
+<rect x="866" y="1539" width="300" height="272" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="867" y="1540" width="298" height="46" rx="7" fill="#FCF3E9" stroke="none"/>
+<rect x="867" y="1571" width="298" height="15" rx="0" fill="#FCF3E9" stroke="none"/>
+<text x="882" y="1569" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">活动</text>
+<text x="1154" y="1568" font-size="10" fill="#B46B27" font-weight="700" text-anchor="end" class="">C04 · C09</text>
+<text x="880" y="1610" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">活动ID及标题 : 标识与文本</text>
+<text x="880" y="1633" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">类型 : 讲座/赛事/其他</text>
+<text x="880" y="1656" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">开始时间及有效期 : 时间</text>
+<text x="880" y="1679" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">地点文本 : 文本</text>
+<text x="880" y="1702" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">报名入口 : 外部地址[0..1]</text>
+<path d="M880 1717 H1152" stroke="#E4EAF0"/>
+<text x="880" y="1737" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 校验有效期()</text>
+<text x="880" y="1760" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 发布或修改本人活动()</text>
+<text x="880" y="1783" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 同步有效期到条目()</text>
 </g>
 <g data-class="Venue"><title>场地</title>
-<rect x="1232" y="1401" width="300" height="157" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="1233" y="1402" width="298" height="46" rx="7" fill="#FCF3E9" stroke="none"/>
-<rect x="1233" y="1433" width="298" height="15" rx="0" fill="#FCF3E9" stroke="none"/>
-<text x="1248" y="1431" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">场地</text>
-<text x="1246" y="1472" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">名称/校区/地址 : 文本</text>
-<text x="1246" y="1495" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">坐标 : 坐标[0..1]</text>
-<path d="M1246 1510 H1518" stroke="#E4EAF0"/>
-<text x="1246" y="1530" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 获取地图入口或地址()</text>
+<rect x="1232" y="1539" width="300" height="157" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="1233" y="1540" width="298" height="46" rx="7" fill="#FCF3E9" stroke="none"/>
+<rect x="1233" y="1571" width="298" height="15" rx="0" fill="#FCF3E9" stroke="none"/>
+<text x="1248" y="1569" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">场地</text>
+<text x="1246" y="1610" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">名称/校区/地址 : 文本</text>
+<text x="1246" y="1633" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">坐标 : 坐标[0..1]</text>
+<path d="M1246 1648 H1518" stroke="#E4EAF0"/>
+<text x="1246" y="1668" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 获取地图入口或地址()</text>
 </g>
 <g data-class="Subscription"><title>订阅</title>
-<rect x="866" y="1734" width="300" height="180" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="867" y="1735" width="298" height="46" rx="7" fill="#FCF3E9" stroke="none"/>
-<rect x="867" y="1766" width="298" height="15" rx="0" fill="#FCF3E9" stroke="none"/>
-<text x="882" y="1764" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">订阅</text>
-<text x="1154" y="1763" font-size="10" fill="#B46B27" font-weight="700" text-anchor="end" class="">C10</text>
-<text x="880" y="1805" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">订阅ID : 标识</text>
-<text x="880" y="1828" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">状态 : 有效/已取消</text>
-<path d="M880 1843 H1152" stroke="#E4EAF0"/>
-<text x="880" y="1863" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 取消订阅()</text>
-<text x="880" y="1886" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 判断更新或提前一天触发()</text>
+<rect x="866" y="1895" width="300" height="180" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="867" y="1896" width="298" height="46" rx="7" fill="#FCF3E9" stroke="none"/>
+<rect x="867" y="1927" width="298" height="15" rx="0" fill="#FCF3E9" stroke="none"/>
+<text x="882" y="1925" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">订阅</text>
+<text x="1154" y="1924" font-size="10" fill="#B46B27" font-weight="700" text-anchor="end" class="">C10</text>
+<text x="880" y="1966" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">订阅ID : 标识</text>
+<text x="880" y="1989" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">状态 : 有效/已取消</text>
+<path d="M880 2004 H1152" stroke="#E4EAF0"/>
+<text x="880" y="2024" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 取消订阅()</text>
+<text x="880" y="2047" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 判断更新或提前一天触发()</text>
 </g>
 <g data-class="Notification"><title>通知</title>
-<rect x="1232" y="1734" width="300" height="180" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="1233" y="1735" width="298" height="46" rx="7" fill="#FCF3E9" stroke="none"/>
-<rect x="1233" y="1766" width="298" height="15" rx="0" fill="#FCF3E9" stroke="none"/>
-<text x="1248" y="1764" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">通知</text>
-<text x="1246" y="1805" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">触发原因 : 更新/临近</text>
-<text x="1246" y="1828" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">发送状态 : 待发送/成功/失败</text>
-<text x="1246" y="1851" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">重试次数 : 0..3</text>
-<path d="M1246 1866 H1518" stroke="#E4EAF0"/>
-<text x="1246" y="1886" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 发送或重试()</text>
+<rect x="1232" y="1895" width="300" height="180" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="1233" y="1896" width="298" height="46" rx="7" fill="#FCF3E9" stroke="none"/>
+<rect x="1233" y="1927" width="298" height="15" rx="0" fill="#FCF3E9" stroke="none"/>
+<text x="1248" y="1925" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">通知</text>
+<text x="1246" y="1966" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">触发原因 : 更新/临近</text>
+<text x="1246" y="1989" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">发送状态 : 待发送/成功/失败</text>
+<text x="1246" y="2012" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">重试次数 : 0..3</text>
+<path d="M1246 2027 H1518" stroke="#E4EAF0"/>
+<text x="1246" y="2047" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 发送或重试()</text>
 </g>
 <g data-class="Metrics"><title>质量统计</title>
-<rect x="1650" y="1711" width="300" height="203" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="1651" y="1712" width="298" height="46" rx="7" fill="#FAEFF4" stroke="none"/>
-<rect x="1651" y="1743" width="298" height="15" rx="0" fill="#FAEFF4" stroke="none"/>
-<text x="1666" y="1741" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">质量统计</text>
-<text x="1938" y="1740" font-size="10" fill="#A34D72" font-weight="700" text-anchor="end" class="">C05 · C06</text>
-<text x="1664" y="1782" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">统计周期及场景 : 分类</text>
-<text x="1664" y="1805" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">问题量及无答案Top问题 : 汇总</text>
-<text x="1664" y="1828" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">拒答率/引用覆盖率/反馈有用率 : 数值</text>
-<text x="1664" y="1851" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">更新时间 : 时间</text>
-<path d="M1664 1866 H1936" stroke="#E4EAF0"/>
-<text x="1664" y="1886" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 按日周及场景汇总()</text>
+<rect x="1650" y="1849" width="300" height="203" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="1651" y="1850" width="298" height="46" rx="7" fill="#FAEFF4" stroke="none"/>
+<rect x="1651" y="1881" width="298" height="15" rx="0" fill="#FAEFF4" stroke="none"/>
+<text x="1666" y="1879" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">质量统计</text>
+<text x="1938" y="1878" font-size="10" fill="#A34D72" font-weight="700" text-anchor="end" class="">C05 · C06</text>
+<text x="1664" y="1920" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">统计周期及场景 : 分类</text>
+<text x="1664" y="1943" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">问题量及无答案Top问题 : 汇总</text>
+<text x="1664" y="1966" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">拒答率/引用覆盖率/反馈有用率 : 数值</text>
+<text x="1664" y="1989" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">更新时间 : 时间</text>
+<path d="M1664 2004 H1936" stroke="#E4EAF0"/>
+<text x="1664" y="2024" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 按日周及场景汇总()</text>
 </g>
 <g data-class="EvalCase"><title>评测条目</title>
-<rect x="2016" y="1401" width="300" height="226" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="2017" y="1402" width="298" height="46" rx="7" fill="#FAEFF4" stroke="none"/>
-<rect x="2017" y="1433" width="298" height="15" rx="0" fill="#FAEFF4" stroke="none"/>
-<text x="2032" y="1431" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">评测条目</text>
-<text x="2030" y="1472" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">条目ID及题集版本 : 标识</text>
-<text x="2030" y="1495" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">问题 : 文本</text>
-<text x="2030" y="1518" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">应确认事项及应有证据 : 集合</text>
-<text x="2030" y="1541" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">应待确认事项 : 字段集合</text>
-<text x="2030" y="1564" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">预期拒答 : 布尔</text>
-<path d="M2030 1579 H2302" stroke="#E4EAF0"/>
-<text x="2030" y="1599" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 修订并保留题集版本()</text>
+<rect x="2016" y="1539" width="300" height="226" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="2017" y="1540" width="298" height="46" rx="7" fill="#FAEFF4" stroke="none"/>
+<rect x="2017" y="1571" width="298" height="15" rx="0" fill="#FAEFF4" stroke="none"/>
+<text x="2032" y="1569" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">评测条目</text>
+<text x="2030" y="1610" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">条目ID及题集版本 : 标识</text>
+<text x="2030" y="1633" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">问题 : 文本</text>
+<text x="2030" y="1656" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">应确认事项及应有证据 : 集合</text>
+<text x="2030" y="1679" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">应待确认事项 : 字段集合</text>
+<text x="2030" y="1702" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">预期拒答 : 布尔</text>
+<path d="M2030 1717 H2302" stroke="#E4EAF0"/>
+<text x="2030" y="1737" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 修订并保留题集版本()</text>
 </g>
 <g data-class="EvalRun"><title>评测运行</title>
-<rect x="1650" y="1401" width="300" height="226" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="1651" y="1402" width="298" height="46" rx="7" fill="#FAEFF4" stroke="none"/>
-<rect x="1651" y="1433" width="298" height="15" rx="0" fill="#FAEFF4" stroke="none"/>
-<text x="1666" y="1431" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">评测运行</text>
-<text x="1664" y="1472" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">运行ID及时间 : 标识与时间</text>
-<text x="1664" y="1495" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">题集版本 : 标识</text>
-<text x="1664" y="1518" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">逐题结果 : 结果集合</text>
-<text x="1664" y="1541" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">命中率/引用准确率/拒答准确率 : 数值</text>
-<path d="M1664 1556 H1936" stroke="#E4EAF0"/>
-<text x="1664" y="1576" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 保存结果()</text>
-<text x="1664" y="1599" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 比较两次运行(另一次)</text>
+<rect x="1650" y="1539" width="300" height="226" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="1651" y="1540" width="298" height="46" rx="7" fill="#FAEFF4" stroke="none"/>
+<rect x="1651" y="1571" width="298" height="15" rx="0" fill="#FAEFF4" stroke="none"/>
+<text x="1666" y="1569" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">评测运行</text>
+<text x="1664" y="1610" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">运行ID及时间 : 标识与时间</text>
+<text x="1664" y="1633" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">题集版本 : 标识</text>
+<text x="1664" y="1656" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">逐题结果 : 结果集合</text>
+<text x="1664" y="1679" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">命中率/引用准确率/拒答准确率 : 数值</text>
+<path d="M1664 1694 H1936" stroke="#E4EAF0"/>
+<text x="1664" y="1714" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 保存结果()</text>
+<text x="1664" y="1737" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 比较两次运行(另一次)</text>
 </g>
 <g data-class="Moderation"><title>敏感复核单</title>
-<rect x="2016" y="1711" width="300" height="203" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
-<rect x="2017" y="1712" width="298" height="46" rx="7" fill="#FAEFF4" stroke="none"/>
-<rect x="2017" y="1743" width="298" height="15" rx="0" fill="#FAEFF4" stroke="none"/>
-<text x="2032" y="1741" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">敏感复核单</text>
-<text x="2304" y="1740" font-size="10" fill="#A34D72" font-weight="700" text-anchor="end" class="">C07</text>
-<text x="2030" y="1782" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">拦截原因及受限内容 : 文本</text>
-<text x="2030" y="1805" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">处理人ID及时间 : 标识与时间[0..1]</text>
-<text x="2030" y="1828" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">处理状态及结果 : 文本</text>
-<path d="M2030 1843 H2302" stroke="#E4EAF0"/>
-<text x="2030" y="1863" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 拦截待复核()</text>
-<text x="2030" y="1886" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 记录人工处理()</text>
+<rect x="2016" y="1849" width="300" height="203" rx="8" fill="#FFFFFF" stroke="#CAD6E2"/>
+<rect x="2017" y="1850" width="298" height="46" rx="7" fill="#FAEFF4" stroke="none"/>
+<rect x="2017" y="1881" width="298" height="15" rx="0" fill="#FAEFF4" stroke="none"/>
+<text x="2032" y="1879" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="name">敏感复核单</text>
+<text x="2304" y="1878" font-size="10" fill="#A34D72" font-weight="700" text-anchor="end" class="">C07</text>
+<text x="2030" y="1920" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">拦截原因及受限内容 : 文本</text>
+<text x="2030" y="1943" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">处理人ID及时间 : 标识与时间[0..1]</text>
+<text x="2030" y="1966" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="member">处理状态及结果 : 文本</text>
+<path d="M2030 1981 H2302" stroke="#E4EAF0"/>
+<text x="2030" y="2001" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 拦截待复核()</text>
+<text x="2030" y="2024" font-size="15" fill="#475569" font-weight="400" text-anchor="start" class="operation">+ 记录人工处理()</text>
 </g>
-<text x="1270" y="992" font-size="16" fill="#315978" font-weight="700" text-anchor="start" class="">发布约束</text>
-<text x="1270" y="1030" font-size="14" fill="#475569" font-weight="400" text-anchor="start" class="">同 URL 未变：沿用原版本</text>
-<text x="1270" y="1059" font-size="14" fill="#475569" font-weight="400" text-anchor="start" class="">改址待审：新旧地点均待核实</text>
-<text x="1270" y="1088" font-size="14" fill="#475569" font-weight="400" text-anchor="start" class="">审核通过：切换唯一当前版本</text>
-<text x="2002" y="992" font-size="16" fill="#315978" font-weight="700" text-anchor="start" class="">回答约束</text>
-<text x="2002" y="1030" font-size="14" fill="#475569" font-weight="400" text-anchor="start" class="">有证据的事项逐项附引用</text>
-<text x="2002" y="1059" font-size="14" fill="#475569" font-weight="400" text-anchor="start" class="">缺证据的字段单独说明</text>
-<text x="2002" y="1088" font-size="14" fill="#475569" font-weight="400" text-anchor="start" class="">全无证据且无待核实状态才拒答</text>
-<rect x="48" y="1978" width="2304" height="312" rx="14" fill="#FFFFFF" stroke="#DCE4ED"/>
-<text x="76" y="2017" font-size="21" fill="#172B40" font-weight="700" text-anchor="start" class="">跨模块关联</text>
-<text x="260" y="2016" font-size="14" fill="#475569" font-weight="400" text-anchor="start" class="">按 C 编号回指类标题；多重性与依赖均保留在此</text>
+<text x="1270" y="1061" font-size="16" fill="#315978" font-weight="700" text-anchor="start" class="">发布约束</text>
+<text x="1270" y="1099" font-size="14" fill="#475569" font-weight="400" text-anchor="start" class="">同 URL 未变：沿用原版本</text>
+<text x="1270" y="1128" font-size="14" fill="#475569" font-weight="400" text-anchor="start" class="">改址待审：新旧地点均待核实</text>
+<text x="1270" y="1157" font-size="14" fill="#475569" font-weight="400" text-anchor="start" class="">审核通过：切换唯一当前版本</text>
+<text x="2002" y="1061" font-size="16" fill="#315978" font-weight="700" text-anchor="start" class="">回答约束</text>
+<text x="2002" y="1099" font-size="14" fill="#475569" font-weight="400" text-anchor="start" class="">有证据的事项逐项附引用</text>
+<text x="2002" y="1128" font-size="14" fill="#475569" font-weight="400" text-anchor="start" class="">缺证据的字段单独说明</text>
+<text x="2002" y="1157" font-size="14" fill="#475569" font-weight="400" text-anchor="start" class="">全无证据且无待核实状态才拒答</text>
+<rect x="48" y="2139" width="2304" height="312" rx="14" fill="#FFFFFF" stroke="#DCE4ED"/>
+<text x="76" y="2178" font-size="21" fill="#172B40" font-weight="700" text-anchor="start" class="">跨模块关联</text>
+<text x="260" y="2177" font-size="14" fill="#475569" font-weight="400" text-anchor="start" class="">按 C 编号回指类标题；多重性与依赖均保留在此</text>
 <g data-relation="15" data-from="Citation" data-to="Chunk">
-<rect x="76" y="2039" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
-<text x="98" y="2056" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C01</text>
-<text x="136" y="2057" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">引用 0..*  →  1 文档片段</text>
-<text x="681" y="2057" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">支持事实的原文</text>
+<rect x="76" y="2200" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
+<text x="98" y="2217" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C01</text>
+<text x="136" y="2218" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">引用 0..*  →  1 文档片段（切片）</text>
+<text x="681" y="2218" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">支持事实的原文</text>
 </g>
 <g data-relation="16" data-from="Citation" data-to="Version">
-<rect x="76" y="2085" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
-<text x="98" y="2102" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C02</text>
-<text x="136" y="2103" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">引用   ⇢   条目版本</text>
-<text x="681" y="2103" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">经片段所属版本追溯</text>
+<rect x="76" y="2246" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
+<text x="98" y="2263" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C02</text>
+<text x="136" y="2264" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">引用   ⇢   条目版本</text>
+<text x="681" y="2264" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">经片段所属版本追溯</text>
 </g>
 <g data-relation="19" data-from="Correction" data-to="Entry">
-<rect x="76" y="2131" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
-<text x="98" y="2148" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C03</text>
-<text x="136" y="2149" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">纠错单 0..*  —  0..* 知识条目</text>
-<text x="681" y="2149" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">关联引用条目</text>
+<rect x="76" y="2292" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
+<text x="98" y="2309" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C03</text>
+<text x="136" y="2310" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">纠错单 0..*  —  0..* 知识条目</text>
+<text x="681" y="2310" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">关联引用条目</text>
 </g>
 <g data-relation="22" data-from="Event" data-to="Entry">
-<rect x="76" y="2177" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
-<text x="98" y="2194" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C04</text>
-<text x="136" y="2195" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">活动 0..1  —  1 知识条目</text>
-<text x="681" y="2195" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">发布为知识条目</text>
+<rect x="76" y="2338" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
+<text x="98" y="2355" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C04</text>
+<text x="136" y="2356" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">活动 0..1  —  1 知识条目</text>
+<text x="681" y="2356" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">发布为知识条目</text>
 </g>
 <g data-relation="25" data-from="Metrics" data-to="Turn">
-<rect x="76" y="2223" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
-<text x="98" y="2240" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C05</text>
-<text x="136" y="2241" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">质量统计   ⇢   问答轮次</text>
-<text x="681" y="2241" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">汇总问题与回答</text>
+<rect x="76" y="2384" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
+<text x="98" y="2401" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C05</text>
+<text x="136" y="2402" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">质量统计   ⇢   问答轮次</text>
+<text x="681" y="2402" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">汇总问题与回答</text>
 </g>
 <g data-relation="26" data-from="Metrics" data-to="Feedback">
-<rect x="1206" y="2039" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
-<text x="1228" y="2056" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C06</text>
-<text x="1266" y="2057" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">质量统计   ⇢   反馈</text>
-<text x="1811" y="2057" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">汇总反馈</text>
+<rect x="1206" y="2200" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
+<text x="1228" y="2217" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C06</text>
+<text x="1266" y="2218" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">质量统计   ⇢   反馈</text>
+<text x="1811" y="2218" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">汇总反馈</text>
 </g>
 <g data-relation="28" data-from="Turn" data-to="Moderation">
-<rect x="1206" y="2085" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
-<text x="1228" y="2102" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C07</text>
-<text x="1266" y="2103" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">问答轮次 1  —  0..* 敏感复核单</text>
-<text x="1811" y="2103" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">输出前拦截</text>
+<rect x="1206" y="2246" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
+<text x="1228" y="2263" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C07</text>
+<text x="1266" y="2264" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">问答轮次 1  —  0..* 敏感复核单</text>
+<text x="1811" y="2264" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">输出前拦截</text>
 </g>
 <g data-relation="29" data-from="User" data-to="Conversation">
-<rect x="1206" y="2131" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
-<text x="1228" y="2148" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C08</text>
-<text x="1266" y="2149" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">用户 1  —  0..* 问答会话</text>
-<text x="1811" y="2149" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">会话所有者</text>
+<rect x="1206" y="2292" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
+<text x="1228" y="2309" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C08</text>
+<text x="1266" y="2310" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">用户 1  —  0..* 问答会话</text>
+<text x="1811" y="2310" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">会话所有者</text>
 </g>
 <g data-relation="30" data-from="User" data-to="Event">
-<rect x="1206" y="2177" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
-<text x="1228" y="2194" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C09</text>
-<text x="1266" y="2195" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">用户 1  —  0..* 活动</text>
-<text x="1811" y="2195" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">组织者（资源归属）</text>
+<rect x="1206" y="2338" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
+<text x="1228" y="2355" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C09</text>
+<text x="1266" y="2356" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">用户 1  —  0..* 活动</text>
+<text x="1811" y="2356" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">组织者（资源归属）</text>
 </g>
 <g data-relation="31" data-from="User" data-to="Subscription">
-<rect x="1206" y="2223" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
-<text x="1228" y="2240" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C10</text>
-<text x="1266" y="2241" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">用户 1  —  0..* 订阅</text>
-<text x="1811" y="2241" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">订阅者</text>
+<rect x="1206" y="2384" width="45" height="24" rx="5" fill="#EFF4FA" stroke="none"/>
+<text x="1228" y="2401" font-size="11" fill="#315978" font-weight="700" text-anchor="middle" class="">C10</text>
+<text x="1266" y="2402" font-size="15" fill="#243C53" font-weight="700" text-anchor="start" class="">用户 1  —  0..* 订阅</text>
+<text x="1811" y="2402" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">订阅者</text>
 </g>
-<text x="48" y="2330" font-size="14" fill="#475569" font-weight="400" text-anchor="start" class="">实心菱形：组成关系    实线：对象关联    →：定向关联    ⇢：派生追溯 / 使用    0..1：可缺省    0..*：可多个</text>
-<text x="48" y="2361" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">AI 辅助：Codex / pstack architect  ·  人工审定待 PR Review  ·  完整模型与关系文字以 AnalysisClasses.puml 为准</text>
+<text x="48" y="2491" font-size="14" fill="#475569" font-weight="400" text-anchor="start" class="">实心菱形：组成关系    实线：对象关联    →：定向关联    ⇢：派生追溯 / 使用    0..1：可缺省    0..*：可多个</text>
+<text x="48" y="2522" font-size="13" fill="#64748B" font-weight="400" text-anchor="start" class="">AI 辅助：Codex / pstack architect（v0.1）、Claude Code（v1.0）  ·  人工审定：范羽（2026-12-10）  ·  完整模型与关系文字以 AnalysisClasses.puml 为准</text>
 </svg>

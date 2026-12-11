@@ -1,6 +1,7 @@
 """Render the PlantUML model as a fixed-layout SVG using only the Python standard library.
 
-AI-assisted: Codex. Human review is pending; see the companion modeling document.
+AI-assisted: v0.1 by Codex; v1.0 revision by Claude Code. Human review: 范羽 (2026-12-10).
+See docs/03-需求分析/分析类图-v1.0.md.
 """
 
 from __future__ import annotations
@@ -130,9 +131,9 @@ def main():
         out.append(f'<text x="{x}" y="{y}" font-size="{size}" fill="{fill}" font-weight="{weight}" text-anchor="{anchor}" class="{css}">{escape(value)}</text>')
 
     label(48, 64, "校园助手 / 分析类图", 34, "#12283D", 700)
-    label(48, 101, "SRS v1.0  ·  业务对象、职责与多重性  ·  第 12 周评审稿", 17)
+    label(48, 101, "SRS v1.0  ·  业务对象、职责与多重性  ·  第 13 周定稿", 17)
     label(2352, 65, "28 CLASSES / 05 MODULES", 17, "#315978", 700, "end")
-    label(2352, 100, "v0.1  /  2026.12.02", 15, "#64748B", 400, "end")
+    label(2352, 100, "v1.0  /  2026.12.10", 15, "#64748B", 400, "end")
 
     for x, y, w, h, accent, tint, num, title, subtitle in layouts:
         rect(x, y, w, h, "#FFFFFF", "#DCE4ED", 14)
@@ -248,7 +249,7 @@ def main():
         label(x + 605, y, e["label"], 13, "#64748B")
         out.append('</g>')
     label(48, table_y + 352, "实心菱形：组成关系    实线：对象关联    →：定向关联    ⇢：派生追溯 / 使用    0..1：可缺省    0..*：可多个", 14)
-    label(48, table_y + 383, "AI 辅助：Codex / pstack architect  ·  人工审定待 PR Review  ·  完整模型与关系文字以 AnalysisClasses.puml 为准", 13, "#64748B")
+    label(48, table_y + 383, "AI 辅助：Codex / pstack architect（v0.1）、Claude Code（v1.0）  ·  人工审定：范羽（2026-12-10）  ·  完整模型与关系文字以 AnalysisClasses.puml 为准", 13, "#64748B")
     out.append('</svg>')
     OUTPUT.write_text('\n'.join(out) + '\n', encoding='utf-8')
     print(f'Rendered {len(classes)} classes, {len(edges)} relationships ({len(cross)} cross-module), {WIDTH} x {height}.')
