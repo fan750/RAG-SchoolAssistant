@@ -73,6 +73,12 @@ PublicationFailed ==
     /\ phase \in {"FirstReview", "ChangePending"}
     /\ UNCHANGED vars
 
+\* Rejecting a pending new version is intentionally not modeled. The modeling
+\* guide leaves "when does the old location become confirmable again after an
+\* administrator rejects the pending version" as an open rule. Adding a
+\* RejectPendingVersion transition here would invent that rule; ChangePending
+\* therefore persists until publish, expire, or withdraw.
+
 \* Expire abstracts "validity earlier than today; daily job has run" (AC-10a).
 Expire ==
     /\ phase \in Live
@@ -145,6 +151,13 @@ PublishedVersionIsUniqueAndLatest ==
 RemovedContentIsNotDefaultEvidence ==
     phase \in {"Expired", "Withdrawn"} =>
         indexed = {} /\ answerPlace = 0 /\ ~answerTime
+
+\* AC-10b/AC-13c: expired and withdrawn entries keep a status notice that the
+\* read side can show on an explicit historical query. This model checks the
+\* retained status flag, not the UI prompt or the historical-query path.
+ExpiredOrWithdrawnHasNotice ==
+    /\ (phase = "Expired" => notice = "Expired")
+    /\ (phase = "Withdrawn" => notice = "Withdrawn")
 
 AllVersionsAndSnapshotsRetained ==
     /\ versions = 1..(IF pending = 0 THEN current ELSE pending)
