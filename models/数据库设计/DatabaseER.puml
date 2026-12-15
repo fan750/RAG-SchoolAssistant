@@ -1,0 +1,396 @@
+@startuml
+!pragma layout smetana
+skinparam shadowing false
+skinparam linetype ortho
+skinparam defaultFontName "Microsoft YaHei"
+
+package "01 账号与权限 DES-01" as G_AUTH {
+  entity "users" as users {
+    * id : UUID <<PK>>
+    --
+    * campus_uid_hash : VARCHAR(128) <<UQ>>
+    * display_name : VARCHAR(64)
+    * status : VARCHAR(16)
+    * created_at : TIMESTAMPTZ
+  }
+
+  entity "roles" as roles {
+    * code : VARCHAR(32) <<PK>>
+    --
+    * name : VARCHAR(64)
+    * permissions_json : JSONB
+  }
+
+  entity "user_roles" as user_roles {
+    * user_id : UUID <<PK,FK>>
+    * role_code : VARCHAR(32) <<PK,FK>>
+    --
+    * assigned_at : TIMESTAMPTZ
+  }
+
+  entity "app_sessions" as app_sessions {
+    * id : UUID <<PK>>
+    --
+    * user_id : UUID <<FK>>
+    * expires_at : TIMESTAMPTZ
+    redirect_path : TEXT
+    revoked_at : TIMESTAMPTZ
+  }
+
+  entity "audit_logs" as audit_logs {
+    * id : UUID <<PK>>
+    --
+    * actor_user_id : UUID <<FK>>
+    * target_type : VARCHAR(32)
+    * target_id : VARCHAR(64)
+    * action : VARCHAR(32)
+    * summary_json : JSONB
+    * created_at : TIMESTAMPTZ
+  }
+}
+
+package "02 知识采集与发布 DES-02 / DES-03" as G_KNOWLEDGE {
+  entity "crawl_sources" as crawl_sources {
+    * id : UUID <<PK>>
+    --
+    * name : VARCHAR(128)
+    * list_url : TEXT <<UQ>>
+    * interval_minutes : INT
+    * request_delay_ms : INT
+    last_succeeded_at : TIMESTAMPTZ
+    * consecutive_failures : INT
+  }
+
+  entity "crawl_runs" as crawl_runs {
+    * id : UUID <<PK>>
+    --
+    * source_id : UUID <<FK>>
+    * status : VARCHAR(16)
+    * started_at : TIMESTAMPTZ
+    finished_at : TIMESTAMPTZ
+    * retry_count : INT
+    failure_reason : TEXT
+  }
+
+  entity "crawl_run_versions" as crawl_run_versions {
+    * crawl_run_id : UUID <<PK,FK>>
+    * version_id : UUID <<PK,FK>>
+    --
+    * outcome : VARCHAR(16)
+  }
+
+  entity "import_tasks" as import_tasks {
+    * id : UUID <<PK>>
+    --
+    * operator_user_id : UUID <<FK>>
+    version_id : UUID <<FK>>
+    * file_name : VARCHAR(255)
+    * content_hash : CHAR(64)
+    * status : VARCHAR(24)
+    failure_reason : TEXT
+  }
+
+  entity "knowledge_entries" as knowledge_entries {
+    * id : UUID <<PK>>
+    --
+    * source_url : TEXT <<UQ>>
+    * scene : VARCHAR(32)
+    * visibility : VARCHAR(16)
+    * publish_status : VARCHAR(24)
+    current_version_id : UUID <<FK>>
+    * pending_fields : JSONB
+    valid_until : TIMESTAMPTZ
+  }
+
+  entity "entry_versions" as entry_versions {
+    * id : UUID <<PK>>
+    --
+    * entry_id : UUID <<FK>>
+    * version_no : INT
+    * content_fingerprint : CHAR(64)
+    * title : VARCHAR(255)
+    publisher_unit : VARCHAR(128)
+    * review_status : VARCHAR(24)
+    * index_status : VARCHAR(24)
+    * structured_fields : JSONB
+  }
+
+  entity "source_snapshots" as source_snapshots {
+    * id : UUID <<PK>>
+    --
+    * version_id : UUID <<FK>>
+    * source_url : TEXT
+    * media_type : VARCHAR(64)
+    * storage_uri : TEXT
+    * captured_at : TIMESTAMPTZ
+  }
+
+  entity "poster_extractions" as poster_extractions {
+    * id : UUID <<PK>>
+    --
+    * version_id : UUID <<FK>>
+    * snapshot_id : UUID <<FK>>
+    * extracted_fields : JSONB
+    * field_confidences : JSONB
+    confirmed_fields : JSONB
+    * status : VARCHAR(24)
+  }
+
+  entity "document_chunks" as document_chunks {
+    * id : UUID <<PK>>
+    --
+    * version_id : UUID <<FK>>
+    * chunk_index : INT
+    * chunk_text : TEXT
+    locator : VARCHAR(128)
+    table_payload : JSONB
+    search_tsv : TSVECTOR
+    embedding : VECTOR(1536)
+  }
+
+  entity "review_records" as review_records {
+    * id : UUID <<PK>>
+    --
+    * version_id : UUID <<FK>>
+    * reviewer_user_id : UUID <<FK>>
+    * decision : VARCHAR(16)
+    comment : TEXT
+    * reviewed_at : TIMESTAMPTZ
+  }
+}
+
+package "03 智能问答 DES-05 / DES-06" as G_QA {
+  entity "qa_conversations" as qa_conversations {
+    * id : UUID <<PK>>
+    --
+    * owner_user_id : UUID <<FK>>
+    scene_filter : VARCHAR(32)
+    * created_at : TIMESTAMPTZ
+    deleted_at : TIMESTAMPTZ
+  }
+
+  entity "qa_turns" as qa_turns {
+    * id : UUID <<PK>>
+    --
+    * conversation_id : UUID <<FK>>
+    * turn_index : INT
+    * sanitized_question : TEXT
+    rewritten_query : TEXT
+    * verification_status : VARCHAR(24)
+    * repair_count : SMALLINT
+    * received_at : TIMESTAMPTZ
+    llm_called_at : TIMESTAMPTZ
+    llm_responded_at : TIMESTAMPTZ
+    completed_at : TIMESTAMPTZ
+  }
+
+  entity "qa_answers" as qa_answers {
+    * id : UUID <<PK>>
+    --
+    * turn_id : UUID <<UQ,FK>>
+    * result_type : VARCHAR(32)
+    * confirmed_facts : JSONB
+    * unconfirmed_items : JSONB
+    * pending_notices : JSONB
+    help_entry_url : TEXT
+  }
+
+  entity "answer_citations" as answer_citations {
+    * id : UUID <<PK>>
+    --
+    * answer_id : UUID <<FK>>
+    * chunk_id : UUID <<FK>>
+    * fact_key : VARCHAR(64)
+    * excerpt : VARCHAR(200)
+    * source_locator : VARCHAR(128)
+  }
+
+  entity "answer_feedbacks" as answer_feedbacks {
+    * id : UUID <<PK>>
+    --
+    * answer_id : UUID <<FK>>
+    * user_id : UUID <<FK>>
+    * helpful : BOOLEAN
+    * updated_at : TIMESTAMPTZ
+  }
+
+  entity "correction_reports" as correction_reports {
+    * id : UUID <<PK>>
+    --
+    * answer_id : UUID <<FK>>
+    * reporter_user_id : UUID <<FK>>
+    * report_type : VARCHAR(32)
+    * description : TEXT
+    * status : VARCHAR(24)
+    handler_user_id : UUID <<FK>>
+    resolution : TEXT
+  }
+
+  entity "correction_report_entries" as correction_report_entries {
+    * correction_id : UUID <<PK,FK>>
+    * entry_id : UUID <<PK,FK>>
+  }
+
+  entity "consultation_tickets" as consultation_tickets {
+    * id : UUID <<PK>>
+    --
+    * turn_id : UUID <<FK>>
+    * submitter_user_id : UUID <<FK>>
+    * status : VARCHAR(24)
+    related_entry_ids : JSONB
+    handler_user_id : UUID <<FK>>
+    reply_text : TEXT
+  }
+}
+
+package "04 活动服务 DES-07" as G_EVENTS {
+  entity "venues" as venues {
+    * id : UUID <<PK>>
+    --
+    * name : VARCHAR(128)
+    * campus : VARCHAR(32)
+    * address : VARCHAR(255)
+    latitude : NUMERIC(9,6)
+    longitude : NUMERIC(9,6)
+  }
+
+  entity "campus_events" as campus_events {
+    * id : UUID <<PK>>
+    --
+    * organizer_user_id : UUID <<FK>>
+    venue_id : UUID <<FK>>
+    * knowledge_entry_id : UUID <<UQ,FK>>
+    * title : VARCHAR(255)
+    * event_type : VARCHAR(32)
+    * starts_at : TIMESTAMPTZ
+    * valid_until : TIMESTAMPTZ
+    * location_text : VARCHAR(255)
+    registration_url : TEXT
+  }
+
+  entity "event_subscriptions" as event_subscriptions {
+    * id : UUID <<PK>>
+    --
+    * user_id : UUID <<FK>>
+    * event_id : UUID <<FK>>
+    * status : VARCHAR(16)
+    * created_at : TIMESTAMPTZ
+  }
+
+  entity "subscription_notifications" as subscription_notifications {
+    * id : UUID <<PK>>
+    --
+    * subscription_id : UUID <<FK>>
+    * trigger_reason : VARCHAR(16)
+    * delivery_status : VARCHAR(16)
+    * retry_count : SMALLINT
+    sent_at : TIMESTAMPTZ
+  }
+}
+
+package "05 运营与评测 DES-08" as G_OPS {
+  entity "daily_quality_metrics" as daily_quality_metrics {
+    * id : UUID <<PK>>
+    --
+    * period_type : VARCHAR(16)
+    * period_date : DATE
+    * scene : VARCHAR(32)
+    * question_count : INT
+    * refusal_rate : NUMERIC(5,4)
+    * citation_coverage : NUMERIC(5,4)
+    * helpful_rate : NUMERIC(5,4)
+    * top_unanswered : JSONB
+    * refreshed_at : TIMESTAMPTZ
+  }
+
+  entity "eval_cases" as eval_cases {
+    * id : UUID <<PK>>
+    --
+    * dataset_version : VARCHAR(32)
+    * case_key : VARCHAR(64)
+    * question : TEXT
+    * expected_facts : JSONB
+    * expected_unconfirmed : JSONB
+    * expect_refusal : BOOLEAN
+  }
+
+  entity "eval_runs" as eval_runs {
+    * id : UUID <<PK>>
+    --
+    * dataset_version : VARCHAR(32)
+    * triggered_by_user_id : UUID <<FK>>
+    * hit_rate : NUMERIC(5,4)
+    * citation_accuracy : NUMERIC(5,4)
+    * refusal_accuracy : NUMERIC(5,4)
+    * executed_at : TIMESTAMPTZ
+  }
+
+  entity "eval_run_results" as eval_run_results {
+    * eval_run_id : UUID <<PK,FK>>
+    * eval_case_id : UUID <<PK,FK>>
+    --
+    turn_id : UUID <<FK>>
+    * passed : BOOLEAN
+    * detail_json : JSONB
+  }
+
+  entity "moderation_tickets" as moderation_tickets {
+    * id : UUID <<PK>>
+    --
+    * turn_id : UUID <<FK>>
+    * block_reason : VARCHAR(64)
+    * restricted_content : TEXT
+    * status : VARCHAR(24)
+    handler_user_id : UUID <<FK>>
+    handled_at : TIMESTAMPTZ
+    resolution : TEXT
+  }
+}
+
+users ||--o{ user_roles : E01
+roles ||--o{ user_roles : E02
+users ||--o{ app_sessions : E03
+users ||--o{ audit_logs : E04
+
+crawl_sources ||--o{ crawl_runs : E05
+crawl_runs ||--o{ crawl_run_versions : E06
+entry_versions ||--o{ crawl_run_versions : E07
+users ||--o{ import_tasks : E08
+entry_versions |o--o{ import_tasks : E09
+knowledge_entries ||--|{ entry_versions : E10
+knowledge_entries |o--o| entry_versions : E11_current
+entry_versions ||--|{ source_snapshots : E12
+entry_versions ||--o{ poster_extractions : E13
+source_snapshots ||--o{ poster_extractions : E14
+entry_versions ||--o{ document_chunks : E15
+entry_versions ||--o{ review_records : E16
+users ||--o{ review_records : E17
+
+users ||--o{ qa_conversations : E18
+qa_conversations ||--o{ qa_turns : E19
+qa_turns ||--o| qa_answers : E20
+qa_answers ||--o{ answer_citations : E21
+document_chunks ||--o{ answer_citations : E22_C01_3NF
+qa_answers ||--o{ answer_feedbacks : E23
+users ||--o{ answer_feedbacks : E24
+qa_answers ||--o{ correction_reports : E25
+users ||--o{ correction_reports : E26
+correction_reports ||--o{ correction_report_entries : E27
+knowledge_entries ||--o{ correction_report_entries : E28_C03
+qa_turns ||--o{ consultation_tickets : E29
+users ||--o{ consultation_tickets : E30
+
+users ||--o{ campus_events : E31_C09
+venues |o--o{ campus_events : E32
+knowledge_entries ||--o| campus_events : E33_C04
+campus_events ||--o{ event_subscriptions : E34
+users ||--o{ event_subscriptions : E35_C10
+event_subscriptions ||--o{ subscription_notifications : E36
+
+users ||--o{ eval_runs : E37
+eval_runs ||--o{ eval_run_results : E38
+eval_cases ||--o{ eval_run_results : E39
+qa_turns |o--o{ eval_run_results : E40
+qa_turns ||--o{ moderation_tickets : E41_C07
+
+@enduml
