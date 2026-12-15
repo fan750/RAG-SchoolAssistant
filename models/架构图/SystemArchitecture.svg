@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- source: SystemArchitecture.puml sha256: ad140275abbbff6f2503872873432b037af4c70a7dd867e64b0a6f1f53a06142 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1960" height="1718" viewBox="0 0 1960 1718" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif">
+  <rect x="0" y="0" width="1960" height="1718" fill="#F8FAFC"/>
+  <text x="40" y="52" font-size="30" font-weight="700" fill="#0F172A">同济校园信息与问答系统 · 总体体系结构图（v0.1 草稿）</text>
+  <text x="40" y="82" font-size="15" fill="#475569">图源：models/架构图/SystemArchitecture.puml · 风格：模块化单体 · 组件 21 个 · 交互链路 36 条 · 虚线框为后续增量预留</text>
+  <rect x="40" y="110" width="1880" height="170" rx="12" fill="#EDF4FD" stroke="#2563A6" stroke-width="2"/>
+  <rect x="58" y="124" width="36" height="28" rx="6" fill="#2563A6"/>
+  <text x="76" y="143" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">01</text>
+  <text x="106" y="144" font-size="19" font-weight="700" fill="#0F172A">客户端层 DES-09</text>
+  <text x="400" y="143" font-size="14" fill="#334155">Vue 3 + TypeScript 响应式 Web，按角色划分四个路由入口</text>
+  <rect x="64.0" y="172.0" width="440.0" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="76.0" y="184.0" width="40" height="20" rx="4" fill="#2563A6"/>
+  <text x="96.0" y="198.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MOD</text>
+  <text x="126.0" y="200.0" font-size="15" font-weight="700" fill="#0F172A">公开校园信息页</text>
+  <text x="78.0" y="230.0" font-size="13" fill="#475569">/portal · UC-02</text>
+  <rect x="528.0" y="172.0" width="440.0" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="540.0" y="184.0" width="40" height="20" rx="4" fill="#2563A6"/>
+  <text x="560.0" y="198.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MOD</text>
+  <text x="590.0" y="200.0" font-size="15" font-weight="700" fill="#0F172A">校园问答工作台</text>
+  <text x="542.0" y="230.0" font-size="13" fill="#475569">/chat · UC-04/11/12/13/14/15/16</text>
+  <rect x="992.0" y="172.0" width="440.0" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="1004.0" y="184.0" width="40" height="20" rx="4" fill="#2563A6"/>
+  <text x="1024.0" y="198.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MOD</text>
+  <text x="1054.0" y="200.0" font-size="15" font-weight="700" fill="#0F172A">活动发布工作台</text>
+  <text x="1006.0" y="230.0" font-size="13" fill="#475569">/organizer · UC-05/17/18/19</text>
+  <rect x="1456.0" y="172.0" width="440.0" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="1468.0" y="184.0" width="40" height="20" rx="4" fill="#2563A6"/>
+  <text x="1488.0" y="198.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MOD</text>
+  <text x="1518.0" y="200.0" font-size="15" font-weight="700" fill="#0F172A">知识治理与运营后台</text>
+  <text x="1470.0" y="230.0" font-size="13" fill="#475569">/admin · UC-03/07/09/10/20/21/22/23/24</text>
+  <line x1="980.0" y1="280" x2="980.0" y2="301" stroke="#64748B" stroke-width="2.2"/>
+  <polygon points="974.0,299 986.0,299 980.0,306" fill="#64748B"/>
+  <rect x="40" y="306" width="1880" height="170" rx="12" fill="#F3EFF9" stroke="#7355A2" stroke-width="2"/>
+  <rect x="58" y="320" width="36" height="28" rx="6" fill="#7355A2"/>
+  <text x="76" y="339" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">02</text>
+  <text x="106" y="340" font-size="19" font-weight="700" fill="#0F172A">接入与守卫层</text>
+  <text x="400" y="339" font-size="14" fill="#334155">FastAPI /api/v1 REST 与 SSE 统一入口，G0 中间件集中执行会话、RBAC、归属与脱敏校验</text>
+  <rect x="64.0" y="368.0" width="904.0" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="76.0" y="380.0" width="40" height="20" rx="4" fill="#7355A2"/>
+  <text x="96.0" y="394.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MOD</text>
+  <text x="126.0" y="396.0" font-size="15" font-weight="700" fill="#0F172A">API 入口</text>
+  <text x="78.0" y="426.0" font-size="13" fill="#475569">REST /api/v1 + SSE 流式输出</text>
+  <rect x="992.0" y="368.0" width="904.0" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="1004.0" y="380.0" width="40" height="20" rx="4" fill="#7355A2"/>
+  <text x="1024.0" y="394.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MOD</text>
+  <text x="1054.0" y="396.0" font-size="15" font-weight="700" fill="#0F172A">G0 权限与审计守卫</text>
+  <text x="1006.0" y="426.0" font-size="13" fill="#475569">401 未登录 / 403 越权 / 404 他人会话 / 脱敏</text>
+  <line x1="980.0" y1="476" x2="980.0" y2="497" stroke="#64748B" stroke-width="2.2"/>
+  <polygon points="974.0,495 986.0,495 980.0,502" fill="#64748B"/>
+  <rect x="40" y="502" width="1880" height="378" rx="12" fill="#EAF6F1" stroke="#16816A" stroke-width="2"/>
+  <rect x="58" y="516" width="36" height="28" rx="6" fill="#16816A"/>
+  <text x="76" y="535" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">03</text>
+  <text x="106" y="536" font-size="19" font-weight="700" fill="#0F172A">模块化单体业务层 · FastAPI 进程</text>
+  <text x="400" y="535" font-size="14" fill="#334155">严格沿用第 13 周 5 个分析包边界，知识发布模块集中维护当前发布版本与事务一致性，DES-12 为后续增量预留</text>
+  <rect x="64.0" y="564.0" width="594.7" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="76.0" y="576.0" width="40" height="20" rx="4" fill="#16816A"/>
+  <text x="96.0" y="590.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MOD</text>
+  <text x="126.0" y="592.0" font-size="15" font-weight="700" fill="#0F172A">DES-01 账号与权限</text>
+  <text x="78.0" y="622.0" font-size="13" fill="#475569">auth · 4 类</text>
+  <rect x="682.7" y="564.0" width="594.7" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="694.7" y="576.0" width="40" height="20" rx="4" fill="#16816A"/>
+  <text x="714.7" y="590.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MOD</text>
+  <text x="744.7" y="592.0" font-size="15" font-weight="700" fill="#0F172A">DES-02 多源采集与导入</text>
+  <text x="696.7" y="622.0" font-size="13" fill="#475569">knowledge.ingest · 5 类</text>
+  <rect x="1301.3" y="564.0" width="594.7" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="1313.3" y="576.0" width="40" height="20" rx="4" fill="#16816A"/>
+  <text x="1333.3" y="590.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MOD</text>
+  <text x="1363.3" y="592.0" font-size="15" font-weight="700" fill="#0F172A">DES-03 版本治理与混合索引</text>
+  <text x="1315.3" y="622.0" font-size="13" fill="#475569">knowledge.publish · 4 类</text>
+  <rect x="64.0" y="668.0" width="594.7" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="76.0" y="680.0" width="40" height="20" rx="4" fill="#16816A"/>
+  <text x="96.0" y="694.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MOD</text>
+  <text x="126.0" y="696.0" font-size="15" font-weight="700" fill="#0F172A">DES-04 公开信息只读投影</text>
+  <text x="78.0" y="726.0" font-size="13" fill="#475569">public_portal · 只读视图</text>
+  <rect x="682.7" y="668.0" width="594.7" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="694.7" y="680.0" width="40" height="20" rx="4" fill="#16816A"/>
+  <text x="714.7" y="694.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MOD</text>
+  <text x="744.7" y="696.0" font-size="15" font-weight="700" fill="#0F172A">DES-05 问答编排与引用校验</text>
+  <text x="696.7" y="726.0" font-size="13" fill="#475569">qa.orchestrator · 4 类</text>
+  <rect x="1301.3" y="668.0" width="594.7" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="1313.3" y="680.0" width="40" height="20" rx="4" fill="#16816A"/>
+  <text x="1333.3" y="694.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MOD</text>
+  <text x="1363.3" y="696.0" font-size="15" font-weight="700" fill="#0F172A">DES-06 反馈纠错与咨询</text>
+  <text x="1315.3" y="726.0" font-size="13" fill="#475569">qa.feedback_support · 3 类</text>
+  <rect x="64.0" y="772.0" width="594.7" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="76.0" y="784.0" width="40" height="20" rx="4" fill="#16816A"/>
+  <text x="96.0" y="798.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MOD</text>
+  <text x="126.0" y="800.0" font-size="15" font-weight="700" fill="#0F172A">DES-07 活动场地与订阅通知</text>
+  <text x="78.0" y="830.0" font-size="13" fill="#475569">events · 4 类</text>
+  <rect x="682.7" y="772.0" width="594.7" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="694.7" y="784.0" width="40" height="20" rx="4" fill="#16816A"/>
+  <text x="714.7" y="798.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MOD</text>
+  <text x="744.7" y="800.0" font-size="15" font-weight="700" fill="#0F172A">DES-08 质量看板评测与复核</text>
+  <text x="696.7" y="830.0" font-size="13" fill="#475569">ops · 4 类</text>
+  <rect x="1301.3" y="772.0" width="594.7" height="84" rx="8" fill="#FFFBEB" stroke="#D97706" stroke-width="1.6" stroke-dasharray="7 5"/>
+  <rect x="1313.3" y="784.0" width="40" height="20" rx="4" fill="#D97706"/>
+  <text x="1333.3" y="798.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">FUT</text>
+  <text x="1363.3" y="800.0" font-size="15" font-weight="700" fill="#0F172A">DES-12 校园服务只读适配器</text>
+  <text x="1315.3" y="830.0" font-size="13" fill="#475569">campus_adapter · 后续增量预留</text>
+  <line x1="980.0" y1="880" x2="980.0" y2="901" stroke="#64748B" stroke-width="2.2"/>
+  <polygon points="974.0,899 986.0,899 980.0,906" fill="#64748B"/>
+  <rect x="40" y="906" width="1880" height="170" rx="12" fill="#FCF3E9" stroke="#B46B27" stroke-width="2"/>
+  <rect x="58" y="920" width="36" height="28" rx="6" fill="#B46B27"/>
+  <text x="76" y="939" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">04</text>
+  <text x="106" y="940" font-size="19" font-weight="700" fill="#0F172A">持久化层 DES-10</text>
+  <text x="400" y="939" font-size="14" fill="#334155">PostgreSQL 16 作为业务与版本权威状态源，对象或受管目录保存不可变原文快照</text>
+  <rect x="64.0" y="968.0" width="904.0" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="76.0" y="980.0" width="40" height="20" rx="4" fill="#B46B27"/>
+  <text x="96.0" y="994.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">DB</text>
+  <text x="126.0" y="996.0" font-size="15" font-weight="700" fill="#0F172A">PostgreSQL 16 + pgvector</text>
+  <text x="78.0" y="1026.0" font-size="13" fill="#475569">25 张三范式表 · FTS + 向量索引</text>
+  <rect x="992.0" y="968.0" width="904.0" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="1004.0" y="980.0" width="40" height="20" rx="4" fill="#B46B27"/>
+  <text x="1024.0" y="994.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">OBJ</text>
+  <text x="1054.0" y="996.0" font-size="15" font-weight="700" fill="#0F172A">原文快照存储</text>
+  <text x="1006.0" y="1026.0" font-size="13" fill="#475569">对象存储或受管目录 · HTML / PDF / 海报</text>
+  <line x1="980.0" y1="1076" x2="980.0" y2="1097" stroke="#64748B" stroke-width="2.2"/>
+  <polygon points="974.0,1095 986.0,1095 980.0,1102" fill="#64748B"/>
+  <rect x="40" y="1102" width="1880" height="170" rx="12" fill="#FAEFF4" stroke="#A34D72" stroke-width="2"/>
+  <rect x="58" y="1116" width="36" height="28" rx="6" fill="#A34D72"/>
+  <text x="76" y="1135" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">05</text>
+  <text x="106" y="1136" font-size="19" font-weight="700" fill="#0F172A">外部服务网关层 DES-11</text>
+  <text x="400" y="1135" font-size="14" fill="#334155">外部认证、模型与校内站点统一经接口适配与降级边界接入，密钥仅存于服务端环境变量</text>
+  <rect x="64.0" y="1164.0" width="440.0" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="76.0" y="1176.0" width="40" height="20" rx="4" fill="#A34D72"/>
+  <text x="96.0" y="1190.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MOD</text>
+  <text x="126.0" y="1192.0" font-size="15" font-weight="700" fill="#0F172A">统一身份认证网关</text>
+  <text x="78.0" y="1222.0" font-size="13" fill="#475569">OAuth2 / CAS 与 Mock 适配器</text>
+  <rect x="528.0" y="1164.0" width="440.0" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="540.0" y="1176.0" width="40" height="20" rx="4" fill="#A34D72"/>
+  <text x="560.0" y="1190.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MOD</text>
+  <text x="590.0" y="1192.0" font-size="15" font-weight="700" fill="#0F172A">模型服务网关</text>
+  <text x="542.0" y="1222.0" font-size="13" fill="#475569">LLM / 视觉 OCR / Embedding API</text>
+  <rect x="992.0" y="1164.0" width="440.0" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="1004.0" y="1176.0" width="40" height="20" rx="4" fill="#A34D72"/>
+  <text x="1024.0" y="1190.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MOD</text>
+  <text x="1054.0" y="1192.0" font-size="15" font-weight="700" fill="#0F172A">校内公开与基础设施网关</text>
+  <text x="1006.0" y="1222.0" font-size="13" fill="#475569">公开站点 / 校历 API / 地图 / 推送 / 定时调度</text>
+  <rect x="1456.0" y="1164.0" width="440.0" height="84" rx="8" fill="#FFFBEB" stroke="#D97706" stroke-width="1.6" stroke-dasharray="7 5"/>
+  <rect x="1468.0" y="1176.0" width="40" height="20" rx="4" fill="#D97706"/>
+  <text x="1488.0" y="1190.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">FUT</text>
+  <text x="1518.0" y="1192.0" font-size="15" font-weight="700" fill="#0F172A">tongji-cli 只读子进程</text>
+  <text x="1470.0" y="1222.0" font-size="13" fill="#475569">后续增量白名单 · 按用户隔离凭据</text>
+  <rect x="40" y="1298" width="1880" height="384" rx="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.6"/>
+  <text x="60" y="1330" font-size="17" font-weight="700" fill="#0F172A">模块交互与外部调用索引（完整对应 PlantUML 源文件中的 36 条连线，虚线表示后续增量预留）</text>
+  <text x="60.0" y="1358.0" font-size="12.5" fill="#334155">R01 公开浏览与校历请求 [WebPortal → ApiGateway]</text>
+  <text x="60.0" y="1384.0" font-size="12.5" fill="#334155">R02 会话问答与 SSE 流 [WebChat → ApiGateway]</text>
+  <text x="60.0" y="1410.0" font-size="12.5" fill="#334155">R03 活动发布与修改 [WebOrganizer → ApiGateway]</text>
+  <text x="60.0" y="1436.0" font-size="12.5" fill="#334155">R04 采集审核与运营管理 [WebAdmin → ApiGateway]</text>
+  <text x="60.0" y="1462.0" font-size="12.5" fill="#334155">R05 全流量会话与归属校验 [ApiGateway → GuardG0]</text>
+  <text x="60.0" y="1488.0" font-size="12.5" fill="#334155">R06 校验会话角色与写审计 [GuardG0 → ModAuth]</text>
+  <text x="60.0" y="1514.0" font-size="12.5" fill="#334155">R07 匿名只读放行 [GuardG0 → ModPublic]</text>
+  <text x="60.0" y="1540.0" font-size="12.5" fill="#334155">R08 登录后问答路由 [GuardG0 → ModQA]</text>
+  <text x="60.0" y="1566.0" font-size="12.5" fill="#334155">R09 反馈纠错与咨询路由 [GuardG0 → ModFeedback]</text>
+  <text x="60.0" y="1592.0" font-size="12.5" fill="#334155">R10 组织者归属检查后放行 [GuardG0 → ModEvents]</text>
+  <text x="60.0" y="1618.0" font-size="12.5" fill="#334155">R11 管理员采集与导入 [GuardG0 → ModIngest]</text>
+  <text x="60.0" y="1644.0" font-size="12.5" fill="#334155">R12 管理员审核与下架 [GuardG0 → ModPublish]</text>
+  <text x="673.3" y="1358.0" font-size="12.5" fill="#334155">R13 管理员看板评测与复核 [GuardG0 → ModOps]</text>
+  <text x="673.3" y="1384.0" font-size="12.5" fill="#B45309">R14 后续增量个人查询路由 [GuardG0 ⇢ ModCampus]</text>
+  <text x="673.3" y="1410.0" font-size="12.5" fill="#334155">R15 写入待审版本与标记待核实 [ModIngest → ModPublish]</text>
+  <text x="673.3" y="1436.0" font-size="12.5" fill="#334155">R16 读取当前发布版本与投影状态 [ModPublic → ModPublish]</text>
+  <text x="673.3" y="1462.0" font-size="12.5" fill="#334155">R17 仅检索当前已发布未过期切片 [ModQA → ModPublish]</text>
+  <text x="673.3" y="1488.0" font-size="12.5" fill="#334155">R18 直接发布条目并同步有效期 [ModEvents → ModPublish]</text>
+  <text x="673.3" y="1514.0" font-size="12.5" fill="#334155">R19 关联回答引用与轮次工单 [ModFeedback → ModQA]</text>
+  <text x="673.3" y="1540.0" font-size="12.5" fill="#334155">R20 汇总轮次指标执行评测与敏感拦截 [ModOps → ModQA]</text>
+  <text x="673.3" y="1566.0" font-size="12.5" fill="#334155">R21 读写用户角色会话与审计 [ModAuth → PgMain]</text>
+  <text x="673.3" y="1592.0" font-size="12.5" fill="#334155">R22 读写来源任务与海报抽取 [ModIngest → PgMain]</text>
+  <text x="673.3" y="1618.0" font-size="12.5" fill="#334155">R23 保存原始网页与海报快照 [ModIngest → ObjStore]</text>
+  <text x="673.3" y="1644.0" font-size="12.5" fill="#334155">R24 事务写入审核记录切片向量与版本切换 [ModPublish → PgMain]</text>
+  <text x="1286.7" y="1358.0" font-size="12.5" fill="#334155">R25 混合检索与写回会话轮次回答引用 [ModQA → PgMain]</text>
+  <text x="1286.7" y="1384.0" font-size="12.5" fill="#334155">R26 读写反馈纠错单与咨询工单 [ModFeedback → PgMain]</text>
+  <text x="1286.7" y="1410.0" font-size="12.5" fill="#334155">R27 读写活动场地订阅与通知 [ModEvents → PgMain]</text>
+  <text x="1286.7" y="1436.0" font-size="12.5" fill="#334155">R28 读写质量统计评测集与敏感复核 [ModOps → PgMain]</text>
+  <text x="1286.7" y="1462.0" font-size="12.5" fill="#334155">R29 OAuth2/CAS 回调映射 [ModAuth → GwAuth]</text>
+  <text x="1286.7" y="1488.0" font-size="12.5" fill="#334155">R30 限速抓取公开站点与定时触发 [ModIngest → GwExternal]</text>
+  <text x="1286.7" y="1514.0" font-size="12.5" fill="#334155">R31 调用视觉模型抽取海报字段 [ModIngest → GwModel]</text>
+  <text x="1286.7" y="1540.0" font-size="12.5" fill="#334155">R32 调用 Embedding 生成切片向量 [ModPublish → GwModel]</text>
+  <text x="1286.7" y="1566.0" font-size="12.5" fill="#334155">R33 拉取免登录同济校历 API [ModPublic → GwExternal]</text>
+  <text x="1286.7" y="1592.0" font-size="12.5" fill="#334155">R34 调用 LLM 生成草稿与一次补正 [ModQA → GwModel]</text>
+  <text x="1286.7" y="1618.0" font-size="12.5" fill="#334155">R35 获取地图链接与发送订阅推送 [ModEvents → GwExternal]</text>
+  <text x="1286.7" y="1644.0" font-size="12.5" fill="#B45309">R36 子进程调用只读 JSON 命令 [ModCampus ⇢ GwTongjiCli]</text>
+</svg>
