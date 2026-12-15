@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- source: SystemArchitecture.puml sha256: ad140275abbbff6f2503872873432b037af4c70a7dd867e64b0a6f1f53a06142 -->
+<!-- source: SystemArchitecture.puml sha256: 1316be971b1da53fb627ab1282bc924de089c7813da6801d5cc82e4e297c3207 -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1960" height="1718" viewBox="0 0 1960 1718" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif">
   <rect x="0" y="0" width="1960" height="1718" fill="#F8FAFC"/>
   <text x="40" y="52" font-size="30" font-weight="700" fill="#0F172A">同济校园信息与问答系统 · 总体体系结构图（v0.1 草稿）</text>
@@ -109,7 +109,7 @@
   <rect x="76.0" y="980.0" width="40" height="20" rx="4" fill="#B46B27"/>
   <text x="96.0" y="994.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">DB</text>
   <text x="126.0" y="996.0" font-size="15" font-weight="700" fill="#0F172A">PostgreSQL 16 + pgvector</text>
-  <text x="78.0" y="1026.0" font-size="13" fill="#475569">25 张三范式表 · FTS + 向量索引</text>
+  <text x="78.0" y="1026.0" font-size="13" fill="#475569">32 张三范式表 · FTS + 向量索引</text>
   <rect x="992.0" y="968.0" width="904.0" height="84" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
   <rect x="1004.0" y="980.0" width="40" height="20" rx="4" fill="#B46B27"/>
   <text x="1024.0" y="994.0" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">OBJ</text>

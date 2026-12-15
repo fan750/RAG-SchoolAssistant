@@ -29,7 +29,7 @@ package "模块化单体业务层 · FastAPI 进程" as P_Core {
 }
 
 package "持久化层 DES-10" as P_Store {
-  database "PostgreSQL 16 + pgvector\n25 张三范式表 · FTS + 向量索引" as PgMain
+  database "PostgreSQL 16 + pgvector\n32 张三范式表 · FTS + 向量索引" as PgMain
   storage "原文快照存储\n对象存储或受管目录 · HTML / PDF / 海报" as ObjStore
 }
 
