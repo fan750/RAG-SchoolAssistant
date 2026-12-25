@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI
@@ -22,6 +24,10 @@ from app.modules.campus_adapter import (
 )
 from app.modules.campus_adapter.deep_queries import route_deep_tongji_tools
 from app.modules.campus_adapter.deep_router import router as campus_deep_router
+from app.modules.campus_adapter.prefetch import (
+    start_background_warmup,
+    stop_background_warmup,
+)
 from app.modules.campus_adapter.tools import MAX_TOOLS_PER_QUESTION
 from app.modules.events import router as events_router
 from app.modules.events.navigation_and_subs import router as events_v2_router
@@ -80,10 +86,22 @@ class HealthStatusResponse(BaseModel):
 
 def create_app(*, enable_campus_tools: bool = True) -> FastAPI:
     settings = get_settings()
+
+    @asynccontextmanager
+    async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if enable_campus_tools:
+            start_background_warmup()
+        try:
+            yield
+        finally:
+            if enable_campus_tools:
+                stop_background_warmup()
+
     app = FastAPI(
         title="同济校园学习生活信息问答系统 API",
         version=settings.app_version,
         openapi_url="/api/v1/openapi.json",
+        lifespan=_lifespan,
     )
     register_error_handlers(app)
 

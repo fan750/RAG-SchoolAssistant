@@ -1,18 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import {
-  BarChart3,
-  CalendarDays,
-  Compass,
-  Layers,
-  Moon,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  Sun,
-  UserCheck,
-} from "lucide-vue-next";
+import { Compass, Layers, Moon, Search, Sun } from "lucide-vue-next";
 
 import { fetchCampusOverview } from "./api/campus";
 import { isRecord } from "./api/guards";
@@ -42,23 +31,15 @@ const previewSnapshot = ref<HudSnapshotData>(createFallbackHudSnapshot());
 const primaryNav = [
   { to: "/workbench", label: "工作台" },
   { to: "/stats", label: "校园统计" },
-  { to: "/portal", label: "驾驶舱" },
-  { to: "/chat", label: "AI 助手" },
-  { to: "/organizer", label: "活动" },
-  { to: "/admin", label: "治理" },
+  { to: "/portal", label: "校务驾驶舱" },
+  { to: "/organizer", label: "活动广场" },
+  { to: "/admin", label: "知识治理" },
 ] as const;
 
 const isChromelessHud = computed(() => route.meta["chromeless"] === true);
 const isWorkbenchRoute = computed(() => route.path === "/workbench");
 const isFullBleedHudRoute = computed(
   () => route.path === "/workbench" || route.path === "/stats",
-);
-const isClassicLightRoute = computed(
-  () =>
-    route.path === "/portal" ||
-    route.path === "/chat" ||
-    route.path === "/organizer" ||
-    route.path === "/admin",
 );
 
 async function refreshPreviewSnapshot(): Promise<void> {
@@ -159,7 +140,7 @@ onUnmounted(() => {
   <!-- Standalone transparent overlay surface for macOS TongjiOverlayPanel / Tauri HUD window -->
   <RouterView v-if="isChromelessHud" />
 
-  <!-- Unified Agent-HUD Desktop & Browser Shell -->
+  <!-- Unified Agent-HUD macOS Desktop & Browser Shell -->
   <div
     v-else
     :data-theme="hudTheme.theme.value"
@@ -168,136 +149,129 @@ onUnmounted(() => {
       isWorkbenchRoute ? 'h-screen overflow-hidden' : 'min-h-screen',
     ]"
   >
+    <!-- Single 38px macOS Window Titlebar (Agent-HUD parity) -->
     <header
-      class="sticky top-0 z-40 border-b border-[var(--hud-border)] bg-[var(--hud-sidebar)]/95 backdrop-blur-md"
+      class="sticky top-0 z-40 h-[38px] shrink-0 border-b border-[var(--hud-border)] bg-[var(--hud-sidebar)]/95 backdrop-blur-md select-none"
+      style="-webkit-app-region: drag"
     >
       <div
         :class="[
-          'mx-auto flex w-full flex-wrap items-center justify-between gap-2.5 px-4 py-2',
-          hudTheme.isDesktopApp.value ? 'pl-20' : '',
+          'grid h-full w-full grid-cols-[1fr_auto_1fr] items-center gap-2 pr-3',
+          hudTheme.isDesktopApp.value ? 'pl-[76px]' : 'pl-3.5',
         ]"
       >
-        <!-- Brand + Teaching Week -->
-        <div class="flex items-center gap-2.5 min-w-0">
+        <!-- Left: Compact Brand + Teaching Week Dot -->
+        <div
+          class="flex min-w-0 items-center gap-2"
+          style="-webkit-app-region: no-drag"
+        >
           <RouterLink
             to="/workbench"
-            class="flex items-center gap-2 rounded-lg px-1 py-0.5 transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
+            class="inline-flex shrink-0 items-center gap-1.5 rounded-[6px] px-1 py-0.5 text-[12px] font-semibold tracking-tight text-[var(--hud-ink)] transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
           >
             <span
-              class="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--hud-blue)] text-white shadow-xs"
+              class="flex h-[18px] w-[18px] items-center justify-center rounded-[5px] bg-[var(--hud-blue)] text-white"
               aria-hidden="true"
             >
-              <Compass class="h-4 w-4" />
+              <Compass class="h-3 w-3" />
             </span>
-            <span class="flex flex-col leading-tight">
-              <span class="text-[13px] font-semibold tracking-tight text-[var(--hud-ink)]">
-                同济校园 HUD
-              </span>
-              <span class="text-[10px] text-[var(--hud-dim)]">
-                Tongji Desktop &amp; Citation RAG
-              </span>
-            </span>
+            <span>同济校园 HUD</span>
           </RouterLink>
 
           <span
-            class="hidden md:inline-flex items-center gap-1 rounded-full border border-[var(--hud-border)] bg-[var(--hud-card)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--hud-dim)] hud-tabular"
+            class="hidden lg:inline-flex min-w-0 items-center gap-1.5 truncate text-[11px] font-medium text-[var(--hud-dim)] hud-tabular"
+            :title="auth.semesterWeekPill.value"
           >
-            <CalendarDays class="h-3 w-3 text-[var(--hud-ok)]" aria-hidden="true" />
-            <span>{{ auth.semesterWeekPill.value }}</span>
+            <span
+              class="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--hud-ok)]"
+              aria-hidden="true"
+            />
+            <span class="truncate">{{ auth.semesterWeekPill.value }}</span>
           </span>
         </div>
 
-        <!-- Center Segmented Mode Switcher -->
+        <!-- Center: Authentic 26px macOS Segmented Navigation -->
         <nav
           aria-label="主导航"
-          class="flex items-center gap-0.5 rounded-xl border border-[var(--hud-border)] bg-black/15 p-0.5"
+          class="hud-seg-track flex h-[26px] items-center gap-0.5 p-[2px]"
+          style="-webkit-app-region: no-drag"
         >
           <RouterLink
             v-for="item in primaryNav"
             :key="item.to"
             :to="item.to"
-            class="rounded-lg px-2.5 py-1 text-xs font-medium text-[var(--hud-dim)] transition-colors hover:text-[var(--hud-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
-            active-class="bg-[var(--hud-card-hover)] text-[var(--hud-ink)] shadow-2xs ring-1 ring-[var(--hud-border)]"
+            class="hud-seg-pill inline-flex h-[22px] items-center rounded-[5px] px-2.5 text-[11.5px] font-medium text-[var(--hud-dim)] transition-colors hover:text-[var(--hud-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
+            active-class="hud-seg-pill-active text-[var(--hud-ink)]"
           >
             {{ item.label }}
           </RouterLink>
         </nav>
 
-        <!-- Right Desktop Controls -->
-        <div class="flex items-center gap-1.5">
-          <button
-            type="button"
-            data-testid="open-command-palette"
-            aria-label="打开全局校园搜索与快捷提问面板"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-[var(--hud-border)] bg-[var(--hud-card)] px-2.5 py-1 text-xs font-medium text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)] cursor-pointer"
-            @click="palette.openPalette()"
-          >
-            <Search class="h-3.5 w-3.5" aria-hidden="true" />
-            <span class="hidden xl:inline">速查</span>
-            <kbd
-              class="rounded border border-[var(--hud-border)] px-1 py-0.2 text-[10px] font-mono text-[var(--hud-dim)]"
-            >
-              ⌘K
-            </kbd>
-          </button>
-
+        <!-- Right: Minimal 26px Controls + Tongji IAM Capsule -->
+        <div
+          class="flex items-center justify-end gap-1.5"
+          style="-webkit-app-region: no-drag"
+        >
           <button
             type="button"
             data-testid="toggle-floating-hud"
             :aria-pressed="hudTheme.floatingHudVisible.value"
             aria-label="切换顶部刘海悬浮 HUD 预览"
+            title="刘海悬浮 HUD 预览"
             :class="[
-              'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]',
+              'inline-flex h-[26px] items-center gap-1 rounded-[6px] border px-2 text-[11.5px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]',
               hudTheme.floatingHudVisible.value
-                ? 'border-[var(--hud-ok)]/50 bg-[var(--hud-ok)]/15 text-[var(--hud-ok)]'
-                : 'border-[var(--hud-border)] bg-[var(--hud-card)] text-[var(--hud-dim)] hover:text-[var(--hud-ink)]',
+                ? 'border-[var(--hud-ok)]/45 bg-[var(--hud-ok)]/15 text-[var(--hud-ok)]'
+                : 'border-transparent text-[var(--hud-dim)] hover:border-[var(--hud-border)] hover:bg-[var(--hud-card)] hover:text-[var(--hud-ink)]',
             ]"
             @click="handleToggleFloatingHud()"
           >
             <Layers class="h-3.5 w-3.5" aria-hidden="true" />
-            <span class="hidden lg:inline">刘海 HUD</span>
+            <span class="hidden xl:inline">浮窗</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="open-command-palette"
+            aria-label="打开全局校园搜索与快捷提问面板"
+            title="全局速查与提问 (⌘K)"
+            class="inline-flex h-[26px] items-center gap-1 rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-2 text-[11px] font-medium text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)] cursor-pointer"
+            @click="palette.openPalette()"
+          >
+            <Search class="h-3 w-3" aria-hidden="true" />
+            <kbd class="font-mono text-[10px] text-[var(--hud-dim)]">⌘K</kbd>
           </button>
 
           <button
             type="button"
             data-testid="toggle-hud-theme"
             :aria-label="hudTheme.theme.value === 'dark' ? '切换浅色外观' : '切换深色外观'"
-            class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--hud-border)] bg-[var(--hud-card)] text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
+            :title="hudTheme.theme.value === 'dark' ? '切换浅色外观' : '切换深色外观'"
+            class="inline-flex h-[26px] w-[26px] items-center justify-center rounded-[6px] border border-transparent text-[var(--hud-dim)] transition-colors hover:border-[var(--hud-border)] hover:bg-[var(--hud-card)] hover:text-[var(--hud-ink)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
             @click="hudTheme.toggleTheme()"
           >
             <Sun v-if="hudTheme.theme.value === 'dark'" class="h-3.5 w-3.5" aria-hidden="true" />
             <Moon v-else class="h-3.5 w-3.5" aria-hidden="true" />
           </button>
 
-          <RouterLink
-            to="/stats"
-            aria-label="打开校园统计与热力图"
-            class="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--hud-border)] bg-[var(--hud-card)] text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
-          >
-            <BarChart3 class="h-3.5 w-3.5" aria-hidden="true" />
-          </RouterLink>
-
-          <RouterLink
-            to="/chat"
-            class="hidden md:inline-flex items-center gap-1 rounded-lg bg-[var(--hud-blue)] px-2.5 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
-          >
-            <Sparkles class="h-3.5 w-3.5" aria-hidden="true" />
-            <span>问助手</span>
-          </RouterLink>
-
           <button
             type="button"
             data-testid="open-tongji-auth"
             :class="[
-              'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]',
+              'inline-flex h-[26px] items-center gap-1.5 rounded-[6px] border px-2 text-[11.5px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]',
               auth.isAuthenticated.value
-                ? 'border-[var(--hud-ok)]/40 bg-[var(--hud-ok)]/15 text-[var(--hud-ok)]'
+                ? 'border-[var(--hud-ok)]/35 bg-[var(--hud-ok)]/12 text-[var(--hud-ok)]'
                 : 'border-[var(--hud-border)] bg-[var(--hud-card)] text-[var(--hud-ink)] hover:bg-[var(--hud-card-hover)]',
             ]"
             @click="auth.openAuthModal()"
           >
-            <UserCheck v-if="auth.isAuthenticated.value" class="h-3.5 w-3.5" aria-hidden="true" />
-            <ShieldCheck v-else class="h-3.5 w-3.5 text-[var(--hud-blue)]" aria-hidden="true" />
+            <span
+              :class="[
+                'h-1.5 w-1.5 shrink-0 rounded-full',
+                auth.isAuthenticated.value ? 'bg-[var(--hud-ok)]' : 'bg-[var(--hud-blue)]',
+              ]"
+              aria-hidden="true"
+            />
             <span class="max-w-28 truncate">
               {{
                 auth.currentUser.value
@@ -314,7 +288,7 @@ onUnmounted(() => {
     <div
       v-if="hudTheme.floatingHudVisible.value"
       data-testid="floating-hud-preview-layer"
-      class="pointer-events-none fixed inset-x-0 top-12 z-50 flex justify-center"
+      class="pointer-events-none fixed inset-x-0 top-[42px] z-50 flex justify-center"
     >
       <div class="pointer-events-auto">
         <HudNotchIsland
@@ -329,7 +303,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- Full-bleed Workbench / Stats canvas vs Classic HeroUI Light Sheet -->
+    <!-- Unified Dark/Light Surface Across Full-Bleed HUD & Secondary Views -->
     <main
       v-if="isFullBleedHudRoute"
       :class="[
@@ -341,12 +315,9 @@ onUnmounted(() => {
     </main>
     <main
       v-else
-      :class="[
-        'flex-1 w-full',
-        isClassicLightRoute ? 'bg-[#f8f9fb] text-zinc-900' : '',
-      ]"
+      class="flex-1 w-full bg-[var(--hud-bg)] text-[var(--hud-ink)]"
     >
-      <div class="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+      <div class="mx-auto w-full max-w-[1220px] px-5 py-5">
         <RouterView />
       </div>
     </main>
