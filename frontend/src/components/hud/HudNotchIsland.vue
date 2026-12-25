@@ -1128,7 +1128,7 @@ const glowAlertSpan = computed<GlowAlertSpan | null>(() => {
 
 const dockedShoulderStyles = computed<readonly Record<string, string>[]>(() => {
   const flare = AGENT_HUD_GLOW_DEFAULTS.dockedFlare;
-  const fill = "#111216";
+  const fill = "#16171b";
   if (edgeSide.value === "edge-left") {
     return [
       {
@@ -1379,12 +1379,12 @@ const placedMiniCourses = computed<readonly PlacedMiniCourse[]>(() => {
 
 function resolveCourseCellClasses(slot: StudentCourseSlot): string {
   if (slot.isCurrent) {
-    return "bg-[#3ddc84]/22 text-[#3ddc84] border border-[#3ddc84]/50 font-semibold";
+    return "bg-[#6fd99b]/18 text-[#6fd99b] shadow-[inset_0_0_0_1px_rgba(111,217,155,0.42)] font-semibold";
   }
   if (slot.isNext) {
-    return "bg-[#0a84ff]/22 text-[#64a8ff] border border-[#0a84ff]/50 font-semibold";
+    return "bg-[#0a84ff]/18 text-[#7cb6ff] shadow-[inset_0_0_0_1px_rgba(10,132,255,0.44)] font-semibold";
   }
-  return "bg-white/[0.08] text-[#f5f5f7] border border-white/[0.09] hover:bg-white/[0.14]";
+  return "bg-[#2e3038] text-[#ededf1] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] hover:bg-[#383a44]";
 }
 
 function triggerGlowPulse(): void {
@@ -2045,25 +2045,25 @@ onUnmounted(() => {
         data-testid="hud-state2-panel"
         :data-visible="isExpanded ? 'true' : 'false'"
         aria-label="同济边栏悬浮速览面板"
-        class="hud-state2-panel hud-obsidian-panel relative z-10 h-[452px] w-[516px] shrink-0 overflow-hidden border border-[var(--hud-border-strong)] px-3 py-2 flex flex-col gap-1.5 text-[#f5f5f7] shadow-[0_22px_54px_rgba(0,0,0,0.58),inset_0_1px_0_rgba(255,255,255,0.08)]"
+        class="hud-state2-panel hud-obsidian-panel relative z-10 h-[452px] w-[516px] shrink-0 overflow-hidden px-3 py-2 flex flex-col gap-1.5 text-[#ededf1] shadow-[0_18px_48px_rgba(0,0,0,0.58),0_2px_8px_rgba(0,0,0,0.32),inset_0_0_0_1px_rgba(255,255,255,0.085)]"
         :class="
           edgeSide === 'edge-left'
-            ? 'rounded-r-[16px] border-l-0 hud-origin-left'
-            : 'rounded-l-[16px] border-r-0 hud-origin-right'
+            ? 'rounded-r-[14px] hud-origin-left'
+            : 'rounded-l-[14px] hud-origin-right'
         "
         @mouseenter="handlePanelMouseEnter"
         @mouseleave="handleSurfaceMouseLeave"
       >
-          <!-- 1. Top Bar (h-[28px]) -->
+          <!-- 1. Top Bar (h-[28px], Magpie quiet header with subtle hairline) -->
           <header
             data-testid="hud-state2-topbar"
-            class="hud-stagger-0 h-[28px] shrink-0 flex items-center justify-between gap-2 overflow-hidden"
+            class="hud-stagger-0 h-[28px] shrink-0 flex items-center justify-between gap-2 overflow-hidden border-b border-white/[0.06] pb-1"
             :class="state2ModuleEntranceClass"
           >
             <div class="min-w-0 flex flex-1 items-center gap-1.5 overflow-hidden">
               <span
                 data-testid="hud-state2-week-label"
-                class="hud-tabular shrink-0 text-[11.5px] font-semibold text-[#f5f5f7]"
+                class="hud-tabular shrink-0 text-[11.5px] font-semibold tracking-[-0.005em] text-[#ededf1]"
               >
                 {{ state2WeekHeader }}
               </span>
@@ -2071,7 +2071,7 @@ onUnmounted(() => {
               <span
                 v-if="board.isDemoData"
                 data-testid="hud-state2-demo-pill"
-                class="shrink-0 rounded-[4px] bg-white/[0.08] px-1 py-0.5 text-[9.5px] font-medium text-[#98989d]"
+                class="shrink-0 rounded-[5px] bg-[#2e2f36] px-1.5 py-0.5 text-[9.5px] font-medium text-[#9c9ca6]"
               >
                 演示
               </span>
@@ -2090,7 +2090,7 @@ onUnmounted(() => {
                 v-if="!isBoardAuthenticated"
                 type="button"
                 data-testid="hud-state2-auth-btn"
-                class="h-[22px] shrink-0 rounded-full border border-[#0a84ff]/40 bg-[#0a84ff]/18 px-2 text-[10.5px] font-semibold text-[#64a8ff] hover:bg-[#0a84ff]/28 hover:brightness-110 active:scale-[0.985] transition-all duration-150 cursor-pointer"
+                class="h-[22px] shrink-0 rounded-[6px] bg-[#0a84ff]/16 px-2 text-[10.5px] font-semibold text-[#7cb6ff] shadow-[inset_0_0_0_1px_rgba(10,132,255,0.34)] hover:bg-[#0a84ff]/24 active:scale-[0.97] transition-all duration-150 cursor-pointer"
                 @click="handleOpenAuth"
               >
                 同济认证
@@ -2101,7 +2101,7 @@ onUnmounted(() => {
                 data-testid="hud-state2-settings-btn"
                 aria-label="打开设置"
                 title="设置"
-                class="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6px] border border-transparent text-[#98989d] hover:border-[var(--hud-border)] hover:bg-white/[0.06] hover:text-[#f5f5f7] hover:brightness-110 active:scale-[0.985] transition-all duration-150 cursor-pointer"
+                class="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6px] text-[#9c9ca6] hover:bg-[#2e2f36] hover:text-[#ededf1] active:scale-[0.96] transition-all duration-150 cursor-pointer"
                 @click="handleOpenRoute('/settings')"
               >
                 <Settings class="h-3.5 w-3.5" aria-hidden="true" />
@@ -2110,7 +2110,7 @@ onUnmounted(() => {
               <button
                 type="button"
                 data-testid="hud-state2-expand-btn"
-                class="inline-flex h-[22px] shrink-0 items-center gap-0.5 rounded-[6px] border border-[var(--hud-border)] bg-white/[0.05] px-2 text-[10.5px] font-medium text-[#f5f5f7] hover:bg-white/[0.1] hover:brightness-110 active:scale-[0.985] transition-all duration-150 cursor-pointer"
+                class="inline-flex h-[22px] shrink-0 items-center gap-0.5 rounded-[6px] bg-[#2e2f36] px-2 text-[10.5px] font-medium text-[#ededf1] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.09),0_1px_2px_rgba(0,0,0,0.28)] hover:bg-[#383942] active:scale-[0.97] transition-all duration-150 cursor-pointer"
                 @click="handleOpenRoute('/workbench')"
               >
                 <span>展开完整窗口</span>
@@ -2119,7 +2119,7 @@ onUnmounted(() => {
             </div>
           </header>
 
-          <!-- 2. Middle Bento Grid (h-[322px]) -->
+          <!-- 2. Middle Bento Grid (h-[322px], Magpie quiet elevated cards) -->
           <div
             data-testid="hud-state2-bento-grid"
             class="h-[322px] shrink-0 grid grid-cols-[288px_1fr] gap-2 overflow-hidden"
@@ -2132,15 +2132,15 @@ onUnmounted(() => {
               <!-- Module 1: 周课表 Mini Matrix (h-[244px]) -->
               <div
                 data-testid="hud-module-timetable"
-                class="relative h-[244px] shrink-0 rounded-[10px] border border-[var(--hud-border)] bg-white/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] p-2 flex flex-col overflow-hidden"
+                class="magpie-panel-card relative h-[244px] shrink-0 p-2 flex flex-col overflow-hidden"
               >
-                <div class="h-[20px] shrink-0 flex items-center justify-between gap-2 overflow-hidden">
-                  <span class="shrink-0 text-[11px] font-semibold text-[#f5f5f7]">
+                <div class="h-[18px] shrink-0 flex items-center justify-between gap-2 overflow-hidden px-0.5">
+                  <span class="shrink-0 text-[10.5px] font-semibold tracking-[0.03em] text-[#b9b9c1]">
                     周课表
                   </span>
                   <span
                     data-testid="hud-timetable-hover-detail"
-                    class="hud-tabular min-w-0 truncate text-[10px] text-[#98989d]"
+                    class="hud-tabular min-w-0 truncate text-[10px] text-[#9c9ca6]"
                   >
                     {{ timetableHeaderDetail }}
                   </span>
@@ -2148,12 +2148,12 @@ onUnmounted(() => {
 
                 <!-- Weekday Column Header -->
                 <div
-                  class="mt-1 h-[16px] shrink-0 grid items-center gap-[3px] overflow-hidden"
+                  class="mt-1 h-[15px] shrink-0 grid items-center gap-[3px] overflow-hidden"
                   :style="{
                     gridTemplateColumns: `18px repeat(${visibleWeekdays.length}, minmax(0, 1fr))`,
                   }"
                 >
-                  <span class="text-[9px] text-[#6e6e73]" aria-hidden="true" />
+                  <span class="text-[9px] text-[#6e6e76]" aria-hidden="true" />
                   <span
                     v-for="wd in visibleWeekdays"
                     :key="`wd-${wd}`"
@@ -2161,8 +2161,8 @@ onUnmounted(() => {
                     class="truncate text-center text-[9.5px] leading-none"
                     :class="
                       wd === board.weekTimetable.todayWeekday
-                        ? 'font-semibold text-[#64a8ff]'
-                        : 'font-medium text-[#98989d]'
+                        ? 'font-semibold text-[#7cb6ff]'
+                        : 'font-medium text-[#9c9ca6]'
                     "
                   >
                     {{ formatWeekdayColumnHeader(wd, visibleWeekdays.length > 5) }}
@@ -2178,11 +2178,11 @@ onUnmounted(() => {
                     gridTemplateRows: `repeat(${miniTimetableTotalSections}, minmax(0, 1fr))`,
                   }"
                 >
-                  <!-- Section axis labels + faint per-section background cells -->
+                  <!-- Section axis labels + subtle per-section background cells -->
                   <template v-for="sec in miniTimetableSectionNumbers" :key="`mini-sec-${sec}`">
                     <span
-                      class="hud-tabular flex items-center justify-center text-[7.5px] leading-none text-[#8e8e93]"
-                      :class="sec === 4 || sec === 8 ? 'border-b border-white/[0.09]' : ''"
+                      class="hud-tabular flex items-center justify-center text-[7.5px] leading-none text-[#90909a]"
+                      :class="sec === 4 || sec === 8 ? 'border-b border-white/[0.06]' : ''"
                       :style="{ gridColumn: '1', gridRow: String(sec) }"
                     >
                       {{ sec }}
@@ -2195,8 +2195,8 @@ onUnmounted(() => {
                       :class="[
                         wd === board.weekTimetable.todayWeekday
                           ? 'bg-[#0a84ff]/[0.055]'
-                          : 'bg-white/[0.018]',
-                        sec === 4 || sec === 8 ? 'border-b border-white/[0.09]' : '',
+                          : 'bg-white/[0.015]',
+                        sec === 4 || sec === 8 ? 'border-b border-white/[0.06]' : '',
                       ]"
                       :style="{ gridColumn: String(wdIdx + 2), gridRow: String(sec) }"
                     />
@@ -2213,7 +2213,7 @@ onUnmounted(() => {
                     :data-end-section="String(item.endRowExclusive - 1)"
                     :data-course-current="item.course.isCurrent ? 'true' : 'false'"
                     :data-course-next="item.course.isNext ? 'true' : 'false'"
-                    class="relative z-10 h-full w-full overflow-hidden rounded-[4px] px-0.5 flex flex-col items-center justify-center text-center hover:brightness-110 active:scale-[0.985] transition-all duration-150 cursor-pointer"
+                    class="relative z-10 h-full w-full overflow-hidden rounded-[5px] px-0.5 flex flex-col items-center justify-center text-center active:scale-[0.97] transition-all duration-150 cursor-pointer"
                     :class="resolveCourseCellClasses(item.course)"
                     :style="{
                       gridColumn: String(item.columnIndex),
@@ -2223,7 +2223,7 @@ onUnmounted(() => {
                     @mouseleave="hoveredCourse = null"
                     @click="handleOpenRoute('/workbench')"
                   >
-                    <span class="w-full truncate text-[9px] tracking-tight leading-tight">
+                    <span class="w-full truncate text-[9px] tracking-[-0.01em] leading-tight">
                       {{ item.course.shortName }}
                     </span>
                     <span
@@ -2238,12 +2238,12 @@ onUnmounted(() => {
                 <!-- Unauthenticated subtle CTA overlay when 0 courses loaded -->
                 <div
                   v-if="!isBoardAuthenticated && board.weekTimetable.courses.length === 0"
-                  class="pointer-events-none absolute inset-x-2 bottom-2 top-[44px] flex items-center justify-center"
+                  class="pointer-events-none absolute inset-x-2 bottom-2 top-[42px] flex items-center justify-center"
                 >
                   <button
                     type="button"
                     data-testid="hud-timetable-auth-cta"
-                    class="pointer-events-auto rounded-full border border-[#0a84ff]/35 bg-[#161618]/90 px-3 py-1 text-[10.5px] font-medium text-[#64a8ff] hover:bg-[#0a84ff]/20 hover:brightness-110 active:scale-[0.985] transition-all duration-150 cursor-pointer"
+                    class="pointer-events-auto rounded-full bg-[#1b1c20]/95 px-3 py-1 text-[10.5px] font-medium text-[#7cb6ff] shadow-[inset_0_0_0_1px_rgba(10,132,255,0.34),0_4px_12px_rgba(0,0,0,0.3)] hover:bg-[#0a84ff]/20 active:scale-[0.97] transition-all duration-150 cursor-pointer"
                     @click="handleOpenAuth"
                   >
                     一键同济认证同步课表
@@ -2251,21 +2251,23 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <!-- Modules 3 & 4: 一卡通余额 + 宿舍水电余额 (h-[70px]) -->
+              <!-- Modules 3 & 4: 一卡通余额 + 宿舍水电余额 (h-[70px], Magpie .pq-card.bal style) -->
               <div class="h-[70px] shrink-0 grid grid-cols-2 gap-2 overflow-hidden">
                 <!-- Module 3: 一卡通余额 -->
                 <div
                   data-testid="hud-module-card"
-                  class="h-full rounded-[10px] border border-[var(--hud-border)] bg-white/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] px-2.5 py-1.5 flex flex-col justify-between overflow-hidden"
+                  class="magpie-panel-card h-full px-2.5 py-1.5 flex flex-col justify-between overflow-hidden"
                 >
                   <div class="flex items-center justify-between gap-1 overflow-hidden">
-                    <span class="truncate text-[10.5px] font-medium text-[#98989d]">
+                    <span class="truncate text-[10.5px] font-medium text-[#9c9ca6]">
                       一卡通
                     </span>
                     <span
-                      class="h-1.5 w-1.5 shrink-0 rounded-full"
+                      class="h-[6px] w-[6px] shrink-0 rounded-full"
                       :class="
-                        formattedCardBalance !== '--' ? 'bg-[#3ddc84]' : 'bg-[#98989d]'
+                        formattedCardBalance !== '--'
+                          ? 'bg-[#6fd99b] shadow-[0_0_0_2.5px_rgba(111,217,155,0.16)]'
+                          : 'bg-[#90909a]'
                       "
                       aria-hidden="true"
                     />
@@ -2273,12 +2275,12 @@ onUnmounted(() => {
 
                   <div
                     data-testid="hud-card-balance-value"
-                    class="hud-tabular truncate text-[16px] font-bold leading-none text-[#f5f5f7]"
+                    class="hud-tabular truncate text-[16px] font-semibold tracking-[-0.015em] leading-none text-[#ededf1]"
                   >
                     {{ formattedCardBalance }}
                   </div>
 
-                  <div class="truncate text-[9.5px] leading-none text-[#98989d]">
+                  <div class="truncate text-[9.5px] leading-none text-[#90909a]">
                     {{ board.cardBalance.subtitle }}
                   </div>
                 </div>
@@ -2286,20 +2288,20 @@ onUnmounted(() => {
                 <!-- Module 4: 宿舍水电余额 -->
                 <div
                   data-testid="hud-module-dorm"
-                  class="h-full rounded-[10px] border border-[var(--hud-border)] bg-white/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] px-2.5 py-1.5 flex flex-col justify-between overflow-hidden"
+                  class="magpie-panel-card h-full px-2.5 py-1.5 flex flex-col justify-between overflow-hidden"
                 >
                   <div class="flex items-center justify-between gap-1 overflow-hidden">
-                    <span class="shrink-0 text-[10.5px] font-medium text-[#98989d]">
+                    <span class="shrink-0 text-[10.5px] font-medium text-[#9c9ca6]">
                       宿舍水电
                     </span>
                     <span
-                      class="h-1.5 w-1.5 shrink-0 rounded-full"
+                      class="h-[6px] w-[6px] shrink-0 rounded-full"
                       :class="
                         board.dormBalance.status === 'ok'
-                          ? 'bg-[#3ddc84]'
+                          ? 'bg-[#6fd99b] shadow-[0_0_0_2.5px_rgba(111,217,155,0.16)]'
                           : board.dormBalance.status === 'partial'
-                            ? 'bg-[#ffd23f]'
-                            : 'bg-[#98989d]'
+                            ? 'bg-[#f2b544] shadow-[0_0_0_2.5px_rgba(242,181,68,0.16)]'
+                            : 'bg-[#90909a]'
                       "
                       aria-hidden="true"
                     />
@@ -2309,7 +2311,7 @@ onUnmounted(() => {
                     v-if="isDormUnconfigured"
                     type="button"
                     data-testid="hud-dorm-bind-btn"
-                    class="truncate text-left text-[12px] font-semibold leading-tight text-[#64a8ff] hover:underline hover:brightness-110 active:scale-[0.985] transition-all duration-150 cursor-pointer"
+                    class="truncate text-left text-[12px] font-semibold leading-tight text-[#7cb6ff] hover:underline active:opacity-80 transition-opacity cursor-pointer"
                     @click="handleOpenRoute('/settings')"
                   >
                     绑定寝室 &gt;
@@ -2317,12 +2319,12 @@ onUnmounted(() => {
                   <div
                     v-else
                     data-testid="hud-dorm-balance-value"
-                    class="hud-tabular truncate text-[11.5px] font-semibold leading-tight text-[#f5f5f7]"
+                    class="hud-tabular truncate text-[11.5px] font-semibold tracking-[-0.01em] leading-tight text-[#ededf1]"
                   >
                     {{ formattedDormBalance }}
                   </div>
 
-                  <div class="truncate text-[9.5px] leading-none text-[#98989d]">
+                  <div class="truncate text-[9.5px] leading-none text-[#90909a]">
                     {{
                       isDormUnconfigured
                         ? board.dormBalance.notice ?? "前往设置绑定寝室"
@@ -2338,22 +2340,22 @@ onUnmounted(() => {
               class="hud-stagger-2 flex h-full min-h-0 flex-col gap-2 overflow-hidden"
               :class="state2ModuleEntranceClass"
             >
-              <!-- Module 2: Canvas 待办 (h-[157px], strictly max 3 items) -->
+              <!-- Module 2: Canvas 待办 (h-[157px], Magpie grouped hairline rows, strictly max 3 items) -->
               <div
                 data-testid="hud-module-canvas"
-                class="h-[157px] shrink-0 rounded-[10px] border border-[var(--hud-border)] bg-white/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] p-2 flex flex-col overflow-hidden"
+                class="magpie-panel-card h-[157px] shrink-0 flex flex-col overflow-hidden"
               >
-                <div class="h-[20px] shrink-0 flex items-center justify-between gap-1.5 overflow-hidden">
-                  <span class="truncate text-[11px] font-semibold text-[#f5f5f7]">
+                <div class="h-[26px] shrink-0 flex items-center justify-between gap-1.5 border-b border-white/[0.06] px-2.5 overflow-hidden">
+                  <span class="truncate text-[10.5px] font-semibold tracking-[0.03em] text-[#b9b9c1]">
                     Canvas 待办
                   </span>
                   <span
                     data-testid="hud-canvas-pending-pill"
-                    class="hud-tabular shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium"
+                    class="hud-tabular shrink-0 rounded-full px-1.5 py-[1px] text-[9.5px] font-semibold"
                     :class="
                       board.canvasTodos.totalPending > 0
-                        ? 'bg-[#0a84ff]/18 text-[#64a8ff]'
-                        : 'bg-white/[0.06] text-[#98989d]'
+                        ? 'bg-[#0a84ff]/16 text-[#7cb6ff]'
+                        : 'bg-white/[0.07] text-[#9c9ca6]'
                     "
                   >
                     {{
@@ -2366,26 +2368,26 @@ onUnmounted(() => {
 
                 <div
                   v-if="cappedCanvasTodos.length > 0"
-                  class="mt-1 flex-1 min-h-0 flex flex-col gap-0.5 overflow-hidden"
+                  class="flex-1 min-h-0 flex flex-col justify-center py-0.5 overflow-hidden"
                 >
                   <button
                     v-for="todo in cappedCanvasTodos"
                     :key="todo.id"
                     type="button"
                     data-testid="hud-canvas-todo-row"
-                    class="h-[36px] w-full shrink-0 overflow-hidden rounded-[6px] px-1.5 flex items-center justify-between gap-1.5 text-left hover:bg-white/[0.07] hover:brightness-110 active:scale-[0.985] transition-all duration-150 cursor-pointer"
+                    class="magpie-panel-row h-[36px] w-full shrink-0 overflow-hidden px-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
                     @click="handleCanvasItemClick(todo)"
                   >
                     <div class="min-w-0 flex-1 overflow-hidden leading-tight">
-                      <div class="truncate text-[11px] font-medium text-[#f5f5f7]">
+                      <div class="truncate text-[11.5px] font-medium tracking-[-0.005em] text-[#ededf1]">
                         {{ todo.title }}
                       </div>
-                      <div class="truncate text-[9.5px] text-[#98989d]">
+                      <div class="mt-0.5 truncate text-[10px] text-[#9c9ca6]">
                         {{ todo.courseName }}
                       </div>
                     </div>
                     <span
-                      class="hud-tabular shrink-0 rounded-[4px] px-1.5 py-0.5 text-[9.5px] font-medium leading-none"
+                      class="hud-tabular shrink-0 rounded-[5px] px-1.5 py-0.5 text-[9.5px] font-medium leading-none"
                       :class="resolveUrgencyBadgeClasses(todo.urgency)"
                     >
                       {{ todo.dueLabel }}
@@ -2395,36 +2397,36 @@ onUnmounted(() => {
 
                 <div
                   v-else
-                  class="mt-1 flex-1 min-h-0 flex items-center justify-center overflow-hidden"
+                  class="flex-1 min-h-0 flex items-center justify-center overflow-hidden px-2"
                 >
                   <button
                     v-if="!isBoardAuthenticated || board.canvasTodos.status === 'login_required'"
                     type="button"
                     data-testid="hud-canvas-auth-cta"
-                    class="rounded-full border border-[#0a84ff]/35 bg-[#0a84ff]/14 px-2.5 py-1 text-[10.5px] font-medium text-[#64a8ff] hover:bg-[#0a84ff]/24 hover:brightness-110 active:scale-[0.985] transition-all duration-150 cursor-pointer"
+                    class="rounded-full bg-[#0a84ff]/14 px-2.5 py-1 text-[10.5px] font-medium text-[#7cb6ff] shadow-[inset_0_0_0_1px_rgba(10,132,255,0.34)] hover:bg-[#0a84ff]/22 active:scale-[0.97] transition-all duration-150 cursor-pointer"
                     @click="handleOpenAuth"
                   >
                     登录同步 Canvas 作业
                   </button>
-                  <span v-else class="truncate text-[10.5px] text-[#98989d]">
+                  <span v-else class="truncate text-[11px] text-[#9c9ca6]">
                     近期无待交作业
                   </span>
                 </div>
               </div>
 
-              <!-- Module 5: YourTJ 热门 (h-[157px], strictly max 3 items) -->
+              <!-- Module 5: YourTJ 热门 (h-[157px], Magpie grouped hairline rows, strictly max 3 items) -->
               <div
                 data-testid="hud-module-yourtj"
-                class="h-[157px] shrink-0 rounded-[10px] border border-[var(--hud-border)] bg-white/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] p-2 flex flex-col overflow-hidden"
+                class="magpie-panel-card h-[157px] shrink-0 flex flex-col overflow-hidden"
               >
-                <div class="h-[20px] shrink-0 flex items-center justify-between gap-1.5 overflow-hidden">
-                  <span class="truncate text-[11px] font-semibold text-[#f5f5f7]">
+                <div class="h-[26px] shrink-0 flex items-center justify-between gap-1.5 border-b border-white/[0.06] px-2.5 overflow-hidden">
+                  <span class="truncate text-[10.5px] font-semibold tracking-[0.03em] text-[#b9b9c1]">
                     YourTJ 热门
                   </span>
                   <button
                     type="button"
                     data-testid="hud-yourtj-domain-link"
-                    class="shrink-0 text-[9.5px] text-[#98989d] hover:text-[#f5f5f7] hover:brightness-110 active:scale-[0.985] transition-all duration-150 cursor-pointer"
+                    class="shrink-0 text-[10px] text-[#90909a] hover:text-[#ededf1] transition-colors cursor-pointer"
                     @click="handleOpenExternal(board.yourtjHot.officialUrl)"
                   >
                     f.yourtj.de
@@ -2433,26 +2435,26 @@ onUnmounted(() => {
 
                 <div
                   v-if="cappedYourtjHot.length > 0"
-                  class="mt-1 flex-1 min-h-0 flex flex-col gap-0.5 overflow-hidden"
+                  class="flex-1 min-h-0 flex flex-col justify-center py-0.5 overflow-hidden"
                 >
                   <button
                     v-for="post in cappedYourtjHot"
                     :key="post.id"
                     type="button"
                     data-testid="hud-yourtj-hot-row"
-                    class="h-[36px] w-full shrink-0 overflow-hidden rounded-[6px] px-1.5 flex items-center justify-between gap-1.5 text-left hover:bg-white/[0.07] hover:brightness-110 active:scale-[0.985] transition-all duration-150 cursor-pointer"
+                    class="magpie-panel-row h-[36px] w-full shrink-0 overflow-hidden px-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
                     @click="handleYourtjItemClick(post)"
                   >
                     <div class="min-w-0 flex-1 overflow-hidden leading-tight">
-                      <div class="truncate text-[11px] font-medium text-[#f5f5f7]">
+                      <div class="truncate text-[11.5px] font-medium tracking-[-0.005em] text-[#ededf1]">
                         {{ post.title }}
                       </div>
-                      <div class="truncate text-[9.5px] text-[#98989d]">
+                      <div class="mt-0.5 truncate text-[10px] text-[#9c9ca6]">
                         {{ post.category }}
                       </div>
                     </div>
                     <span
-                      class="hud-tabular shrink-0 rounded-[4px] bg-white/[0.06] px-1.5 py-0.5 text-[9.5px] font-medium leading-none text-[#98989d]"
+                      class="hud-tabular shrink-0 rounded-[5px] bg-white/[0.06] px-1.5 py-0.5 text-[9.5px] font-medium leading-none text-[#9c9ca6]"
                     >
                       {{ post.replyCount }}评
                     </span>
@@ -2461,11 +2463,11 @@ onUnmounted(() => {
 
                 <div
                   v-else
-                  class="mt-1 flex-1 min-h-0 flex items-center justify-center overflow-hidden"
+                  class="flex-1 min-h-0 flex items-center justify-center overflow-hidden px-2"
                 >
                   <button
                     type="button"
-                    class="truncate text-[10.5px] text-[#98989d] hover:text-[#f5f5f7] active:scale-[0.985] transition-all duration-150 cursor-pointer"
+                    class="truncate text-[10.5px] text-[#9c9ca6] hover:text-[#ededf1] transition-colors cursor-pointer"
                     @click="handleOpenExternal(board.yourtjHot.officialUrl)"
                   >
                     查看 YourTJ 社区热榜 ↗
@@ -2475,16 +2477,16 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- 3. Bottom Module 6: Inline Assistant Chat (h-[72px], #82aaff glowing outline while AI streaming) -->
+          <!-- 3. Bottom Module 6: Inline Assistant Chat (h-[72px], recessed Magpie composer bar) -->
           <div
             data-testid="hud-module-chat"
             :data-streaming="isChatStreaming ? 'true' : 'false'"
-            class="hud-stagger-3 h-[72px] shrink-0 rounded-[10px] border bg-[#1c1c1e] px-2.5 py-1.5 flex flex-col justify-between overflow-hidden transition-[border-color,box-shadow] duration-200"
+            class="hud-stagger-3 h-[72px] shrink-0 rounded-[10px] border bg-[#212227] px-2.5 py-1.5 flex flex-col justify-between overflow-hidden transition-[border-color,box-shadow] duration-200"
             :class="[
               state2ModuleEntranceClass,
               isChatStreaming
-                ? 'border-[#82aaff]/75 shadow-[0_0_16px_rgba(130,170,255,0.28),inset_0_1px_0_rgba(130,170,255,0.26)]'
-                : 'border-[var(--hud-border)] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]',
+                ? 'border-[#82aaff]/75 shadow-[0_0_16px_rgba(130,170,255,0.24),inset_0_1px_0_rgba(130,170,255,0.22)]'
+                : 'border-white/[0.065] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]',
             ]"
           >
             <!-- Top Line (h-[24px]): Streaming/Verified Reply Preview OR Quick Prompt Chips -->
@@ -2498,10 +2500,10 @@ onUnmounted(() => {
                   class="h-1.5 w-1.5 shrink-0 rounded-full"
                   :class="
                     inlineChatError !== null
-                      ? 'bg-[#ff453a]'
+                      ? 'bg-[#f28b82]'
                       : isChatStreaming
                         ? 'bg-[#82aaff] hud-status-dot-pulse'
-                        : 'bg-[#3ddc84]'
+                        : 'bg-[#6fd99b]'
                   "
                   aria-hidden="true"
                 />
@@ -2509,7 +2511,7 @@ onUnmounted(() => {
                   data-testid="hud-inline-reply-text"
                   class="min-w-0 truncate text-[11px]"
                   :class="
-                    inlineChatError !== null ? 'text-[#ff6961]' : 'text-[#f5f5f7]'
+                    inlineChatError !== null ? 'text-[#f28b82]' : 'text-[#ededf1]'
                   "
                 >
                   {{ sanitizedInlineReply }}
@@ -2519,7 +2521,7 @@ onUnmounted(() => {
               <button
                 type="button"
                 data-testid="hud-inline-continue-btn"
-                class="shrink-0 text-[10px] font-medium text-[#64a8ff] hover:underline hover:brightness-110 active:scale-[0.985] transition-all duration-150 cursor-pointer"
+                class="shrink-0 text-[10px] font-medium text-[#7cb6ff] hover:underline transition-opacity cursor-pointer"
                 @click="handleContinueInFullWindow"
               >
                 继续对话 ↗
@@ -2536,14 +2538,14 @@ onUnmounted(() => {
                 :key="chip.id"
                 type="button"
                 data-testid="hud-inline-prompt-chip"
-                class="h-[20px] shrink-0 rounded-full border border-white/[0.1] bg-white/[0.05] px-2 text-[10px] font-medium text-[#98989d] hover:border-[#0a84ff]/40 hover:bg-[#0a84ff]/15 hover:text-[#f5f5f7] hover:brightness-110 active:scale-[0.985] transition-all duration-150 cursor-pointer"
+                class="h-[20px] shrink-0 rounded-full bg-[#2d2d33] px-2 text-[10px] font-medium text-[#b9b9c1] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.08)] hover:bg-[#36363d] hover:text-[#ededf1] active:scale-[0.97] transition-all duration-150 cursor-pointer"
                 @click="handlePromptChipClick(chip)"
               >
                 {{ chip.label }}
               </button>
             </div>
 
-            <!-- Bottom Line (h-[30px]): Compact Input + Circular Blue Send Button -->
+            <!-- Bottom Line (h-[30px]): Recessed Magpie Input + Tactile Send Button -->
             <form
               data-testid="hud-inline-chat-form"
               class="h-[30px] shrink-0 flex items-center gap-1.5 overflow-hidden"
@@ -2556,7 +2558,7 @@ onUnmounted(() => {
                 data-testid="hud-inline-chat-input"
                 placeholder="向同济助手提问，Enter 发送..."
                 autocomplete="off"
-                class="h-[26px] min-w-0 flex-1 rounded-[7px] border border-white/[0.08] bg-black/35 px-2.5 text-[11.5px] text-[#f5f5f7] placeholder:text-[#6e6e73] focus:border-[#0a84ff]/65 focus:outline-none"
+                class="h-[26px] min-w-0 flex-1 rounded-[7px] bg-[#18191d] px-2.5 text-[11.5px] text-[#ededf1] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] placeholder:text-[#787882] focus:shadow-[inset_0_0_0_1px_rgba(10,132,255,0.68)] focus:outline-none transition-shadow duration-150"
                 @focus="handleChatInputFocus"
                 @blur="handleChatInputBlur"
               />
@@ -2565,7 +2567,7 @@ onUnmounted(() => {
                 data-testid="hud-inline-chat-send"
                 aria-label="发送提问"
                 :disabled="isChatStreaming"
-                class="inline-flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full bg-[#0a84ff] text-[12px] font-bold leading-none text-white hover:bg-[#2190ff] hover:brightness-110 active:scale-[0.985] disabled:opacity-50 transition-all duration-150 cursor-pointer"
+                class="inline-flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full bg-[#0a84ff] text-[12px] font-bold leading-none text-white hover:bg-[#2190ff] active:scale-[0.94] disabled:opacity-50 transition-all duration-150 cursor-pointer"
               >
                 ↑
               </button>
@@ -2583,13 +2585,13 @@ onUnmounted(() => {
 }
 
 .hud-obsidian-strip {
-  background-color: #111216;
+  background-color: #16171b;
 }
 
 .hud-obsidian-panel {
   background:
-    radial-gradient(90% 45% at 100% 0%, rgba(255, 255, 255, 0.055), transparent 60%),
-    rgba(20, 21, 25, 0.97);
+    radial-gradient(85% 40% at 100% 0%, rgba(255, 255, 255, 0.035), transparent 60%),
+    rgba(27, 28, 32, 0.975);
 }
 
 .hud-tabular {
