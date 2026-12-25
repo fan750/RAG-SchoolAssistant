@@ -615,3 +615,44 @@ def test_browser_session_fallback_recovers_missing_playwright_revision_and_maps_
     )
     assert st_closed == "unavailable"
     assert "窗口已关闭" in msg_closed
+
+
+def test_async_sso_start_still_launches_browser_when_only_canvas_is_authenticated(
+    sso_client: TestClient,
+) -> None:
+    started = threading.Event()
+    finish = threading.Event()
+
+    def handler(cmd: tuple[str, ...]) -> CliRunResult:
+        started.set()
+        assert finish.wait(timeout=3.0)
+        return _cli_result(
+            cmd,
+            {
+                "jw": {"status": "authenticated", "after_restart": "authenticated"},
+                "canvas": {"status": "authenticated", "after_restart": "authenticated"},
+            },
+            status="ok",
+        )
+
+    stub = BlockingStubRunner(handler, installed=True, bundled=True)
+    set_runner(stub)
+    record_site_statuses({"jw": "login_required", "canvas": "authenticated"})
+
+    start_resp = sso_client.post("/api/v1/auth/tongji/login/start", json={"site": "all"})
+    assert start_resp.status_code == 200
+    assert start_resp.json()["phase"] == "launching_browser"
+    assert started.wait(timeout=2.0)
+
+    # Polling progress must NOT prematurely report authenticated before jw finishes.
+    prog_resp = sso_client.get("/api/v1/auth/tongji/login/progress")
+    assert prog_resp.status_code == 200
+    assert prog_resp.json()["phase"] == "waiting_user_login"
+
+    finish.set()
+    _wait_until(
+        lambda: (
+            sso_client.get("/api/v1/auth/tongji/login/progress").json()["phase"] == "authenticated"
+        )
+    )
+    assert stub.calls == [("login",)]

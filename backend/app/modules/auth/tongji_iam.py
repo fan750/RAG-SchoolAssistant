@@ -148,6 +148,14 @@ def _is_official_authenticated(site_states: dict[str, str]) -> bool:
     return any(site_states.get(site) == "authenticated" for site in OFFICIAL_AUTH_SITES)
 
 
+def _are_target_sites_authenticated(
+    site_states: dict[str, str],
+    target_site: Literal["jw", "canvas", "all"],
+) -> bool:
+    required = OFFICIAL_AUTH_SITES if target_site == "all" else (target_site,)
+    return all(site_states.get(site) == "authenticated" for site in required)
+
+
 def _extract_site_statuses(payload: dict[str, Any] | None) -> dict[str, str]:
     if not payload:
         return {}
@@ -457,7 +465,7 @@ def start_tongji_login_flow(
     user_profile = _resolve_optional_user(request, db, settings)
     cached_sites, _cached_at, is_fresh = read_cached_site_statuses(cli_installed)
 
-    if is_fresh and _is_official_authenticated(cached_sites):
+    if is_fresh and _are_target_sites_authenticated(cached_sites, payload.site):
         user_profile = _issue_tongji_iam_session(db, settings, response, payload.display_name)
         spawn_personal_cache_warmup(runner)
         now_iso = utc_iso_now()
@@ -590,13 +598,14 @@ def get_tongji_login_progress(
         message = _LOGIN_FLOW_STATE.message
         started_at = _LOGIN_FLOW_STATE.started_at
         updated_at = _LOGIN_FLOW_STATE.updated_at
+        target_site = _LOGIN_FLOW_STATE.site
         display_name = _LOGIN_FLOW_STATE.display_name
         flow_sites = dict(_LOGIN_FLOW_STATE.sites)
 
     merged_sites = dict(flow_sites)
     merged_sites.update(cached_sites)
 
-    cached_authed = is_fresh and _is_official_authenticated(cached_sites)
+    cached_authed = is_fresh and _are_target_sites_authenticated(cached_sites, target_site)
     if phase != "cancelled" and (phase == "authenticated" or cached_authed):
         if phase != "authenticated":
             phase = "authenticated"
