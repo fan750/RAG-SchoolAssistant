@@ -206,11 +206,13 @@ onUnmounted(() => {
       <form class="flex flex-col gap-2 sm:flex-row" @submit.prevent="runSearch()">
         <div class="relative flex-1">
           <Search
+            aria-hidden="true"
             class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
           />
           <input
             v-model="searchInput"
             type="text"
+            aria-label="检索课程名称、教师或排课关键词"
             data-testid="course-explorer-input"
             placeholder="输入课程名、教师或方向（如：数据结构、机器学习、羽毛球）..."
             class="h-10 w-full rounded-xl border border-zinc-200 bg-white pl-10 pr-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#006FEE] focus:outline-none focus:ring-2 focus:ring-[#006FEE]/20"
@@ -249,6 +251,7 @@ onUnmounted(() => {
       <!-- Error / Unavailable -->
       <div
         v-else-if="error !== null || envelope?.status === 'unavailable'"
+        role="alert"
         class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/50 p-4"
       >
         <div class="flex items-start gap-2.5">

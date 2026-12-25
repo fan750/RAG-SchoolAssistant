@@ -595,6 +595,7 @@ onUnmounted(() => {
 
     <div
       v-else-if="error !== null || envelope?.status === 'unavailable' || envelope?.status === 'unverified'"
+      role="alert"
       class="rounded-2xl border border-amber-200/80 bg-amber-50/50 p-5"
     >
       <div class="flex flex-wrap items-start justify-between gap-3">
