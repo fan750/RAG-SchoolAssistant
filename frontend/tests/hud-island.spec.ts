@@ -1294,7 +1294,7 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
     ).toBe("true");
     expect(
       wrapper.get('[data-testid="hud-module-chat"]').classes().join(" "),
-    ).toContain("bg-[#222838]");
+    ).toContain("bg-accent-soft");
     expect(wrapper.get('[data-testid="hud-module-chat"]').classes()).not.toContain("border");
 
     await input.trigger("blur");

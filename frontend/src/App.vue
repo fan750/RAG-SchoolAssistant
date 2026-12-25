@@ -134,9 +134,11 @@ let sideHlPlan: {
 let sideHlHasPositioned = false;
 
 const isChromelessHud = computed(() => route.meta["chromeless"] === true);
-const isWorkbenchRoute = computed(() => route.path === "/workbench");
+const isViewportLockedRoute = computed(
+  () => route.path === "/workbench" || route.path === "/chat",
+);
 const isFullBleedHudRoute = computed(
-  () => route.path === "/workbench" || route.path === "/stats",
+  () => route.path === "/workbench" || route.path === "/chat" || route.path === "/stats",
 );
 const isSidebarMode = computed(() => magpieNav.isSidebarMode.value);
 
@@ -548,8 +550,8 @@ onUnmounted(() => {
     :data-nav-layout="magpieNav.navLayout.value"
     :style="shellSidebarStyle"
     :class="[
-      'magpie-shell relative flex bg-[var(--hud-bg)] text-[var(--hud-ink)] transition-colors duration-200',
-      isWorkbenchRoute ? 'h-screen overflow-hidden' : 'min-h-screen',
+      'magpie-shell relative flex bg-background text-foreground transition-colors duration-200',
+      isViewportLockedRoute ? 'h-screen overflow-hidden' : 'min-h-screen',
       magpieNav.isDraggingSidebar.value ? 'select-none cursor-col-resize' : '',
     ]"
   >
@@ -629,20 +631,20 @@ onUnmounted(() => {
           class="relative flex flex-col gap-[1px]"
           style="-webkit-app-region: no-drag"
         >
-          <!-- Spring-Gliding Active Highlight Shape (yetone/magpie .nav-top-hl) -->
+          <!-- Spring-Gliding Active Highlight Shape (HeroUI surface pill) -->
           <i
             ref="sidebarHlRef"
             data-testid="magpie-side-hl"
             aria-hidden="true"
             :hidden="!sideHlVisible"
-            class="magpie-side-hl pointer-events-none absolute inset-x-0 top-0 z-0 h-[30px] rounded-[7px]"
+            class="magpie-side-hl pointer-events-none absolute inset-x-0 top-0 z-0 h-[32px] rounded-xl"
           />
 
           <template v-for="(item, idx) in primaryNav" :key="item.to">
             <span
               v-if="shouldShowGroupHeading(idx)"
               :class="[
-                'block px-2 pb-1 text-[10.5px] font-medium tracking-[0.04em] text-[var(--hud-muted)] select-none',
+                'block px-2.5 pb-1 text-[10.5px] font-medium tracking-[0.04em] text-muted select-none',
                 idx === 0 ? 'pt-1' : 'pt-3.5',
               ]"
             >
@@ -655,10 +657,10 @@ onUnmounted(() => {
               :data-nav-active="isNavItemActive(item.to) ? 'true' : 'false'"
               data-nav-torch-row
               :class="[
-                'magpie-side-row relative z-10 flex h-[30px] w-full items-center gap-[9px] rounded-[7px] px-2 text-[13px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]',
+                'magpie-side-row relative z-10 flex h-[32px] w-full items-center gap-[9px] rounded-xl px-2.5 text-[13px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
                 isNavItemActive(item.to)
-                  ? 'font-medium text-[var(--hud-ink)]'
-                  : 'text-[var(--hud-ink-2)] hover:text-[var(--hud-ink)]',
+                  ? 'font-medium text-foreground'
+                  : 'text-[var(--hud-ink-2)] hover:text-foreground',
               ]"
               @pointerdown="handleNavPointerDown"
             >
@@ -818,20 +820,20 @@ onUnmounted(() => {
             </template>
           </div>
 
-          <!-- CENTER (Topbar Mode only): Quiet Flat Tonal Segmented Strip with Gliding Thumb -->
+          <!-- CENTER (Topbar Mode only): HeroUI Pill Segmented Strip with Gliding Thumb -->
           <nav
             v-if="!isSidebarMode"
             ref="topbarNavRef"
             aria-label="主导航"
             data-testid="magpie-topbar-nav"
             data-no-drag
-            class="magpie-seg relative inline-flex h-[30px] items-center rounded-[9px] bg-[var(--hud-seg-bg)] p-[3px]"
+            class="magpie-seg relative inline-flex h-[32px] items-center rounded-full bg-fill p-[3px]"
             style="-webkit-app-region: no-drag"
           >
             <span
               data-testid="magpie-top-thumb"
               aria-hidden="true"
-              class="magpie-seg-thumb pointer-events-none absolute top-[3px] bottom-[3px] left-0 z-0 rounded-[6px]"
+              class="magpie-seg-thumb pointer-events-none absolute top-[3px] bottom-[3px] left-0 z-0 rounded-full"
               :class="topThumbReady ? 'magpie-seg-thumb-animated' : ''"
               :style="{
                 opacity: topThumbVisible ? '1' : '0',
@@ -846,20 +848,20 @@ onUnmounted(() => {
               :data-vt-name="item.vtName"
               :data-nav-active="isNavItemActive(item.to) ? 'true' : 'false'"
               :class="[
-                'relative z-10 inline-flex h-[24px] items-center rounded-[6px] px-3 text-[12.5px] whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]',
+                'relative z-10 inline-flex h-[26px] items-center rounded-full px-3.5 text-[12.5px] whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
                 isNavItemActive(item.to)
-                  ? 'font-medium text-[var(--hud-ink)]'
-                  : 'text-[var(--hud-ctl-fg)] hover:text-[var(--hud-ink)]',
+                  ? 'font-medium text-segment-foreground'
+                  : 'text-muted hover:text-foreground',
               ]"
             >
               {{ item.label }}
             </RouterLink>
           </nav>
 
-          <!-- RIGHT: Quiet 26px Magpie Toolbar Actions + Tongji IAM Capsule -->
+          <!-- RIGHT: HeroUI Native Pill Toolbar Actions + Tongji IAM Capsule -->
           <div
             data-vt-name="actions"
-            class="flex shrink-0 items-center justify-end gap-1"
+            class="flex shrink-0 items-center justify-end gap-1.5"
             style="-webkit-app-region: no-drag"
           >
             <button
@@ -870,10 +872,10 @@ onUnmounted(() => {
               title="边栏浮窗"
               style="-webkit-app-region: no-drag"
               :class="[
-                'inline-flex h-[26px] items-center gap-1 rounded-[7px] px-2 text-[11.5px] font-medium transition-all duration-150 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]',
+                'button button--sm !h-7 !rounded-full !px-2.5 !text-[11.5px] gap-1',
                 hudTheme.floatingHudVisible.value
-                  ? 'bg-[var(--hud-ok-tint)] text-[var(--hud-ok)] hover:bg-[var(--hud-ok-tint-hover)]'
-                  : 'bg-[var(--hud-pill)] text-[var(--hud-dim)] hover:bg-[var(--hud-pill-hover)] hover:text-[var(--hud-ink)]',
+                  ? 'bg-success-soft text-success-soft-foreground hover:bg-success-soft-hover'
+                  : 'button--tertiary text-muted hover:text-foreground',
               ]"
               @click="handleToggleFloatingHud()"
             >
@@ -887,11 +889,11 @@ onUnmounted(() => {
               aria-label="打开全局校园搜索与快捷提问面板"
               title="全局速查与提问 (⌘K)"
               style="-webkit-app-region: no-drag"
-              class="inline-flex h-[26px] items-center gap-1 rounded-[7px] bg-[var(--hud-pill)] px-2 text-[11px] font-medium text-[var(--hud-dim)] transition-all duration-150 hover:bg-[var(--hud-pill-hover)] hover:text-[var(--hud-ink)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)] cursor-pointer"
+              class="button button--tertiary button--sm !h-7 !rounded-full !px-2.5 !text-[11px] gap-1 text-muted hover:text-foreground"
               @click="palette.openPalette()"
             >
               <Search class="h-3 w-3" aria-hidden="true" />
-              <kbd class="font-mono text-[10px] text-[var(--hud-dim)]">⌘K</kbd>
+              <kbd class="font-mono text-[10px]">⌘K</kbd>
             </button>
 
             <button
@@ -900,7 +902,7 @@ onUnmounted(() => {
               :aria-label="hudTheme.theme.value === 'dark' ? '切换浅色外观' : '切换深色外观'"
               :title="hudTheme.theme.value === 'dark' ? '切换浅色外观' : '切换深色外观'"
               style="-webkit-app-region: no-drag"
-              class="inline-flex h-[26px] w-[26px] items-center justify-center rounded-[7px] bg-[var(--hud-pill)] text-[var(--hud-dim)] transition-all duration-150 hover:bg-[var(--hud-pill-hover)] hover:text-[var(--hud-ink)] active:scale-[0.96] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
+              class="button button--tertiary button--icon-only button--sm !h-7 !w-7 !rounded-full text-muted hover:text-foreground"
               @click="hudTheme.toggleTheme()"
             >
               <Sun v-if="hudTheme.theme.value === 'dark'" class="h-3.5 w-3.5" aria-hidden="true" />
@@ -912,10 +914,10 @@ onUnmounted(() => {
               data-testid="open-tongji-auth"
               style="-webkit-app-region: no-drag"
               :class="[
-                'inline-flex h-[26px] items-center gap-1.5 rounded-[7px] px-2.5 text-[11.5px] font-medium transition-all duration-150 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]',
+                'button button--sm !h-7 !rounded-full !px-3 !text-[11.5px] gap-1.5',
                 auth.isAuthenticated.value
-                  ? 'bg-[var(--hud-ok-tint)] text-[var(--hud-ok)] hover:bg-[var(--hud-ok-tint-hover)]'
-                  : 'bg-[var(--hud-pill)] text-[var(--hud-ink)] hover:bg-[var(--hud-pill-hover)]',
+                  ? 'bg-success-soft text-success-soft-foreground hover:bg-success-soft-hover'
+                  : 'button--tertiary text-foreground',
               ]"
               @click="auth.openAuthModal()"
             >
@@ -964,7 +966,7 @@ onUnmounted(() => {
         data-vt-name="page"
         :class="[
           'magpie-view-enter flex-1 min-h-0 flex flex-col',
-          isWorkbenchRoute ? 'overflow-hidden' : '',
+          isViewportLockedRoute ? 'overflow-hidden' : '',
         ]"
       >
         <RouterView />

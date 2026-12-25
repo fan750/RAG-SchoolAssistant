@@ -10,6 +10,7 @@
     "build": "vue-tsc --noEmit && vite build"
   },
   "dependencies": {
+    "@heroui/styles": "^3.2.9",
     "@tailwindcss/vite": "^4.3.5",
     "lucide-vue-next": "^1.0.0",
     "tailwindcss": "^4.3.5",

@@ -60,43 +60,43 @@ onUnmounted(() => {
       />
       <div
         :class="[
-          'relative z-10 w-full rounded-[16px] bg-[var(--hud-card)]',
-          'text-[var(--hud-ink)] shadow-[var(--hud-shadow-modal)]',
+          'relative z-10 w-full rounded-[24px] bg-overlay',
+          'text-overlay-foreground shadow-[var(--hud-shadow-modal)]',
           'max-h-[90vh] flex flex-col overflow-hidden',
           maxWidthClass,
         ]"
       >
         <div
-          class="flex items-start justify-between gap-4 px-5 py-4"
+          class="flex items-start justify-between gap-4 px-6 py-4"
         >
           <div class="min-w-0">
             <h2
               :id="titleId"
-              class="text-[15px] font-semibold tracking-tight text-[var(--hud-ink)]"
+              class="text-[16px] font-semibold tracking-tight text-foreground"
             >
               {{ title }}
             </h2>
-            <p v-if="subtitle" class="mt-0.5 text-[12px] text-[var(--hud-dim)]">
+            <p v-if="subtitle" class="mt-0.5 text-[12.5px] text-muted">
               {{ subtitle }}
             </p>
           </div>
           <button
             type="button"
             aria-label="关闭弹窗"
-            class="rounded-[7px] p-1.5 text-[var(--hud-dim)] hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/50"
+            class="button button--ghost button--icon-only button--sm !h-8 !w-8 !rounded-full text-muted hover:text-foreground"
             @click="emit('close')"
           >
             <X class="h-4 w-4" />
           </button>
         </div>
 
-        <div class="hud-bare-scroll overflow-y-auto px-5 py-4 text-[var(--hud-ink)]">
+        <div class="hud-bare-scroll overflow-y-auto px-6 py-3 text-foreground">
           <slot />
         </div>
 
         <div
           v-if="$slots.footer"
-          class="flex items-center justify-end gap-2 border-t border-[var(--hud-hairline)] bg-[var(--hud-card-subtle)] px-5 py-3"
+          class="flex items-center justify-end gap-2 bg-surface-secondary px-6 py-3.5"
         >
           <slot name="footer" />
         </div>

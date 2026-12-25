@@ -2,13 +2,17 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
+  ArrowDown,
   ArrowRight,
   ArrowUp,
   BookOpen,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronRight,
   Clock,
+  Compass,
+  Copy,
   CreditCard,
   Droplets,
   ExternalLink,
@@ -16,11 +20,13 @@ import {
   Flag,
   Flame,
   Loader2,
+  Maximize2,
   MessageSquare,
   PanelRightClose,
   PanelRightOpen,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldAlert,
   Sparkles,
@@ -59,6 +65,7 @@ import {
   useStudentPrefs,
 } from "../api/studentBoard";
 import type { AssistantMessageState } from "../components/AssistantMessageCard.vue";
+import AssistantProse from "../components/AssistantProse.vue";
 import HButton from "../components/ui/HButton.vue";
 import HModal from "../components/ui/HModal.vue";
 import { useAuthStore } from "../composables/useAuthStore";
@@ -489,6 +496,8 @@ const useTongjiCli = ref(true);
 const inputQuestion = ref("");
 const messagesByConversation = ref<Record<string, WorkbenchTurnState[]>>({});
 const expandedCitationsByTurn = ref<Readonly<Record<string, boolean>>>({});
+const copiedTurnId = ref<string | null>(null);
+const showJumpToLatest = ref(false);
 const activeStreamController = shallowRef<AbortController | null>(null);
 const streamScrollContainer = ref<HTMLElement | null>(null);
 const composerInputRef = ref<HTMLTextAreaElement | null>(null);
@@ -652,38 +661,38 @@ function formatSectionRange(course: StudentCourseSlot): string {
 
 function campusPillClass(campus: string): string {
   if (campus.includes("嘉定")) {
-    return "bg-[var(--hud-purple,#b699eb)]/16 text-[var(--hud-purple-text,#c4aaf2)]";
+    return "bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)]";
   }
   if (campus.includes("四平")) {
-    return "bg-[#0a84ff]/16 text-[#64a8ff]";
+    return "bg-accent-soft text-accent-soft-foreground";
   }
-  return "bg-white/[0.08] text-[var(--hud-dim)]";
+  return "bg-default text-muted";
 }
 
 function todoUrgencyBadgeClass(item: StudentCanvasTodoItem): string {
   if (isTodoItemOverdue(item, board.value.generatedAt) || item.urgency === "critical") {
-    return "bg-[#ff453a]/16 text-[#ff6961]";
+    return "bg-danger-soft text-danger-soft-foreground";
   }
   const urgency: TodoUrgency = item.urgency;
   switch (urgency) {
     case "high":
-      return "bg-[var(--hud-warn,#ffd23f)]/16 text-[var(--hud-warn-text,#ffb340)]";
+      return "bg-warning-soft text-warning-soft-foreground";
     case "medium":
-      return "bg-[#0a84ff]/15 text-[#64a8ff]";
+      return "bg-accent-soft text-accent-soft-foreground";
     case "low":
-      return "bg-white/[0.07] text-[var(--hud-dim)]";
+      return "bg-default text-muted";
   }
 }
 
 function heroClassCardClasses(): string {
   switch (board.value.currentOrNextClass.state) {
     case "in_progress":
-      return "hud-glow-card-active bg-[#3ddc84]/[0.14] hover:bg-[#3ddc84]/[0.18]";
+      return "hud-glow-card-active bg-success-soft hover:bg-success-soft-hover";
     case "upcoming":
-      return "hud-glow-card-upcoming bg-[#0a84ff]/[0.14] hover:bg-[#0a84ff]/[0.18]";
+      return "hud-glow-card-upcoming bg-accent-soft hover:bg-accent-soft-hover";
     case "done_today":
     case "auth_required":
-      return "bg-[var(--hud-card)] hover:bg-[var(--hud-card-hover)]";
+      return "bg-surface hover:bg-surface-hover";
     default: {
       const _exhaustive: never = board.value.currentOrNextClass.state;
       return _exhaustive;
@@ -694,13 +703,13 @@ function heroClassCardClasses(): string {
 function heroClassPillClasses(): string {
   switch (board.value.currentOrNextClass.state) {
     case "in_progress":
-      return "bg-[#3ddc84]/20 text-[#3ddc84]";
+      return "bg-success-soft-hover text-success-soft-foreground";
     case "upcoming":
-      return "bg-[#0a84ff]/20 text-[#64a8ff]";
+      return "bg-accent-soft-hover text-accent-soft-foreground";
     case "done_today":
-      return "bg-[#3ddc84]/14 text-[#3ddc84]";
+      return "bg-success-soft text-success-soft-foreground";
     case "auth_required":
-      return "bg-white/[0.08] text-[var(--hud-dim)]";
+      return "bg-default text-muted";
     default: {
       const _exhaustive: never = board.value.currentOrNextClass.state;
       return _exhaustive;
@@ -985,14 +994,60 @@ function isCitationExpanded(localId: string): boolean {
   return expandedCitationsByTurn.value[localId] === true;
 }
 
-function scrollToLatestTurn(): void {
+function isStreamNearBottom(): boolean {
+  const el = streamScrollContainer.value;
+  if (el === null) return true;
+  return el.scrollHeight - el.scrollTop - el.clientHeight < 96;
+}
+
+function handleStreamScroll(): void {
+  showJumpToLatest.value = !isStreamNearBottom();
+}
+
+function scrollToLatestTurn(force = false): void {
   void nextTick(() => {
     const el = streamScrollContainer.value;
-    if (el !== null) {
+    if (el === null) return;
+    if (force || !showJumpToLatest.value) {
       el.scrollTop = el.scrollHeight;
+      showJumpToLatest.value = false;
     }
   });
 }
+
+function resizeComposerInput(): void {
+  const el = composerInputRef.value;
+  if (el === null) return;
+  el.style.height = "auto";
+  const nextHeight = Math.min(Math.max(el.scrollHeight, 24), 132);
+  el.style.height = `${nextHeight}px`;
+}
+
+async function handleCopyTurnAnswer(msg: WorkbenchTurnState): Promise<void> {
+  const text = displayProseText(msg).trim();
+  if (text.length === 0) return;
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard !== undefined) {
+      await navigator.clipboard.writeText(text);
+      copiedTurnId.value = msg.localId;
+      window.setTimeout(() => {
+        if (copiedTurnId.value === msg.localId) {
+          copiedTurnId.value = null;
+        }
+      }, 1500);
+    }
+  } catch {
+    // Ignore restricted clipboard contexts.
+  }
+}
+
+function openFullScreenAssistant(): void {
+  void router.push("/chat");
+}
+
+watch(inputQuestion, () => {
+  void nextTick(resizeComposerInput);
+});
 
 function updateMessage(
   bucketKey: string,
@@ -1073,7 +1128,7 @@ async function sendQuestion(explicitQuestion?: string): Promise<void> {
     ...messagesByConversation.value,
     [convId]: [...prevList, initialMsg],
   };
-  scrollToLatestTurn();
+  scrollToLatestTurn(true);
 
   const streamController = new AbortController();
   activeStreamController.value = streamController;
@@ -1172,6 +1227,9 @@ async function sendQuestion(explicitQuestion?: string): Promise<void> {
 }
 
 function handleComposerKeydown(event: KeyboardEvent): void {
+  if (event.isComposing || event.keyCode === 229) {
+    return;
+  }
   if (event.key === "Enter" && !event.shiftKey) {
     event.preventDefault();
     void sendQuestion();
@@ -1305,7 +1363,7 @@ onUnmounted(() => {
 <template>
   <div
     data-testid="hud-workbench-shell"
-    class="flex h-full min-h-0 w-full flex-1 overflow-hidden bg-[var(--hud-bg)] text-[var(--hud-ink)]"
+    class="flex h-full min-h-0 w-full flex-1 overflow-hidden bg-background text-foreground"
   >
     <!-- LEFT / CENTER: Student-First Workspace Dashboard -->
     <main
@@ -1316,11 +1374,11 @@ onUnmounted(() => {
       <div
         v-if="showUnauthActionStrip"
         data-testid="unauth-action-strip"
-        class="flex flex-wrap items-center justify-between gap-2.5 rounded-[11px] bg-[#0a84ff]/[0.12] px-3.5 py-2.5"
+        class="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-accent-soft px-4 py-2.5"
       >
         <div class="flex min-w-0 items-center gap-2 text-[12.5px]">
-          <span class="h-2 w-2 shrink-0 rounded-full bg-[#0a84ff]" aria-hidden="true" />
-          <span class="truncate text-[var(--hud-ink)]">
+          <span class="h-2 w-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+          <span class="truncate text-foreground">
             一次统一认证即可自动同步 1系统课表、Canvas 待办与校园一卡通
           </span>
         </div>
@@ -1329,7 +1387,7 @@ onUnmounted(() => {
           <button
             type="button"
             data-testid="demo-mode-toggle-btn"
-            class="inline-flex h-[27px] items-center gap-1 rounded-[7px] bg-[var(--hud-pill)] px-2.5 text-[11.5px] font-medium text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-pill-hover)] hover:text-[var(--hud-ink)] cursor-pointer"
+            class="button button--tertiary button--sm !h-7 !px-3 !text-[11.5px] cursor-pointer"
             @click="toggleDemoMode(true)"
           >
             <Eye class="h-3 w-3" aria-hidden="true" />
@@ -1339,7 +1397,7 @@ onUnmounted(() => {
           <button
             type="button"
             data-testid="oneclick-login-btn"
-            class="inline-flex h-[27px] items-center gap-1.5 rounded-[7px] bg-[#0a84ff] px-3 text-[12px] font-semibold text-white transition-all hover:brightness-110 active:scale-[0.99] cursor-pointer"
+            class="button button--primary button--sm !h-7 !px-3.5 !text-[12px] cursor-pointer"
             @click="auth.openAuthModal()"
           >
             <span>一键登录同济统一身份认证</span>
@@ -1351,11 +1409,11 @@ onUnmounted(() => {
       <div
         v-else-if="isDemoActive"
         data-testid="demo-active-strip"
-        class="flex flex-wrap items-center justify-between gap-2 rounded-[11px] bg-[#3ddc84]/[0.12] px-3.5 py-2 text-[12px]"
+        class="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-success-soft px-4 py-2 text-[12px]"
       >
         <div class="flex min-w-0 items-center gap-2">
-          <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3ddc84]" aria-hidden="true" />
-          <span class="truncate text-[var(--hud-ink)]">
+          <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-success" aria-hidden="true" />
+          <span class="truncate text-foreground">
             正在展示演示数据预览（课表、Canvas 待办、一卡通与宿舍水电样例）
           </span>
         </div>
@@ -1365,7 +1423,7 @@ onUnmounted(() => {
             v-if="!effectiveAuthenticated"
             type="button"
             data-testid="oneclick-login-btn"
-            class="inline-flex h-[24px] items-center gap-1 rounded-[6px] bg-[#0a84ff] px-2.5 text-[11.5px] font-semibold text-white transition-all hover:brightness-110 cursor-pointer"
+            class="button button--primary button--sm !h-[26px] !px-3 !text-[11.5px] cursor-pointer"
             @click="auth.openAuthModal()"
           >
             <span>一键登录同济统一身份认证</span>
@@ -1374,7 +1432,7 @@ onUnmounted(() => {
           <button
             type="button"
             data-testid="demo-mode-toggle-btn"
-            class="inline-flex h-[24px] items-center rounded-[6px] bg-[var(--hud-pill)] px-2 text-[11px] font-medium text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-pill-hover)] hover:text-[var(--hud-ink)] cursor-pointer"
+            class="button button--tertiary button--sm !h-[26px] !px-2.5 !text-[11px] cursor-pointer"
             @click="toggleDemoMode(false)"
           >
             关闭演示预览
@@ -1386,30 +1444,30 @@ onUnmounted(() => {
       <div
         v-if="toastMessage !== null"
         role="status"
-        class="rounded-[9px] bg-[#3ddc84]/14 px-3 py-1.5 text-[12px] text-[#3ddc84]"
+        class="rounded-2xl bg-success-soft px-3.5 py-2 text-[12px] text-success-soft-foreground"
       >
         {{ toastMessage }}
       </div>
       <div
         v-if="boardError !== null"
         role="alert"
-        class="rounded-[9px] bg-[var(--hud-warn,#ffd23f)]/14 px-3 py-1.5 text-[12px] text-[var(--hud-warn,#ffd23f)]"
+        class="rounded-2xl bg-warning-soft px-3.5 py-2 text-[12px] text-warning-soft-foreground"
       >
         {{ boardError }}
       </div>
 
-      <!-- 1. TOP HERO SUMMARY STRIP (4 Student-First Cards) -->
+      <!-- 1. TOP HERO SUMMARY STRIP (4 Student-First Cards, HeroUI Native Surface) -->
       <section
         data-testid="hero-summary-strip"
         aria-label="今日学习生活核心概览"
-        class="grid grid-cols-1 @[480px]:grid-cols-2 @[920px]:grid-cols-4 gap-2.5"
+        class="grid grid-cols-1 @[480px]:grid-cols-2 @[920px]:grid-cols-4 gap-3"
       >
         <!-- Card 1: Hero Current / Next Class -->
         <article
           data-testid="hero-card-class"
           :data-class-state="board.currentOrNextClass.state"
           :class="[
-            'hud-spring-card relative flex min-w-0 flex-col justify-between rounded-[12px] p-3.5 cursor-pointer',
+            'hud-spring-card relative flex min-w-0 flex-col justify-between rounded-[18px] p-4 cursor-pointer',
             heroClassCardClasses(),
           ]"
           @click="handleHeroClassClick"
@@ -1419,18 +1477,18 @@ onUnmounted(() => {
               <span
                 data-testid="hero-class-status"
                 :class="[
-                  'inline-flex max-w-full items-center gap-1 truncate whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none',
+                  'inline-flex max-w-full items-center gap-1 truncate whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold leading-none',
                   heroClassPillClasses(),
                 ]"
               >
                 <span
                   v-if="board.currentOrNextClass.state === 'in_progress'"
-                  class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3ddc84]"
+                  class="h-1.5 w-1.5 shrink-0 rounded-full bg-success"
                   aria-hidden="true"
                 />
                 <span
                   v-else-if="board.currentOrNextClass.state === 'upcoming'"
-                  class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#0a84ff]"
+                  class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
                   aria-hidden="true"
                 />
                 <span class="truncate">{{ board.currentOrNextClass.statusLabel }}</span>
@@ -1440,7 +1498,7 @@ onUnmounted(() => {
                 v-if="board.currentOrNextClass.campus.length > 0"
                 data-testid="hero-class-campus"
                 :class="[
-                  'shrink-0 whitespace-nowrap rounded-[5px] px-1.5 py-0.5 text-[10.5px] font-medium leading-none',
+                  'shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-medium leading-none',
                   campusPillClass(board.currentOrNextClass.campus),
                 ]"
               >
@@ -1450,16 +1508,16 @@ onUnmounted(() => {
 
             <h2
               data-testid="hero-class-name"
-              class="truncate text-[16px] font-bold leading-snug tracking-tight text-[var(--hud-ink)]"
+              class="truncate text-[16px] font-bold leading-snug tracking-tight text-foreground"
             >
               {{ board.currentOrNextClass.courseName }}
             </h2>
           </div>
 
-          <div class="mt-2 space-y-1 min-w-0">
+          <div class="mt-2.5 space-y-1 min-w-0">
             <p
               v-if="board.currentOrNextClass.timeRange.length > 0"
-              class="hud-tabular truncate text-[11.5px] leading-snug text-[var(--hud-dim)]"
+              class="hud-tabular truncate text-[11.5px] leading-snug text-muted"
               :title="board.currentOrNextClass.timeRange"
             >
               {{ board.currentOrNextClass.timeRange }}
@@ -1469,18 +1527,18 @@ onUnmounted(() => {
                 board.currentOrNextClass.room.length > 0 ||
                 board.currentOrNextClass.sectionLabel.length > 0
               "
-              class="hud-tabular flex items-center justify-between gap-2 text-[11.5px] leading-snug text-[var(--hud-dim)]"
+              class="hud-tabular flex items-center justify-between gap-2 text-[11.5px] leading-snug text-muted"
             >
               <span
                 v-if="board.currentOrNextClass.room.length > 0"
-                class="truncate font-medium text-[var(--hud-ink)]/90"
+                class="truncate font-medium text-foreground/90"
                 :title="board.currentOrNextClass.room"
               >
                 {{ board.currentOrNextClass.room }}
               </span>
               <span
                 v-if="board.currentOrNextClass.sectionLabel.length > 0"
-                class="shrink-0 whitespace-nowrap text-[var(--hud-dim)]"
+                class="shrink-0 whitespace-nowrap text-muted"
               >
                 {{ board.currentOrNextClass.sectionLabel }}
               </span>
@@ -1488,11 +1546,11 @@ onUnmounted(() => {
 
             <div
               v-if="board.currentOrNextClass.state === 'in_progress'"
-              class="h-[4px] w-full overflow-hidden rounded-full bg-black/20"
+              class="h-[4px] w-full overflow-hidden rounded-full bg-fill"
             >
               <div
                 data-testid="hero-class-progress"
-                class="h-full rounded-full bg-[#3ddc84] transition-all duration-300"
+                class="h-full rounded-full bg-success transition-all duration-300"
                 :style="{ width: `${board.currentOrNextClass.progressPercent}%` }"
               />
             </div>
@@ -1502,26 +1560,26 @@ onUnmounted(() => {
         <!-- Card 2: Canvas 待办 -->
         <article
           data-testid="hero-card-canvas"
-          class="hud-spring-card flex min-w-0 flex-col justify-between rounded-[12px] bg-[var(--hud-card)] p-3.5 hover:bg-[var(--hud-card-hover)]"
+          class="hud-spring-card flex min-w-0 flex-col justify-between rounded-[18px] bg-surface p-4 hover:bg-surface-hover"
         >
           <div class="space-y-1.5 min-w-0">
             <div class="flex items-center justify-between gap-1.5">
-              <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-[var(--hud-dim)]">
-                <BookOpen class="h-3.5 w-3.5 shrink-0 text-[#0a84ff]" aria-hidden="true" />
+              <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-muted">
+                <BookOpen class="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
                 <span>Canvas 待办</span>
               </span>
 
               <span
                 v-if="board.canvasTodos.overdueCount > 0"
                 data-testid="hero-canvas-overdue"
-                class="hud-tabular shrink-0 whitespace-nowrap rounded-full bg-[#ff453a]/16 px-2 py-0.5 text-[10.5px] font-semibold leading-none text-[#ff6961]"
+                class="hud-tabular shrink-0 whitespace-nowrap rounded-full bg-danger-soft px-2 py-0.5 text-[10.5px] font-semibold leading-none text-danger-soft-foreground"
               >
                 {{ board.canvasTodos.overdueCount }} 项已逾期
               </span>
               <span
                 v-else-if="board.canvasTodos.status !== 'login_required' || isDemoActive"
                 data-testid="hero-canvas-overdue"
-                class="shrink-0 whitespace-nowrap rounded-full bg-[#3ddc84]/14 px-2 py-0.5 text-[10.5px] font-medium leading-none text-[#3ddc84]"
+                class="shrink-0 whitespace-nowrap rounded-full bg-success-soft px-2 py-0.5 text-[10.5px] font-medium leading-none text-success-soft-foreground"
               >
                 0 逾期
               </span>
@@ -1529,7 +1587,7 @@ onUnmounted(() => {
 
             <p
               data-testid="hero-canvas-count"
-              class="hud-tabular truncate text-[17px] font-bold leading-snug tracking-tight text-[var(--hud-ink)]"
+              class="hud-tabular truncate text-[18px] font-bold leading-snug tracking-tight text-foreground"
             >
               {{
                 board.canvasTodos.status === "login_required" && !isDemoActive
@@ -1539,10 +1597,10 @@ onUnmounted(() => {
             </p>
           </div>
 
-          <div class="mt-2 flex items-center justify-between gap-2 text-[11.5px]">
+          <div class="mt-2.5 flex items-center justify-between gap-2 text-[11.5px]">
             <button
               type="button"
-              class="truncate whitespace-nowrap text-[var(--hud-dim)] transition-colors hover:text-[var(--hud-ink)] cursor-pointer"
+              class="truncate whitespace-nowrap text-muted transition-colors hover:text-foreground cursor-pointer"
               @click="viewMode = 'canvas'"
             >
               近 7 日截止清单
@@ -1553,7 +1611,7 @@ onUnmounted(() => {
               :href="board.canvasTodos.officialUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap font-medium text-[#0a84ff] hover:underline"
+              class="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap font-medium text-accent-soft-foreground hover:underline"
               @click="handleExternalLinkClick($event, board.canvasTodos.officialUrl)"
             >
               <span>打开 Canvas</span>
@@ -1565,12 +1623,12 @@ onUnmounted(() => {
         <!-- Card 3: 一卡通余额 -->
         <article
           data-testid="hero-card-balance"
-          class="hud-spring-card flex min-w-0 flex-col justify-between rounded-[12px] bg-[var(--hud-card)] p-3.5 hover:bg-[var(--hud-card-hover)]"
+          class="hud-spring-card flex min-w-0 flex-col justify-between rounded-[18px] bg-surface p-4 hover:bg-surface-hover"
         >
           <div class="space-y-1.5 min-w-0">
             <div class="flex items-center justify-between gap-1.5">
-              <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-[var(--hud-dim)]">
-                <CreditCard class="h-3.5 w-3.5 shrink-0 text-[#3ddc84]" aria-hidden="true" />
+              <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-muted">
+                <CreditCard class="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
                 <span>一卡通余额</span>
               </span>
 
@@ -1580,10 +1638,10 @@ onUnmounted(() => {
                   :class="[
                     'shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-medium leading-none',
                     board.cardBalance.status === 'ok'
-                      ? 'bg-[#3ddc84]/14 text-[#3ddc84]'
+                      ? 'bg-success-soft text-success-soft-foreground'
                       : board.cardBalance.status === 'low' || board.cardBalance.status === 'warning'
-                        ? 'bg-[var(--hud-warn,#ffd23f)]/16 text-[var(--hud-warn-text,#ffb340)]'
-                        : 'bg-white/[0.07] text-[var(--hud-dim)]',
+                        ? 'bg-warning-soft text-warning-soft-foreground'
+                        : 'bg-default text-muted',
                   ]"
                 >
                   {{ formattedCardStatusLabel }}
@@ -1595,7 +1653,7 @@ onUnmounted(() => {
                   aria-label="同步一卡通余额"
                   title="立即同步"
                   :disabled="boardLoading"
-                  class="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] text-[var(--hud-dim)] transition-colors hover:bg-white/[0.08] hover:text-[var(--hud-ink)] disabled:opacity-50 cursor-pointer"
+                  class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-default hover:text-foreground disabled:opacity-50 cursor-pointer"
                   @click="loadStudentBoard()"
                 >
                   <RefreshCw :class="['h-3 w-3', boardLoading ? 'animate-spin' : '']" />
@@ -1605,19 +1663,19 @@ onUnmounted(() => {
 
             <p
               data-testid="hero-card-balance-value"
-              class="hud-tabular truncate text-[17px] font-bold leading-snug tracking-tight text-[var(--hud-ink)]"
+              class="hud-tabular truncate text-[18px] font-bold leading-snug tracking-tight text-foreground"
             >
               {{ formattedCardBalance }}
             </p>
           </div>
 
-          <div class="mt-2 flex items-center justify-between gap-2 text-[11.5px] text-[var(--hud-dim)]">
+          <div class="mt-2.5 flex items-center justify-between gap-2 text-[11.5px] text-muted">
             <span class="truncate">{{ board.cardBalance.subtitle }}</span>
             <a
               :href="board.cardBalance.officialUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="shrink-0 whitespace-nowrap text-[var(--hud-dim)] transition-colors hover:text-[var(--hud-ink)]"
+              class="shrink-0 whitespace-nowrap text-muted transition-colors hover:text-foreground"
               @click="handleExternalLinkClick($event, board.cardBalance.officialUrl)"
             >
               充值 ↗
@@ -1628,12 +1686,12 @@ onUnmounted(() => {
         <!-- Card 4: 宿舍水电余额 -->
         <article
           data-testid="hero-card-dorm"
-          class="hud-spring-card flex min-w-0 flex-col justify-between rounded-[12px] bg-[var(--hud-card)] p-3.5 hover:bg-[var(--hud-card-hover)]"
+          class="hud-spring-card flex min-w-0 flex-col justify-between rounded-[18px] bg-surface p-4 hover:bg-surface-hover"
         >
           <div class="space-y-1.5 min-w-0">
             <div class="flex items-center justify-between gap-1.5">
-              <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-[var(--hud-dim)]">
-                <Droplets class="h-3.5 w-3.5 shrink-0 text-[#64a8ff]" aria-hidden="true" />
+              <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-muted">
+                <Droplets class="h-3.5 w-3.5 shrink-0 text-accent-soft-foreground" aria-hidden="true" />
                 <span>宿舍水电</span>
               </span>
 
@@ -1641,7 +1699,7 @@ onUnmounted(() => {
                 v-if="isDormConfigured"
                 type="button"
                 data-testid="hero-dorm-edit-btn"
-                class="shrink-0 whitespace-nowrap text-[10.5px] font-medium text-[var(--hud-dim)] transition-colors hover:text-[var(--hud-ink)] cursor-pointer"
+                class="shrink-0 whitespace-nowrap rounded-full bg-default px-2 py-0.5 text-[10.5px] font-medium text-muted transition-colors hover:bg-default-hover hover:text-foreground cursor-pointer"
                 @click="navigateToSettings()"
               >
                 换绑
@@ -1651,25 +1709,25 @@ onUnmounted(() => {
             <div
               v-if="isDormConfigured"
               data-testid="hero-dorm-balances"
-              class="hud-tabular flex flex-nowrap items-baseline gap-x-2 overflow-hidden text-[15px] font-bold leading-snug text-[var(--hud-ink)]"
+              class="hud-tabular flex flex-nowrap items-baseline gap-x-2 overflow-hidden text-[15px] font-bold leading-snug text-foreground"
             >
               <span class="shrink-0 whitespace-nowrap">{{ formattedElectricity }}</span>
-              <span class="shrink-0 text-[var(--hud-muted)]" aria-hidden="true">·</span>
+              <span class="shrink-0 text-muted" aria-hidden="true">·</span>
               <span class="truncate whitespace-nowrap">{{ formattedWater }}</span>
             </div>
             <p
               v-else
-              class="text-[15px] font-semibold leading-snug text-[var(--hud-dim)]"
+              class="text-[15px] font-semibold leading-snug text-muted"
             >
               未绑定寝室房间
             </p>
           </div>
 
-          <div class="mt-2 flex items-center justify-between gap-2 text-[11.5px]">
+          <div class="mt-2.5 flex items-center justify-between gap-2 text-[11.5px]">
             <span
               v-if="isDormConfigured"
               data-testid="hero-dorm-room-label"
-              class="truncate text-[var(--hud-dim)]"
+              class="truncate text-muted"
               :title="board.dormBalance.roomLabel"
             >
               {{ board.dormBalance.roomLabel }}
@@ -1679,7 +1737,7 @@ onUnmounted(() => {
               v-else
               type="button"
               data-testid="hero-dorm-bind-btn"
-              class="inline-flex items-center gap-1 font-medium text-[#0a84ff] transition-colors hover:underline cursor-pointer"
+              class="inline-flex items-center gap-1 font-medium text-accent-soft-foreground transition-colors hover:underline cursor-pointer"
               @click="navigateToSettings()"
             >
               <span>去设置绑定寝室 →</span>
@@ -1718,7 +1776,7 @@ onUnmounted(() => {
         <div class="flex flex-wrap items-center gap-2">
           <span
             data-testid="timetable-semester-label"
-            class="hud-tabular hidden sm:inline-block text-[11.5px] text-[var(--hud-dim)]"
+            class="hud-tabular hidden sm:inline-block text-[11.5px] text-muted"
           >
             {{ board.weekTimetable.semesterLabel }} · 第 {{ board.weekTimetable.weekNumber }} 周
           </span>
@@ -1758,7 +1816,7 @@ onUnmounted(() => {
             type="button"
             data-testid="workspace-refresh-btn"
             :disabled="boardLoading"
-            class="inline-flex h-[28px] items-center gap-1 rounded-[8px] bg-[var(--hud-pill)] px-2.5 text-[11.5px] font-medium text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-pill-hover)] hover:text-[var(--hud-ink)] disabled:opacity-50 cursor-pointer"
+            class="button button--tertiary button--sm !h-7 !px-3 !text-[11.5px] cursor-pointer"
             @click="loadStudentBoard()"
           >
             <RefreshCw :class="['h-3 w-3', boardLoading ? 'animate-spin' : '']" />
@@ -1767,31 +1825,31 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- SECTION A: Full Interactive 周课表矩阵 (周一..周日 × 1-2 / 3-4 / 5-6 / 7-8 / 9-11节) -->
+      <!-- SECTION A: Full Interactive 周课表矩阵 (周一..周日 × 1-12节) -->
       <section
         v-if="viewMode === 'overview' || viewMode === 'timetable'"
         data-testid="weekly-timetable-section"
         aria-label="周课表矩阵"
-        class="overflow-hidden rounded-[12px] bg-[var(--hud-card)]"
+        class="overflow-hidden rounded-[18px] bg-surface"
       >
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-3.5 py-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4 py-3">
           <div class="flex items-center gap-2">
-            <Calendar class="h-4 w-4 text-[#0a84ff]" aria-hidden="true" />
-            <h3 class="text-[13px] font-semibold text-[var(--hud-ink)]">
+            <Calendar class="h-4 w-4 text-accent" aria-hidden="true" />
+            <h3 class="text-[13.5px] font-semibold text-foreground">
               {{ weekMode === "this" ? "本周课表" : "下周课表" }}
             </h3>
-            <span class="hud-tabular rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] text-[var(--hud-dim)]">
+            <span class="hud-tabular rounded-full bg-default px-2.5 py-0.5 text-[11px] font-medium text-muted">
               第 {{ board.weekTimetable.weekNumber }} 周 · {{ board.weekTimetable.courses.length }} 门排课
             </span>
           </div>
 
-          <div class="flex items-center gap-3 text-[11px] text-[var(--hud-dim)]">
+          <div class="flex items-center gap-3 text-[11px] text-muted">
             <span class="inline-flex items-center gap-1">
-              <span class="h-2 w-2 rounded-full bg-[#3ddc84]" aria-hidden="true" />
+              <span class="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
               <span>正在上课</span>
             </span>
             <span class="inline-flex items-center gap-1">
-              <span class="h-2 w-2 rounded-full bg-[#0a84ff]" aria-hidden="true" />
+              <span class="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
               <span>下节课</span>
             </span>
           </div>
@@ -1801,22 +1859,22 @@ onUnmounted(() => {
         <div
           v-if="selectedCourse !== null"
           data-testid="timetable-course-popover"
-          class="flex flex-wrap items-center justify-between gap-2.5 bg-[#0a84ff]/[0.12] px-3.5 py-2"
+          class="flex flex-wrap items-center justify-between gap-2.5 bg-accent-soft px-4 py-2.5"
         >
           <div class="flex min-w-0 flex-wrap items-center gap-2 text-[12px]">
-            <span class="font-semibold text-[var(--hud-ink)]">
+            <span class="font-semibold text-foreground">
               {{ selectedCourse.courseName }}
             </span>
             <span
               v-if="selectedCourse.campus.length > 0"
               :class="[
-                'rounded-[5px] px-1.5 py-0.5 text-[10.5px] font-medium',
+                'rounded-full px-2 py-0.5 text-[10.5px] font-medium',
                 campusPillClass(selectedCourse.campus),
               ]"
             >
               {{ selectedCourse.campus }}
             </span>
-            <span class="hud-tabular text-[var(--hud-dim)]">
+            <span class="hud-tabular text-muted">
               {{ formatWeekdayLabel(selectedCourse.weekday) }} {{ formatSectionRange(selectedCourse) }}
               <template v-if="selectedCourse.timeRange.length > 0">
                 · {{ selectedCourse.timeRange }}
@@ -1834,7 +1892,7 @@ onUnmounted(() => {
             <button
               type="button"
               data-testid="course-ask-ai-btn"
-              class="inline-flex h-[26px] items-center gap-1 rounded-[6px] bg-[#0a84ff] px-2.5 text-[11.5px] font-semibold text-white transition-all hover:brightness-110 cursor-pointer"
+              class="button button--primary button--sm !h-7 !px-3 !text-[11.5px] cursor-pointer"
               @click="handleCourseAskAi(selectedCourse)"
             >
               <Sparkles class="h-3 w-3" aria-hidden="true" />
@@ -1844,7 +1902,7 @@ onUnmounted(() => {
             <button
               type="button"
               data-testid="course-search-yourtj-btn"
-              class="inline-flex h-[26px] items-center gap-1 rounded-[6px] bg-[var(--hud-pill)] px-2 text-[11.5px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-pill-hover)] cursor-pointer"
+              class="button button--tertiary button--sm !h-7 !px-2.5 !text-[11.5px] cursor-pointer"
               @click="handleCourseSearchYourtj(selectedCourse)"
             >
               <Search class="h-3 w-3" aria-hidden="true" />
@@ -1854,7 +1912,7 @@ onUnmounted(() => {
             <button
               type="button"
               aria-label="关闭课程操作栏"
-              class="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--hud-dim)] hover:bg-white/[0.08] hover:text-[var(--hud-ink)] cursor-pointer"
+              class="button button--ghost button--sm button--icon-only !h-7 !w-7 !p-0 text-muted hover:text-foreground cursor-pointer"
               @click="selectedCourse = null"
             >
               <X class="h-3.5 w-3.5" />
@@ -1867,7 +1925,7 @@ onUnmounted(() => {
           <div class="min-w-[580px]">
             <!-- Weekday Headers -->
             <div class="grid grid-cols-[52px_repeat(7,minmax(0,1fr))] border-b border-[var(--hud-hairline)] text-[11.5px]">
-              <div class="flex items-center justify-center py-2 text-[10.5px] font-medium text-[var(--hud-muted)]">
+              <div class="flex items-center justify-center py-2 text-[10.5px] font-medium text-muted">
                 节次
               </div>
               <div
@@ -1878,14 +1936,14 @@ onUnmounted(() => {
                 :class="[
                   'flex items-center justify-center gap-1 border-l border-[var(--hud-hairline)] py-2 font-medium whitespace-nowrap',
                   col.weekday === board.weekTimetable.todayWeekday
-                    ? 'bg-[#0a84ff]/[0.08] font-semibold text-[#0a84ff]'
-                    : 'text-[var(--hud-dim)]',
+                    ? 'bg-accent-soft font-semibold text-accent-soft-foreground'
+                    : 'text-muted',
                 ]"
               >
                 <span>{{ col.label }}</span>
                 <span
                   v-if="col.weekday === board.weekTimetable.todayWeekday"
-                  class="shrink-0 whitespace-nowrap rounded-full bg-[#0a84ff]/18 px-1.5 py-[1px] text-[9.5px] font-semibold leading-none text-[#0a84ff]"
+                  class="shrink-0 whitespace-nowrap rounded-full bg-accent px-1.5 py-[1px] text-[9.5px] font-semibold leading-none text-accent-foreground"
                 >
                   今天
                 </span>
@@ -1908,16 +1966,16 @@ onUnmounted(() => {
                   :class="[
                     'flex flex-col items-center justify-center border-b px-1 py-1 text-center',
                     slot.partBreakAfter
-                      ? 'border-b-[var(--hud-border-strong)]'
+                      ? 'border-b-[var(--hud-hairline)]'
                       : 'border-b-[var(--hud-hairline)]',
                     slot.section === visibleTimetableSections.length ? 'border-b-0' : '',
                   ]"
                   :style="{ gridColumn: '1', gridRow: String(slot.section) }"
                 >
-                  <span class="hud-tabular text-[11px] font-semibold leading-tight text-[var(--hud-ink)]">
+                  <span class="hud-tabular text-[11px] font-semibold leading-tight text-foreground">
                     第{{ slot.section }}节
                   </span>
-                  <span class="hud-tabular text-[9.5px] leading-tight text-[var(--hud-muted)]">
+                  <span class="hud-tabular text-[9.5px] leading-tight text-muted">
                     {{ slot.startTime }}
                   </span>
                 </div>
@@ -1926,12 +1984,9 @@ onUnmounted(() => {
                   v-for="col in WEEKDAY_COLUMNS"
                   :key="`sec-cell-${slot.section}-${col.weekday}`"
                   :class="[
-                    'border-l border-b border-l-[var(--hud-hairline)] transition-colors',
-                    slot.partBreakAfter
-                      ? 'border-b-[var(--hud-border-strong)]'
-                      : 'border-b-[var(--hud-hairline)]',
+                    'border-l border-b border-[var(--hud-hairline)] transition-colors',
                     slot.section === visibleTimetableSections.length ? 'border-b-0' : '',
-                    col.weekday === board.weekTimetable.todayWeekday ? 'bg-[#0a84ff]/[0.03]' : '',
+                    col.weekday === board.weekTimetable.todayWeekday ? 'bg-accent-soft/40' : '',
                   ]"
                   :style="{ gridColumn: String(col.weekday + 1), gridRow: String(slot.section) }"
                 />
@@ -1961,37 +2016,37 @@ onUnmounted(() => {
                   :data-current="placed.course.isCurrent ? 'true' : 'false'"
                   :data-next="placed.course.isNext ? 'true' : 'false'"
                   :class="[
-                    'hud-spring-card relative group flex w-full flex-1 flex-col justify-between overflow-hidden rounded-[8px] px-1.5 py-1 text-left cursor-pointer',
+                    'hud-spring-card relative group flex w-full flex-1 flex-col justify-between overflow-hidden rounded-xl px-2 py-1.5 text-left cursor-pointer',
                     placed.course.isCurrent
-                      ? 'hud-glow-card-active bg-[#3ddc84]/18 hover:bg-[#3ddc84]/24'
+                      ? 'hud-glow-card-active bg-success-soft hover:bg-success-soft-hover'
                       : placed.course.isNext
-                        ? 'hud-glow-card-upcoming bg-[#0a84ff]/18 hover:bg-[#0a84ff]/24'
+                        ? 'hud-glow-card-upcoming bg-accent-soft hover:bg-accent-soft-hover'
                         : selectedCourse?.id === placed.course.id
-                          ? 'bg-[#0a84ff]/18'
-                          : 'bg-[var(--hud-card-2)] hover:bg-[var(--hud-card-hover)]',
+                          ? 'bg-accent-soft'
+                          : 'bg-surface-secondary hover:bg-surface-hover',
                   ]"
                   @click="selectCourseSlot(placed.course)"
                 >
                   <div class="space-y-0.5 min-w-0">
                     <div class="flex items-start justify-between gap-1">
-                      <span class="line-clamp-2 text-[11.5px] font-semibold leading-tight text-[var(--hud-ink)]">
+                      <span class="line-clamp-2 text-[11.5px] font-semibold leading-tight text-foreground">
                         {{ placed.course.courseName }}
                       </span>
                       <span
                         v-if="placed.course.isCurrent"
-                        class="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#3ddc84]"
+                        class="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-success"
                         title="正在上课"
                       />
                       <span
                         v-else-if="placed.course.isNext"
-                        class="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0a84ff]"
+                        class="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
                         title="下节课"
                       />
                     </div>
 
                     <p
                       v-if="placed.course.room.length > 0"
-                      class="truncate text-[10.5px] text-[var(--hud-dim)]"
+                      class="truncate text-[10.5px] text-muted"
                     >
                       {{ placed.course.room }}
                     </p>
@@ -1999,13 +2054,13 @@ onUnmounted(() => {
 
                   <div class="mt-1 flex flex-wrap items-center justify-between gap-1">
                     <div class="flex flex-wrap items-center gap-1 min-w-0">
-                      <span class="hud-tabular shrink-0 whitespace-nowrap rounded-[4px] bg-white/[0.07] px-1 py-[1px] text-[9.5px] font-medium leading-tight text-[var(--hud-dim)]">
+                      <span class="hud-tabular shrink-0 whitespace-nowrap rounded-full bg-default px-1.5 py-[1px] text-[9.5px] font-medium leading-tight text-muted">
                         {{ formatSectionRange(placed.course) }}
                       </span>
                       <span
                         v-if="placed.course.campus.length > 0"
                         :class="[
-                          'shrink-0 whitespace-nowrap rounded-[4px] px-1 py-[1px] text-[9.5px] font-medium leading-tight',
+                          'shrink-0 whitespace-nowrap rounded-full px-1.5 py-[1px] text-[9.5px] font-medium leading-tight',
                           campusPillClass(placed.course.campus),
                         ]"
                       >
@@ -2014,7 +2069,7 @@ onUnmounted(() => {
                     </div>
                     <span
                       v-if="viewMode === 'timetable' && placed.course.teacher.length > 0"
-                      class="truncate text-[10px] text-[var(--hud-muted)]"
+                      class="truncate text-[10px] text-muted"
                     >
                       {{ placed.course.teacher }}
                     </span>
@@ -2029,7 +2084,7 @@ onUnmounted(() => {
         <div
           v-if="board.weekTimetable.courses.length === 0"
           data-testid="timetable-empty-hint"
-          class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hud-hairline)] bg-[var(--hud-card-subtle)] px-3.5 py-2.5 text-[12px] text-[var(--hud-dim)]"
+          class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hud-hairline)] bg-surface-secondary px-4 py-2.5 text-[12px] text-muted"
         >
           <span>
             {{
@@ -2041,7 +2096,7 @@ onUnmounted(() => {
           <div v-if="!effectiveAuthenticated" class="flex items-center gap-2">
             <button
               type="button"
-              class="text-[12px] font-medium text-[#0a84ff] hover:underline cursor-pointer"
+              class="text-[12px] font-medium text-accent-soft-foreground hover:underline cursor-pointer"
               @click="toggleDemoMode(true)"
             >
               预览样例课表
@@ -2064,13 +2119,13 @@ onUnmounted(() => {
           v-if="viewMode === 'overview' || viewMode === 'canvas'"
           data-testid="canvas-todos-section"
           aria-label="Canvas 待办清单"
-          class="flex flex-col rounded-[12px] bg-[var(--hud-card)]"
+          class="flex flex-col rounded-[18px] bg-surface"
         >
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-3.5 py-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4 py-3">
             <div class="flex items-center gap-2">
-              <Clock class="h-4 w-4 text-[#0a84ff]" aria-hidden="true" />
-              <h3 class="text-[13px] font-semibold text-[var(--hud-ink)]">Canvas 待办清单</h3>
-              <span class="hud-tabular rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] text-[var(--hud-dim)]">
+              <Clock class="h-4 w-4 text-accent" aria-hidden="true" />
+              <h3 class="text-[13.5px] font-semibold text-foreground">Canvas 待办清单</h3>
+              <span class="hud-tabular rounded-full bg-default px-2 py-0.5 text-[11px] font-medium text-muted">
                 {{ filteredCanvasTodos.length }}
               </span>
             </div>
@@ -2084,7 +2139,7 @@ onUnmounted(() => {
                 :aria-selected="canvasFilter === filter.id"
                 :data-testid="`canvas-filter-${filter.id}`"
                 :class="[
-                  'hud-seg-pill !px-2 !text-[11px]',
+                  'hud-seg-pill !px-2.5 !text-[11px]',
                   canvasFilter === filter.id ? 'hud-seg-pill-active' : '',
                 ]"
                 @click="canvasFilter = filter.id"
@@ -2099,17 +2154,17 @@ onUnmounted(() => {
               v-for="todo in filteredCanvasTodos"
               :key="todo.id"
               data-testid="canvas-todo-item"
-              class="hud-spring-card flex items-start justify-between gap-2.5 px-3.5 py-2.5 hover:bg-[var(--hud-card-subtle)]"
+              class="hud-spring-card flex items-start justify-between gap-2.5 px-4 py-3 hover:bg-surface-secondary"
             >
               <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="rounded-[5px] bg-white/[0.07] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--hud-dim)]">
+                  <span class="rounded-full bg-default px-2 py-0.5 text-[10.5px] font-medium text-muted">
                     {{ todo.courseName }}
                   </span>
                   <span
                     data-testid="canvas-todo-due"
                     :class="[
-                      'hud-tabular rounded-[5px] px-1.5 py-0.5 text-[10.5px] font-semibold',
+                      'hud-tabular rounded-full px-2 py-0.5 text-[10.5px] font-semibold',
                       todoUrgencyBadgeClass(todo),
                     ]"
                   >
@@ -2117,14 +2172,14 @@ onUnmounted(() => {
                   </span>
                   <span
                     v-if="todo.submitted"
-                    class="inline-flex items-center gap-0.5 text-[10.5px] text-[#3ddc84]"
+                    class="inline-flex items-center gap-0.5 text-[10.5px] text-success-soft-foreground"
                   >
                     <CheckCircle2 class="h-3 w-3" aria-hidden="true" />
                     已提交
                   </span>
                 </div>
 
-                <p class="truncate text-[13px] font-medium text-[var(--hud-ink)]" :title="todo.title">
+                <p class="truncate text-[13px] font-medium text-foreground" :title="todo.title">
                   {{ todo.title }}
                 </p>
               </div>
@@ -2133,7 +2188,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   data-testid="canvas-todo-ask-btn"
-                  class="inline-flex h-[25px] items-center gap-1 rounded-[6px] bg-[#0a84ff]/15 px-2 text-[11px] font-medium text-[#64a8ff] transition-colors hover:bg-[#0a84ff]/25 cursor-pointer"
+                  class="inline-flex h-7 items-center gap-1 rounded-full bg-accent-soft px-2.5 text-[11px] font-medium text-accent-soft-foreground transition-colors hover:bg-accent-soft-hover active:scale-[0.97] cursor-pointer"
                   @click="prefillFromCanvasTodo(todo)"
                 >
                   <Sparkles class="h-3 w-3" aria-hidden="true" />
@@ -2145,7 +2200,7 @@ onUnmounted(() => {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="在 Canvas 打开该作业"
-                  class="flex h-[25px] w-[25px] items-center justify-center rounded-[6px] text-[var(--hud-dim)] transition-colors hover:bg-white/[0.07] hover:text-[var(--hud-ink)]"
+                  class="flex h-7 w-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-default hover:text-foreground"
                   @click="handleExternalLinkClick($event, todo.url)"
                 >
                   <ExternalLink class="h-3.5 w-3.5" />
@@ -2157,7 +2212,7 @@ onUnmounted(() => {
           <div
             v-else
             data-testid="canvas-todos-empty"
-            class="flex flex-1 flex-col items-center justify-center gap-1.5 px-4 py-8 text-center text-[12px] text-[var(--hud-dim)]"
+            class="flex flex-1 flex-col items-center justify-center gap-1.5 px-4 py-8 text-center text-[12px] text-muted"
           >
             <p>
               {{
@@ -2170,7 +2225,7 @@ onUnmounted(() => {
               :href="board.canvasTodos.officialUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="text-[11.5px] font-medium text-[#0a84ff] hover:underline"
+              class="text-[11.5px] font-medium text-accent-soft-foreground hover:underline"
               @click="handleExternalLinkClick($event, board.canvasTodos.officialUrl)"
             >
               前往 Canvas 官网查看 ↗
@@ -2183,12 +2238,12 @@ onUnmounted(() => {
           v-if="viewMode === 'overview' || viewMode === 'yourtj'"
           data-testid="yourtj-section"
           aria-label="YourTJ 热门话题与选课口碑速查"
-          class="flex flex-col rounded-[12px] bg-[var(--hud-card)]"
+          class="flex flex-col rounded-[18px] bg-surface"
         >
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-3.5 py-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4 py-3">
             <div class="flex items-center gap-2">
-              <Flame class="h-4 w-4 text-[var(--hud-peach,#e9a16d)]" aria-hidden="true" />
-              <h3 class="text-[13px] font-semibold text-[var(--hud-ink)]">
+              <Flame class="h-4 w-4 text-[var(--hud-peach)]" aria-hidden="true" />
+              <h3 class="text-[13.5px] font-semibold text-foreground">
                 YourTJ 热门 & 选课口碑
               </h3>
             </div>
@@ -2198,7 +2253,7 @@ onUnmounted(() => {
               :href="board.yourtjHot.officialUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--hud-dim)] transition-colors hover:text-[var(--hud-ink)]"
+              class="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted transition-colors hover:text-foreground"
               @click="handleExternalLinkClick($event, board.yourtjHot.officialUrl)"
             >
               <span>f.yourtj.de</span>
@@ -2207,11 +2262,11 @@ onUnmounted(() => {
           </div>
 
           <!-- Inline YourTJ Quick Course-Rating Search Box -->
-          <div class="border-b border-[var(--hud-hairline)] px-3.5 py-2.5 space-y-2">
-            <form class="flex items-center gap-1.5" @submit.prevent="runYourtjCourseSearch()">
+          <div class="border-b border-[var(--hud-hairline)] px-4 py-3 space-y-2.5">
+            <form class="flex items-center gap-2" @submit.prevent="runYourtjCourseSearch()">
               <div class="relative flex-1">
                 <Search
-                  class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--hud-muted)]"
+                  class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
                   aria-hidden="true"
                 />
                 <input
@@ -2220,7 +2275,7 @@ onUnmounted(() => {
                   data-testid="yourtj-course-search-input"
                   aria-label="搜课程查口碑"
                   placeholder="搜课程查口碑，如：数据结构"
-                  class="h-[30px] w-full rounded-[8px] bg-[var(--hud-input)] pl-8 pr-2.5 text-[12px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[#0a84ff]/45"
+                  class="h-8 w-full rounded-full bg-surface-secondary pl-9 pr-3 text-[12px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45"
                 />
               </div>
 
@@ -2228,7 +2283,7 @@ onUnmounted(() => {
                 type="button"
                 data-testid="yourtj-course-search-btn"
                 :disabled="courseSearchLoading"
-                class="inline-flex h-[30px] shrink-0 items-center gap-1 rounded-[7px] bg-[#0a84ff] px-2.5 text-[11.5px] font-semibold text-white transition-all hover:brightness-110 disabled:opacity-50 cursor-pointer"
+                class="button button--primary button--sm !h-8 !px-3.5 !text-[11.5px] shrink-0 cursor-pointer"
                 @click="runYourtjCourseSearch()"
               >
                 <Loader2 v-if="courseSearchLoading" class="h-3 w-3 animate-spin" />
@@ -2237,13 +2292,13 @@ onUnmounted(() => {
             </form>
 
             <div class="flex flex-wrap items-center justify-between gap-1.5">
-              <div class="flex flex-wrap items-center gap-1">
+              <div class="flex flex-wrap items-center gap-1.5">
                 <button
                   v-for="kw in COURSE_QUICK_KEYWORDS"
                   :key="kw"
                   type="button"
                   data-testid="yourtj-quick-keyword"
-                  class="rounded-[5px] bg-white/[0.055] px-2 py-0.5 text-[10.5px] text-[var(--hud-dim)] transition-colors hover:bg-white/[0.1] hover:text-[var(--hud-ink)] cursor-pointer"
+                  class="rounded-full bg-default px-2.5 py-0.5 text-[10.5px] font-medium text-muted transition-colors hover:bg-default-hover hover:text-foreground cursor-pointer"
                   @click="runYourtjCourseSearch(kw)"
                 >
                   {{ kw }}
@@ -2253,13 +2308,13 @@ onUnmounted(() => {
               <span
                 v-if="courseSearchLatencyLabel !== null"
                 data-testid="yourtj-search-latency"
-                class="hud-tabular font-mono text-[10px] text-[#3ddc84]"
+                class="hud-tabular font-mono text-[10px] text-success-soft-foreground"
               >
                 {{ courseSearchLatencyLabel }}
               </span>
             </div>
 
-            <p v-if="courseSearchError !== null" class="text-[11.5px] text-[#ff6961]">
+            <p v-if="courseSearchError !== null" class="text-[11.5px] text-danger-soft-foreground">
               {{ courseSearchError }}
             </p>
 
@@ -2267,28 +2322,28 @@ onUnmounted(() => {
             <div
               v-if="courseSearchResult !== null"
               data-testid="yourtj-course-results"
-              class="space-y-1.5 pt-0.5"
+              class="space-y-2 pt-0.5"
             >
               <div
                 v-for="item in courseSearchResult.courses.slice(0, 3)"
                 :key="item.id"
                 data-testid="yourtj-course-result-card"
-                class="hud-spring-card rounded-[9px] bg-[var(--hud-card-2)] px-2.5 py-2 space-y-1 hover:bg-[var(--hud-card-hover)]"
+                class="hud-spring-card rounded-2xl bg-surface-secondary px-3 py-2.5 space-y-1 hover:bg-surface-hover"
               >
                 <div class="flex items-center justify-between gap-2">
                   <div class="min-w-0 flex items-center gap-1.5">
-                    <span class="truncate text-[12.5px] font-semibold text-[var(--hud-ink)]">
+                    <span class="truncate text-[12.5px] font-semibold text-foreground">
                       {{ item.title }}
                     </span>
                     <span
                       v-if="item.teacher !== null"
-                      class="shrink-0 text-[11px] text-[var(--hud-dim)]"
+                      class="shrink-0 text-[11px] text-muted"
                     >
                       {{ item.teacher }}
                     </span>
                   </div>
 
-                  <span class="hud-tabular inline-flex shrink-0 items-center gap-0.5 rounded-[5px] bg-[var(--hud-warn,#ffd23f)]/16 px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--hud-warn-text,#ffb340)]">
+                  <span class="hud-tabular inline-flex shrink-0 items-center gap-0.5 rounded-full bg-warning-soft px-2 py-0.5 text-[10.5px] font-semibold text-warning-soft-foreground">
                     <Star class="h-2.5 w-2.5 fill-current" aria-hidden="true" />
                     {{ formatCourseRating(item) }}
                   </span>
@@ -2296,18 +2351,18 @@ onUnmounted(() => {
 
                 <p
                   v-if="item.summary !== null"
-                  class="line-clamp-2 text-[11.5px] leading-snug text-[var(--hud-dim)]"
+                  class="line-clamp-2 text-[11.5px] leading-snug text-muted"
                 >
                   {{ item.summary }}
                 </p>
 
-                <div class="flex items-center justify-between gap-2 text-[10.5px] text-[var(--hud-muted)]">
+                <div class="flex items-center justify-between gap-2 text-[10.5px] text-muted">
                   <span class="hud-tabular">
                     {{ item.reviewCount !== null ? `${item.reviewCount} 条社区评价` : "YourTJ 社区选课参考" }}
                   </span>
                   <button
                     type="button"
-                    class="font-medium text-[#64a8ff] hover:underline cursor-pointer"
+                    class="font-medium text-accent-soft-foreground hover:underline cursor-pointer"
                     @click="
                       prefillAssistantPrompt(
                         `结合 YourTJ 口碑帮我分析课程《${item.title}》${item.teacher !== null ? `（${item.teacher}）` : ''}的给分与作业量`,
@@ -2321,7 +2376,7 @@ onUnmounted(() => {
 
               <p
                 v-if="courseSearchResult.courses.length === 0"
-                class="text-[11.5px] text-[var(--hud-dim)]"
+                class="text-[11.5px] text-muted"
               >
                 未找到「{{ courseSearchResult.query }}」相关的 YourTJ 课程评价。
               </p>
@@ -2337,15 +2392,15 @@ onUnmounted(() => {
               :href="hot.url"
               target="_blank"
               rel="noopener noreferrer"
-              class="hud-spring-card flex items-start justify-between gap-2.5 px-3.5 py-2.5 hover:bg-[var(--hud-card-subtle)]"
+              class="hud-spring-card flex items-start justify-between gap-2.5 px-4 py-3 hover:bg-surface-secondary"
               @click="handleExternalLinkClick($event, hot.url)"
             >
               <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="rounded-[5px] bg-[var(--hud-purple,#b699eb)]/15 px-1.5 py-0.5 text-[10px] font-medium text-[var(--hud-purple-text,#c4aaf2)]">
+                  <span class="rounded-full bg-[var(--hud-purple-tint)] px-2 py-0.5 text-[10px] font-medium text-[var(--hud-purple-text)]">
                     {{ hot.category }}
                   </span>
-                  <span class="hud-tabular inline-flex items-center gap-2 text-[10.5px] text-[var(--hud-muted)]">
+                  <span class="hud-tabular inline-flex items-center gap-2 text-[10.5px] text-muted">
                     <span class="inline-flex items-center gap-0.5">
                       <MessageSquare class="h-2.5 w-2.5" aria-hidden="true" />
                       {{ hot.replyCount }}
@@ -2357,18 +2412,18 @@ onUnmounted(() => {
                   </span>
                 </div>
 
-                <p class="line-clamp-1 text-[12.5px] font-medium text-[var(--hud-ink)]">
+                <p class="line-clamp-1 text-[12.5px] font-medium text-foreground">
                   {{ hot.title }}
                 </p>
               </div>
 
-              <ExternalLink class="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--hud-muted)]" />
+              <ExternalLink class="mt-1 h-3.5 w-3.5 shrink-0 text-muted" />
             </a>
           </div>
 
           <div
             v-else
-            class="flex flex-1 items-center justify-center px-4 py-6 text-center text-[12px] text-[var(--hud-dim)]"
+            class="flex flex-1 items-center justify-center px-4 py-6 text-center text-[12px] text-muted"
           >
             可通过上方输入框直接检索课程口碑，或前往 f.yourtj.de 浏览社区热帖
           </div>
@@ -2376,26 +2431,31 @@ onUnmounted(() => {
       </div>
     </main>
 
-    <!-- RIGHT: Docked Multi-Turn Tongji AI Assistant Pane (Collapsible / Expandable) -->
+    <!-- RIGHT: Redesigned Native HeroUI Docked Multi-Turn Tongji AI Assistant Pane -->
     <aside
       v-if="!assistantCollapsed"
       data-testid="docked-ai-pane"
       aria-label="同济 AI 助手"
       class="w-[396px] xl:w-[430px] shrink-0 bg-[var(--hud-sidebar)] flex flex-col"
     >
-      <!-- Assistant Header -->
-      <header class="flex h-[44px] shrink-0 items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-3.5">
+      <!-- Clean HeroUI Assistant Header -->
+      <header class="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4">
         <div class="flex min-w-0 items-center gap-2">
-          <Sparkles class="h-3.5 w-3.5 shrink-0 text-[#0a84ff]" aria-hidden="true" />
+          <span
+            class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-soft-foreground"
+            aria-hidden="true"
+          >
+            <Sparkles class="h-3.5 w-3.5" />
+          </span>
           <h2
             data-testid="ai-pane-title"
-            class="truncate text-[13px] font-semibold text-[var(--hud-ink)]"
+            class="truncate text-[13.5px] font-semibold text-foreground"
           >
             同济 AI 助手
           </h2>
           <span
             data-testid="ai-latency-pill"
-            class="hud-tabular rounded-[5px] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--hud-dim)]"
+            class="hud-tabular rounded-full bg-default px-2 py-0.5 font-mono text-[10px] font-medium text-muted"
           >
             {{ latestEndToEndMs }} ms
           </span>
@@ -2404,10 +2464,21 @@ onUnmounted(() => {
         <div class="flex shrink-0 items-center gap-1">
           <button
             type="button"
+            data-testid="ai-open-fullscreen-btn"
+            aria-label="在完整页面打开 AI 助手"
+            title="全屏对话"
+            class="button button--ghost button--sm button--icon-only !h-7 !w-7 !p-0 text-muted hover:text-foreground cursor-pointer"
+            @click="openFullScreenAssistant()"
+          >
+            <Maximize2 class="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            type="button"
             data-testid="ai-new-conversation-btn"
             aria-label="新建对话"
             title="新建对话"
-            class="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--hud-dim)] transition-colors hover:bg-white/[0.08] hover:text-[var(--hud-ink)] cursor-pointer"
+            class="button button--ghost button--sm button--icon-only !h-7 !w-7 !p-0 text-muted hover:text-foreground cursor-pointer"
             @click="startNewConversation()"
           >
             <Plus class="h-3.5 w-3.5" />
@@ -2418,7 +2489,7 @@ onUnmounted(() => {
             data-testid="toggle-ai-pane-btn"
             aria-label="收起同济 AI 助手"
             title="收起助手侧栏"
-            class="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--hud-dim)] transition-colors hover:bg-white/[0.08] hover:text-[var(--hud-ink)] cursor-pointer"
+            class="button button--ghost button--sm button--icon-only !h-7 !w-7 !p-0 text-muted hover:text-foreground cursor-pointer"
             @click="assistantCollapsed = true"
           >
             <PanelRightClose class="h-3.5 w-3.5" />
@@ -2426,253 +2497,334 @@ onUnmounted(() => {
         </div>
       </header>
 
-      <!-- Clean Borderless Multi-Turn Message Stream -->
-      <div
-        ref="streamScrollContainer"
-        class="hud-bare-scroll flex-1 min-h-0 overflow-y-auto px-3.5 py-3.5 space-y-4"
-      >
-        <!-- Empty State with Quick-Ask Starter Chips -->
-        <div v-if="currentMessages.length === 0" class="space-y-3 pt-1">
-          <div class="space-y-1">
-            <p class="text-[13px] font-semibold text-[var(--hud-ink)]">
-              课表、DDL、评课与校园问答
-            </p>
-            <p class="text-[12px] leading-relaxed text-[var(--hud-dim)]">
-              结合本机只读 tongji-cli 实时工具与同济官方知识库，有依据才作答。
-            </p>
-          </div>
-
-          <div class="flex flex-wrap gap-1.5">
-            <button
-              v-for="chip in AI_STARTER_CHIPS"
-              :key="chip"
-              type="button"
-              data-testid="ai-starter-chip"
-              class="rounded-[9px] bg-[var(--hud-card)] px-2.5 py-1.5 text-left text-[12px] text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-card-hover)] cursor-pointer"
-              @click="sendQuestion(chip)"
+      <!-- Scrollable Conversation Stream + Floating Jump-To-Latest Pill -->
+      <div class="relative flex-1 min-h-0 flex flex-col">
+        <div
+          ref="streamScrollContainer"
+          class="hud-bare-scroll flex-1 min-h-0 overflow-y-auto px-4 py-4"
+          @scroll.passive="handleStreamScroll"
+        >
+          <!-- Vertically Centered HeroUI Empty State -->
+          <div
+            v-if="currentMessages.length === 0"
+            class="flex min-h-full flex-col items-center justify-center py-4 text-center"
+          >
+            <div
+              class="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-soft text-accent-soft-foreground"
+              aria-hidden="true"
             >
-              {{ chip }}
-            </button>
-          </div>
-        </div>
-
-        <!-- Conversation Turns -->
-        <div v-else class="space-y-4">
-          <div v-for="msg in currentMessages" :key="msg.localId" class="space-y-2.5">
-            <!-- #0a84ff Apple Blue User Prompt Pill -->
-            <div class="flex justify-end">
-              <div
-                data-testid="workbench-user-bubble"
-                class="hud-user-bubble max-w-[85%] rounded-[16px] rounded-br-[5px] bg-[#0a84ff] px-3.5 py-2 text-[13px] leading-[1.55] text-white shadow-xs"
-              >
-                <p class="whitespace-pre-wrap">{{ msg.question }}</p>
-              </div>
+              <Sparkles class="h-5 w-5" />
             </div>
+            <p class="text-[14.5px] font-semibold tracking-tight text-foreground">
+              同济 AI 助手
+            </p>
+            <p class="mt-1 max-w-[280px] text-[12px] leading-relaxed text-muted">
+              结合本机只读 tongji-cli 工具与校方知识库，查课表、作业、评课与办事指南。
+            </p>
 
-            <!-- Borderless 13.5px/1.6 Assistant Prose -->
-            <div data-testid="workbench-assistant-turn" class="space-y-1.5">
-              <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--hud-dim)]">
-                <span data-testid="turn-timestamp" class="hud-tabular text-[var(--hud-muted)]">
-                  {{ msg.timestampHm }}
-                </span>
-
+            <div class="mt-5 grid w-full grid-cols-1 gap-2">
+              <button
+                v-for="(chip, chipIdx) in AI_STARTER_CHIPS"
+                :key="chip"
+                type="button"
+                data-testid="ai-starter-chip"
+                class="group flex items-center gap-2.5 rounded-2xl bg-surface px-3.5 py-2.5 text-left text-[12.5px] font-medium text-foreground transition-all duration-150 hover:bg-surface-hover active:scale-[0.985] cursor-pointer"
+                @click="sendQuestion(chip)"
+              >
                 <span
-                  v-if="msg.streaming"
-                  class="inline-flex items-center gap-1 text-[#64a8ff]"
+                  class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-soft-foreground"
+                  aria-hidden="true"
                 >
-                  <Loader2 class="h-3 w-3 animate-spin" />
-                  <span>思考与核验中...</span>
+                  <Calendar v-if="chipIdx === 0" class="h-3.5 w-3.5" />
+                  <Star v-else-if="chipIdx === 1" class="h-3.5 w-3.5" />
+                  <BookOpen v-else-if="chipIdx === 2" class="h-3.5 w-3.5" />
+                  <Compass v-else class="h-3.5 w-3.5" />
                 </span>
+                <span class="min-w-0 flex-1 leading-snug">{{ chip }}</span>
+              </button>
+            </div>
+          </div>
 
-                <span
-                  v-if="turnTraces(msg).length > 0"
-                  data-testid="inline-tool-trace"
-                  class="inline-flex items-center gap-1 rounded-[5px] bg-white/[0.055] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--hud-dim)]"
-                >
-                  <Terminal class="h-2.5 w-2.5 text-[#3ddc84]" />
-                  <span>{{ turnTraces(msg).map((t) => t.toolName).join(", ") }}</span>
-                </span>
-              </div>
-
-              <p
-                v-if="msg.answer?.piiSanitizedWarning"
-                class="inline-flex items-center gap-1 text-[11.5px] text-[var(--hud-warn,#ffd23f)]"
-              >
-                <ShieldAlert class="h-3 w-3 shrink-0" />
-                <span>已自动脱敏提问中的个人敏感信息。</span>
-              </p>
-
-              <div
-                v-if="msg.errorMessage !== null"
-                role="alert"
-                class="rounded-[9px] bg-[#ff453a]/14 px-2.5 py-1.5 text-[12px] text-[#ff6961]"
-              >
-                {{ msg.errorMessage }}
-              </div>
-
-              <p
-                v-if="displayProseText(msg).length > 0"
-                data-testid="workbench-assistant-prose"
-                class="text-[13.5px] leading-[1.6] text-[var(--hud-ink)] whitespace-pre-wrap"
-              >
-                {{ displayProseText(msg) }}
-              </p>
-
-              <!-- Understated Inline Pending-Change / Refusal Link (Zero Card Spam!) -->
-              <p
-                v-if="
-                  msg.answer !== null &&
-                  (msg.answer.outcome.resultType === 'partial_pending_change' ||
-                    msg.answer.outcome.resultType === 'pending_only') &&
-                  msg.answer.outcome.pendingNotices.length > 0
-                "
-                data-testid="inline-pending-note"
-                class="text-[11.5px] leading-relaxed text-[var(--hud-warn-text,#ffb340)]"
-              >
-                {{ msg.answer.outcome.pendingNotices.map((n) => n.notice).join(" ") }}
-                <a
-                  v-if="msg.answer.outcome.pendingNotices[0]"
-                  :href="msg.answer.outcome.pendingNotices[0].sourceUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="ml-1 underline"
-                  @click="
-                    handleExternalLinkClick(
-                      $event,
-                      msg.answer.outcome.pendingNotices[0].sourceUrl,
-                    )
-                  "
-                >
-                  查看原通知 ↗
-                </a>
-              </p>
-
-              <div
-                v-if="msg.answer !== null && msg.answer.outcome.resultType === 'refused'"
-                data-testid="inline-refused-actions"
-                class="flex flex-wrap items-center gap-2.5 pt-0.5 text-[11.5px]"
-              >
-                <a
-                  :href="msg.answer.outcome.helpEntryUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="font-medium text-[#64a8ff] hover:underline"
-                  @click="handleExternalLinkClick($event, msg.answer.outcome.helpEntryUrl)"
-                >
-                  官方求助通道 ↗
-                </a>
-                <button
-                  type="button"
-                  :disabled="msg.consultationSubmitted"
-                  class="text-[var(--hud-dim)] hover:text-[var(--hud-ink)] disabled:opacity-50 cursor-pointer"
-                  @click="handleSubmitConsultation(msg.answer.turnId, msg.question)"
-                >
-                  {{ msg.consultationSubmitted ? "已提交人工咨询" : "转交人工咨询" }}
-                </button>
-              </div>
-
-              <!-- Understated Expandable Citation Disclosure ("> 1 条依据 · 2 ms") -->
-              <div v-if="msg.answer !== null" class="space-y-1.5 pt-0.5">
-                <div class="flex items-center justify-between gap-2 text-[11.5px]">
-                  <button
-                    type="button"
-                    data-testid="citation-disclosure-toggle"
-                    :aria-expanded="isCitationExpanded(msg.localId)"
-                    class="hud-tabular inline-flex items-center gap-1 text-[var(--hud-dim)] transition-colors hover:text-[var(--hud-ink)] cursor-pointer"
-                    @click="toggleCitationDisclosure(msg.localId)"
-                  >
-                    <ChevronRight
-                      :class="[
-                        'h-3 w-3 shrink-0 transition-transform duration-150',
-                        isCitationExpanded(msg.localId) ? 'rotate-90' : '',
-                      ]"
-                    />
-                    <span>
-                      {{ msg.answer.citations.length }} 条依据 · {{ formatTurnLatency(msg) }}
-                    </span>
-                  </button>
-
-                  <div class="flex items-center gap-1 text-[11px]">
-                    <button
-                      type="button"
-                      aria-label="有帮助"
-                      :class="[
-                        'rounded-[4px] p-1 transition-colors cursor-pointer',
-                        msg.feedback === true
-                          ? 'text-[#3ddc84]'
-                          : 'text-[var(--hud-muted)] hover:text-[var(--hud-ink)]',
-                      ]"
-                      @click="handleFeedback(msg.answer.answerId, true)"
-                    >
-                      <ThumbsUp class="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="无帮助"
-                      :class="[
-                        'rounded-[4px] p-1 transition-colors cursor-pointer',
-                        msg.feedback === false
-                          ? 'text-[var(--hud-warn,#ffd23f)]'
-                          : 'text-[var(--hud-muted)] hover:text-[var(--hud-ink)]',
-                      ]"
-                      @click="handleFeedback(msg.answer.answerId, false)"
-                    >
-                      <ThumbsDown class="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="提交纠错"
-                      class="rounded-[4px] p-1 text-[var(--hud-muted)] transition-colors hover:text-[var(--hud-ink)] cursor-pointer"
-                      @click="openCorrectionModal(msg.answer.answerId)"
-                    >
-                      <Flag class="h-3 w-3" />
-                    </button>
-                  </div>
-                </div>
-
+          <!-- Conversation Turns -->
+          <div v-else class="space-y-5">
+            <div v-for="msg in currentMessages" :key="msg.localId" class="space-y-3">
+              <!-- HeroUI Accent User Prompt Pill -->
+              <div class="flex justify-end">
                 <div
-                  v-if="isCitationExpanded(msg.localId) && msg.answer.citations.length > 0"
-                  data-testid="inline-citation-drawer"
-                  class="space-y-1.5"
+                  data-testid="workbench-user-bubble"
+                  class="max-w-[85%] rounded-[20px] rounded-br-[6px] bg-accent px-3.5 py-2 text-[13px] leading-[1.55] text-accent-foreground"
                 >
-                  <div
-                    v-for="(cit, cIdx) in msg.answer.citations"
-                    :key="`${cit.chunkId}-${cIdx}`"
-                    data-testid="inline-citation-card"
-                    class="rounded-[9px] bg-[var(--hud-card)] px-3 py-2 space-y-1"
-                  >
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="truncate text-[12px] font-semibold text-[var(--hud-ink)]">
-                        {{ cit.sourceTitle }}
+                  <p class="whitespace-pre-wrap break-words">{{ msg.question }}</p>
+                </div>
+              </div>
+
+              <!-- Clean Borderless Assistant Column with Sparkles Avatar & Markdown Prose -->
+              <div data-testid="workbench-assistant-turn" class="flex items-start gap-2.5">
+                <span
+                  class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-soft-foreground"
+                  aria-hidden="true"
+                >
+                  <Sparkles class="h-3 w-3" />
+                </span>
+
+                <div class="min-w-0 flex-1 space-y-2">
+                  <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                    <span data-testid="turn-timestamp" class="hud-tabular text-muted">
+                      {{ msg.timestampHm }}
+                    </span>
+
+                    <span
+                      v-if="msg.streaming"
+                      class="chip chip--accent chip--soft chip--sm !px-2 !py-0.5 gap-1.5"
+                    >
+                      <span class="inline-flex items-center gap-0.5" aria-hidden="true">
+                        <span class="h-1 w-1 rounded-full bg-accent animate-pulse" />
+                        <span class="h-1 w-1 rounded-full bg-accent animate-pulse [animation-delay:150ms]" />
+                        <span class="h-1 w-1 rounded-full bg-accent animate-pulse [animation-delay:300ms]" />
                       </span>
-                      <a
-                        :href="cit.sourceUrl"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="inline-flex shrink-0 items-center gap-0.5 text-[11px] text-[#64a8ff] hover:underline"
-                        @click="handleExternalLinkClick($event, cit.sourceUrl)"
+                      <span>核验回答中</span>
+                    </span>
+
+                    <span
+                      v-if="turnTraces(msg).length > 0"
+                      data-testid="inline-tool-trace"
+                      class="chip chip--default chip--soft chip--sm !px-2 !py-0.5 font-mono text-[10px]"
+                    >
+                      <Terminal class="h-2.5 w-2.5 text-success" />
+                      <span>{{ turnTraces(msg).map((t) => t.toolName).join(", ") }}</span>
+                    </span>
+                  </div>
+
+                  <p
+                    v-if="msg.answer?.piiSanitizedWarning"
+                    class="inline-flex items-center gap-1 rounded-xl bg-warning-soft px-2.5 py-1 text-[11.5px] text-warning-soft-foreground"
+                  >
+                    <ShieldAlert class="h-3 w-3 shrink-0" />
+                    <span>已自动脱敏提问中的个人敏感信息。</span>
+                  </p>
+
+                  <div
+                    v-if="msg.errorMessage !== null"
+                    role="alert"
+                    class="rounded-2xl bg-danger-soft px-3 py-2 text-[12px] text-danger-soft-foreground"
+                  >
+                    {{ msg.errorMessage }}
+                  </div>
+
+                  <!-- First-token streaming skeleton -->
+                  <div
+                    v-if="msg.streaming && displayProseText(msg).length === 0"
+                    class="space-y-2 py-1"
+                    aria-hidden="true"
+                  >
+                    <div class="h-3 w-4/5 rounded-full bg-surface-secondary animate-pulse" />
+                    <div class="h-3 w-3/5 rounded-full bg-surface-secondary animate-pulse" />
+                  </div>
+
+                  <!-- Rich Markdown Prose Renderer -->
+                  <div
+                    v-if="displayProseText(msg).length > 0"
+                    data-testid="workbench-assistant-prose"
+                    class="min-w-0"
+                  >
+                    <AssistantProse :content="displayProseText(msg)" compact />
+                  </div>
+
+                  <!-- Understated Inline Pending-Change / Refusal Link -->
+                  <p
+                    v-if="
+                      msg.answer !== null &&
+                      (msg.answer.outcome.resultType === 'partial_pending_change' ||
+                        msg.answer.outcome.resultType === 'pending_only') &&
+                      msg.answer.outcome.pendingNotices.length > 0
+                    "
+                    data-testid="inline-pending-note"
+                    class="rounded-xl bg-warning-soft px-2.5 py-1.5 text-[11.5px] leading-relaxed text-warning-soft-foreground"
+                  >
+                    {{ msg.answer.outcome.pendingNotices.map((n) => n.notice).join(" ") }}
+                    <a
+                      v-if="msg.answer.outcome.pendingNotices[0]"
+                      :href="msg.answer.outcome.pendingNotices[0].sourceUrl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="ml-1 underline"
+                      @click="
+                        handleExternalLinkClick(
+                          $event,
+                          msg.answer.outcome.pendingNotices[0].sourceUrl,
+                        )
+                      "
+                    >
+                      查看原通知 ↗
+                    </a>
+                  </p>
+
+                  <div
+                    v-if="msg.answer !== null && msg.answer.outcome.resultType === 'refused'"
+                    data-testid="inline-refused-actions"
+                    class="flex flex-wrap items-center gap-2 pt-0.5 text-[11.5px]"
+                  >
+                    <a
+                      :href="msg.answer.outcome.helpEntryUrl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="button button--tertiary button--sm !h-7 !px-2.5 !text-[11.5px] text-accent-soft-foreground"
+                      @click="handleExternalLinkClick($event, msg.answer.outcome.helpEntryUrl)"
+                    >
+                      官方求助通道 ↗
+                    </a>
+                    <button
+                      type="button"
+                      :disabled="msg.consultationSubmitted"
+                      class="button button--ghost button--sm !h-7 !px-2.5 !text-[11.5px] text-muted hover:text-foreground cursor-pointer"
+                      @click="handleSubmitConsultation(msg.answer.turnId, msg.question)"
+                    >
+                      {{ msg.consultationSubmitted ? "已提交人工咨询" : "转交人工咨询" }}
+                    </button>
+                  </div>
+
+                  <!-- Citation Disclosure + Quiet Inline Action Bar (Copy / Retry / Feedback / Correction) -->
+                  <div v-if="msg.answer !== null" class="space-y-2 pt-1">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                      <button
+                        type="button"
+                        data-testid="citation-disclosure-toggle"
+                        :aria-expanded="isCitationExpanded(msg.localId)"
+                        class="hud-tabular inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-surface-hover hover:text-foreground cursor-pointer"
+                        @click="toggleCitationDisclosure(msg.localId)"
                       >
-                        <span>原文</span>
-                        <ExternalLink class="h-2.5 w-2.5" />
-                      </a>
+                        <ChevronRight
+                          :class="[
+                            'h-3 w-3 shrink-0 transition-transform duration-150',
+                            isCitationExpanded(msg.localId) ? 'rotate-90' : '',
+                          ]"
+                        />
+                        <span>
+                          {{ msg.answer.citations.length }} 条依据 · {{ formatTurnLatency(msg) }}
+                        </span>
+                      </button>
+
+                      <div class="flex items-center gap-0.5 text-[11px]">
+                        <button
+                          v-if="displayProseText(msg).length > 0"
+                          type="button"
+                          aria-label="复制回答"
+                          title="复制回答"
+                          class="flex h-6 w-6 items-center justify-center rounded-full text-muted transition-colors hover:bg-default hover:text-foreground cursor-pointer"
+                          @click="handleCopyTurnAnswer(msg)"
+                        >
+                          <Check v-if="copiedTurnId === msg.localId" class="h-3 w-3 text-success" />
+                          <Copy v-else class="h-3 w-3" />
+                        </button>
+
+                        <button
+                          type="button"
+                          aria-label="重新生成"
+                          title="重试此提问"
+                          class="flex h-6 w-6 items-center justify-center rounded-full text-muted transition-colors hover:bg-default hover:text-foreground cursor-pointer"
+                          @click="sendQuestion(msg.question)"
+                        >
+                          <RotateCcw class="h-3 w-3" />
+                        </button>
+
+                        <button
+                          type="button"
+                          aria-label="有帮助"
+                          title="有帮助"
+                          :class="[
+                            'flex h-6 w-6 items-center justify-center rounded-full transition-colors cursor-pointer',
+                            msg.feedback === true
+                              ? 'bg-success-soft text-success-soft-foreground'
+                              : 'text-muted hover:bg-default hover:text-foreground',
+                          ]"
+                          @click="handleFeedback(msg.answer.answerId, true)"
+                        >
+                          <ThumbsUp class="h-3 w-3" />
+                        </button>
+
+                        <button
+                          type="button"
+                          aria-label="无帮助"
+                          title="无帮助"
+                          :class="[
+                            'flex h-6 w-6 items-center justify-center rounded-full transition-colors cursor-pointer',
+                            msg.feedback === false
+                              ? 'bg-warning-soft text-warning-soft-foreground'
+                              : 'text-muted hover:bg-default hover:text-foreground',
+                          ]"
+                          @click="handleFeedback(msg.answer.answerId, false)"
+                        >
+                          <ThumbsDown class="h-3 w-3" />
+                        </button>
+
+                        <button
+                          type="button"
+                          aria-label="提交纠错"
+                          title="提交纠错"
+                          class="flex h-6 w-6 items-center justify-center rounded-full text-muted transition-colors hover:bg-default hover:text-foreground cursor-pointer"
+                          @click="openCorrectionModal(msg.answer.answerId)"
+                        >
+                          <Flag class="h-3 w-3" />
+                        </button>
+                      </div>
                     </div>
-                    <p class="text-[11.5px] leading-relaxed text-[var(--hud-dim)]">
-                      {{ cit.excerpt }}
-                    </p>
+
+                    <div
+                      v-if="isCitationExpanded(msg.localId) && msg.answer.citations.length > 0"
+                      data-testid="inline-citation-drawer"
+                      class="space-y-1.5"
+                    >
+                      <div
+                        v-for="(cit, cIdx) in msg.answer.citations"
+                        :key="`${cit.chunkId}-${cIdx}`"
+                        data-testid="inline-citation-card"
+                        class="rounded-2xl bg-surface px-3 py-2.5 space-y-1"
+                      >
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="truncate text-[12px] font-semibold text-foreground">
+                            {{ cit.sourceTitle }}
+                          </span>
+                          <a
+                            :href="cit.sourceUrl"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-accent-soft-foreground hover:underline"
+                            @click="handleExternalLinkClick($event, cit.sourceUrl)"
+                          >
+                            <span>原文</span>
+                            <ExternalLink class="h-2.5 w-2.5" />
+                          </a>
+                        </div>
+                        <p class="text-[11.5px] leading-relaxed text-muted">
+                          {{ cit.excerpt }}
+                        </p>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
         </div>
+
+        <!-- Floating Jump-To-Latest Pill -->
+        <button
+          v-if="showJumpToLatest && currentMessages.length > 0"
+          type="button"
+          class="button button--tertiary button--sm !h-7 !px-3 !text-[11px] absolute bottom-2 left-1/2 -translate-x-1/2 shadow-md cursor-pointer"
+          @click="scrollToLatestTurn(true)"
+        >
+          <ArrowDown class="h-3 w-3" />
+          <span>回到最新</span>
+        </button>
       </div>
 
-      <!-- Sleek rounded-[12px] Floating Composer -->
-      <div class="shrink-0 p-3 pt-1.5">
+      <!-- Native HeroUI Auto-Growing Floating Pill Composer (with Chinese IME Enter Guard) -->
+      <div class="shrink-0 px-3.5 pb-3.5 pt-2">
         <form
           data-testid="workbench-composer-form"
           :class="[
-            'hud-composer-surface relative rounded-[12px] bg-[var(--hud-card)] px-3 pt-2.5 pb-2 transition-colors focus-within:bg-[var(--hud-card-2)]',
+            'hud-composer-surface relative rounded-[22px] bg-surface px-3.5 pt-2.5 pb-2 transition-colors focus-within:bg-surface-secondary',
             sending ? 'hud-composer-streaming' : '',
           ]"
           @submit.prevent="sendQuestion()"
@@ -2680,26 +2832,26 @@ onUnmounted(() => {
           <textarea
             ref="composerInputRef"
             v-model="inputQuestion"
-            rows="2"
+            rows="1"
             maxlength="2000"
             data-testid="workbench-composer-input"
             aria-label="向同济 AI 助手提问"
-            placeholder="提问课表、Canvas 作业、选课评价或校园生活（Enter 发送）..."
-            class="w-full resize-none bg-transparent text-[13px] leading-relaxed text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none"
+            placeholder="提问课表、Canvas 作业、选课评价或校园生活..."
+            class="max-h-[132px] w-full resize-none bg-transparent text-[13px] leading-[1.55] text-foreground placeholder:text-muted focus:outline-none"
             @keydown="handleComposerKeydown"
           />
 
-          <div class="mt-1.5 flex items-center justify-between gap-2">
+          <div class="mt-2 flex items-center justify-between gap-2">
             <button
               type="button"
               role="switch"
               :aria-checked="useTongjiCli"
               data-testid="workbench-toggle-cli"
               :class="[
-                'inline-flex h-[24px] items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition-colors cursor-pointer',
+                'inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-all active:scale-[0.97] cursor-pointer',
                 useTongjiCli
-                  ? 'bg-[#3ddc84]/14 text-[#3ddc84]'
-                  : 'bg-white/[0.05] text-[var(--hud-dim)] hover:text-[var(--hud-ink)]',
+                  ? 'bg-success-soft text-success-soft-foreground'
+                  : 'bg-default text-muted hover:text-foreground',
               ]"
               @click="useTongjiCli = !useTongjiCli"
             >
@@ -2707,27 +2859,30 @@ onUnmounted(() => {
               <span>tongji-cli 实时工具</span>
             </button>
 
-            <button
-              v-if="isStreaming"
-              type="button"
-              data-testid="workbench-stop-btn"
-              aria-label="停止回答"
-              class="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-[#ff453a] text-white transition-all hover:brightness-110 cursor-pointer"
-              @click="stopStreaming()"
-            >
-              <Square class="h-2.5 w-2.5 fill-current" />
-            </button>
-            <button
-              v-else
-              type="button"
-              data-testid="workbench-send-btn"
-              aria-label="发送提问"
-              :disabled="inputQuestion.trim().length === 0"
-              class="hud-send-btn flex h-[26px] w-[26px] items-center justify-center rounded-full bg-[#0a84ff] text-white transition-all hover:brightness-110 disabled:opacity-35 cursor-pointer"
-              @click="sendQuestion()"
-            >
-              <ArrowUp class="h-3.5 w-3.5 stroke-[2.4]" />
-            </button>
+            <div class="flex items-center gap-2">
+              <span class="hidden xl:inline text-[10.5px] text-muted">Enter 发送</span>
+              <button
+                v-if="isStreaming"
+                type="button"
+                data-testid="workbench-stop-btn"
+                aria-label="停止回答"
+                class="button button--danger button--sm button--icon-only !h-7 !w-7 !p-0 cursor-pointer"
+                @click="stopStreaming()"
+              >
+                <Square class="h-2.5 w-2.5 fill-current" />
+              </button>
+              <button
+                v-else
+                type="button"
+                data-testid="workbench-send-btn"
+                aria-label="发送提问"
+                :disabled="inputQuestion.trim().length === 0"
+                class="button button--primary button--sm button--icon-only !h-7 !w-7 !p-0 bg-accent text-accent-foreground cursor-pointer"
+                @click="sendQuestion()"
+              >
+                <ArrowUp class="h-3.5 w-3.5 stroke-[2.4]" />
+              </button>
+            </div>
           </div>
         </form>
       </div>
@@ -2738,14 +2893,14 @@ onUnmounted(() => {
       v-else
       data-testid="docked-ai-collapsed"
       aria-label="同济 AI 助手（已收起）"
-      class="flex w-[42px] shrink-0 flex-col items-center gap-2 bg-[var(--hud-sidebar)] py-2.5"
+      class="flex w-12 shrink-0 flex-col items-center gap-2 bg-[var(--hud-sidebar)] py-3"
     >
       <button
         type="button"
         data-testid="toggle-ai-pane-btn"
         aria-label="展开同济 AI 助手"
         title="展开同济 AI 助手"
-        class="flex h-7 w-7 items-center justify-center rounded-[6px] text-[#0a84ff] transition-colors hover:bg-white/[0.08] cursor-pointer"
+        class="button button--ghost button--sm button--icon-only !h-8 !w-8 !p-0 text-accent cursor-pointer"
         @click="assistantCollapsed = false"
       >
         <PanelRightOpen class="h-4 w-4" />
@@ -2755,7 +2910,7 @@ onUnmounted(() => {
         type="button"
         aria-label="展开并新建对话"
         title="新建 AI 对话"
-        class="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--hud-dim)] transition-colors hover:bg-white/[0.08] hover:text-[var(--hud-ink)] cursor-pointer"
+        class="button button--ghost button--sm button--icon-only !h-8 !w-8 !p-0 text-muted hover:text-foreground cursor-pointer"
         @click="
           assistantCollapsed = false;
           startNewConversation();
@@ -2774,13 +2929,13 @@ onUnmounted(() => {
     >
       <div class="space-y-3.5">
         <div>
-          <label for="wb-correction-type" class="block text-xs font-medium text-[var(--hud-dim)]">
+          <label for="wb-correction-type" class="block text-xs font-medium text-muted">
             问题类型
           </label>
           <select
             id="wb-correction-type"
             v-model="correctionReportType"
-            class="mt-1.5 w-full rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-[13px] text-[var(--hud-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/45"
+            class="mt-1.5 w-full rounded-xl bg-surface-secondary px-3 py-2 text-[13px] text-foreground focus:outline-none focus:ring-2 focus:ring-accent/45"
           >
             <option v-for="code in CORRECTION_REPORT_TYPES" :key="code" :value="code">
               {{ CORRECTION_REPORT_LABELS[code] }}
@@ -2788,7 +2943,7 @@ onUnmounted(() => {
           </select>
         </div>
         <div>
-          <label for="wb-correction-desc" class="block text-xs font-medium text-[var(--hud-dim)]">
+          <label for="wb-correction-desc" class="block text-xs font-medium text-muted">
             纠错说明
           </label>
           <textarea
@@ -2797,10 +2952,10 @@ onUnmounted(() => {
             rows="3"
             maxlength="1000"
             placeholder="请说明有误的内容与最新官方来源..."
-            class="mt-1.5 w-full rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-[13px] text-[var(--hud-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/45"
+            class="mt-1.5 w-full rounded-xl bg-surface-secondary px-3 py-2 text-[13px] text-foreground focus:outline-none focus:ring-2 focus:ring-accent/45"
           />
         </div>
-        <p v-if="correctionError" role="alert" class="text-xs text-[#ff453a]">
+        <p v-if="correctionError" role="alert" class="text-xs text-danger-soft-foreground">
           {{ correctionError }}
         </p>
       </div>
@@ -2821,20 +2976,3 @@ onUnmounted(() => {
     </HModal>
   </div>
 </template>
-
-<style scoped>
-:global([data-theme="light"]) .hud-user-bubble {
-  background-color: #007aff;
-  color: #ffffff;
-}
-
-:global([data-theme="light"]) .hud-composer-surface {
-  background-color: #ffffff;
-  border-color: rgba(0, 0, 0, 0.1);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.045);
-}
-
-:global([data-theme="light"]) .hud-send-btn {
-  background-color: #007aff;
-}
-</style>

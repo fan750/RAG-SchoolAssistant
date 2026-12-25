@@ -1818,6 +1818,12 @@ function refreshInternalBoardIfStale(): void {
   }
 }
 
+function handleInlineChatKeydown(event: KeyboardEvent): void {
+  if (event.key === "Enter" && (event.isComposing || event.keyCode === 229)) {
+    event.preventDefault();
+  }
+}
+
 function handleAuthSucceededEvent(): void {
   if (props.studentBoard === undefined) {
     void loadInternalStudentBoard();
@@ -1895,7 +1901,7 @@ onUnmounted(() => {
     :data-expanded="isExpanded ? 'true' : 'false'"
     :data-class-state="classBanner.state"
     :style="rootTransformStyle"
-    class="hud-edge-root relative h-[528px] w-[560px] shrink-0 overflow-visible select-none pointer-events-none"
+    class="dark hud-edge-root relative h-[528px] w-[560px] shrink-0 overflow-visible select-none pointer-events-none"
     @mouseleave="handleSurfaceMouseLeave"
     @keydown.escape="handleEscapeCollapse"
   >
@@ -2096,7 +2102,7 @@ onUnmounted(() => {
                 v-if="!isBoardAuthenticated"
                 type="button"
                 data-testid="hud-state2-auth-btn"
-                class="h-[22px] shrink-0 rounded-[6px] bg-[#0a84ff]/18 px-2 text-[10.5px] font-semibold text-[#7cb6ff] hover:bg-[#0a84ff]/28 active:scale-[0.97] transition-all duration-150 cursor-pointer"
+                class="h-[22px] shrink-0 rounded-full bg-accent-soft px-2.5 text-[10.5px] font-semibold text-accent-soft-foreground hover:bg-accent-soft-hover active:scale-[0.97] transition-all duration-150 cursor-pointer"
                 @click="handleOpenAuth"
               >
                 同济认证
@@ -2107,7 +2113,7 @@ onUnmounted(() => {
                 data-testid="hud-state2-settings-btn"
                 aria-label="打开设置"
                 title="设置"
-                class="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6px] text-[#9c9ca6] hover:bg-[#2c2f3a] hover:text-[#ededf1] active:scale-[0.96] transition-all duration-150 cursor-pointer"
+                class="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-muted hover:bg-default hover:text-foreground active:scale-[0.96] transition-all duration-150 cursor-pointer"
                 @click="handleOpenRoute('/settings')"
               >
                 <Settings class="h-3.5 w-3.5" aria-hidden="true" />
@@ -2116,7 +2122,7 @@ onUnmounted(() => {
               <button
                 type="button"
                 data-testid="hud-state2-expand-btn"
-                class="inline-flex h-[22px] shrink-0 items-center gap-0.5 rounded-[6px] bg-[#2a2c36] px-2 text-[10.5px] font-medium text-[#ededf1] hover:bg-[#353845] active:scale-[0.97] transition-all duration-150 cursor-pointer"
+                class="inline-flex h-[22px] shrink-0 items-center gap-0.5 rounded-full bg-default px-2.5 text-[10.5px] font-medium text-foreground hover:bg-default-hover active:scale-[0.97] transition-all duration-150 cursor-pointer"
                 @click="handleOpenRoute('/workbench')"
               >
                 <span>展开完整窗口</span>
@@ -2483,14 +2489,14 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- 3. Bottom Module 6: Inline Assistant Chat (h-[72px], flat tonal composer card) -->
+          <!-- 3. Bottom Module 6: Inline Assistant Chat (h-[72px], HeroUI flat tonal composer card) -->
           <div
             data-testid="hud-module-chat"
             :data-streaming="isChatStreaming ? 'true' : 'false'"
-            class="hud-stagger-3 h-[72px] shrink-0 rounded-[11px] px-2.5 py-1.5 flex flex-col justify-between overflow-hidden transition-colors duration-200"
+            class="hud-stagger-3 h-[72px] shrink-0 rounded-[14px] px-2.5 py-1.5 flex flex-col justify-between overflow-hidden transition-colors duration-200"
             :class="[
               state2ModuleEntranceClass,
-              isChatStreaming ? 'bg-[#222838]' : 'bg-[#202128]',
+              isChatStreaming ? 'bg-accent-soft' : 'bg-surface',
             ]"
           >
             <!-- Top Line (h-[24px]): Streaming/Verified Reply Preview OR Quick Prompt Chips -->
@@ -2504,10 +2510,10 @@ onUnmounted(() => {
                   class="h-1.5 w-1.5 shrink-0 rounded-full"
                   :class="
                     inlineChatError !== null
-                      ? 'bg-[#f28b82]'
+                      ? 'bg-danger'
                       : isChatStreaming
-                        ? 'bg-[#82aaff] hud-status-dot-pulse'
-                        : 'bg-[#6fd99b]'
+                        ? 'bg-accent hud-status-dot-pulse'
+                        : 'bg-success'
                   "
                   aria-hidden="true"
                 />
@@ -2515,7 +2521,7 @@ onUnmounted(() => {
                   data-testid="hud-inline-reply-text"
                   class="min-w-0 truncate text-[11px]"
                   :class="
-                    inlineChatError !== null ? 'text-[#f28b82]' : 'text-[#ededf1]'
+                    inlineChatError !== null ? 'text-danger-soft-foreground' : 'text-foreground'
                   "
                 >
                   {{ sanitizedInlineReply }}
@@ -2525,7 +2531,7 @@ onUnmounted(() => {
               <button
                 type="button"
                 data-testid="hud-inline-continue-btn"
-                class="shrink-0 text-[10px] font-medium text-[#7cb6ff] hover:underline transition-opacity cursor-pointer"
+                class="shrink-0 text-[10px] font-medium text-accent-soft-foreground hover:underline transition-opacity cursor-pointer"
                 @click="handleContinueInFullWindow"
               >
                 继续对话 ↗
@@ -2542,14 +2548,14 @@ onUnmounted(() => {
                 :key="chip.id"
                 type="button"
                 data-testid="hud-inline-prompt-chip"
-                class="h-[20px] shrink-0 rounded-full bg-[#2a2c36] px-2 text-[10px] font-medium text-[#b9b9c1] hover:bg-[#353845] hover:text-[#ededf1] active:scale-[0.97] transition-all duration-150 cursor-pointer"
+                class="h-[20px] shrink-0 rounded-full bg-default px-2.5 text-[10px] font-medium text-muted hover:bg-default-hover hover:text-foreground active:scale-[0.97] transition-all duration-150 cursor-pointer"
                 @click="handlePromptChipClick(chip)"
               >
                 {{ chip.label }}
               </button>
             </div>
 
-            <!-- Bottom Line (h-[30px]): Recessed Flat Tonal Input + Send Button -->
+            <!-- Bottom Line (h-[30px]): HeroUI Recessed Pill Input + Circular Accent Send Button -->
             <form
               data-testid="hud-inline-chat-form"
               class="h-[30px] shrink-0 flex items-center gap-1.5 overflow-hidden"
@@ -2562,16 +2568,17 @@ onUnmounted(() => {
                 data-testid="hud-inline-chat-input"
                 placeholder="向同济助手提问，Enter 发送..."
                 autocomplete="off"
-                class="h-[26px] min-w-0 flex-1 rounded-[7px] bg-[#16171d] px-2.5 text-[11.5px] text-[#ededf1] placeholder:text-[#787882] focus:bg-[#1a1c24] focus:outline-none focus:ring-2 focus:ring-[#0a84ff]/45 transition-colors duration-150"
+                class="h-[26px] min-w-0 flex-1 rounded-full bg-surface-secondary px-3 text-[11.5px] text-foreground placeholder:text-muted focus:bg-overlay focus:outline-none focus:ring-2 focus:ring-accent/45 transition-colors duration-150"
                 @focus="handleChatInputFocus"
                 @blur="handleChatInputBlur"
+                @keydown="handleInlineChatKeydown"
               />
               <button
                 type="submit"
                 data-testid="hud-inline-chat-send"
                 aria-label="发送提问"
                 :disabled="isChatStreaming"
-                class="inline-flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full bg-[#0a84ff] text-[12px] font-bold leading-none text-white hover:bg-[#2190ff] active:scale-[0.94] disabled:opacity-50 transition-all duration-150 cursor-pointer"
+                class="inline-flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full bg-accent text-[12px] font-bold leading-none text-accent-foreground hover:bg-accent-hover active:scale-[0.94] disabled:opacity-50 transition-all duration-150 cursor-pointer"
               >
                 ↑
               </button>
@@ -2589,11 +2596,11 @@ onUnmounted(() => {
 }
 
 .hud-obsidian-strip {
-  background-color: #191a20;
+  background-color: var(--surface, #191a20);
 }
 
 .hud-obsidian-panel {
-  background-color: #16171d;
+  background-color: var(--background, #16171d);
 }
 
 .hud-tabular {

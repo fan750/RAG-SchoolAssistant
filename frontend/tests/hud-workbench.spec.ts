@@ -477,10 +477,10 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     expect(firstUrl).toContain("week=this");
     expect(firstUrl).toContain("dorm_room=422");
 
-    // 2. Top Hero Summary Strip (4 cards, flat borderless tonal fills)
+    // 2. Top Hero Summary Strip (4 cards, flat borderless HeroUI native tonal fills)
     const heroClass = wrapper.find("[data-testid='hero-card-class']");
     expect(heroClass.attributes("data-class-state")).toBe("in_progress");
-    expect(heroClass.classes().join(" ")).toContain("bg-[#3ddc84]/[0.14]");
+    expect(heroClass.classes().join(" ")).toContain("bg-success-soft");
     expect(heroClass.classes()).not.toContain("border");
     expect(wrapper.find("[data-testid='hero-class-name']").text()).toBe("数据结构与算法");
     expect(wrapper.find("[data-testid='hero-class-status']").text()).toContain("正在上课");
@@ -521,7 +521,7 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     expect(ongoingCard?.attributes("data-start-section")).toBe("3");
     expect(ongoingCard?.attributes("data-end-section")).toBe("4");
     expect(nextCard?.text()).toContain("计算机网络");
-    expect(nextCard?.classes().join(" ")).toContain("bg-[#0a84ff]/18");
+    expect(nextCard?.classes().join(" ")).toContain("bg-accent-soft");
     expect(nextCard?.classes()).not.toContain("border");
     // 9-11 evening course renders once across exact rows 9..11 (grid-row: 9 / 12).
     const eveningCard = courseCards.find((c) => c.text().includes("人工智能前沿讲座"));
@@ -753,14 +753,14 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     });
     await flushPromises();
 
-    // Verify docked right AI pane header, starter chips, and rounded-[12px] composer
+    // Verify docked right AI pane header, starter chips, and HeroUI rounded-[22px] composer
     const aiPane = wrapper.find("[data-testid='docked-ai-pane']");
     expect(aiPane.exists()).toBe(true);
     expect(wrapper.find("[data-testid='ai-pane-title']").text()).toBe("同济 AI 助手");
     expect(wrapper.find("[data-testid='workbench-composer-form']").classes()).toContain(
-      "rounded-[12px]",
+      "rounded-[22px]",
     );
-    expect(wrapper.find("[data-testid='workbench-send-btn']").classes()).toContain("bg-[#0a84ff]");
+    expect(wrapper.find("[data-testid='workbench-send-btn']").classes()).toContain("bg-accent");
 
     const starterChips = wrapper.findAll("[data-testid='ai-starter-chip']").map((n) => n.text());
     expect(starterChips).toEqual([
@@ -784,7 +784,7 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
 
     const userBubbles1 = wrapper.findAll("[data-testid='workbench-user-bubble']");
     expect(userBubbles1).toHaveLength(1);
-    expect(userBubbles1[0]?.classes()).toContain("bg-[#0a84ff]");
+    expect(userBubbles1[0]?.classes()).toContain("bg-accent");
     expect(userBubbles1[0]?.text()).toBe("图书馆几点开门？");
 
     // Borderless prose rendered once (zero duplicate fact boxes!)

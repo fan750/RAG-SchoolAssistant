@@ -149,19 +149,19 @@ async function handleLogout(): Promise<void> {
     max-width-class="max-w-lg"
     @close="auth.closeAuthModal()"
   >
-    <div class="space-y-4 text-[var(--hud-ink)]">
+    <div class="space-y-4 text-foreground">
       <!-- Primary One-Click Unified SSO Hero -->
       <div
-        class="rounded-[12px] bg-[var(--hud-sidebar)] p-4 space-y-3.5"
+        class="rounded-[18px] bg-surface-secondary p-4 space-y-3.5"
       >
         <div class="flex items-start justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
             <div
               :class="[
-                'flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px]',
+                'flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl',
                 auth.isAuthenticated.value
-                  ? 'bg-[var(--hud-ok)]/15 text-[var(--hud-ok)]'
-                  : 'bg-[var(--hud-blue)]/15 text-[var(--hud-blue)]',
+                  ? 'bg-success-soft text-success-soft-foreground'
+                  : 'bg-accent-soft text-accent-soft-foreground',
               ]"
             >
               <CheckCircle2 v-if="auth.isAuthenticated.value" class="h-5 w-5" />
@@ -169,7 +169,7 @@ async function handleLogout(): Promise<void> {
             </div>
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-1.5">
-                <p class="text-[14px] font-semibold text-[var(--hud-ink)] truncate">
+                <p class="text-[14px] font-semibold text-foreground truncate">
                   {{
                     auth.currentUser.value
                       ? auth.currentUser.value.displayName
@@ -187,7 +187,7 @@ async function handleLogout(): Promise<void> {
                   </HBadge>
                 </template>
               </div>
-              <p class="mt-1 text-[12px] leading-[1.5] text-[var(--hud-dim)]">
+              <p class="mt-1 text-[12px] leading-[1.5] text-muted">
                 在官方 iam.tongji.edu.cn 登录一次，自动同步 1系统课表、Canvas 待办、一卡通与图书馆。
               </p>
             </div>
@@ -225,12 +225,12 @@ async function handleLogout(): Promise<void> {
           v-if="isInteractiveLoginActive"
           data-testid="tongji-login-progress-card"
           :data-login-phase="auth.loginPhase.value"
-          class="hud-glow-card-upcoming rounded-[10px] bg-[#0a84ff]/[0.12] p-3 space-y-2.5"
+          class="hud-glow-card-upcoming rounded-2xl bg-accent-soft p-3.5 space-y-2.5"
         >
           <div class="flex items-center justify-between gap-2.5">
             <div class="flex min-w-0 items-center gap-2">
-              <Loader2 class="h-3.5 w-3.5 shrink-0 animate-spin text-[#0a84ff]" aria-hidden="true" />
-              <p class="truncate text-[12px] font-medium text-[var(--hud-ink)]">
+              <Loader2 class="h-3.5 w-3.5 shrink-0 animate-spin text-accent" aria-hidden="true" />
+              <p class="truncate text-[12px] font-medium text-foreground">
                 {{ auth.loginProgressMessage.value || "正在等待官方统一身份认证完成..." }}
               </p>
             </div>
@@ -238,7 +238,7 @@ async function handleLogout(): Promise<void> {
             <button
               type="button"
               data-testid="tongji-login-cancel-btn"
-              class="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-[7px] bg-[var(--hud-pill)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-pill-hover)] cursor-pointer"
+              class="button button--tertiary button--sm !h-7 !px-2.5 !text-[11.5px] shrink-0 whitespace-nowrap cursor-pointer"
               @click="handleCancelLogin"
             >
               <X class="h-3 w-3" aria-hidden="true" />
@@ -255,7 +255,7 @@ async function handleLogout(): Promise<void> {
             >
               <CheckCircle2
                 v-if="isStage1Complete"
-                class="h-3.5 w-3.5 shrink-0 text-[#3ddc84]"
+                class="h-3.5 w-3.5 shrink-0 text-success"
                 aria-hidden="true"
               />
               <span
@@ -263,14 +263,14 @@ async function handleLogout(): Promise<void> {
                 class="relative flex h-3.5 w-3.5 shrink-0 items-center justify-center"
                 aria-hidden="true"
               >
-                <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-[#0a84ff]/45" />
-                <span class="relative h-2 w-2 rounded-full bg-[#0a84ff]" />
+                <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-accent/45" />
+                <span class="relative h-2 w-2 rounded-full bg-accent" />
               </span>
               <span
                 :class="
                   isStage1Complete
-                    ? 'font-medium text-[#3ddc84]'
-                    : 'font-medium text-[var(--hud-ink)]'
+                    ? 'font-medium text-success-soft-foreground'
+                    : 'font-medium text-foreground'
                 "
               >
                 内置引擎唤起官方认证窗口
@@ -288,19 +288,19 @@ async function handleLogout(): Promise<void> {
                 class="relative flex h-3.5 w-3.5 shrink-0 items-center justify-center"
                 aria-hidden="true"
               >
-                <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-[#0a84ff]/45" />
-                <span class="relative h-2 w-2 rounded-full bg-[#0a84ff]" />
+                <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-accent/45" />
+                <span class="relative h-2 w-2 rounded-full bg-accent" />
               </span>
               <Circle
                 v-else
-                class="h-3.5 w-3.5 shrink-0 text-[var(--hud-muted)]"
+                class="h-3.5 w-3.5 shrink-0 text-muted"
                 aria-hidden="true"
               />
               <span
                 :class="
                   isStage1Complete
-                    ? 'font-semibold text-[var(--hud-ink)]'
-                    : 'text-[var(--hud-dim)]'
+                    ? 'font-semibold text-foreground'
+                    : 'text-muted'
                 "
               >
                 在弹出的 iam.tongji.edu.cn 窗口登录一次
@@ -311,9 +311,9 @@ async function handleLogout(): Promise<void> {
             <li
               data-testid="tongji-login-stage-3"
               data-stage-state="pending"
-              class="flex items-center gap-2 text-[var(--hud-dim)]"
+              class="flex items-center gap-2 text-muted"
             >
-              <Circle class="h-3.5 w-3.5 shrink-0 text-[var(--hud-muted)]" aria-hidden="true" />
+              <Circle class="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
               <span>自动同步课表、Canvas 与一卡通</span>
             </li>
           </ol>
@@ -325,13 +325,13 @@ async function handleLogout(): Promise<void> {
             v-for="row in siteStatusRows"
             :key="row.key"
             :data-testid="`tongji-site-pill-${row.key}`"
-            class="flex items-center justify-between gap-2 rounded-[9px] bg-[var(--hud-card-2)] px-2.5 py-2"
+            class="flex items-center justify-between gap-2 rounded-2xl bg-surface px-3 py-2.5"
           >
             <div class="min-w-0">
-              <p class="text-[12px] font-medium text-[var(--hud-ink)] truncate">
+              <p class="text-[12px] font-medium text-foreground truncate">
                 {{ row.label }}
               </p>
-              <p class="text-[10.5px] text-[var(--hud-muted)] truncate">
+              <p class="text-[10.5px] text-muted truncate">
                 {{ row.sourceLabel }}
               </p>
             </div>
@@ -341,19 +341,19 @@ async function handleLogout(): Promise<void> {
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-[var(--hud-dim)]">
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-muted">
           <span
             v-if="hasBuiltInCliEngine"
             data-testid="tongji-cli-builtin-badge"
-            class="inline-flex items-center gap-1.5 rounded-full bg-[#3ddc84]/14 px-2.5 py-0.5 text-[11px] font-medium text-[#3ddc84]"
+            class="chip chip--success chip--soft chip--sm !px-2.5 !py-0.5 gap-1.5"
           >
-            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3ddc84]" aria-hidden="true" />
+            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-success" aria-hidden="true" />
             <span>内置 tongji-cli 引擎 · 开箱即用</span>
           </span>
           <span
             v-else
             data-testid="tongji-cli-builtin-badge"
-            class="inline-flex items-center gap-1.5 rounded-full bg-[var(--hud-pill)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--hud-dim)]"
+            class="chip chip--default chip--soft chip--sm !px-2.5 !py-0.5 gap-1.5"
           >
             <Terminal class="h-3 w-3 shrink-0" aria-hidden="true" />
             <span>离线演示引擎就绪 · 支持本地预览</span>
@@ -363,7 +363,7 @@ async function handleLogout(): Promise<void> {
             href="https://iam.tongji.edu.cn"
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex items-center gap-1 text-[var(--hud-blue-text)] hover:underline"
+            class="inline-flex items-center gap-1 text-accent-soft-foreground hover:underline"
           >
             iam.tongji.edu.cn
             <ExternalLink class="h-3 w-3" />
@@ -375,13 +375,13 @@ async function handleLogout(): Promise<void> {
       <div
         v-if="auth.authError.value"
         role="alert"
-        class="rounded-[9px] bg-[var(--hud-crit-tint)] px-3.5 py-2.5 text-xs text-[var(--hud-crit-text)]"
+        class="rounded-2xl bg-danger-soft px-3.5 py-2.5 text-xs text-danger-soft-foreground"
       >
         {{ auth.authError.value }}
       </div>
       <div
         v-if="infoNotice && !isInteractiveLoginActive"
-        class="rounded-[9px] bg-[var(--hud-blue-tint)] px-3.5 py-2.5 text-xs text-[var(--hud-ink)]"
+        class="rounded-2xl bg-accent-soft px-3.5 py-2.5 text-xs text-foreground"
       >
         {{ infoNotice }}
       </div>
@@ -389,10 +389,10 @@ async function handleLogout(): Promise<void> {
       <!-- Collapsible Offline Demo Mode Disclosure -->
       <details
         data-testid="offline-demo-disclosure"
-        class="group rounded-[11px] bg-[var(--hud-sidebar)]"
+        class="group rounded-2xl bg-surface-secondary"
       >
         <summary
-          class="flex list-none items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] font-medium text-[var(--hud-dim)] hover:text-[var(--hud-ink)] cursor-pointer select-none"
+          class="flex list-none items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] font-medium text-muted hover:text-foreground cursor-pointer select-none"
         >
           <span class="inline-flex items-center gap-1.5">
             <Wrench class="h-3.5 w-3.5" aria-hidden="true" />
@@ -404,7 +404,7 @@ async function handleLogout(): Promise<void> {
           />
         </summary>
         <div class="border-t border-[var(--hud-hairline)] px-3.5 py-3 space-y-2.5">
-          <p class="text-[11.5px] leading-[1.5] text-[var(--hud-dim)]">
+          <p class="text-[11.5px] leading-[1.5] text-muted">
             无校网或暂未登录官方认证时，可使用本地演示账号快速体验课表、Canvas 与 AI 助手。
           </p>
           <div class="flex flex-wrap gap-2">

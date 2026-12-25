@@ -100,6 +100,8 @@ function safeRemoveStorage(key: string): void {
 function applyThemeToDocument(next: HudTheme): void {
   if (typeof document !== "undefined" && document.documentElement !== null) {
     document.documentElement.dataset.theme = next;
+    document.documentElement.classList.toggle("dark", next === "dark");
+    document.documentElement.classList.toggle("light", next === "light");
   }
 }
 

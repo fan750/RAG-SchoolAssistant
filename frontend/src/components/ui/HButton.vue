@@ -34,45 +34,45 @@ const emit = defineEmits<{
 const isDisabled = computed(() => props.disabled || props.loading);
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: "h-7 px-2.5 text-[12px] rounded-[6px] gap-1.5",
-  md: "h-8 px-3 text-[12.5px] rounded-[7px] gap-1.5",
-  lg: "h-9 px-4 text-[13px] rounded-[8px] gap-2",
+  sm: "button--sm !h-7 !px-3 !text-[12px] !rounded-full gap-1.5",
+  md: "button--md !h-8 !px-3.5 !text-[12.5px] !rounded-full gap-1.5",
+  lg: "button--lg !h-10 !px-5 !text-[13.5px] !rounded-full gap-2",
 };
 
 const VARIANT_CLASSES: Record<ButtonVariant, Record<ButtonColor, string>> = {
   solid: {
-    primary: "bg-[var(--hud-blue)] text-white hover:bg-[var(--hud-blue-hover)]",
+    primary: "button--primary",
     secondary: "bg-[var(--hud-purple)] text-[var(--hud-purple-ink)] hover:opacity-90",
-    success: "bg-[#3ddc84] text-[#0b1a10] hover:bg-[#32cc77] font-semibold",
-    warning: "bg-[var(--hud-warn)] text-[var(--hud-warn-ink)] hover:opacity-90",
-    danger: "bg-[var(--hud-crit-tint)] text-[var(--hud-crit-text)] hover:bg-[var(--hud-crit-tint-hover)]",
-    default: "bg-[var(--hud-pill)] text-[var(--hud-ink)] hover:bg-[var(--hud-pill-hover)]",
+    success: "bg-success text-success-foreground hover:bg-success-hover font-semibold",
+    warning: "bg-warning text-warning-foreground hover:bg-warning-hover",
+    danger: "button--danger-soft",
+    default: "button--tertiary text-default-foreground",
   },
   bordered: {
-    primary: "bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)] hover:bg-[var(--hud-blue-tint-hover)]",
+    primary: "bg-accent-soft text-accent-soft-foreground hover:bg-accent-soft-hover",
     secondary:
       "bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)] hover:bg-[var(--hud-purple-tint-hover)]",
-    success: "bg-[var(--hud-ok-tint)] text-[var(--hud-ok-text)] hover:bg-[var(--hud-ok-tint-hover)]",
-    warning: "bg-[var(--hud-warn-tint)] text-[var(--hud-warn-text)] hover:bg-[var(--hud-warn-tint-hover)]",
-    danger: "bg-[var(--hud-crit-tint)] text-[var(--hud-crit-text)] hover:bg-[var(--hud-crit-tint-hover)]",
-    default: "bg-[var(--hud-pill)] text-[var(--hud-ink)] hover:bg-[var(--hud-pill-hover)]",
+    success: "bg-success-soft text-success-soft-foreground hover:bg-success-soft-hover",
+    warning: "bg-warning-soft text-warning-soft-foreground hover:bg-warning-soft-hover",
+    danger: "button--danger-soft",
+    default: "button--tertiary text-default-foreground",
   },
   flat: {
-    primary: "bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)] hover:bg-[var(--hud-blue-tint-hover)]",
+    primary: "bg-accent-soft text-accent-soft-foreground hover:bg-accent-soft-hover",
     secondary:
       "bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)] hover:bg-[var(--hud-purple-tint-hover)]",
-    success: "bg-[var(--hud-ok-tint)] text-[var(--hud-ok-text)] hover:bg-[var(--hud-ok-tint-hover)]",
-    warning: "bg-[var(--hud-warn-tint)] text-[var(--hud-warn-text)] hover:bg-[var(--hud-warn-tint-hover)]",
-    danger: "bg-[var(--hud-crit-tint)] text-[var(--hud-crit-text)] hover:bg-[var(--hud-crit-tint-hover)]",
-    default: "bg-[var(--hud-pill)] text-[var(--hud-ink)] hover:bg-[var(--hud-pill-hover)]",
+    success: "bg-success-soft text-success-soft-foreground hover:bg-success-soft-hover",
+    warning: "bg-warning-soft text-warning-soft-foreground hover:bg-warning-soft-hover",
+    danger: "button--danger-soft",
+    default: "button--tertiary text-default-foreground",
   },
   ghost: {
-    primary: "bg-transparent text-[var(--hud-blue-text)] hover:bg-[var(--hud-blue-tint)]",
-    secondary: "bg-transparent text-[var(--hud-purple-text)] hover:bg-[var(--hud-purple-tint)]",
-    success: "bg-transparent text-[var(--hud-ok-text)] hover:bg-[var(--hud-ok-tint)]",
-    warning: "bg-transparent text-[var(--hud-warn-text)] hover:bg-[var(--hud-warn-tint)]",
-    danger: "bg-transparent text-[var(--hud-crit-text)] hover:bg-[var(--hud-crit-tint)]",
-    default: "bg-transparent text-[var(--hud-dim)] hover:bg-[var(--hud-pill)] hover:text-[var(--hud-ink)]",
+    primary: "button--ghost text-accent-soft-foreground hover:bg-accent-soft",
+    secondary: "button--ghost text-[var(--hud-purple-text)] hover:bg-[var(--hud-purple-tint)]",
+    success: "button--ghost text-success-soft-foreground hover:bg-success-soft",
+    warning: "button--ghost text-warning-soft-foreground hover:bg-warning-soft",
+    danger: "button--ghost text-danger-soft-foreground hover:bg-danger-soft",
+    default: "button--ghost text-muted hover:text-foreground",
   },
 };
 
@@ -92,12 +92,10 @@ function handleClick(event: MouseEvent): void {
     :disabled="isDisabled"
     :aria-busy="loading"
     :class="[
-      'inline-flex items-center justify-center whitespace-nowrap font-medium cursor-pointer select-none transition-all duration-150',
-      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/50 focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--hud-bg)]',
-      'active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100',
+      'button',
       sizeClasses,
       styleClasses,
-      fullWidth ? 'w-full' : 'shrink-0',
+      fullWidth ? 'button--full-width' : 'shrink-0',
     ]"
     @click="handleClick"
   >

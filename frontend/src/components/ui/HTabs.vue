@@ -33,20 +33,21 @@ function selectTab(id: string): void {
   <div
     role="tablist"
     :aria-label="ariaLabel"
-    class="hud-seg-track flex-wrap"
+    class="tabs__list-container inline-flex flex-wrap items-center gap-0.5 rounded-full bg-fill p-1"
   >
     <button
       v-for="tab in items"
       :key="tab.id"
       type="button"
       role="tab"
+      :data-selected="tab.id === modelValue ? 'true' : 'false'"
       :aria-selected="tab.id === modelValue"
       :class="[
-        'hud-seg-pill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/50',
-        size === 'sm' ? 'h-[20px] px-2.5 text-[11.5px]' : 'h-[22px] px-3 text-[12px]',
+        'hud-seg-pill rounded-full',
+        size === 'sm' ? '!h-6 !px-3 !text-[11.5px]' : '!h-7 !px-3.5 !text-[12px]',
         tab.id === modelValue
-          ? 'hud-seg-pill-active bg-[var(--hud-seg-active)] text-[var(--hud-ink)]'
-          : 'text-[var(--hud-dim)] hover:text-[var(--hud-ink)] hover:bg-[var(--hud-card-hover)]',
+          ? 'hud-seg-pill-active bg-segment text-segment-foreground'
+          : 'text-muted hover:text-foreground',
       ]"
       @click="selectTab(tab.id)"
     >
@@ -54,10 +55,10 @@ function selectTab(id: string): void {
       <span
         v-if="tab.badge !== undefined && tab.badge !== ''"
         :class="[
-          'rounded-full px-1.5 py-0.5 text-[10.5px] leading-none hud-tabular',
+          'chip chip--sm !px-1.5 !py-0 !text-[10.5px] hud-tabular',
           tab.id === modelValue
-            ? 'bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)]'
-            : 'bg-[var(--hud-card)] text-[var(--hud-dim)]',
+            ? 'chip--accent chip--soft'
+            : 'chip--default chip--soft',
         ]"
       >
         {{ tab.badge }}

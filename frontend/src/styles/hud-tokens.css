@@ -1,6 +1,7 @@
-/* Magpie + Agent-HUD unified design tokens for Tongji Campus HUD (dark-first with light support) */
+/* HeroUI v3 Native Theme Bridge for Tongji Campus HUD (flat borderless surfaces powered by @heroui/styles OKLCH palette) */
 
 :root,
+.dark,
 [data-theme="dark"] {
   color-scheme: dark;
 
@@ -8,94 +9,101 @@
     "Hiragino Sans GB", "Segoe UI", system-ui, sans-serif;
   --hud-font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
 
-  /* Flat tonal obsidian-slate elevation ramp (distinguished purely by surface fill, zero card/button borders) */
-  --hud-bg: #141418;
-  --hud-sidebar: #1a1b20;
-  --hud-rail: #17181d;
+  /* Keep HeroUI v3 cards & fields flat and borderless, separated purely by HeroUI's OKLCH surface ramp */
+  --surface-shadow: none;
+  --field-shadow: none;
+  --field-border-width: 0px;
+  --field-border: transparent;
+  --radius: 0.5rem;
+
+  /* Map --hud-* tokens directly onto HeroUI v3 native OKLCH theme variables */
+  --hud-bg: var(--background);
+  --hud-sidebar: color-mix(in oklab, var(--background) 62%, var(--surface) 38%);
+  --hud-rail: var(--background-secondary);
   --hud-notch: #000000;
-  --hud-panel: #18191f;
-  --hud-elevated: #282a33;
-  --hud-card: #202128;
-  --hud-card-2: #252730;
-  --hud-card-hover: #2a2c36;
-  --hud-card-subtle: #1a1b21;
-  --hud-card-tinted: rgba(10, 132, 255, 0.12);
+  --hud-panel: var(--surface);
+  --hud-elevated: var(--overlay);
+  --hud-card: var(--surface);
+  --hud-card-2: var(--surface-secondary);
+  --hud-card-hover: var(--surface-hover);
+  --hud-card-subtle: var(--surface-secondary);
+  --hud-card-tinted: var(--accent-soft);
   --hud-card-tinted-border: transparent;
-  --hud-pill: #2a2c36;
-  --hud-pill-hover: #343744;
+  --hud-pill: var(--default);
+  --hud-pill-hover: var(--default-hover);
 
-  /* Ultra-subtle structural hairlines (used only for timetable grid & list separators, never card/button outlines) */
+  /* Zero borders on cards/buttons; hairline used only for subtle matrix/list dividers */
   --hud-border: transparent;
-  --hud-border-strong: rgba(255, 255, 255, 0.08);
-  --hud-hairline: rgba(255, 255, 255, 0.055);
-  --hud-input: #16171d;
-  --hud-backdrop: rgba(0, 0, 0, 0.6);
+  --hud-border-strong: transparent;
+  --hud-hairline: color-mix(in oklab, var(--separator) 72%, transparent);
+  --hud-input: var(--background-secondary);
+  --hud-backdrop: var(--backdrop);
 
-  /* Flat tonal segmented control & zero-border elevation */
-  --hud-seg-bg: #1c1d24;
-  --hud-seg-active: #2f323e;
+  /* HeroUI v3 native segmented control & fill tokens */
+  --hud-seg-bg: var(--fill);
+  --hud-seg-active: var(--segment);
   --hud-seg-active-shadow: none;
   --hud-card-edge: none;
 
-  --hud-scroll-thumb: rgba(255, 255, 255, 0.16);
-  --hud-scroll-thumb-hover: rgba(255, 255, 255, 0.28);
+  --hud-scroll-thumb: var(--scrollbar-thumb);
+  --hud-scroll-thumb-hover: color-mix(in oklab, var(--foreground) 28%, transparent);
 
-  /* WCAG-checked high-clarity ink ramp from yetone/magpie */
-  --hud-ink: #ededf1;
-  --hud-ink-2: #b9b9c1;
-  --hud-dim: #9c9ca6;
-  --hud-muted: #90909a;
-  --hud-ctl-fg: #a1a1aa;
+  /* HeroUI v3 native foreground & muted ink ramp */
+  --hud-ink: var(--foreground);
+  --hud-ink-2: color-mix(in oklab, var(--foreground) 80%, var(--background) 20%);
+  --hud-dim: var(--muted);
+  --hud-muted: color-mix(in oklab, var(--muted) 86%, var(--background) 14%);
+  --hud-ctl-fg: var(--muted);
 
-  --hud-blue: #0a84ff;
-  --hud-blue-hover: #2190ff;
-  --hud-blue-text: #7cb6ff;
-  --hud-blue-tint: rgba(10, 132, 255, 0.14);
-  --hud-blue-tint-hover: rgba(10, 132, 255, 0.22);
-  --hud-blue-ring: rgba(10, 132, 255, 0.3);
+  /* HeroUI v3 native semantic colors (OKLCH accent / success / warning / danger) */
+  --hud-blue: var(--accent);
+  --hud-blue-hover: var(--accent-hover);
+  --hud-blue-text: var(--accent-soft-foreground);
+  --hud-blue-tint: var(--accent-soft);
+  --hud-blue-tint-hover: var(--accent-soft-hover);
+  --hud-blue-ring: transparent;
 
-  --hud-ok: #6fd99b;
-  --hud-ok-ink: #0b1a10;
-  --hud-ok-text: #6fd99b;
-  --hud-ok-tint: rgba(111, 217, 155, 0.14);
-  --hud-ok-tint-hover: rgba(111, 217, 155, 0.22);
-  --hud-ok-ring: rgba(111, 217, 155, 0.3);
+  --hud-ok: var(--success);
+  --hud-ok-ink: var(--success-foreground);
+  --hud-ok-text: var(--success-soft-foreground);
+  --hud-ok-tint: var(--success-soft);
+  --hud-ok-tint-hover: var(--success-soft-hover);
+  --hud-ok-ring: transparent;
 
-  --hud-warn: #f2b544;
-  --hud-warn-ink: #1a1200;
-  --hud-warn-text: #f2b544;
-  --hud-warn-tint: rgba(242, 181, 68, 0.15);
-  --hud-warn-tint-hover: rgba(242, 181, 68, 0.24);
-  --hud-warn-ring: rgba(242, 181, 68, 0.32);
+  --hud-warn: var(--warning);
+  --hud-warn-ink: var(--warning-foreground);
+  --hud-warn-text: var(--warning-soft-foreground);
+  --hud-warn-tint: var(--warning-soft);
+  --hud-warn-tint-hover: var(--warning-soft-hover);
+  --hud-warn-ring: transparent;
 
-  --hud-peach: #e9a16d;
+  --hud-peach: oklch(0.76 0.12 52);
 
-  --hud-crit: #f28b82;
-  --hud-crit-text: #f28b82;
-  --hud-crit-tint: rgba(242, 139, 130, 0.14);
-  --hud-crit-tint-hover: rgba(242, 139, 130, 0.22);
-  --hud-crit-ring: rgba(242, 139, 130, 0.3);
+  --hud-crit: var(--danger);
+  --hud-crit-text: var(--danger-soft-foreground);
+  --hud-crit-tint: var(--danger-soft);
+  --hud-crit-tint-hover: var(--danger-soft-hover);
+  --hud-crit-ring: transparent;
 
-  --hud-turn: #82aaff;
-  --hud-idle: #9c9ca6;
+  --hud-turn: var(--accent-soft-foreground);
+  --hud-idle: var(--muted);
 
-  --hud-purple: #b699eb;
-  --hud-purple-ink: #140d21;
-  --hud-purple-text: #c4aaf2;
-  --hud-purple-tint: rgba(182, 153, 235, 0.16);
-  --hud-purple-tint-hover: rgba(182, 153, 235, 0.24);
-  --hud-purple-ring: rgba(182, 153, 235, 0.32);
+  --hud-purple: oklch(0.71 0.16 293);
+  --hud-purple-ink: var(--snow);
+  --hud-purple-text: oklch(0.81 0.13 293);
+  --hud-purple-tint: color-mix(in oklab, oklch(0.71 0.16 293) 16%, transparent);
+  --hud-purple-tint-hover: color-mix(in oklab, oklch(0.71 0.16 293) 24%, transparent);
+  --hud-purple-ring: transparent;
 
-  --hud-pink: #e38ab5;
+  --hud-pink: oklch(0.72 0.16 348);
 
-  --hud-ring-track: rgba(255, 255, 255, 0.14);
-  --hud-heat-0: #222328;
+  --hud-ring-track: var(--fill);
+  --hud-heat-0: var(--surface-secondary);
   --hud-heat-1: #0e4429;
   --hud-heat-2: #006d32;
   --hud-heat-3: #26a641;
   --hud-heat-4: #39d353;
 
-  /* Magpie easing & morph timings */
   --hud-ease-island: cubic-bezier(0.2, 0.8, 0.2, 1);
   --hud-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --hud-morph-t: 0.32s;
@@ -104,92 +112,97 @@
 
   --hud-shadow-card: none;
   --hud-shadow-card-hover: none;
-  --hud-shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.58);
-  --hud-shadow-panel: 0 20px 48px rgba(0, 0, 0, 0.56);
+  --hud-shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.62);
+  --hud-shadow-panel: 0 20px 48px rgba(0, 0, 0, 0.58);
 }
 
+.light,
 [data-theme="light"] {
   color-scheme: light;
 
-  /* Flat tonal alabaster-mist elevation ramp (cards & buttons separated by fill, zero borders) */
-  --hud-bg: #eceef3;
-  --hud-sidebar: #e3e6ee;
-  --hud-rail: #dfe2eb;
+  --surface-shadow: none;
+  --field-shadow: none;
+  --field-border-width: 0px;
+  --field-border: transparent;
+
+  --hud-bg: var(--background);
+  --hud-sidebar: var(--surface-secondary);
+  --hud-rail: var(--surface-tertiary);
   --hud-notch: #000000;
-  --hud-panel: #eaedf3;
-  --hud-elevated: #ffffff;
-  --hud-card: #ffffff;
-  --hud-card-2: #f4f5f9;
-  --hud-card-hover: #e4e7f0;
-  --hud-card-subtle: #f3f4f8;
-  --hud-card-tinted: rgba(0, 122, 255, 0.09);
+  --hud-panel: var(--surface);
+  --hud-elevated: var(--overlay);
+  --hud-card: var(--surface);
+  --hud-card-2: var(--surface-secondary);
+  --hud-card-hover: var(--surface-hover);
+  --hud-card-subtle: var(--surface-secondary);
+  --hud-card-tinted: var(--accent-soft);
   --hud-card-tinted-border: transparent;
-  --hud-pill: #e4e7f0;
-  --hud-pill-hover: #d8dce8;
+  --hud-pill: var(--default);
+  --hud-pill-hover: var(--default-hover);
 
   --hud-border: transparent;
-  --hud-border-strong: rgba(0, 0, 0, 0.08);
-  --hud-hairline: rgba(0, 0, 0, 0.06);
-  --hud-input: #eef0f5;
-  --hud-backdrop: rgba(15, 23, 42, 0.32);
+  --hud-border-strong: transparent;
+  --hud-hairline: color-mix(in oklab, var(--separator) 78%, transparent);
+  --hud-input: var(--surface-secondary);
+  --hud-backdrop: var(--backdrop);
 
-  --hud-seg-bg: #e1e4ed;
-  --hud-seg-active: #ffffff;
+  --hud-seg-bg: var(--fill);
+  --hud-seg-active: var(--segment);
   --hud-seg-active-shadow: none;
   --hud-card-edge: none;
 
-  --hud-scroll-thumb: rgba(0, 0, 0, 0.16);
-  --hud-scroll-thumb-hover: rgba(0, 0, 0, 0.28);
+  --hud-scroll-thumb: var(--scrollbar-thumb);
+  --hud-scroll-thumb-hover: color-mix(in oklab, var(--foreground) 28%, transparent);
 
-  --hud-ink: #1c1c21;
-  --hud-ink-2: #4b4b53;
-  --hud-dim: #68686f;
-  --hud-muted: #6e6e76;
-  --hud-ctl-fg: #63636b;
+  --hud-ink: var(--foreground);
+  --hud-ink-2: color-mix(in oklab, var(--foreground) 78%, var(--background) 22%);
+  --hud-dim: var(--muted);
+  --hud-muted: color-mix(in oklab, var(--muted) 88%, var(--background) 12%);
+  --hud-ctl-fg: var(--muted);
 
-  --hud-blue: #007aff;
-  --hud-blue-hover: #0066d6;
-  --hud-blue-text: #0a64d8;
-  --hud-blue-tint: rgba(0, 122, 255, 0.11);
-  --hud-blue-tint-hover: rgba(0, 122, 255, 0.18);
-  --hud-blue-ring: rgba(0, 122, 255, 0.24);
+  --hud-blue: var(--accent);
+  --hud-blue-hover: var(--accent-hover);
+  --hud-blue-text: var(--accent-soft-foreground);
+  --hud-blue-tint: var(--accent-soft);
+  --hud-blue-tint-hover: var(--accent-soft-hover);
+  --hud-blue-ring: transparent;
 
-  --hud-ok: #189a58;
-  --hud-ok-ink: #0b1a10;
-  --hud-ok-text: #189a58;
-  --hud-ok-tint: #e4f6ec;
-  --hud-ok-tint-hover: #d5f0e2;
-  --hud-ok-ring: rgba(24, 154, 88, 0.28);
+  --hud-ok: var(--success);
+  --hud-ok-ink: var(--success-foreground);
+  --hud-ok-text: var(--success-soft-foreground);
+  --hud-ok-tint: var(--success-soft);
+  --hud-ok-tint-hover: var(--success-soft-hover);
+  --hud-ok-ring: transparent;
 
-  --hud-warn: #b45309;
-  --hud-warn-ink: #ffffff;
-  --hud-warn-text: #b45309;
-  --hud-warn-tint: #fbf0df;
-  --hud-warn-tint-hover: #f7e4c6;
-  --hud-warn-ring: rgba(180, 83, 9, 0.28);
+  --hud-warn: var(--warning);
+  --hud-warn-ink: var(--warning-foreground);
+  --hud-warn-text: var(--warning-soft-foreground);
+  --hud-warn-tint: var(--warning-soft);
+  --hud-warn-tint-hover: var(--warning-soft-hover);
+  --hud-warn-ring: transparent;
 
-  --hud-peach: #a8521c;
+  --hud-peach: oklch(0.62 0.14 50);
 
-  --hud-crit: #c13232;
-  --hud-crit-text: #c13232;
-  --hud-crit-tint: #fbe9e9;
-  --hud-crit-tint-hover: #f7d8d8;
-  --hud-crit-ring: rgba(193, 50, 50, 0.26);
+  --hud-crit: var(--danger);
+  --hud-crit-text: var(--danger-soft-foreground);
+  --hud-crit-tint: var(--danger-soft);
+  --hud-crit-tint-hover: var(--danger-soft-hover);
+  --hud-crit-ring: transparent;
 
-  --hud-turn: #2f62d0;
-  --hud-idle: #68686f;
+  --hud-turn: var(--accent-soft-foreground);
+  --hud-idle: var(--muted);
 
-  --hud-purple: #7c5bc4;
-  --hud-purple-ink: #ffffff;
-  --hud-purple-text: #6545ad;
-  --hud-purple-tint: rgba(124, 91, 196, 0.12);
-  --hud-purple-tint-hover: rgba(124, 91, 196, 0.19);
-  --hud-purple-ring: rgba(124, 91, 196, 0.26);
+  --hud-purple: oklch(0.55 0.2 293);
+  --hud-purple-ink: var(--white);
+  --hud-purple-text: oklch(0.48 0.2 293);
+  --hud-purple-tint: color-mix(in oklab, oklch(0.55 0.2 293) 12%, transparent);
+  --hud-purple-tint-hover: color-mix(in oklab, oklch(0.55 0.2 293) 18%, transparent);
+  --hud-purple-ring: transparent;
 
-  --hud-pink: #c24b85;
+  --hud-pink: oklch(0.56 0.18 348);
 
-  --hud-ring-track: rgba(0, 0, 0, 0.1);
-  --hud-heat-0: #ebedf0;
+  --hud-ring-track: var(--fill);
+  --hud-heat-0: var(--surface-tertiary);
   --hud-heat-1: #9be9a8;
   --hud-heat-2: #40c463;
   --hud-heat-3: #30a14e;
@@ -197,8 +210,8 @@
 
   --hud-shadow-card: none;
   --hud-shadow-card-hover: none;
-  --hud-shadow-modal: 0 20px 52px rgba(20, 22, 30, 0.18);
-  --hud-shadow-panel: 0 18px 44px rgba(20, 22, 30, 0.16);
+  --hud-shadow-modal: var(--overlay-shadow);
+  --hud-shadow-panel: var(--overlay-shadow);
 }
 
 @layer base {
@@ -398,15 +411,15 @@
     background: transparent;
   }
 
-  /* Flat tonal segmented control (zero border) */
+  /* HeroUI v3 flat tonal segmented control (rounded-full pill track on --fill) */
   .hud-seg-track {
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    min-height: 28px;
+    min-height: 30px;
     padding: 3px;
-    border-radius: 9px;
-    background-color: var(--hud-seg-bg);
+    border-radius: 9999px;
+    background-color: var(--fill);
     border: none;
   }
 
@@ -415,14 +428,14 @@
     align-items: center;
     justify-content: center;
     gap: 5px;
-    height: 22px;
-    min-height: 22px;
-    padding: 0 10px;
-    border-radius: 6px;
+    height: 24px;
+    min-height: 24px;
+    padding: 0 12px;
+    border-radius: 9999px;
     font-size: 12px;
     line-height: 1;
     font-weight: 500;
-    color: var(--hud-ctl-fg);
+    color: var(--muted);
     background-color: transparent;
     cursor: pointer;
     user-select: none;
@@ -430,36 +443,35 @@
     transition:
       background-color 150ms var(--hud-ease-island),
       color 150ms var(--hud-ease-island),
-      box-shadow 150ms var(--hud-ease-island),
       transform 120ms var(--hud-ease-out);
   }
 
   .hud-seg-pill:hover {
-    color: var(--hud-ink);
+    color: var(--foreground);
   }
 
   .hud-seg-pill:active {
-    transform: scale(0.975);
+    transform: scale(0.97);
   }
 
   .hud-seg-pill-active {
-    color: var(--hud-ink);
-    background-color: var(--hud-seg-active);
-    box-shadow: var(--hud-seg-active-shadow);
+    color: var(--segment-foreground);
+    background-color: var(--segment);
+    box-shadow: none;
   }
 
   .hud-seg-pill-active:hover {
-    color: var(--hud-ink);
-    background-color: var(--hud-seg-active);
+    color: var(--segment-foreground);
+    background-color: var(--segment);
   }
 
-  /* Flat tonal grouped settings card with 12px radius (zero outer border) */
+  /* HeroUI v3 rounded-2xl grouped settings surface */
   .hud-settings-card {
-    border-radius: 12px;
+    border-radius: 18px;
     overflow: hidden;
-    background-color: var(--hud-card);
+    background-color: var(--surface);
     border: none;
-    color: var(--hud-ink);
+    color: var(--surface-foreground);
   }
 
   .hud-settings-card > * {

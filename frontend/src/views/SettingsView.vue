@@ -541,12 +541,12 @@ onUnmounted(() => {
           <div
             data-testid="tongji-login-progress-card"
             :data-login-phase="auth.loginPhase.value"
-            class="hud-glow-card-upcoming rounded-[10px] bg-[#0a84ff]/[0.12] p-3 space-y-2.5"
+            class="hud-glow-card-upcoming rounded-2xl bg-accent-soft p-3.5 space-y-2.5"
           >
             <div class="flex items-center justify-between gap-2.5">
               <div class="flex min-w-0 items-center gap-2">
-                <Loader2 class="h-3.5 w-3.5 shrink-0 animate-spin text-[#0a84ff]" aria-hidden="true" />
-                <p class="truncate text-[12px] font-medium text-[var(--hud-ink)]">
+                <Loader2 class="h-3.5 w-3.5 shrink-0 animate-spin text-accent" aria-hidden="true" />
+                <p class="truncate text-[12px] font-medium text-foreground">
                   {{ auth.loginProgressMessage.value || "正在等待官方统一身份认证完成..." }}
                 </p>
               </div>
@@ -554,7 +554,7 @@ onUnmounted(() => {
               <button
                 type="button"
                 data-testid="tongji-login-cancel-btn"
-                class="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-[7px] bg-[var(--hud-pill)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-pill-hover)] cursor-pointer"
+                class="button button--tertiary button--sm !h-7 !px-2.5 !text-[11.5px] shrink-0 whitespace-nowrap cursor-pointer"
                 @click="handleCancelOneClickAuth"
               >
                 <X class="h-3 w-3" aria-hidden="true" />
@@ -570,7 +570,7 @@ onUnmounted(() => {
               >
                 <CheckCircle2
                   v-if="isStage1Complete"
-                  class="h-3.5 w-3.5 shrink-0 text-[#3ddc84]"
+                  class="h-3.5 w-3.5 shrink-0 text-success"
                   aria-hidden="true"
                 />
                 <span
@@ -578,14 +578,14 @@ onUnmounted(() => {
                   class="relative flex h-3.5 w-3.5 shrink-0 items-center justify-center"
                   aria-hidden="true"
                 >
-                  <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-[#0a84ff]/45" />
-                  <span class="relative h-2 w-2 rounded-full bg-[#0a84ff]" />
+                  <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-accent/45" />
+                  <span class="relative h-2 w-2 rounded-full bg-accent" />
                 </span>
                 <span
                   :class="
                     isStage1Complete
-                      ? 'font-medium text-[#3ddc84]'
-                      : 'font-medium text-[var(--hud-ink)]'
+                      ? 'font-medium text-success-soft-foreground'
+                      : 'font-medium text-foreground'
                   "
                 >
                   内置引擎唤起官方认证窗口
@@ -602,19 +602,19 @@ onUnmounted(() => {
                   class="relative flex h-3.5 w-3.5 shrink-0 items-center justify-center"
                   aria-hidden="true"
                 >
-                  <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-[#0a84ff]/45" />
-                  <span class="relative h-2 w-2 rounded-full bg-[#0a84ff]" />
+                  <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-accent/45" />
+                  <span class="relative h-2 w-2 rounded-full bg-accent" />
                 </span>
                 <Circle
                   v-else
-                  class="h-3.5 w-3.5 shrink-0 text-[var(--hud-muted)]"
+                  class="h-3.5 w-3.5 shrink-0 text-muted"
                   aria-hidden="true"
                 />
                 <span
                   :class="
                     isStage1Complete
-                      ? 'font-semibold text-[var(--hud-ink)]'
-                      : 'text-[var(--hud-dim)]'
+                      ? 'font-semibold text-foreground'
+                      : 'text-muted'
                   "
                 >
                   在弹出的 iam.tongji.edu.cn 窗口登录一次
@@ -624,9 +624,9 @@ onUnmounted(() => {
               <li
                 data-testid="tongji-login-stage-3"
                 data-stage-state="pending"
-                class="flex items-center gap-2 text-[var(--hud-dim)]"
+                class="flex items-center gap-2 text-muted"
               >
-                <Circle class="h-3.5 w-3.5 shrink-0 text-[var(--hud-muted)]" aria-hidden="true" />
+                <Circle class="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
                 <span>自动同步课表、Canvas 与一卡通</span>
               </li>
             </ol>
@@ -635,19 +635,19 @@ onUnmounted(() => {
 
         <div class="hud-settings-row flex-wrap">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="text-[12.5px] text-[var(--hud-dim)]">已接入校内服务</span>
+            <span class="text-[12.5px] text-muted">已接入校内服务</span>
             <span
               v-if="hasBuiltInCliEngine"
               data-testid="settings-cli-builtin-badge"
-              class="inline-flex items-center gap-1.5 rounded-full bg-[#3ddc84]/14 px-2.5 py-0.5 text-[11px] font-medium text-[#3ddc84]"
+              class="chip chip--success chip--soft chip--sm !px-2.5 !py-0.5 gap-1.5"
             >
-              <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3ddc84]" aria-hidden="true" />
+              <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-success" aria-hidden="true" />
               <span>内置 tongji-cli 引擎 · 开箱即用</span>
             </span>
             <span
               v-else
               data-testid="settings-cli-builtin-badge"
-              class="inline-flex items-center gap-1.5 rounded-full bg-[var(--hud-pill)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--hud-dim)]"
+              class="chip chip--default chip--soft chip--sm !px-2.5 !py-0.5 gap-1.5"
             >
               <Terminal class="h-3 w-3 shrink-0" aria-hidden="true" />
               <span>离线演示引擎就绪</span>
@@ -658,9 +658,9 @@ onUnmounted(() => {
               v-for="svc in connectedServices"
               :key="svc.key"
               :data-testid="`settings-service-${svc.key}`"
-              class="inline-flex items-center gap-1.5 rounded-[8px] bg-[var(--hud-card-2)] px-2.5 py-1 text-[12px]"
+              class="inline-flex items-center gap-1.5 rounded-full bg-surface-secondary px-3 py-1 text-[12px]"
             >
-              <span class="font-medium text-[var(--hud-ink)]">{{ svc.label }}</span>
+              <span class="font-medium text-foreground">{{ svc.label }}</span>
               <HBadge :color="badgeColorForSiteState(svc.state)" size="sm" dot>
                 {{ labelForSiteState(svc.state) }}
               </HBadge>
@@ -715,7 +715,7 @@ onUnmounted(() => {
                 list="dorm-campuses-list"
                 maxlength="48"
                 placeholder="例如：嘉定校区"
-                class="w-full rounded-[8px] bg-[var(--hud-input)] px-2.5 py-1.5 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/35"
+                class="w-full rounded-xl bg-surface-secondary px-3 py-2 text-[13px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45"
                 @blur="handleCampusBlur"
                 @keydown.enter.prevent="handleSaveAndQueryDorm"
               />
@@ -739,7 +739,7 @@ onUnmounted(() => {
                 list="dorm-buildings-list"
                 maxlength="48"
                 placeholder="例如：友园8号楼"
-                class="w-full rounded-[8px] bg-[var(--hud-input)] px-2.5 py-1.5 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/35"
+                class="w-full rounded-xl bg-surface-secondary px-3 py-2 text-[13px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45"
                 @blur="handleBuildingBlur"
                 @keydown.enter.prevent="handleSaveAndQueryDorm"
               />
@@ -760,7 +760,7 @@ onUnmounted(() => {
                 list="dorm-floors-list"
                 maxlength="48"
                 placeholder="例如：4层"
-                class="w-full rounded-[8px] bg-[var(--hud-input)] px-2.5 py-1.5 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/35"
+                class="w-full rounded-xl bg-surface-secondary px-3 py-2 text-[13px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45"
                 @keydown.enter.prevent="handleSaveAndQueryDorm"
               />
               <datalist id="dorm-floors-list">
@@ -779,7 +779,7 @@ onUnmounted(() => {
                 type="text"
                 maxlength="48"
                 placeholder="例如：422"
-                class="w-full rounded-[8px] bg-[var(--hud-input)] px-2.5 py-1.5 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/35"
+                class="w-full rounded-xl bg-surface-secondary px-3 py-2 text-[13px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45"
                 @keydown.enter.prevent="handleSaveAndQueryDorm"
               />
             </div>
@@ -790,17 +790,17 @@ onUnmounted(() => {
             v-if="availableCampuses.length > 0"
             class="flex flex-wrap items-center gap-1.5"
           >
-            <span class="text-[11px] text-[var(--hud-muted)]">快捷选校区：</span>
+            <span class="text-[11px] text-muted">快捷选校区：</span>
             <button
               v-for="campus in availableCampuses"
               :key="campus"
               type="button"
               :data-testid="`dorm-campus-chip-${campus}`"
               :class="[
-                'rounded-[7px] px-2.5 py-1 text-[11.5px] font-medium transition-colors cursor-pointer',
+                'rounded-full px-3 py-1 text-[11.5px] font-medium transition-all active:scale-[0.97] cursor-pointer',
                 dormCampus.trim() === campus
-                  ? 'bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)]'
-                  : 'bg-[var(--hud-pill)] text-[var(--hud-dim)] hover:bg-[var(--hud-pill-hover)] hover:text-[var(--hud-ink)]',
+                  ? 'bg-accent text-accent-foreground'
+                  : 'bg-default text-muted hover:bg-default-hover hover:text-foreground',
               ]"
               @click="handleSelectCampus(campus)"
             >
@@ -812,16 +812,16 @@ onUnmounted(() => {
             v-if="availableBuildings.length > 0"
             class="flex flex-wrap items-center gap-1.5"
           >
-            <span class="text-[11px] text-[var(--hud-muted)]">可选楼栋：</span>
+            <span class="text-[11px] text-muted">可选楼栋：</span>
             <button
               v-for="building in availableBuildings.slice(0, 12)"
               :key="building"
               type="button"
               :class="[
-                'rounded-[7px] px-2.5 py-1 text-[11.5px] font-medium transition-colors cursor-pointer',
+                'rounded-full px-3 py-1 text-[11.5px] font-medium transition-all active:scale-[0.97] cursor-pointer',
                 dormBuilding.trim() === building
-                  ? 'bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)]'
-                  : 'bg-[var(--hud-pill)] text-[var(--hud-dim)] hover:bg-[var(--hud-pill-hover)] hover:text-[var(--hud-ink)]',
+                  ? 'bg-accent text-accent-foreground'
+                  : 'bg-default text-muted hover:bg-default-hover hover:text-foreground',
               ]"
               @click="handleSelectBuilding(building)"
             >
@@ -833,16 +833,16 @@ onUnmounted(() => {
             v-if="availableFloors.length > 0"
             class="flex flex-wrap items-center gap-1.5"
           >
-            <span class="text-[11px] text-[var(--hud-muted)]">可选楼层：</span>
+            <span class="text-[11px] text-muted">可选楼层：</span>
             <button
               v-for="floor in availableFloors.slice(0, 12)"
               :key="floor"
               type="button"
               :class="[
-                'rounded-[7px] px-2.5 py-1 text-[11.5px] font-medium transition-colors cursor-pointer',
+                'rounded-full px-3 py-1 text-[11.5px] font-medium transition-all active:scale-[0.97] cursor-pointer',
                 dormFloor.trim() === floor
-                  ? 'bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)]'
-                  : 'bg-[var(--hud-pill)] text-[var(--hud-dim)] hover:bg-[var(--hud-pill-hover)] hover:text-[var(--hud-ink)]',
+                  ? 'bg-accent text-accent-foreground'
+                  : 'bg-default text-muted hover:bg-default-hover hover:text-foreground',
               ]"
               @click="handleSelectFloor(floor)"
             >
@@ -902,25 +902,25 @@ onUnmounted(() => {
             </div>
             <div class="flex flex-wrap items-center gap-3 hud-tabular">
               <div
-                class="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--hud-card-2)] px-3 py-1.5"
+                class="inline-flex items-center gap-1.5 rounded-full bg-surface-secondary px-3.5 py-1.5"
               >
-                <Zap class="h-3.5 w-3.5 text-[var(--hud-warn)]" aria-hidden="true" />
-                <span class="text-[11.5px] text-[var(--hud-dim)]">剩余电量</span>
+                <Zap class="h-3.5 w-3.5 text-warning" aria-hidden="true" />
+                <span class="text-[11.5px] text-muted">剩余电量</span>
                 <span
                   data-testid="dorm-electricity-value"
-                  class="text-[13px] font-semibold text-[var(--hud-ink)]"
+                  class="text-[13px] font-semibold text-foreground"
                 >
                   {{ dormBalance.electricityText }}
                 </span>
               </div>
               <div
-                class="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--hud-card-2)] px-3 py-1.5"
+                class="inline-flex items-center gap-1.5 rounded-full bg-surface-secondary px-3.5 py-1.5"
               >
-                <Droplets class="h-3.5 w-3.5 text-[var(--hud-blue)]" aria-hidden="true" />
-                <span class="text-[11.5px] text-[var(--hud-dim)]">剩余水量</span>
+                <Droplets class="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                <span class="text-[11.5px] text-muted">剩余水量</span>
                 <span
                   data-testid="dorm-water-value"
-                  class="text-[13px] font-semibold text-[var(--hud-ink)]"
+                  class="text-[13px] font-semibold text-foreground"
                 >
                   {{ dormBalance.waterText }}
                 </span>
@@ -1143,17 +1143,17 @@ onUnmounted(() => {
             aria-label="演示数据预览开关"
             :aria-checked="studentPrefs.prefs.value.demoMode"
             :class="[
-              'relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]',
+              'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
               studentPrefs.prefs.value.demoMode
-                ? 'bg-[var(--hud-blue)]'
-                : 'bg-[var(--hud-pill)]',
+                ? 'bg-accent'
+                : 'bg-default',
             ]"
             @click="handleToggleDemoMode"
           >
             <span
               :class="[
-                'inline-block h-[16px] w-[16px] rounded-full bg-white shadow-xs transition-transform duration-150',
-                studentPrefs.prefs.value.demoMode ? 'translate-x-[18px]' : 'translate-x-[2px]',
+                'inline-block h-[18px] w-[18px] rounded-full bg-white transition-transform duration-150',
+                studentPrefs.prefs.value.demoMode ? 'translate-x-[22px]' : 'translate-x-[3px]',
               ]"
             />
           </button>
@@ -1180,7 +1180,7 @@ onUnmounted(() => {
         >
           <div class="flex items-center gap-3 min-w-0">
             <span
-              class="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-[var(--hud-card-hover)] text-[var(--hud-blue-text)]"
+              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-soft-foreground"
               aria-hidden="true"
             >
               <BookOpen v-if="item.icon === 'portal'" class="h-3.5 w-3.5" />

@@ -18,35 +18,35 @@ const props = withDefaults(
 );
 
 const COLOR_CLASSES: Record<BadgeColor, string> = {
-  primary: "bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)]",
-  success: "bg-[var(--hud-ok-tint)] text-[var(--hud-ok-text)]",
-  warning: "bg-[var(--hud-warn-tint)] text-[var(--hud-warn-text)]",
-  danger: "bg-[var(--hud-crit-tint)] text-[var(--hud-crit-text)]",
+  primary: "chip--accent chip--soft",
+  success: "chip--success chip--soft",
+  warning: "chip--warning chip--soft",
+  danger: "chip--danger chip--soft",
   secondary: "bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)]",
-  default: "bg-[var(--hud-pill)] text-[var(--hud-dim)]",
+  default: "chip--default chip--soft",
 };
 
 const DOT_CLASSES: Record<BadgeColor, string> = {
-  primary: "bg-[var(--hud-blue)]",
-  success: "bg-[var(--hud-ok)]",
-  warning: "bg-[var(--hud-warn)]",
-  danger: "bg-[var(--hud-crit)]",
+  primary: "bg-accent",
+  success: "bg-success",
+  warning: "bg-warning",
+  danger: "bg-danger",
   secondary: "bg-[var(--hud-purple)]",
-  default: "bg-[var(--hud-idle)]",
+  default: "bg-muted",
 };
 
 const colorClasses = computed(() => COLOR_CLASSES[props.color]);
 const dotClasses = computed(() => DOT_CLASSES[props.color]);
 
 const sizeClasses = computed(() =>
-  props.size === "sm" ? "px-2 py-0.5 text-[11px] gap-1" : "px-2.5 py-1 text-[12px] gap-1.5",
+  props.size === "sm" ? "chip--sm !px-2 !py-0.5 !text-[11px] gap-1" : "chip--md !px-2.5 !py-0.5 !text-[12px] gap-1.5",
 );
 </script>
 
 <template>
   <span
     :class="[
-      'inline-flex items-center font-medium rounded-full whitespace-nowrap leading-none',
+      'chip rounded-full whitespace-nowrap leading-none',
       colorClasses,
       sizeClasses,
     ]"

@@ -17,9 +17,9 @@ const props = withDefaults(
 );
 
 const TONE_CLASSES: Record<CardTone, string> = {
-  default: "bg-[var(--hud-card)]",
-  subtle: "bg-[var(--hud-card-subtle)]",
-  tinted: "bg-[var(--hud-card-tinted)]",
+  default: "card--default bg-surface",
+  subtle: "card--secondary bg-surface-secondary",
+  tinted: "bg-accent-soft",
 };
 
 const surfaceClass = computed(() => TONE_CLASSES[props.tone]);
@@ -28,9 +28,9 @@ const surfaceClass = computed(() => TONE_CLASSES[props.tone]);
 <template>
   <div
     :class="[
-      'rounded-[12px] text-[var(--hud-ink)] transition-colors duration-150',
+      'card !gap-0 !p-0 !rounded-[18px] text-foreground transition-colors duration-150',
       surfaceClass,
-      hoverable ? 'hover:bg-[var(--hud-card-hover)]' : '',
+      hoverable ? 'hover:bg-surface-hover' : '',
     ]"
   >
     <div
@@ -45,7 +45,7 @@ const surfaceClass = computed(() => TONE_CLASSES[props.tone]);
     <div
       v-if="$slots.footer"
       :class="[
-        'bg-[var(--hud-card-subtle)] rounded-b-[12px]',
+        'bg-surface-secondary rounded-b-[18px]',
         padded ? 'px-4 py-2.5' : '',
       ]"
     >

@@ -9,8 +9,8 @@ import HModal from "../src/components/ui/HModal.vue";
 import HSkeleton from "../src/components/ui/HSkeleton.vue";
 import HTabs from "../src/components/ui/HTabs.vue";
 
-describe("Agent-HUD themed Vue 3 UI primitives", () => {
-  it("renders HCard header, body, and footer slots cleanly with HUD tokens", () => {
+describe("HeroUI v3 native Vue 3 UI primitives", () => {
+  it("renders HCard header, body, and footer slots cleanly with HeroUI native flat surface", () => {
     const wrapper = mount(HCard, {
       props: { hoverable: true },
       slots: {
@@ -23,34 +23,36 @@ describe("Agent-HUD themed Vue 3 UI primitives", () => {
     expect(wrapper.text()).toContain("主体内容");
     expect(wrapper.text()).toContain("底部操作");
     const classStr = wrapper.classes().join(" ");
-    expect(classStr).toContain("rounded-[12px]");
-    expect(classStr).toContain("bg-[var(--hud-card)]");
+    expect(classStr).toContain("card");
+    expect(classStr).toContain("bg-surface");
     expect(classStr).not.toContain("border ");
-    expect(classStr).toContain("text-[var(--hud-ink)]");
+    expect(classStr).toContain("text-foreground");
     expect(classStr).not.toContain("bg-white");
     wrapper.unmount();
   });
 
-  it("renders HBadge variants and dot indicator with dark/light HUD tokens", () => {
+  it("renders HBadge variants and dot indicator with HeroUI native chip classes", () => {
     const wrapper = mount(HBadge, {
       props: { color: "warning", dot: true, size: "sm" },
       slots: { default: "地点待核实" },
     });
     expect(wrapper.text()).toContain("地点待核实");
     const classStr = wrapper.classes().join(" ");
-    expect(classStr).toContain("bg-[var(--hud-warn-tint)]");
-    expect(classStr).toContain("text-[var(--hud-warn-text)]");
+    expect(classStr).toContain("chip");
+    expect(classStr).toContain("chip--warning");
+    expect(classStr).toContain("chip--soft");
     expect(wrapper.find("span[aria-hidden='true']").exists()).toBe(true);
     wrapper.unmount();
   });
 
-  it("suppresses HButton clicks while loading and styles Agent-HUD desktop variants", async () => {
+  it("suppresses HButton clicks while loading and styles HeroUI native button variants", async () => {
     const activeBtn = mount(HButton, {
       props: { variant: "solid", color: "primary", size: "sm" },
       slots: { default: "提交" },
     });
-    expect(activeBtn.classes().join(" ")).toContain("h-7");
-    expect(activeBtn.classes().join(" ")).toContain("rounded-[6px]");
+    expect(activeBtn.classes().join(" ")).toContain("button");
+    expect(activeBtn.classes().join(" ")).toContain("button--primary");
+    expect(activeBtn.classes().join(" ")).toContain("rounded-full");
     await activeBtn.trigger("click");
     expect(activeBtn.emitted("click")).toHaveLength(1);
     activeBtn.unmount();
@@ -60,10 +62,9 @@ describe("Agent-HUD themed Vue 3 UI primitives", () => {
       slots: { default: "允许" },
     });
     const allowClasses = allowBtn.classes().join(" ");
-    expect(allowClasses).toContain("h-8");
-    expect(allowClasses).toContain("rounded-[7px]");
-    expect(allowClasses).toContain("bg-[#3ddc84]");
-    expect(allowClasses).toContain("text-[#0b1a10]");
+    expect(allowClasses).toContain("button");
+    expect(allowClasses).toContain("bg-success");
+    expect(allowClasses).toContain("text-success-foreground");
     allowBtn.unmount();
 
     const denyBtn = mount(HButton, {
@@ -71,8 +72,7 @@ describe("Agent-HUD themed Vue 3 UI primitives", () => {
       slots: { default: "拒绝" },
     });
     const denyClasses = denyBtn.classes().join(" ");
-    expect(denyClasses).toContain("bg-[var(--hud-crit-tint)]");
-    expect(denyClasses).toContain("text-[var(--hud-crit-text)]");
+    expect(denyClasses).toContain("button--danger-soft");
     expect(denyClasses).not.toContain("border");
     denyBtn.unmount();
 
@@ -86,7 +86,7 @@ describe("Agent-HUD themed Vue 3 UI primitives", () => {
     loadingBtn.unmount();
   });
 
-  it("emits HTabs modelValue updates and sets aria-selected on segmented track", async () => {
+  it("emits HTabs modelValue updates and sets aria-selected on HeroUI tabs track", async () => {
     const wrapper = mount(HTabs, {
       props: {
         modelValue: "tab1",
@@ -96,11 +96,11 @@ describe("Agent-HUD themed Vue 3 UI primitives", () => {
         ],
       },
     });
-    expect(wrapper.classes()).toContain("hud-seg-track");
+    expect(wrapper.classes()).toContain("tabs__list-container");
     const buttons = wrapper.findAll("button[role='tab']");
     expect(buttons).toHaveLength(2);
     expect(buttons[0]?.attributes("aria-selected")).toBe("true");
-    expect(buttons[0]?.classes().join(" ")).toContain("bg-[var(--hud-seg-active)]");
+    expect(buttons[0]?.classes().join(" ")).toContain("bg-segment");
     expect(buttons[0]?.classes().join(" ")).not.toContain("ring-1");
     await buttons[1]?.trigger("click");
     expect(wrapper.emitted("update:modelValue")).toEqual([["tab2"]]);
@@ -113,7 +113,8 @@ describe("Agent-HUD themed Vue 3 UI primitives", () => {
       slots: { default: "学术讲座" },
     });
     expect(chip.attributes("aria-pressed")).toBe("true");
-    expect(chip.classes().join(" ")).toContain("bg-[var(--hud-blue)]");
+    expect(chip.classes().join(" ")).toContain("chip--primary");
+    expect(chip.classes().join(" ")).toContain("chip--accent");
     await chip.trigger("click");
     expect(chip.emitted("click")).toHaveLength(1);
     chip.unmount();
@@ -123,7 +124,7 @@ describe("Agent-HUD themed Vue 3 UI primitives", () => {
     skel.unmount();
   });
 
-  it("closes HModal on Escape key and close button with HUD backdrop surface", async () => {
+  it("closes HModal on Escape key and close button with HeroUI overlay surface", async () => {
     const wrapper = mount(HModal, {
       props: { open: true, title: "测试弹窗", subtitle: "说明文字" },
       slots: { default: "<p>弹窗正文</p>" },
@@ -132,7 +133,7 @@ describe("Agent-HUD themed Vue 3 UI primitives", () => {
     const dialog = wrapper.find("[role='dialog']");
     expect(dialog.exists()).toBe(true);
     expect(wrapper.text()).toContain("测试弹窗");
-    expect(dialog.html()).toContain("var(--hud-card)");
+    expect(dialog.html()).toContain("bg-overlay");
     expect(dialog.html()).not.toContain("bg-white");
 
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));

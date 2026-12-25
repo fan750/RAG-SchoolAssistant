@@ -21,17 +21,17 @@ const emit = defineEmits<{
 }>();
 
 const SELECTED_CLASSES: Record<ChipColor, string> = {
-  primary: "bg-[var(--hud-blue)] text-white",
-  warning: "bg-[var(--hud-warn-tint)] text-[var(--hud-warn-text)]",
+  primary: "chip--primary chip--accent",
+  warning: "chip--warning chip--soft",
   secondary: "bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)]",
-  default: "bg-[var(--hud-pill-hover)] text-[var(--hud-ink)]",
+  default: "bg-segment text-segment-foreground",
 };
 
 const classes = computed(() => {
   if (props.selected) {
     return SELECTED_CLASSES[props.color];
   }
-  return "bg-[var(--hud-pill)] text-[var(--hud-dim)] hover:bg-[var(--hud-pill-hover)] hover:text-[var(--hud-ink)]";
+  return "chip--default hover:bg-default-hover text-muted hover:text-foreground";
 });
 
 function handleClick(event: MouseEvent): void {
@@ -47,9 +47,9 @@ function handleClick(event: MouseEvent): void {
     :aria-pressed="selected"
     :disabled="!clickable"
     :class="[
-      'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] leading-none font-medium transition-colors duration-150',
-      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/50 focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--hud-bg)]',
-      clickable ? 'cursor-pointer active:scale-[0.98]' : 'cursor-default',
+      'chip rounded-full !px-3 !py-1 !text-[12px] !leading-none gap-1.5 transition-all duration-150',
+      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
+      clickable ? 'cursor-pointer active:scale-[0.97]' : 'cursor-default',
       classes,
     ]"
     @click="handleClick"

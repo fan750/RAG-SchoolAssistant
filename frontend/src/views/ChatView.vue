@@ -1,14 +1,22 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
+  ArrowDown,
+  ArrowUp,
+  BookOpen,
+  Bus,
+  CalendarDays,
+  MessageSquare,
   MessageSquarePlus,
-  Send,
+  PanelLeftClose,
+  PanelLeftOpen,
   ShieldCheck,
   Sparkles,
   Square,
-  Terminal,
+  Star,
   Trash2,
+  Zap,
 } from "lucide-vue-next";
 
 import {
@@ -27,7 +35,6 @@ import AssistantMessageCard, {
 } from "../components/AssistantMessageCard.vue";
 import HBadge from "../components/ui/HBadge.vue";
 import HButton from "../components/ui/HButton.vue";
-import HCard from "../components/ui/HCard.vue";
 import HChip from "../components/ui/HChip.vue";
 import HModal from "../components/ui/HModal.vue";
 import { useAuthStore } from "../composables/useAuthStore";
@@ -53,12 +60,17 @@ const conversationsLoading = ref(false);
 const activeConversationId = ref<ConversationId | null>(null);
 const activeSceneFilter = ref<SceneCode | null>(null);
 const sidebarError = ref<string | null>(null);
+const historySidebarOpen = ref(true);
 
 const messagesByConversation = ref<Record<string, AssistantMessageState[]>>({});
 const inputQuestion = ref("");
 const useTongjiCli = ref(true);
 const activeStreamController = ref<AbortController | null>(null);
 const toastMessage = ref<string | null>(null);
+
+const chatScrollRef = ref<HTMLElement | null>(null);
+const composerRef = ref<HTMLTextAreaElement | null>(null);
+const showScrollToBottom = ref(false);
 
 // Correction modal state
 const correctionModalOpen = ref(false);
@@ -68,13 +80,39 @@ const correctionDescription = ref("");
 const correctionSubmitting = ref(false);
 const correctionError = ref<string | null>(null);
 
-const quickStarterPrompts = [
-  "这周是第几教学周？四平与嘉定图书馆几点关门？",
-  "周五学术讲座的最新时间和地点是什么？",
-  "帮我查本周课表和未来 7 天 Canvas 作业",
-  "四平到嘉定校车下一班几点？",
-  "搜一下 YourTJ 上数据结构这门课的评价",
-] as const;
+interface StarterCardItem {
+  readonly icon: "schedule" | "ddl" | "bus" | "review";
+  readonly title: string;
+  readonly subtitle: string;
+  readonly prompt: string;
+}
+
+const STARTER_CARDS: readonly StarterCardItem[] = [
+  {
+    icon: "schedule",
+    title: "查本周课表与校历",
+    subtitle: "联动 1系统教务与教学周",
+    prompt: "这周是第几教学周？帮我查本周课表和四平、嘉定图书馆开放时间",
+  },
+  {
+    icon: "ddl",
+    title: "盘点近 7 天 Canvas 作业",
+    subtitle: "按截止时间排查未交待办",
+    prompt: "帮我查未来 7 天有哪些 Canvas 作业截止，按紧急程度排一下",
+  },
+  {
+    icon: "bus",
+    title: "跨校区班车与短驳",
+    subtitle: "四平与嘉定下一班发车时刻",
+    prompt: "四平到嘉定校车下一班几点？需要提前预约吗？",
+  },
+  {
+    icon: "review",
+    title: "YourTJ 选课口碑速查",
+    subtitle: "汇总学生社区真实课程评价",
+    prompt: "搜一下 YourTJ 上数据结构这门课的评分与选课评价",
+  },
+];
 
 const currentMessages = computed<readonly AssistantMessageState[]>(() => {
   if (activeConversationId.value === null) {
@@ -85,14 +123,71 @@ const currentMessages = computed<readonly AssistantMessageState[]>(() => {
 
 const isStreaming = computed(() => activeStreamController.value !== null);
 
+const activeConversationTitle = computed<string>(() => {
+  const msgs = currentMessages.value;
+  const firstQ = msgs[0]?.question.trim();
+  if (firstQ && firstQ.length > 0) {
+    return firstQ.length > 26 ? `${firstQ.slice(0, 26)}…` : firstQ;
+  }
+  if (activeSceneFilter.value !== null) {
+    return `${SCENE_LABELS[activeSceneFilter.value]} · 新对话`;
+  }
+  return "新对话";
+});
+
+function formatConversationLabel(conv: ConversationSummary): string {
+  const cachedMsgs = messagesByConversation.value[conv.conversationId];
+  const firstQ = cachedMsgs?.[0]?.question.trim();
+  if (firstQ && firstQ.length > 0) {
+    return firstQ.length > 20 ? `${firstQ.slice(0, 20)}…` : firstQ;
+  }
+  const sceneText = conv.sceneFilter ? SCENE_LABELS[conv.sceneFilter] : "校园问答";
+  return `${sceneText} · ${conv.createdAt.slice(5, 10)}`;
+}
+
 function showToast(text: string): void {
   toastMessage.value = text;
   window.setTimeout(() => {
     if (toastMessage.value === text) {
       toastMessage.value = null;
     }
-  }, 3500);
+  }, 3200);
 }
+
+function resizeComposer(): void {
+  const el = composerRef.value;
+  if (el === null) return;
+  el.style.height = "auto";
+  const nextHeight = Math.min(168, Math.max(40, el.scrollHeight));
+  el.style.height = `${nextHeight}px`;
+}
+
+function isNearBottom(): boolean {
+  const el = chatScrollRef.value;
+  if (el === null) return true;
+  return el.scrollHeight - el.scrollTop - el.clientHeight < 96;
+}
+
+function scrollToBottom(smooth = true): void {
+  void nextTick(() => {
+    const el = chatScrollRef.value;
+    if (el === null) return;
+    if (typeof el.scrollTo === "function") {
+      el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
+    showScrollToBottom.value = false;
+  });
+}
+
+function handleStreamScroll(): void {
+  showScrollToBottom.value = !isNearBottom();
+}
+
+watch(inputQuestion, () => {
+  void nextTick(() => resizeComposer());
+});
 
 async function loadConversationTurns(convId: ConversationId): Promise<void> {
   if (!auth.isAuthenticated.value) return;
@@ -118,19 +213,17 @@ async function loadConversationTurns(convId: ConversationId): Promise<void> {
       ...messagesByConversation.value,
       [convId]: hydrated,
     };
+    scrollToBottom(false);
   } catch {
     // Ignore transient reload error so user can still send new turns
   }
 }
 
-watch(
-  activeConversationId,
-  (convId) => {
-    if (convId !== null && auth.isAuthenticated.value) {
-      void loadConversationTurns(convId);
-    }
-  },
-);
+watch(activeConversationId, (convId) => {
+  if (convId !== null && auth.isAuthenticated.value) {
+    void loadConversationTurns(convId);
+  }
+});
 
 async function loadConversations(): Promise<void> {
   if (!auth.isAuthenticated.value) {
@@ -177,6 +270,7 @@ async function handleNewConversation(): Promise<ConversationId | null> {
         ...messagesByConversation.value,
         [res.value.conversationId]: [],
       };
+      void nextTick(() => composerRef.value?.focus());
       return res.value.conversationId;
     }
     sidebarError.value = res.reason;
@@ -213,7 +307,7 @@ async function handleDeleteConversation(convId: ConversationId): Promise<void> {
       if (activeConversationId.value === convId) {
         activeConversationId.value = conversations.value[0]?.conversationId ?? null;
       }
-      showToast("已删除对话并写入脱敏审计记录。");
+      showToast("已删除该对话。");
     } else {
       sidebarError.value = res.reason;
     }
@@ -261,6 +355,8 @@ async function sendQuestion(explicitQuestion?: string): Promise<void> {
   }
 
   inputQuestion.value = "";
+  void nextTick(() => resizeComposer());
+
   const localId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const initialMsg: AssistantMessageState = {
     localId,
@@ -281,6 +377,7 @@ async function sendQuestion(explicitQuestion?: string): Promise<void> {
     ...messagesByConversation.value,
     [convId]: [...prevList, initialMsg],
   };
+  scrollToBottom(true);
 
   const controller = new AbortController();
   activeStreamController.value = controller;
@@ -292,6 +389,7 @@ async function sendQuestion(explicitQuestion?: string): Promise<void> {
         question: text,
         useTongjiCli: useTongjiCli.value,
         onEvent: (event) => {
+          const stickBottom = isNearBottom();
           switch (event.type) {
             case "turn.started":
               break;
@@ -332,6 +430,11 @@ async function sendQuestion(explicitQuestion?: string): Promise<void> {
               return _exhaustive;
             }
           }
+          if (stickBottom) {
+            scrollToBottom(false);
+          } else {
+            showScrollToBottom.value = true;
+          }
         },
       },
       { signal: controller.signal },
@@ -355,7 +458,7 @@ async function sendQuestion(explicitQuestion?: string): Promise<void> {
       ...prev,
       streaming: false,
       aborted: wasAborted,
-      errorMessage: wasAborted ? null : "连接问答流失败，请确认后端服务正常运行。",
+      errorMessage: wasAborted ? null : "连接问答流失败，请确认本地后端服务正常运行。",
     }));
   } finally {
     if (activeStreamController.value === controller) {
@@ -377,7 +480,7 @@ async function handleFeedback(answerId: AnswerId, helpful: boolean): Promise<voi
           m.answer?.answerId === answerId ? { ...m, feedback: helpful } : m,
         ),
       };
-      showToast(helpful ? "已记录「有帮助」反馈。" : "已记录「无帮助」反馈，感谢帮助改进。");
+      showToast(helpful ? "已记录「有帮助」反馈。" : "已记录「无帮助」反馈。");
     } else {
       showToast(res.reason);
     }
@@ -398,7 +501,7 @@ async function handleSubmitCorrection(): Promise<void> {
   if (correctionTargetAnswerId.value === null) return;
   const desc = correctionDescription.value.trim();
   if (desc.length === 0) {
-    correctionError.value = "请填写具体纠错说明（不能为空，BR-12）。";
+    correctionError.value = "请填写具体纠错说明，内容不能为空。";
     return;
   }
   correctionSubmitting.value = true;
@@ -410,7 +513,7 @@ async function handleSubmitCorrection(): Promise<void> {
     });
     if (res.ok) {
       correctionModalOpen.value = false;
-      showToast("已提交信息纠错单，将由知识库管理员人工核实处理。");
+      showToast("已提交信息纠错单，将由管理员核实处理。");
     } else {
       correctionError.value = res.reason;
     }
@@ -434,7 +537,7 @@ async function handleSubmitConsultation(turnId: TurnId, question: string): Promi
           m.answer?.turnId === turnId ? { ...m, consultationSubmitted: true } : m,
         ),
       };
-      showToast("人工咨询工单已创建，管理员回复后可在工单列表查看。");
+      showToast("已提交人工咨询工单。");
     } else {
       showToast(res.reason);
     }
@@ -444,6 +547,9 @@ async function handleSubmitConsultation(turnId: TurnId, question: string): Promi
 }
 
 function handleComposerKeydown(event: KeyboardEvent): void {
+  if (event.isComposing || event.keyCode === 229) {
+    return;
+  }
   if (event.key === "Enter" && !event.shiftKey) {
     event.preventDefault();
     void sendQuestion();
@@ -478,6 +584,7 @@ onMounted(async () => {
     await loadConversations();
   }
   await consumeQueryPrompt();
+  resizeComposer();
 });
 
 onUnmounted(() => {
@@ -486,160 +593,180 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="space-y-4 text-[var(--hud-ink)]">
-    <!-- Top Header Strip -->
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <p class="text-[11.5px] font-medium text-[var(--hud-blue)]">校园问答工作台 · SSE 流式核验引擎</p>
-        <h1 class="mt-0.5 text-xl font-semibold tracking-tight text-[var(--hud-ink)]">
-          同济 AI 校园助手
-        </h1>
+  <div
+    data-testid="chat-studio-shell"
+    class="flex h-full min-h-0 w-full flex-1 overflow-hidden bg-background text-foreground"
+  >
+    <!-- Left Collapsible Conversation History Rail (HeroUI Surface Secondary) -->
+    <aside
+      v-if="historySidebarOpen"
+      aria-label="会话历史"
+      class="flex w-[256px] shrink-0 flex-col bg-[var(--hud-sidebar)] p-3 gap-3"
+    >
+      <div class="flex items-center gap-2">
+        <HButton variant="solid" color="primary" size="md" full-width @click="handleNewConversation()">
+          <MessageSquarePlus class="h-4 w-4" />
+          新建对话
+        </HButton>
+        <button
+          type="button"
+          aria-label="收起会话列表"
+          title="收起会话列表"
+          class="button button--ghost button--icon-only button--sm !h-8 !w-8 shrink-0 !rounded-full text-muted hover:text-foreground"
+          @click="historySidebarOpen = false"
+        >
+          <PanelLeftClose class="h-4 w-4" />
+        </button>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2.5">
+      <!-- Compact Scene Filter Chips -->
+      <div class="space-y-1.5">
+        <p class="px-1 text-[10.5px] font-medium tracking-wider text-muted">场景</p>
+        <div class="flex flex-wrap gap-1">
+          <HChip :selected="activeSceneFilter === null" @click="handleSceneChange(null)">
+            全部
+          </HChip>
+          <HChip
+            v-for="scene in SCENE_CODES"
+            :key="scene"
+            :selected="activeSceneFilter === scene"
+            @click="handleSceneChange(scene)"
+          >
+            {{ SCENE_LABELS[scene] }}
+          </HChip>
+        </div>
+      </div>
+
+      <p v-if="sidebarError" class="px-1 text-xs text-danger-soft-foreground">{{ sidebarError }}</p>
+
+      <!-- Scrollable Conversation List -->
+      <div class="hud-bare-scroll flex-1 min-h-0 overflow-y-auto space-y-1">
+        <p class="px-1 pb-1 text-[10.5px] font-medium tracking-wider text-muted">最近会话</p>
+
+        <p v-if="conversationsLoading" class="px-2 py-3 text-xs text-muted">
+          正在加载会话...
+        </p>
+        <div
+          v-else-if="!auth.isAuthenticated.value"
+          class="rounded-2xl bg-surface p-3 text-xs text-muted leading-relaxed"
+        >
+          登录后自动保存本人多轮校园问答记录。
+        </div>
+        <div
+          v-else-if="conversations.length === 0"
+          class="rounded-2xl bg-surface p-3 text-xs text-muted leading-relaxed"
+        >
+          暂无历史会话，直接提问即可开始。
+        </div>
+        <ul v-else class="space-y-1">
+          <li
+            v-for="conv in conversations"
+            :key="conv.conversationId"
+            :class="[
+              'group flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs transition-colors cursor-pointer',
+              activeConversationId === conv.conversationId
+                ? 'bg-surface text-foreground font-medium'
+                : 'text-muted hover:bg-surface/60 hover:text-foreground',
+            ]"
+            @click="activeConversationId = conv.conversationId"
+          >
+            <div class="flex min-w-0 flex-1 items-center gap-2">
+              <MessageSquare class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-foreground">
+                  {{ formatConversationLabel(conv) }}
+                </p>
+                <p class="mt-0.5 text-[10px] text-muted hud-tabular">
+                  {{ conv.sceneFilter ? SCENE_LABELS[conv.sceneFilter] : "全场景" }}
+                  · {{ conv.createdAt.slice(0, 10) }}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label="删除会话"
+              class="button button--ghost button--icon-only button--sm !h-6 !w-6 shrink-0 !rounded-full text-muted opacity-0 group-hover:opacity-100 hover:bg-danger-soft hover:text-danger-soft-foreground transition-opacity"
+              @click.stop="handleDeleteConversation(conv.conversationId)"
+            >
+              <Trash2 class="h-3 w-3" />
+            </button>
+          </li>
+        </ul>
+      </div>
+    </aside>
+
+    <!-- Right Centered HeroUI Chat Canvas (Fixed Viewport, Sticky Bottom Composer) -->
+    <div class="relative flex min-w-0 flex-1 flex-col min-h-0">
+      <!-- Slim Top Canvas Bar -->
+      <header class="flex h-[44px] shrink-0 items-center justify-between gap-3 px-4">
+        <div class="flex min-w-0 items-center gap-2">
+          <button
+            v-if="!historySidebarOpen"
+            type="button"
+            aria-label="展开会话列表"
+            title="展开会话列表"
+            class="button button--tertiary button--icon-only button--sm !h-7 !w-7 !rounded-full text-muted hover:text-foreground"
+            @click="historySidebarOpen = true"
+          >
+            <PanelLeftOpen class="h-3.5 w-3.5" />
+          </button>
+
+          <h1 class="truncate text-[13.5px] font-semibold text-foreground">
+            {{ activeConversationTitle }}
+          </h1>
+
+          <HBadge v-if="activeSceneFilter" color="primary" size="sm">
+            {{ SCENE_LABELS[activeSceneFilter] }}
+          </HBadge>
+        </div>
+
         <button
           type="button"
           role="switch"
           :aria-checked="useTongjiCli"
           data-testid="toggle-tongji-cli"
           :class="[
-            'inline-flex items-center gap-2 rounded-[8px] px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+            'button button--sm !h-7 !rounded-full !px-3 !text-[11.5px] gap-1.5',
             useTongjiCli
-              ?'bg-[var(--hud-blue)]/14 text-[var(--hud-ink)]'
-              :'bg-[var(--hud-card)] text-[var(--hud-dim)]',
+              ? 'bg-success-soft text-success-soft-foreground hover:bg-success-soft-hover'
+              : 'button--tertiary text-muted hover:text-foreground',
           ]"
           @click="useTongjiCli = !useTongjiCli"
         >
-          <Terminal class="h-3.5 w-3.5 text-[var(--hud-blue)]" />
-          <span>允许助手调用 tongji-cli 实时查课表/作业/校车/评课</span>
-          <span
-            :class="[
-              'inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors',
-              useTongjiCli ? 'bg-[var(--hud-blue)]' : 'bg-[var(--hud-muted)]/50',
-            ]"
-          >
-            <span
-              :class="[
-                'h-3 w-3 rounded-full bg-white shadow-xs transition-transform',
-                useTongjiCli ? 'translate-x-3' : 'translate-x-0',
-              ]"
-            />
-          </span>
+          <Zap class="h-3 w-3" aria-hidden="true" />
+          <span>tongji-cli 实时查课/作业/评课</span>
         </button>
+      </header>
+
+      <!-- Floating Toast -->
+      <div
+        v-if="toastMessage"
+        role="status"
+        class="mx-auto mb-1 max-w-[760px] rounded-full bg-success-soft px-4 py-1.5 text-xs font-medium text-success-soft-foreground"
+      >
+        {{ toastMessage }}
       </div>
-    </div>
 
-    <!-- Toast Banner -->
-    <div
-      v-if="toastMessage"
-      role="status"
-      class="rounded-[10px] bg-[var(--hud-ok)]/12 px-4 py-2.5 text-xs font-medium text-[var(--hud-ok)]"
-    >
-      {{ toastMessage }}
-    </div>
-
-    <!-- 2-Column Workspace -->
-    <div class="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
-      <!-- Sidebar -->
-      <HCard class="lg:col-span-3" :padded="false">
-        <div class="p-4 space-y-4">
-          <HButton variant="solid" color="primary" full-width @click="handleNewConversation()">
-            <MessageSquarePlus class="h-4 w-4" />
-            新建对话
-          </HButton>
-
-          <!-- Scene filter chips -->
-          <div class="space-y-2">
-            <p class="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hud-muted)]">
-              对话场景筛选
-            </p>
-            <div class="flex flex-wrap gap-1.5">
-              <HChip :selected="activeSceneFilter === null" @click="handleSceneChange(null)">
-                全部
-              </HChip>
-              <HChip
-                v-for="scene in SCENE_CODES"
-                :key="scene"
-                :selected="activeSceneFilter === scene"
-                @click="handleSceneChange(scene)"
-              >
-                {{ SCENE_LABELS[scene] }}
-              </HChip>
-            </div>
-          </div>
-
-          <p v-if="sidebarError" class="text-xs text-[var(--hud-crit)]">{{ sidebarError }}</p>
-
-          <!-- Conversation History -->
-          <div class="space-y-1.5 border-t border-[var(--hud-hairline)] pt-3">
-            <p class="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hud-muted)]">
-              历史会话
-            </p>
-            <p v-if="conversationsLoading" class="py-3 text-xs text-[var(--hud-muted)]">
-              正在加载会话...
-            </p>
-            <p
-              v-else-if="!auth.isAuthenticated.value"
-              class="rounded-[8px] bg-[var(--hud-sidebar)] p-3 text-xs text-[var(--hud-dim)]"
-            >
-              登录后自动隔离保存本人多轮问答历史。
-            </p>
-            <p
-              v-else-if="conversations.length === 0"
-              class="rounded-[8px] bg-[var(--hud-sidebar)] p-3 text-xs text-[var(--hud-dim)]"
-            >
-              暂无会话，点击上方「新建对话」或直接提问即可开始。
-            </p>
-            <ul v-else class="space-y-1">
-              <li
-                v-for="conv in conversations"
-                :key="conv.conversationId"
-                :class="[
-                  'group flex items-center justify-between gap-2 rounded-[8px] px-2.5 py-2 text-xs transition-colors cursor-pointer',
-                  activeConversationId === conv.conversationId
-                    ?'bg-[var(--hud-blue)]/14 text-[var(--hud-ink)] font-medium'
-                    :'text-[var(--hud-dim)] hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)]',
-                ]"
-                @click="activeConversationId = conv.conversationId"
-              >
-                <div class="min-w-0 flex-1">
-                  <p class="truncate text-[var(--hud-ink)]">
-                    对话 {{ conv.conversationId.slice(0, 8) }}
-                  </p>
-                  <p class="mt-0.5 text-[10px] text-[var(--hud-muted)] hud-tabular">
-                    {{
-                      conv.sceneFilter ? SCENE_LABELS[conv.sceneFilter] : "全场景"
-                    }}
-                    · {{ conv.createdAt.slice(0, 10) }}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  aria-label="删除会话"
-                  class="rounded-[6px] p-1 text-[var(--hud-muted)] opacity-70 hover:bg-[var(--hud-crit)]/15 hover:text-[var(--hud-crit)] hover:opacity-100 cursor-pointer"
-                  @click.stop="handleDeleteConversation(conv.conversationId)"
-                >
-                  <Trash2 class="h-3.5 w-3.5" />
-                </button>
-              </li>
-            </ul>
-          </div>
-        </div>
-      </HCard>
-
-      <!-- Main Chat Area -->
-      <div class="lg:col-span-9 flex flex-col gap-4">
-        <!-- Auth Gate Notice if not signed in -->
-        <HCard v-if="!auth.isAuthenticated.value" tone="tinted">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-              <div class="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[var(--hud-blue)]/15 text-[var(--hud-blue)]">
+      <!-- Scrollable Conversation Stream -->
+      <div
+        ref="chatScrollRef"
+        class="hud-bare-scroll flex-1 min-h-0 overflow-y-auto px-5"
+        @scroll="handleStreamScroll"
+      >
+        <div class="mx-auto flex min-h-full w-full max-w-[760px] flex-col py-6">
+          <!-- Auth Prompt if Signed Out -->
+          <div
+            v-if="!auth.isAuthenticated.value"
+            class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-accent-soft px-5 py-3.5"
+          >
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-foreground">
                 <ShieldCheck class="h-4.5 w-4.5" />
               </div>
-              <div>
-                <p class="text-[13.5px] font-semibold text-[var(--hud-ink)]">请先完成同济统一身份认证</p>
-                <p class="text-xs text-[var(--hud-dim)]">
-                  登录后可发起多轮追问、实时调用 tongji-cli 查课表/作业，并自动核验原文引用。
+              <div class="min-w-0">
+                <p class="text-[13.5px] font-semibold text-foreground">先登录同济统一身份认证</p>
+                <p class="text-xs text-muted">
+                  登录后可实时调用 tongji-cli 查本人课表、Canvas 作业并保存多轮对话。
                 </p>
               </div>
             </div>
@@ -647,91 +774,124 @@ onUnmounted(() => {
               立即登录
             </HButton>
           </div>
-        </HCard>
 
-        <!-- Empty Welcome + Starter Chips -->
-        <HCard v-if="currentMessages.length === 0" class="py-5">
-          <div class="mx-auto max-w-2xl text-center space-y-3.5">
-            <div class="mx-auto flex h-11 w-11 items-center justify-center rounded-[10px] bg-[var(--hud-blue)]/15 text-[var(--hud-blue)]">
-              <Sparkles class="h-5 w-5" />
+          <!-- Centered Modern HeroUI Empty State -->
+          <div
+            v-if="currentMessages.length === 0"
+            class="my-auto flex flex-col items-center justify-center py-8 text-center"
+          >
+            <div
+              class="flex h-12 w-12 items-center justify-center rounded-[18px] bg-accent-soft text-accent-soft-foreground"
+            >
+              <Sparkles class="h-6 w-6" />
             </div>
-            <div>
-              <h2 class="text-base font-semibold tracking-tight text-[var(--hud-ink)]">
-                有依据才作答，不编造时间地点
-              </h2>
-              <p class="mt-1 text-xs text-[var(--hud-dim)] leading-relaxed">
-                每条校内公告结论均绑定原文片段与定位；遇到待审变更（BR-09）自动提示核实；启用 tongji-cli 后可实时查课表、作业、班车与 YourTJ 评课。
-              </p>
-            </div>
-            <div class="flex flex-wrap justify-center gap-2 pt-1.5">
-              <HChip
-                v-for="prompt in quickStarterPrompts"
-                :key="prompt"
-                @click="sendQuestion(prompt)"
+            <h2 class="mt-4 text-[22px] font-semibold tracking-tight text-foreground">
+              今天想查点什么？
+            </h2>
+            <p class="mt-1.5 max-w-md text-[13px] text-muted leading-relaxed">
+              实时联动 1系统课表、Canvas 待办、班车时刻与 YourTJ 选课口碑，每条校内结论均附带原文依据。
+            </p>
+
+            <div class="mt-6 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <button
+                v-for="card in STARTER_CARDS"
+                :key="card.title"
+                type="button"
+                class="group flex items-start gap-3 rounded-[20px] bg-surface p-4 text-left transition-all duration-150 hover:bg-surface-hover active:scale-[0.985] cursor-pointer"
+                @click="sendQuestion(card.prompt)"
               >
-                {{ prompt }}
-              </HChip>
+                <div
+                  class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface-secondary text-accent-soft-foreground group-hover:bg-accent-soft transition-colors"
+                  aria-hidden="true"
+                >
+                  <CalendarDays v-if="card.icon === 'schedule'" class="h-4 w-4" />
+                  <BookOpen v-else-if="card.icon === 'ddl'" class="h-4 w-4" />
+                  <Bus v-else-if="card.icon === 'bus'" class="h-4 w-4" />
+                  <Star v-else class="h-4 w-4" />
+                </div>
+                <div class="min-w-0">
+                  <p class="text-[13px] font-semibold text-foreground">{{ card.title }}</p>
+                  <p class="mt-0.5 text-[11.5px] text-muted line-clamp-1">{{ card.subtitle }}</p>
+                </div>
+              </button>
             </div>
           </div>
-        </HCard>
 
-        <!-- Message Stream -->
-        <div v-else class="space-y-4">
-          <AssistantMessageCard
-            v-for="msg in currentMessages"
-            :key="msg.localId"
-            :message="msg"
-            @feedback="handleFeedback"
-            @open-correction="openCorrectionModal"
-            @submit-consultation="handleSubmitConsultation"
-          />
-        </div>
-
-        <!-- Composer -->
-        <HCard :padded="false" class="mt-2">
-          <form class="p-3.5 space-y-2.5" @submit.prevent="sendQuestion()">
-            <textarea
-              v-model="inputQuestion"
-              rows="2"
-              maxlength="2000"
-              placeholder="输入校园问题（支持多轮追问），按 Enter 发送、Shift+Enter 换行..."
-              class="w-full resize-none rounded-[8px] bg-[var(--hud-input)] px-3.5 py-2.5 text-[13.5px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
-              @keydown="handleComposerKeydown"
+          <!-- Active Multi-Turn Stream -->
+          <div v-else class="space-y-7 pb-6">
+            <AssistantMessageCard
+              v-for="msg in currentMessages"
+              :key="msg.localId"
+              :message="msg"
+              @feedback="handleFeedback"
+              @open-correction="openCorrectionModal"
+              @submit-consultation="handleSubmitConsultation"
+              @retry="sendQuestion"
             />
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2 text-[11px] text-[var(--hud-muted)]">
-                <HBadge v-if="activeSceneFilter" color="primary" size="sm">
-                  场景：{{ SCENE_LABELS[activeSceneFilter] }}
-                </HBadge>
-                <span>支持 SSE 实时流式响应与五类结果自动校验</span>
-              </div>
-              <div class="flex items-center gap-2">
-                <HButton
-                  v-if="isStreaming"
-                  variant="solid"
-                  color="danger"
-                  size="sm"
-                  data-testid="stop-stream-btn"
-                  @click="stopStreaming()"
-                >
-                  <Square class="h-3.5 w-3.5" />
-                  停止生成
-                </HButton>
-                <HButton
-                  v-else
-                  type="submit"
-                  variant="solid"
-                  color="primary"
-                  size="sm"
-                  :disabled="inputQuestion.trim().length === 0"
-                >
-                  <Send class="h-3.5 w-3.5" />
-                  发送提问
-                </HButton>
-              </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Floating Scroll-to-Bottom Pill -->
+      <div
+        v-if="showScrollToBottom && currentMessages.length > 0"
+        class="pointer-events-none absolute inset-x-0 bottom-[106px] z-20 flex justify-center"
+      >
+        <button
+          type="button"
+          class="pointer-events-auto button button--secondary button--sm !h-7 !rounded-full !px-3 !text-xs shadow-lg"
+          @click="scrollToBottom(true)"
+        >
+          <ArrowDown class="h-3.5 w-3.5" />
+          <span>回到最新</span>
+        </button>
+      </div>
+
+      <!-- Sticky Bottom HeroUI Floating Pill Composer -->
+      <div class="shrink-0 px-5 pb-4 pt-2">
+        <form
+          class="mx-auto w-full max-w-[760px] rounded-[24px] bg-surface px-4 pt-3 pb-2.5 transition-colors focus-within:bg-surface-secondary"
+          @submit.prevent="sendQuestion()"
+        >
+          <textarea
+            ref="composerRef"
+            v-model="inputQuestion"
+            rows="1"
+            maxlength="2000"
+            placeholder="提问课表、Canvas 作业、校车时刻或选课口碑..."
+            class="hud-bare-scroll w-full resize-none bg-transparent text-[14px] leading-[1.6] text-foreground placeholder:text-muted focus:outline-none"
+            @keydown="handleComposerKeydown"
+          />
+
+          <div class="mt-2 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-[11px] text-muted">
+              <span class="hidden sm:inline">Enter 发送 · Shift + Enter 换行</span>
             </div>
-          </form>
-        </HCard>
+
+            <div class="flex items-center gap-2">
+              <HButton
+                v-if="isStreaming"
+                variant="solid"
+                color="danger"
+                size="sm"
+                data-testid="stop-stream-btn"
+                @click="stopStreaming()"
+              >
+                <Square class="h-3 w-3 fill-current" />
+                停止生成
+              </HButton>
+              <button
+                v-else
+                type="submit"
+                aria-label="发送提问"
+                :disabled="inputQuestion.trim().length === 0"
+                class="button button--primary button--icon-only button--sm !h-8 !w-8 !rounded-full"
+              >
+                <ArrowUp class="h-4 w-4 stroke-[2.4]" />
+              </button>
+            </div>
+          </div>
+        </form>
       </div>
     </div>
 
@@ -739,18 +899,18 @@ onUnmounted(() => {
     <HModal
       :open="correctionModalOpen"
       title="提交信息纠错单"
-      subtitle="纠错工单将进入知识管理员审核队列，不会直接绕过审核修改公开知识库（BR-12）。"
+      subtitle="纠错记录将交由知识库管理员核实官方来源。"
       @close="correctionModalOpen = false"
     >
-      <div class="space-y-4 text-[var(--hud-ink)]">
+      <div class="space-y-4 text-foreground">
         <div>
-          <label for="correction-type" class="block text-xs font-medium text-[var(--hud-dim)]">
+          <label for="correction-type" class="block text-xs font-medium text-muted">
             问题类型
           </label>
           <select
             id="correction-type"
             v-model="correctionReportType"
-            class="mt-1.5 w-full rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-[13px] text-[var(--hud-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+            class="input mt-1.5 w-full rounded-xl bg-surface-secondary px-3 py-2 text-[13px] text-foreground"
           >
             <option v-for="code in CORRECTION_REPORT_TYPES" :key="code" :value="code">
               {{ CORRECTION_REPORT_LABELS[code] }}
@@ -759,8 +919,8 @@ onUnmounted(() => {
         </div>
 
         <div>
-          <label for="correction-desc" class="block text-xs font-medium text-[var(--hud-dim)]">
-            纠错说明（必填）
+          <label for="correction-desc" class="block text-xs font-medium text-muted">
+            纠错说明
           </label>
           <textarea
             id="correction-desc"
@@ -768,11 +928,11 @@ onUnmounted(() => {
             rows="4"
             maxlength="1000"
             placeholder="请说明错误字段、正确信息来源或最新通知链接..."
-            class="mt-1.5 w-full rounded-[8px] bg-[var(--hud-input)] px-3.5 py-2.5 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+            class="textarea mt-1.5 w-full resize-none rounded-xl bg-surface-secondary px-3.5 py-2.5 text-[13px] text-foreground placeholder:text-muted"
           />
         </div>
 
-        <p v-if="correctionError" role="alert" class="text-xs text-[var(--hud-crit)]">
+        <p v-if="correctionError" role="alert" class="text-xs text-danger-soft-foreground">
           {{ correctionError }}
         </p>
       </div>
@@ -792,5 +952,5 @@ onUnmounted(() => {
         </HButton>
       </template>
     </HModal>
-  </section>
+  </div>
 </template>

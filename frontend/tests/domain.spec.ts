@@ -157,7 +157,7 @@ describe("TurnOutcome exhaustiveness and SPA router", () => {
       expect(wrapper.text()).toContain("校园公开信息浏览");
 
       await router.push("/chat");
-      expect(wrapper.text()).toContain("校园问答工作台");
+      expect(wrapper.text()).toContain("今天想查点什么？");
 
       await router.push("/organizer");
       expect(wrapper.text()).toContain("活动组织者管理");
