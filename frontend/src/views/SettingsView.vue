@@ -133,26 +133,26 @@ interface MoreLinkItem {
 const moreLinks: readonly MoreLinkItem[] = [
   {
     to: "/portal",
-    title: "校园百宝箱：图书馆、班车、教室",
-    subtitle: "实时馆藏、校车时刻表、空教室与校园生活服务",
+    title: "校园百宝箱",
+    subtitle: "",
     icon: "portal",
   },
   {
     to: "/stats",
-    title: "学业与使用统计",
-    subtitle: "学期教学周热力图、活跃分布与检索评测指标",
+    title: "统计",
+    subtitle: "",
     icon: "stats",
   },
   {
     to: "/organizer",
     title: "活动与讲座",
-    subtitle: "发布与管理校内学术讲座、竞赛及社团活动",
+    subtitle: "",
     icon: "organizer",
   },
   {
     to: "/admin",
     title: "知识库与评测治理",
-    subtitle: "校内公告审核、索引更新与 RAG 质量巡检",
+    subtitle: "",
     icon: "admin",
   },
 ];
@@ -407,21 +407,16 @@ onUnmounted(() => {
     data-testid="settings-view"
     class="mx-auto w-full max-w-[820px] space-y-6 pb-8 text-[var(--hud-ink)]"
   >
-    <!-- Header -->
-    <div class="space-y-1">
-      <h1 class="text-[20px] font-semibold tracking-tight text-[var(--hud-ink)]">设置</h1>
-      <p class="text-[12.5px] text-[var(--hud-dim)]">
-        管理同济统一身份认证、宿舍水电房间绑定、边栏悬浮小组件停靠与演示模式。
-      </p>
-    </div>
+    <h1 class="text-[20px] font-semibold tracking-tight text-[var(--hud-ink)]">设置</h1>
 
     <!-- Section 1: 同济统一身份认证 -->
     <section aria-labelledby="settings-auth-heading" class="space-y-2">
       <h2
         id="settings-auth-heading"
-        class="px-1 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
+        class="flex items-center gap-1.5 px-1 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
       >
-        同济统一身份认证
+        <MagpieIcon name="shield-check" :size="13" />
+        <span>同济统一身份认证</span>
       </h2>
 
       <div class="hud-settings-card">
@@ -432,7 +427,7 @@ onUnmounted(() => {
                 {{
                   auth.currentUser.value
                     ? auth.currentUser.value.displayName
-                    : "未登录同济统一身份认证"
+                    : "未登录"
                 }}
               </span>
               <HBadge
@@ -453,9 +448,6 @@ onUnmounted(() => {
                 </HBadge>
               </template>
             </div>
-            <p class="mt-0.5 text-[11.5px] text-muted">
-              登录官方 iam.tongji.edu.cn 一次即可自动同步课表、Canvas 待办、一卡通与图书馆。
-            </p>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
@@ -661,12 +653,13 @@ onUnmounted(() => {
       <div class="flex items-center justify-between px-1">
         <h2
           id="settings-dorm-heading"
-          class="text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
+          class="flex items-center gap-1.5 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
         >
-          宿舍水电房间绑定
+          <MagpieIcon name="bolt" :size="13" />
+          <span>宿舍水电</span>
         </h2>
         <span v-if="loadingLocations" class="text-[11px] text-[var(--hud-muted)]">
-          正在加载同济宿舍目录...
+          加载中...
         </span>
       </div>
 
@@ -821,9 +814,10 @@ onUnmounted(() => {
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <p class="text-[11.5px] text-[var(--hud-muted)]">
-              {{ dormLocationsNotice ?? "房间号仅保存在本机浏览器配置，用于实时查询寝室余电与余水。" }}
+            <p v-if="dormLocationsNotice" class="text-[11.5px] text-[var(--hud-muted)]">
+              {{ dormLocationsNotice }}
             </p>
+            <span v-else />
             <div class="flex items-center gap-2">
               <HButton
                 v-if="hasBoundDorm"
@@ -905,19 +899,18 @@ onUnmounted(() => {
     <section aria-labelledby="settings-edge-heading" class="space-y-2">
       <h2
         id="settings-edge-heading"
-        class="px-1 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
+        class="flex items-center gap-1.5 px-1 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
       >
-        边栏悬浮小组件与外观
+        <MagpieIcon name="sliders" :size="13" />
+        <span>悬浮小组件与外观</span>
       </h2>
 
       <div class="hud-settings-card">
         <!-- Row 1: Toggle floating edge widget -->
         <div class="hud-settings-row">
-          <div class="space-y-0.5">
-            <p class="text-[13px] font-medium text-[var(--hud-ink)]">边栏悬浮小组件</p>
-            <p class="text-[11.5px] text-[var(--hud-dim)]">
-              切换桌面原生边栏悬浮窗，或在浏览器中开启边栏悬浮预览。
-            </p>
+          <div class="flex items-center gap-2.5 text-[13px] font-medium text-[var(--hud-ink)]">
+            <MagpieIcon name="pin" :size="14" class="text-muted" />
+            <span>边栏悬浮小组件</span>
           </div>
           <HButton
             data-testid="settings-toggle-hud"
@@ -926,24 +919,18 @@ onUnmounted(() => {
             size="sm"
             @click="handleToggleFloatingWidget"
           >
-            {{ hudTheme.floatingHudVisible.value ? "隐藏悬浮预览" : "显示 / 切换边栏浮窗" }}
+            {{ hudTheme.floatingHudVisible.value ? "隐藏浮窗" : "显示浮窗" }}
           </HButton>
         </div>
 
-        <!-- Row 2: Dock Side Segmented Control (edge-right | edge-left only) -->
+        <!-- Row 2: Dock Side Segmented Control -->
         <div class="hud-settings-row flex-wrap">
-          <div class="space-y-0.5">
-            <p class="text-[13px] font-medium text-[var(--hud-ink)]">停靠屏幕边缘</p>
-            <p class="text-[11.5px] text-[var(--hud-dim)]">
-              边栏悬浮窗可贴靠屏幕右侧或左侧，支持上下拖动停靠位置。
-            </p>
+          <div class="flex items-center gap-2.5 text-[13px] font-medium text-[var(--hud-ink)]">
+            <MagpieIcon name="sidebar-toggle" :size="14" class="text-muted" />
+            <span>停靠边缘</span>
           </div>
 
-          <div
-            role="radiogroup"
-            aria-label="边栏停靠方向"
-            class="hud-seg-track"
-          >
+          <div role="radiogroup" aria-label="边栏停靠方向" class="hud-seg-track">
             <button
               type="button"
               role="radio"
@@ -975,18 +962,12 @@ onUnmounted(() => {
 
         <!-- Row 3: Appearance Segmented Toggle -->
         <div class="hud-settings-row flex-wrap">
-          <div class="space-y-0.5">
-            <p class="text-[13px] font-medium text-[var(--hud-ink)]">外观主题</p>
-            <p class="text-[11.5px] text-[var(--hud-dim)]">
-              在深色与浅色界面之间切换，立即同步全部工作台视图。
-            </p>
+          <div class="flex items-center gap-2.5 text-[13px] font-medium text-[var(--hud-ink)]">
+            <MagpieIcon name="eye" :size="14" class="text-muted" />
+            <span>外观主题</span>
           </div>
 
-          <div
-            role="radiogroup"
-            aria-label="外观主题"
-            class="hud-seg-track"
-          >
+          <div role="radiogroup" aria-label="外观主题" class="hud-seg-track">
             <button
               type="button"
               role="radio"
@@ -1016,13 +997,11 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Row 4: AgentHUD Rim Glow Switch, Style & Effect -->
+        <!-- Row 4: Rim Glow Switch, Style & Effect -->
         <div class="hud-settings-row flex-wrap">
-          <div class="space-y-0.5">
-            <p class="text-[13px] font-medium text-[var(--hud-ink)]">边缘环境光效</p>
-            <p class="text-[11.5px] text-[var(--hud-dim)]">
-              按 AgentHUD 源码算法向外渲染贴边 SDF 光晕，支持 6 种样式与 6 种动效。
-            </p>
+          <div class="flex items-center gap-2.5 text-[13px] font-medium text-[var(--hud-ink)]">
+            <MagpieIcon name="pulse" :size="14" class="text-muted" />
+            <span>边缘光效</span>
           </div>
           <HButton
             data-testid="settings-toggle-glow"
@@ -1031,17 +1010,12 @@ onUnmounted(() => {
             size="sm"
             @click="handleToggleGlowEnabled"
           >
-            {{ activeGlowEnabled ? "已开启光效" : "已隐藏光效" }}
+            {{ activeGlowEnabled ? "已开启" : "已关闭" }}
           </HButton>
         </div>
 
         <div v-if="activeGlowEnabled" class="hud-settings-row flex-wrap">
-          <div class="space-y-0.5">
-            <p class="text-[13px] font-medium text-[var(--hud-ink)]">光效样式</p>
-            <p class="text-[11.5px] text-[var(--hud-dim)]">
-              默认使用柔和光晕，也可切换点阵、方块、盲文、ASCII 或二进制光场。
-            </p>
-          </div>
+          <span class="pl-6 text-[13px] font-medium text-[var(--hud-ink)]">光效样式</span>
           <div role="radiogroup" aria-label="光效样式" class="hud-seg-track flex-wrap">
             <button
               v-for="opt in GLOW_STYLE_OPTIONS"
@@ -1062,12 +1036,7 @@ onUnmounted(() => {
         </div>
 
         <div v-if="activeGlowEnabled" class="hud-settings-row flex-wrap">
-          <div class="space-y-0.5">
-            <p class="text-[13px] font-medium text-[var(--hud-ink)]">光效动效</p>
-            <p class="text-[11.5px] text-[var(--hud-dim)]">
-              默认呼吸动效由原生 Core Animation 零帧耗驱动，其余动效支持 WebGPU 着色器渲染。
-            </p>
-          </div>
+          <span class="pl-6 text-[13px] font-medium text-[var(--hud-ink)]">光效动效</span>
           <div role="radiogroup" aria-label="光效动效" class="hud-seg-track flex-wrap">
             <button
               v-for="opt in GLOW_EFFECT_OPTIONS"
@@ -1089,11 +1058,9 @@ onUnmounted(() => {
 
         <!-- Row 5: Demo Data Preview Switch -->
         <div class="hud-settings-row">
-          <div class="space-y-0.5">
-            <p class="text-[13px] font-medium text-[var(--hud-ink)]">演示数据预览开关</p>
-            <p class="text-[11.5px] text-[var(--hud-dim)]">
-              未登录真实同济账号时，在看板与边栏浮窗中展示模拟课表、Canvas 待办、一卡通与宿舍水电卡片。
-            </p>
+          <div class="flex items-center gap-2.5 text-[13px] font-medium text-[var(--hud-ink)]">
+            <MagpieIcon name="play" :size="14" class="text-muted" />
+            <span>演示数据预览</span>
           </div>
 
           <button
@@ -1125,9 +1092,10 @@ onUnmounted(() => {
     <section aria-labelledby="settings-more-heading" class="space-y-2">
       <h2
         id="settings-more-heading"
-        class="px-1 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
+        class="flex items-center gap-1.5 px-1 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
       >
-        更多功能与知识治理
+        <MagpieIcon name="cube" :size="13" />
+        <span>更多</span>
       </h2>
 
       <div class="hud-settings-card">
@@ -1145,14 +1113,9 @@ onUnmounted(() => {
               <MagpieIcon v-else-if="item.icon === 'organizer'" name="doc" :size="15" />
               <MagpieIcon v-else name="shield" :size="15" />
             </span>
-            <div class="min-w-0">
-              <p class="text-[13px] font-medium text-[var(--hud-ink)] truncate">
-                {{ item.title }}
-              </p>
-              <p class="text-[11.5px] text-[var(--hud-dim)] truncate">
-                {{ item.subtitle }}
-              </p>
-            </div>
+            <p class="text-[13px] font-medium text-[var(--hud-ink)] truncate">
+              {{ item.title }}
+            </p>
           </div>
           <MagpieIcon name="chev-right" :size="13" class="text-muted" />
         </RouterLink>

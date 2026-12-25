@@ -9,6 +9,13 @@ import {
   type CourseSlotItem,
   type CreditMetricItem,
   type GradeItem,
+  type JwExamItem,
+  type JwNoticeDetail,
+  type JwNoticeItem,
+  type JwSchemeDetail,
+  type JwSchemeSection,
+  type JwSchemeSummary,
+  type JwSchemeTable,
   type LibraryBookItem,
   type LibraryLoanItem,
   type LibrarySeatArea,
@@ -646,6 +653,155 @@ export function fetchCampusCard(
   return fetchEnvelope("/api/v1/campus-services/card", parseCampusCardData, options);
 }
 
+export function parseJwNoticesData(raw: unknown): readonly JwNoticeItem[] {
+  const itemsRaw = unwrapArray(raw, ["items", "notices", "list", "data"]);
+  const out: JwNoticeItem[] = [];
+  itemsRaw.forEach((item, idx) => {
+    if (!isRecord(item)) return;
+    const title = pickFirstString(item, ["title", "标题", "name"]);
+    if (title === null) return;
+    const id = pickFirstString(item, ["id", "notice_id"]) ?? `jw-notice-${idx}`;
+    out.push({
+      id,
+      title,
+      publishedAt: pickFirstString(item, ["date", "published_at", "publishTime", "发布日期"]),
+      url: pickFirstString(item, ["url", "link"]),
+    });
+  });
+  return out;
+}
+
+export function parseJwNoticeDetailData(raw: unknown): JwNoticeDetail | null {
+  if (!isRecord(raw)) return null;
+  const inner = isRecord(raw["item"]) ? raw["item"] : raw;
+  const title = pickFirstString(inner, ["title", "标题", "name"]);
+  if (title === null) return null;
+  const id = pickFirstString(inner, ["id", "notice_id"]) ?? pickFirstString(raw, ["id"]) ?? "";
+  const body = pickFirstString(inner, ["body", "content", "正文"]) ?? "";
+  const rawAttachments = inner["attachments"];
+  const attachments: string[] = [];
+  if (Array.isArray(rawAttachments)) {
+    for (const att of rawAttachments) {
+      if (typeof att === "string" && att.trim().length > 0) {
+        attachments.push(att.trim());
+      }
+    }
+  }
+  const rawLinks = inner["links"];
+  const links: { readonly title: string; readonly url: string }[] = [];
+  if (Array.isArray(rawLinks)) {
+    for (const entry of rawLinks) {
+      if (!isRecord(entry)) continue;
+      const url = pickFirstString(entry, ["url", "href"]);
+      if (url === null) continue;
+      const linkTitle = pickFirstString(entry, ["title", "text"]) ?? url;
+      links.push({ title: linkTitle, url });
+    }
+  }
+  return {
+    id,
+    title,
+    publishedAt: pickFirstString(inner, ["date", "published_at", "publishTime"]),
+    url: pickFirstString(inner, ["url", "link"]),
+    body,
+    attachments,
+    links,
+  };
+}
+
+export function parseJwSchemesData(raw: unknown): readonly JwSchemeSummary[] {
+  const itemsRaw = unwrapArray(raw, ["items", "schemes", "list", "data"]);
+  const out: JwSchemeSummary[] = [];
+  for (const item of itemsRaw) {
+    if (!isRecord(item)) continue;
+    const name = pickFirstString(item, ["名称", "name", "title"]);
+    const id = pickFirstString(item, ["id", "scheme_id"]);
+    if (name === null || id === null) continue;
+    out.push({
+      id,
+      name,
+      grade: pickFirstString(item, ["年级", "grade"]),
+      url: pickFirstString(item, ["url", "link"]),
+    });
+  }
+  return out;
+}
+
+export function parseJwSchemeDetailData(raw: unknown): JwSchemeDetail | null {
+  if (!isRecord(raw)) return null;
+  const inner = isRecord(raw["item"]) ? raw["item"] : raw;
+  const name = pickFirstString(inner, ["名称", "name", "title"]);
+  if (name === null) return null;
+  const id = pickFirstString(inner, ["id"]) ?? pickFirstString(raw, ["id"]) ?? "";
+  const rawSections = inner["章节"] ?? inner["sections"];
+  const sections: JwSchemeSection[] = [];
+  if (Array.isArray(rawSections)) {
+    for (const sec of rawSections) {
+      if (!isRecord(sec)) continue;
+      const title = pickFirstString(sec, ["标题", "title", "name"]) ?? "章节";
+      const body = pickFirstString(sec, ["正文", "body", "content"]) ?? "";
+      const rawTables = sec["表格"] ?? sec["tables"];
+      const tables: JwSchemeTable[] = [];
+      if (Array.isArray(rawTables)) {
+        for (const tbl of rawTables) {
+          if (!isRecord(tbl)) continue;
+          const colsRaw = tbl["列"] ?? tbl["columns"];
+          const rowsRaw = tbl["行"] ?? tbl["rows"];
+          const columns: string[] = [];
+          if (Array.isArray(colsRaw)) {
+            for (const c of colsRaw) {
+              if (typeof c === "string" && c.trim().length > 0) {
+                columns.push(c.trim());
+              }
+            }
+          }
+          const rows: Record<string, string | null>[] = [];
+          if (Array.isArray(rowsRaw)) {
+            for (const r of rowsRaw) {
+              if (!isRecord(r)) continue;
+              const record: Record<string, string | null> = {};
+              for (const [k, v] of Object.entries(r)) {
+                record[k] = v === null || v === undefined ? null : String(v);
+              }
+              rows.push(record);
+            }
+          }
+          if (columns.length > 0 || rows.length > 0) {
+            tables.push({ columns, rows });
+          }
+        }
+      }
+      sections.push({ title, body, tables });
+    }
+  }
+  return {
+    id,
+    name,
+    grade: pickFirstString(inner, ["年级", "grade"]),
+    url: pickFirstString(inner, ["url", "link"]),
+    sections,
+  };
+}
+
+export function parseJwExamsData(raw: unknown): readonly JwExamItem[] {
+  const itemsRaw = unwrapArray(raw, ["items", "exams", "list", "data"]);
+  const out: JwExamItem[] = [];
+  for (const item of itemsRaw) {
+    if (!isRecord(item)) continue;
+    const courseName = pickFirstString(item, ["课程名称", "course_name", "courseName", "course", "name", "title"]);
+    if (courseName === null) continue;
+    out.push({
+      courseName,
+      courseCode: pickFirstString(item, ["课程代码", "课程序号", "course_code", "code"]),
+      examTime: pickFirstString(item, ["考试时间", "exam_time", "time", "date"]),
+      location: pickFirstString(item, ["考试地点", "考场", "location", "room", "place"]),
+      seat: pickFirstString(item, ["座位号", "seat"]),
+      status: pickFirstString(item, ["考试性质", "状态", "status", "type"]),
+    });
+  }
+  return out;
+}
+
 export function searchCampusNotices(
   keyword: string,
   options: FetchOptions = {},
@@ -655,6 +811,67 @@ export function searchCampusNotices(
     parseCampusNoticesData,
     options,
   );
+}
+
+export function fetchLatestCampusNotices(
+  source = "all",
+  options: FetchOptions = {},
+): Promise<ParseResult<CampusServiceEnvelope<readonly CampusNoticeItem[]>>> {
+  return fetchEnvelope(
+    `/api/v1/campus-services/notices/latest?source=${encodeURIComponent(source)}`,
+    parseCampusNoticesData,
+    options,
+  );
+}
+
+export function fetchJwNotices(
+  search?: string,
+  options: FetchOptions = {},
+): Promise<ParseResult<CampusServiceEnvelope<readonly JwNoticeItem[]>>> {
+  const qs =
+    search !== undefined && search.trim().length > 0
+      ? `?search=${encodeURIComponent(search.trim())}`
+      : "";
+  return fetchEnvelope(`/api/v1/campus-services/jw/notices${qs}`, parseJwNoticesData, options);
+}
+
+export function fetchJwNoticeDetail(
+  noticeId: string,
+  options: FetchOptions = {},
+): Promise<ParseResult<CampusServiceEnvelope<JwNoticeDetail>>> {
+  return fetchEnvelope(
+    `/api/v1/campus-services/jw/notices/${encodeURIComponent(noticeId)}`,
+    parseJwNoticeDetailData,
+    options,
+  );
+}
+
+export function fetchJwSchemes(
+  options: FetchOptions = {},
+): Promise<ParseResult<CampusServiceEnvelope<readonly JwSchemeSummary[]>>> {
+  return fetchEnvelope("/api/v1/campus-services/jw/schemes", parseJwSchemesData, options);
+}
+
+export function fetchJwSchemeDetail(
+  schemeId: string,
+  chapter?: string,
+  options: FetchOptions = {},
+): Promise<ParseResult<CampusServiceEnvelope<JwSchemeDetail>>> {
+  const qs =
+    chapter !== undefined && chapter.trim().length > 0
+      ? `?chapter=${encodeURIComponent(chapter.trim())}`
+      : "";
+  return fetchEnvelope(
+    `/api/v1/campus-services/jw/schemes/${encodeURIComponent(schemeId)}${qs}`,
+    parseJwSchemeDetailData,
+    options,
+  );
+}
+
+export function fetchJwExams(
+  options: FetchOptions = {},
+): Promise<ParseResult<CampusServiceEnvelope<readonly JwExamItem[]>>> {
+  return fetchEnvelope("/api/v1/campus-services/jw/exams", parseJwExamsData, options);
 }
 
 export function searchServiceGuides(

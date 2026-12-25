@@ -1,17 +1,5 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue";
-import {
-  AlertTriangle,
-  Building2,
-  Bus,
-  Clock,
-  DoorOpen,
-  Dumbbell,
-  MapPin,
-  RefreshCw,
-  Search,
-  Sparkles,
-} from "lucide-vue-next";
 
 import {
   type CampusRoomsData,
@@ -27,6 +15,7 @@ import HBadge, { type BadgeColor } from "../ui/HBadge.vue";
 import HButton from "../ui/HButton.vue";
 import HCard from "../ui/HCard.vue";
 import HSkeleton from "../ui/HSkeleton.vue";
+import MagpieIcon from "../ui/MagpieIcon.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -43,19 +32,16 @@ const emit = defineEmits<{
 
 const controller = new AbortController();
 
-// 1. Shuttle state
 const shuttleEnvelope = ref<CampusServiceEnvelope<CampusShuttleData> | null>(null);
 const shuttleLoading = ref(false);
 const shuttleError = ref<string | null>(null);
 
-// 2. Rooms state
 const roomQuery = ref("");
 const activeBuildingFilter = ref<string | null>(null);
 const roomsEnvelope = ref<CampusServiceEnvelope<CampusRoomsData> | null>(null);
 const roomsLoading = ref(false);
 const roomsError = ref<string | null>(null);
 
-// 3. Sports state
 const sportsEnvelope = ref<CampusServiceEnvelope<CampusSportsData> | null>(null);
 const sportsLoading = ref(false);
 const sportsError = ref<string | null>(null);
@@ -91,7 +77,7 @@ async function loadShuttle(): Promise<void> {
     }
   } catch {
     if (!controller.signal.aborted) {
-      shuttleError.value = "暂未能获取校车与短驳信息。";
+      shuttleError.value = "校车数据暂不可用";
     }
   } finally {
     shuttleLoading.value = false;
@@ -117,7 +103,7 @@ async function loadRooms(queryOverride?: string, building?: string): Promise<voi
     }
   } catch {
     if (!controller.signal.aborted) {
-      roomsError.value = "暂未能获取教学楼与空闲教室数据。";
+      roomsError.value = "教室数据暂不可用";
     }
   } finally {
     roomsLoading.value = false;
@@ -136,7 +122,7 @@ async function loadSports(): Promise<void> {
     }
   } catch {
     if (!controller.signal.aborted) {
-      sportsError.value = "暂未能获取体育场馆开放时段。";
+      sportsError.value = "场馆数据暂不可用";
     }
   } finally {
     sportsLoading.value = false;
@@ -189,12 +175,10 @@ onUnmounted(() => {
 
 <template>
   <section class="space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h2 class="text-[13px] font-semibold text-[var(--hud-ink)]">同济校园生活实时速览</h2>
-        <p class="text-[11px] text-[var(--hud-dim)]">
-          免登录公开直查校车时刻、教学楼空闲教室与体育场馆开放时段
-        </p>
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 text-[13.5px] font-semibold text-foreground">
+        <MagpieIcon name="discover" :size="14" class="text-muted" />
+        <h2>校园出行与场馆</h2>
       </div>
       <HButton
         variant="bordered"
@@ -204,34 +188,29 @@ onUnmounted(() => {
         data-testid="life-refresh-all-btn"
         @click="refreshAll()"
       >
-        <RefreshCw class="h-3.5 w-3.5" />
-        刷新全部生活服务
+        <MagpieIcon name="sync" :size="12" />
+        刷新
       </HButton>
     </div>
 
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <!-- Card 1: 校车与地铁短驳 -->
+      <!-- Card 1: 校车与短驳 -->
       <HCard hoverable data-testid="life-card-shuttle" class="flex flex-col">
         <template #header>
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <div class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[var(--hud-blue,#0a84ff)]/15 text-[var(--hud-blue,#0a84ff)]">
-                <Bus class="h-4 w-4" />
-              </div>
-              <div>
-                <h3 class="text-[13px] font-semibold text-[var(--hud-ink)]">校车与地铁短驳</h3>
-                <p class="text-[11px] text-[var(--hud-muted)]">四平 ↔ 嘉定班车与短驳时刻</p>
-              </div>
+              <MagpieIcon name="requests" :size="14" class="text-muted" />
+              <h3 class="text-[13.5px] font-semibold text-foreground">校车与短驳</h3>
             </div>
             <HButton
               variant="ghost"
               color="default"
               size="sm"
-              aria-label="刷新校车与短驳信息"
+              aria-label="刷新校车"
               :loading="shuttleLoading"
               @click="loadShuttle()"
             >
-              <RefreshCw class="h-3.5 w-3.5" aria-hidden="true" />
+              <MagpieIcon name="sync" :size="12" />
             </HButton>
           </div>
         </template>
@@ -242,43 +221,36 @@ onUnmounted(() => {
           <div
             v-else-if="shuttleError !== null || shuttleEnvelope?.status === 'unavailable'"
             role="alert"
-            class="rounded-[10px] border border-[var(--hud-warn,#ffd23f)]/30 bg-[var(--hud-warn,#ffd23f)]/10 p-3 text-xs"
+            class="rounded-2xl bg-warning-soft p-3 text-xs text-warning-soft-foreground"
           >
-            <p class="font-medium text-[var(--hud-warn,#ffd23f)]">校车数据暂不可达</p>
-            <p class="mt-1 text-[var(--hud-dim)]">{{ shuttleEnvelope?.notice ?? shuttleError }}</p>
+            {{ shuttleEnvelope?.notice ?? shuttleError }}
           </div>
 
           <template v-else-if="shuttleEnvelope?.data !== null && shuttleEnvelope?.data !== undefined">
-            <!-- Degraded Notice Banner -->
             <div
               v-if="shuttleEnvelope.data.degradedNotice !== null"
               data-testid="shuttle-degraded-notice"
-              class="flex items-start gap-2 rounded-[8px] border border-[var(--hud-warn,#ffd23f)]/30 bg-[var(--hud-warn,#ffd23f)]/10 px-3 py-2 text-xs text-[var(--hud-ink)]"
+              class="flex items-start gap-2 rounded-2xl bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground"
             >
-              <AlertTriangle class="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--hud-warn,#ffd23f)]" />
+              <MagpieIcon name="warn" :size="13" class="mt-0.5" />
               <span>{{ shuttleEnvelope.data.degradedNotice }}</span>
             </div>
 
-            <!-- Next Buses (Real-time departures) -->
-            <div v-if="shuttleEnvelope.data.nextBuses.length > 0" class="space-y-2">
-              <p class="text-[11px] font-semibold uppercase tracking-wider text-[var(--hud-muted)]">
-                即将发车
-              </p>
-              <ul class="overflow-hidden rounded-[8px] border border-[var(--hud-blue,#0a84ff)]/25 bg-[var(--hud-blue,#0a84ff)]/8 divide-y divide-[var(--hud-hairline)]">
+            <div v-if="shuttleEnvelope.data.nextBuses.length > 0" class="space-y-1.5">
+              <p class="text-[11px] font-medium text-muted">即将发车</p>
+              <ul class="overflow-hidden rounded-2xl bg-accent-soft divide-y divide-[var(--hud-hairline)]">
                 <li
                   v-for="(bus, idx) in shuttleEnvelope.data.nextBuses.slice(0, 4)"
                   :key="`bus-${idx}`"
                   class="flex items-center justify-between gap-2 px-3 py-2 text-xs"
                 >
                   <div class="min-w-0">
-                    <p class="truncate font-semibold text-[var(--hud-ink)]">{{ bus.route }}</p>
-                    <p v-if="bus.status !== null" class="text-[11px] text-[var(--hud-dim)]">
-                      {{ bus.status }}
-                    </p>
+                    <p class="truncate font-semibold text-foreground">{{ bus.route }}</p>
+                    <p v-if="bus.status !== null" class="text-[11px] text-muted">{{ bus.status }}</p>
                   </div>
                   <div class="flex shrink-0 items-center gap-1.5">
                     <HBadge v-if="bus.departureTime !== null" color="primary" size="sm">
-                      <Clock class="h-3 w-3" />
+                      <MagpieIcon name="clock" :size="11" />
                       <span class="hud-tabular">{{ bus.departureTime }}</span>
                     </HBadge>
                     <HBadge v-if="bus.seatsLeft !== null" color="success" size="sm">
@@ -289,31 +261,27 @@ onUnmounted(() => {
               </ul>
             </div>
 
-            <!-- Public Shuttle Lines -->
-            <div v-if="shuttleEnvelope.data.shuttleLines.length > 0" class="space-y-2">
-              <p class="text-[11px] font-semibold uppercase tracking-wider text-[var(--hud-muted)]">
-                常规班车与短驳线路
-              </p>
-              <ul class="overflow-hidden rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] divide-y divide-[var(--hud-hairline)]">
+            <div v-if="shuttleEnvelope.data.shuttleLines.length > 0" class="space-y-1.5">
+              <p class="text-[11px] font-medium text-muted">班车线路</p>
+              <ul class="overflow-hidden rounded-2xl bg-surface-secondary divide-y divide-[var(--hud-hairline)]">
                 <li
                   v-for="(line, idx) in shuttleEnvelope.data.shuttleLines.slice(0, 5)"
                   :key="`line-${idx}`"
-                  class="px-3 py-2 text-xs transition-colors hover:bg-[var(--hud-card-hover)]"
+                  class="px-3 py-2 text-xs"
                 >
                   <div class="flex items-center justify-between gap-2">
-                    <span class="font-semibold text-[var(--hud-ink)]">{{ line.name }}</span>
+                    <span class="font-semibold text-foreground">{{ line.name }}</span>
                     <HBadge v-if="line.campus !== null" :color="campusBadgeColor(line.campus)" size="sm">
                       {{ line.campus }}
                     </HBadge>
                   </div>
-                  <p v-if="line.direction !== null" class="mt-0.5 text-[11px] text-[var(--hud-dim)]">
+                  <p v-if="line.direction !== null" class="mt-0.5 text-[11px] text-muted">
                     {{ line.direction }}
                   </p>
-                  <p v-if="line.schedule !== null" class="mt-1 font-medium text-[var(--hud-ink)] hud-tabular">
+                  <p v-if="line.schedule !== null" class="mt-1 font-medium text-foreground hud-tabular">
                     {{ line.schedule }}
                   </p>
-                  <p v-if="line.boardingPoint !== null" class="mt-0.5 flex items-center gap-1 text-[11px] text-[var(--hud-dim)]">
-                    <MapPin class="h-3 w-3 shrink-0" />
+                  <p v-if="line.boardingPoint !== null" class="mt-0.5 text-[11px] text-muted">
                     {{ line.boardingPoint }}
                   </p>
                 </li>
@@ -325,16 +293,15 @@ onUnmounted(() => {
                 shuttleEnvelope.data.nextBuses.length === 0 &&
                 shuttleEnvelope.data.shuttleLines.length === 0
               "
-              class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] px-3 py-4 text-center text-xs text-[var(--hud-dim)]"
+              class="rounded-2xl bg-surface-secondary px-3 py-4 text-center text-xs text-muted"
             >
-              暂无可展示的校车班次记录。
+              暂无班次
             </p>
           </template>
         </div>
 
         <template #footer>
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-[11px] text-[var(--hud-muted)]">支持实时降级展示时刻表</span>
+          <div class="flex items-center justify-end">
             <HButton
               variant="flat"
               color="primary"
@@ -342,54 +309,49 @@ onUnmounted(() => {
               data-testid="ask-shuttle-btn"
               @click="askShuttleAssistant()"
             >
-              <Sparkles class="h-3.5 w-3.5" />
+              <MagpieIcon name="sessions" :size="12" />
               问助手
             </HButton>
           </div>
         </template>
       </HCard>
 
-      <!-- Card 2: 教学楼与空闲教室 -->
+      <!-- Card 2: 教学楼与空教室 -->
       <HCard hoverable data-testid="life-card-rooms" class="flex flex-col">
         <template #header>
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <div class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[var(--hud-ok,#3ddc84)]/15 text-[var(--hud-ok,#3ddc84)]">
-                <DoorOpen class="h-4 w-4" />
-              </div>
-              <div>
-                <h3 class="text-[13px] font-semibold text-[var(--hud-ink)]">教学楼与空闲教室</h3>
-                <p class="text-[11px] text-[var(--hud-muted)]">快速检索自习楼宇与教室状态</p>
-              </div>
+              <MagpieIcon name="cube" :size="14" class="text-muted" />
+              <h3 class="text-[13.5px] font-semibold text-foreground">教学楼与空教室</h3>
             </div>
             <HButton
               variant="ghost"
               color="default"
               size="sm"
-              aria-label="刷新教学楼与教室信息"
+              aria-label="刷新教室"
               :loading="roomsLoading"
               @click="loadRooms()"
             >
-              <RefreshCw class="h-3.5 w-3.5" aria-hidden="true" />
+              <MagpieIcon name="sync" :size="12" />
             </HButton>
           </div>
         </template>
 
         <div class="space-y-3">
-          <!-- Inline Quick Search -->
           <form class="flex items-center gap-1.5" @submit.prevent="loadRooms()">
             <div class="relative flex-1">
-              <Search
-                aria-hidden="true"
-                class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--hud-muted)]"
+              <MagpieIcon
+                name="search"
+                :size="12"
+                class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
               />
               <input
                 v-model="roomQuery"
                 type="text"
-                aria-label="搜索教学楼或教室名称"
+                aria-label="搜索教学楼或教室"
                 data-testid="rooms-search-input"
-                placeholder="搜索教学楼或教室（如 南楼 / 济事）"
-                class="h-7 w-full rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-input)] pl-8 pr-2.5 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue,#0a84ff)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue,#0a84ff)]/25"
+                placeholder="南楼 / 济事楼..."
+                class="h-8 w-full rounded-full bg-surface-secondary pl-8 pr-3 text-xs text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45"
               />
             </div>
             <HButton
@@ -408,100 +370,88 @@ onUnmounted(() => {
           <div
             v-else-if="roomsError !== null || roomsEnvelope?.status === 'unavailable'"
             role="alert"
-            class="rounded-[10px] border border-[var(--hud-warn,#ffd23f)]/30 bg-[var(--hud-warn,#ffd23f)]/10 p-3 text-xs"
+            class="rounded-2xl bg-warning-soft p-3 text-xs text-warning-soft-foreground"
           >
-            <p class="font-medium text-[var(--hud-warn,#ffd23f)]">教室状态暂不可达</p>
-            <p class="mt-1 text-[var(--hud-dim)]">{{ roomsEnvelope?.notice ?? roomsError }}</p>
+            {{ roomsEnvelope?.notice ?? roomsError }}
           </div>
 
           <template v-else-if="roomsEnvelope?.data !== null && roomsEnvelope?.data !== undefined">
-            <!-- Building Chips -->
-            <div v-if="roomsEnvelope.data.buildings.length > 0" class="space-y-1.5">
-              <p class="text-[11px] font-semibold uppercase tracking-wider text-[var(--hud-muted)]">
-                教学楼快捷筛选
-              </p>
-              <div class="flex flex-wrap gap-1.5">
-                <button
-                  v-for="building in roomsEnvelope.data.buildings.slice(0, 6)"
-                  :key="building.id"
-                  type="button"
-                  data-testid="room-building-pill"
-                  class="inline-flex items-center gap-1 rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] px-2 py-1 text-[11px] font-medium text-[var(--hud-ink)] transition-colors hover:border-[var(--hud-blue,#0a84ff)]/45 hover:bg-[var(--hud-card-hover)] cursor-pointer"
-                  @click="loadRooms(building.name, building.name)"
+            <div v-if="roomsEnvelope.data.buildings.length > 0" class="flex flex-wrap gap-1.5">
+              <button
+                v-for="building in roomsEnvelope.data.buildings.slice(0, 6)"
+                :key="building.id"
+                type="button"
+                data-testid="room-building-pill"
+                class="inline-flex items-center gap-1 rounded-full bg-surface-secondary px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-surface-hover cursor-pointer"
+                @click="loadRooms(building.name, building.name)"
+              >
+                <span>{{ building.name }}</span>
+                <HBadge :color="campusBadgeColor(building.campus)" size="sm">
+                  {{ building.campus }}
+                </HBadge>
+                <span
+                  v-if="building.freeCount !== null"
+                  class="font-semibold text-success-soft-foreground hud-tabular"
                 >
-                  <Building2 class="h-3 w-3 text-[var(--hud-muted)]" />
-                  <span>{{ building.name }}</span>
-                  <HBadge :color="campusBadgeColor(building.campus)" size="sm">
-                    {{ building.campus }}
-                  </HBadge>
-                  <span
-                    v-if="building.freeCount !== null"
-                    class="font-semibold text-[var(--hud-ok,#3ddc84)] hud-tabular"
-                  >
-                    {{ building.freeCount }}空
-                  </span>
-                </button>
-              </div>
+                  {{ building.freeCount }}空
+                </span>
+              </button>
             </div>
 
-            <!-- Room Rows -->
-            <div v-if="roomsEnvelope.data.rooms.length > 0" class="space-y-1.5">
-              <p class="text-[11px] font-semibold uppercase tracking-wider text-[var(--hud-muted)] hud-tabular">
-                教室列表（{{ roomsEnvelope.data.rooms.length }}）
-              </p>
-              <ul class="overflow-hidden rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] divide-y divide-[var(--hud-hairline)]">
-                <li
-                  v-for="(room, idx) in roomsEnvelope.data.rooms.slice(0, 6)"
-                  :key="`room-${room.name}-${idx}`"
-                  data-testid="room-result-row"
-                  class="flex items-center justify-between gap-2 px-3 py-2 text-xs transition-colors hover:bg-[var(--hud-card-hover)]"
-                >
-                  <div class="min-w-0">
-                    <div class="flex items-center gap-1.5">
-                      <span class="truncate font-semibold text-[var(--hud-ink)]">{{ room.name }}</span>
-                      <HBadge :color="campusBadgeColor(room.campus)" size="sm">
-                        {{ room.campus }}
-                      </HBadge>
-                    </div>
-                    <p class="mt-0.5 text-[11px] text-[var(--hud-dim)]">
-                      <span v-if="room.building !== null">{{ room.building }}</span>
-                      <span v-if="room.capacity !== null" class="ml-2 hud-tabular">
-                        {{ room.capacity }} 座
-                      </span>
-                    </p>
+            <ul
+              v-if="roomsEnvelope.data.rooms.length > 0"
+              class="overflow-hidden rounded-2xl bg-surface-secondary divide-y divide-[var(--hud-hairline)]"
+            >
+              <li
+                v-for="(room, idx) in roomsEnvelope.data.rooms.slice(0, 6)"
+                :key="`room-${room.name}-${idx}`"
+                data-testid="room-result-row"
+                class="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+              >
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="truncate font-semibold text-foreground">{{ room.name }}</span>
+                    <HBadge :color="campusBadgeColor(room.campus)" size="sm">
+                      {{ room.campus }}
+                    </HBadge>
                   </div>
-                  <HBadge
-                    :color="
-                      room.isFree === true
-                        ? 'success'
-                        : room.isFree === false
-                          ? 'warning'
-                          : 'default'
-                    "
-                    size="sm"
-                    dot
-                  >
-                    {{ room.status ?? (room.isFree === true ? "空闲" : "状态待核") }}
-                  </HBadge>
-                </li>
-              </ul>
-            </div>
+                  <p class="mt-0.5 text-[11px] text-muted">
+                    <span v-if="room.building !== null">{{ room.building }}</span>
+                    <span v-if="room.capacity !== null" class="ml-2 hud-tabular">
+                      {{ room.capacity }} 座
+                    </span>
+                  </p>
+                </div>
+                <HBadge
+                  :color="
+                    room.isFree === true
+                      ? 'success'
+                      : room.isFree === false
+                        ? 'warning'
+                        : 'default'
+                  "
+                  size="sm"
+                  dot
+                >
+                  {{ room.status ?? (room.isFree === true ? "空闲" : "待核") }}
+                </HBadge>
+              </li>
+            </ul>
 
             <p
               v-if="
                 roomsEnvelope.data.buildings.length === 0 &&
                 roomsEnvelope.data.rooms.length === 0
               "
-              class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] px-3 py-4 text-center text-xs text-[var(--hud-dim)]"
+              class="rounded-2xl bg-surface-secondary px-3 py-4 text-center text-xs text-muted"
             >
-              未检索到匹配的教学楼或教室，请更换关键词重试。
+              无匹配教室
             </p>
           </template>
         </div>
 
         <template #footer>
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-[11px] text-[var(--hud-muted)]">按校区着色便于定位</span>
+          <div class="flex items-center justify-end">
             <HButton
               variant="flat"
               color="primary"
@@ -509,37 +459,30 @@ onUnmounted(() => {
               data-testid="ask-rooms-btn"
               @click="askRoomsAssistant()"
             >
-              <Sparkles class="h-3.5 w-3.5" />
+              <MagpieIcon name="sessions" :size="12" />
               问助手
             </HButton>
           </div>
         </template>
       </HCard>
 
-      <!-- Card 3: 体育场馆开放时段 -->
+      <!-- Card 3: 体育场馆 -->
       <HCard hoverable data-testid="life-card-sports" class="flex flex-col">
         <template #header>
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <div class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[var(--hud-warn,#ffd23f)]/15 text-[var(--hud-warn,#ffd23f)]">
-                <Dumbbell class="h-4 w-4" />
-              </div>
-              <div>
-                <div class="flex items-center gap-1.5">
-                  <h3 class="text-[13px] font-semibold text-[var(--hud-ink)]">体育场馆开放时段</h3>
-                </div>
-                <p class="text-[11px] text-[var(--hud-muted)]">各校区运动场馆开放时间与提示</p>
-              </div>
+              <MagpieIcon name="pulse" :size="14" class="text-muted" />
+              <h3 class="text-[13.5px] font-semibold text-foreground">体育场馆</h3>
             </div>
             <HButton
               variant="ghost"
               color="default"
               size="sm"
-              aria-label="刷新体育场馆开放时段"
+              aria-label="刷新体育场馆"
               :loading="sportsLoading"
               @click="loadSports()"
             >
-              <RefreshCw class="h-3.5 w-3.5" aria-hidden="true" />
+              <MagpieIcon name="sync" :size="12" />
             </HButton>
           </div>
         </template>
@@ -550,36 +493,35 @@ onUnmounted(() => {
           <div
             v-else-if="sportsError !== null || sportsEnvelope?.status === 'unavailable'"
             role="alert"
-            class="rounded-[10px] border border-[var(--hud-warn,#ffd23f)]/30 bg-[var(--hud-warn,#ffd23f)]/10 p-3 text-xs"
+            class="rounded-2xl bg-warning-soft p-3 text-xs text-warning-soft-foreground"
           >
-            <p class="font-medium text-[var(--hud-warn,#ffd23f)]">体育场馆数据暂不可达</p>
-            <p class="mt-1 text-[var(--hud-dim)]">{{ sportsEnvelope?.notice ?? sportsError }}</p>
+            {{ sportsEnvelope?.notice ?? sportsError }}
           </div>
 
           <template v-else-if="sportsEnvelope?.data !== null && sportsEnvelope?.data !== undefined">
             <div
               v-if="sportsEnvelope.data.semesterLabel !== null"
               data-testid="sports-semester-label"
-              class="flex items-center justify-between rounded-[8px] border border-[var(--hud-warn,#ffd23f)]/25 bg-[var(--hud-warn,#ffd23f)]/10 px-3 py-2 text-xs text-[var(--hud-ink)]"
+              class="flex items-center justify-between rounded-2xl bg-warning-soft px-3 py-1.5 text-xs text-warning-soft-foreground"
             >
               <span class="font-medium">{{ sportsEnvelope.data.semesterLabel }}</span>
-              <HBadge color="warning" size="sm">只读查询</HBadge>
+              <HBadge color="warning" size="sm">只读</HBadge>
             </div>
 
             <ul
               v-if="sportsEnvelope.data.venues.length > 0"
-              class="overflow-hidden rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] divide-y divide-[var(--hud-hairline)]"
+              class="overflow-hidden rounded-2xl bg-surface-secondary divide-y divide-[var(--hud-hairline)]"
             >
               <li
                 v-for="(venue, idx) in sportsEnvelope.data.venues.slice(0, 6)"
                 :key="`venue-${venue.name}-${idx}`"
                 data-testid="sports-venue-row"
-                class="px-3 py-2.5 text-xs transition-colors hover:bg-[var(--hud-card-hover)]"
+                class="px-3 py-2.5 text-xs"
               >
                 <div class="flex items-start justify-between gap-2">
                   <div class="min-w-0">
-                    <p class="font-semibold text-[var(--hud-ink)]">{{ venue.name }}</p>
-                    <p v-if="venue.sportType !== null" class="text-[11px] text-[var(--hud-dim)]">
+                    <p class="font-semibold text-foreground">{{ venue.name }}</p>
+                    <p v-if="venue.sportType !== null" class="text-[11px] text-muted">
                       {{ venue.sportType }}
                     </p>
                   </div>
@@ -589,12 +531,12 @@ onUnmounted(() => {
                 </div>
                 <p
                   v-if="venue.openHours !== null"
-                  class="mt-1.5 flex items-center gap-1 font-medium text-[var(--hud-ink)] hud-tabular"
+                  class="mt-1.5 flex items-center gap-1 font-medium text-foreground hud-tabular"
                 >
-                  <Clock class="h-3 w-3 shrink-0 text-[var(--hud-warn,#ffd23f)]" />
-                  {{ venue.openHours }}
+                  <MagpieIcon name="clock" :size="11" class="text-muted" />
+                  <span>{{ venue.openHours }}</span>
                 </p>
-                <p v-if="venue.notice !== null" class="mt-1 text-[11px] text-[var(--hud-dim)]">
+                <p v-if="venue.notice !== null" class="mt-1 text-[11px] text-muted">
                   {{ venue.notice }}
                 </p>
               </li>
@@ -602,16 +544,15 @@ onUnmounted(() => {
 
             <p
               v-else
-              class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] px-3 py-4 text-center text-xs text-[var(--hud-dim)]"
+              class="rounded-2xl bg-surface-secondary px-3 py-4 text-center text-xs text-muted"
             >
-              暂无体育场馆开放时段信息。
+              暂无场馆数据
             </p>
           </template>
         </div>
 
         <template #footer>
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-[11px] text-[var(--hud-muted)]">严禁自动预约，仅展示时段</span>
+          <div class="flex items-center justify-end">
             <HButton
               variant="flat"
               color="primary"
@@ -619,7 +560,7 @@ onUnmounted(() => {
               data-testid="ask-sports-btn"
               @click="askSportsAssistant()"
             >
-              <Sparkles class="h-3.5 w-3.5" />
+              <MagpieIcon name="sessions" :size="12" />
               问助手
             </HButton>
           </div>

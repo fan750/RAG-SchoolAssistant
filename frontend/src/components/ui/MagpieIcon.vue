@@ -38,7 +38,19 @@ export type MagpieIconName =
   | "lock"
   | "play"
   | "eye"
-  | "eye-off";
+  | "eye-off"
+  | "rules"
+  | "discover"
+  | "context"
+  | "network"
+  | "clock"
+  | "people"
+  | "sliders"
+  | "gauge"
+  | "info"
+  | "requests"
+  | "cube"
+  | "pulse";
 
 interface PathGlyphSpec {
   readonly viewBox: string;
@@ -216,6 +228,78 @@ const PATH_GLYPHS: Readonly<
     viewBox: "0 0 16 16",
     strokeWidth: 1.5,
     d: "M6.6 3.7A6.9 6.9 0 0 1 8 3.5c3.75 0 6.25 4.5 6.25 4.5a11 11 0 0 1-1.5 2M4.4 4.4C2.7 5.55 1.75 8 1.75 8S4.25 12.5 8 12.5c1.2 0 2.25-.45 3.1-1.05M6.75 6.75a1.75 1.75 0 0 0 2.5 2.5M2 2l12 12",
+  },
+  // magpie navicons.js (library.rules: page with checklist)
+  rules: {
+    viewBox: "0 0 16 16",
+    strokeWidth: 1.4,
+    d: "M4 2.5h8v11H4z M6 5.5h4 M6 8h4 M6 10.8l1 1 2-2",
+  },
+  // magpie navicons.js (plugins.discover: compass)
+  discover: {
+    viewBox: "0 0 16 16",
+    strokeWidth: 1.4,
+    d: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z M10.2 5.8 9 9 5.8 10.2 7 7z",
+  },
+  // magpie navicons.js (usage.context: stacked layers)
+  context: {
+    viewBox: "0 0 16 16",
+    strokeWidth: 1.4,
+    d: "M8 2.25l5.5 3L8 8.25l-5.5-3z M2.5 8.25 8 11.25l5.5-3 M2.5 10.75 8 13.75l5.5-3",
+  },
+  // magpie navicons.js (settings.network: globe)
+  network: {
+    viewBox: "0 0 16 16",
+    strokeWidth: 1.4,
+    d: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z M2.5 8h11 M8 2.5c1.6 1.7 2.3 3.5 2.3 5.5S9.6 11.8 8 13.5 M8 2.5C6.4 4.2 5.7 6 5.7 8s.7 3.8 2.3 5.5",
+  },
+  // magpie navicons.js (settings.sync: clock / schedule)
+  clock: {
+    viewBox: "0 0 16 16",
+    strokeWidth: 1.4,
+    d: "M3.2 8.3a4.8 4.8 0 1 0 1.4-3.4 M2.8 2.9v2.4h2.4 M8 5.6V8.3l1.9 1.2",
+  },
+  // magpie navicons.js (library.subagents: community / people)
+  people: {
+    viewBox: "0 0 16 16",
+    strokeWidth: 1.4,
+    d: "M6 3a2.2 2.2 0 1 0 0 4.4A2.2 2.2 0 0 0 6 3z M2 13c.5-2.2 2-3.4 4-3.4s3.5 1.2 4 3.4 M11.5 7.5a1.5 1.5 0 1 0 0 .01 M10.2 12.5c.3-1.3 1.1-2 2.3-2s1.6.5 1.9 1.4",
+  },
+  // magpie navicons.js (settings.general: sliders)
+  sliders: {
+    viewBox: "0 0 16 16",
+    strokeWidth: 1.4,
+    d: "M3 5h10 M3 11h10 M6 3.5v3 M10 9.5v3",
+  },
+  // magpie navicons.js (settings.usage: gauge / meter)
+  gauge: {
+    viewBox: "0 0 16 16",
+    strokeWidth: 1.4,
+    d: "M2.5 10.75a5.5 5.5 0 1 1 11 0 M8 10.75l2.5-3",
+  },
+  // magpie navicons.js (settings.about: info)
+  info: {
+    viewBox: "0 0 16 16",
+    strokeWidth: 1.4,
+    d: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z M8 7.5v3.5 M8 5h.01",
+  },
+  // magpie navicons.js (usage.requests: bidirectional shuttle arrows)
+  requests: {
+    viewBox: "0 0 16 16",
+    strokeWidth: 1.4,
+    d: "M3 5.5h9.5 M10.5 3.5l2 2-2 2 M13 10.5H3.5 M5.5 8.5l-2 2 2 2",
+  },
+  // magpie navicons.js (plugins.builtin: cube / toolbox)
+  cube: {
+    viewBox: "0 0 16 16",
+    strokeWidth: 1.4,
+    d: "M8 2.5l5 2.5v6L8 13.5 3 11V5z M3 5l5 2.5L13 5 M8 7.5v6",
+  },
+  // magpie navicons.js (settings.otel: pulse)
+  pulse: {
+    viewBox: "0 0 16 16",
+    strokeWidth: 1.4,
+    d: "M2.5 8.5h2.5l1.5-4 3 7 1.5-3h2.5",
   },
 };
 

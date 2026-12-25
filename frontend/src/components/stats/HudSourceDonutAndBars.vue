@@ -610,27 +610,17 @@ function toggleSourceSelection(sourceId: string): void {
 <template>
   <section
     data-testid="hud-source-donut-and-bars"
-    class="grid grid-cols-1 lg:grid-cols-[62fr_38fr] gap-2.5"
+    class="grid grid-cols-1 lg:grid-cols-[62fr_38fr] gap-3"
   >
-    <!-- Left 62% Card: High-Density 54-Bar Vertical Timeline / 3-Mode Retrieval Eval -->
+    <!-- Left 62% Card: High-Density Vertical Timeline / 3-Mode Retrieval Eval -->
     <div
-      class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-3.5 py-2.5 text-[var(--hud-ink)] flex flex-col justify-between"
+      class="rounded-[18px] bg-surface px-4 py-3 text-foreground flex flex-col justify-between"
     >
       <div>
-        <!-- Card Header + 24px Segmented Switcher + Bold Right-Aligned 20px Total Figure -->
-        <div class="flex flex-wrap items-start justify-between gap-2">
-          <div class="min-w-0">
-            <h2 class="text-[13.5px] leading-[18px] font-semibold tracking-tight text-[var(--hud-ink)]">
-              {{ activeChartMode === "daily_bars" ? "每日负载" : "3 模式检索评测" }}
-            </h2>
-            <p class="mt-0.5 text-[11px] leading-[14px] text-[var(--hud-dim)]">
-              {{
-                activeChartMode === "daily_bars"
-                  ? "按窗口统计排课、Canvas 作业、RAG 问答与校园生活频次"
-                  : `${evalComparison.datasetVersion} · ${evalComparison.totalCases} 题 · Keyword / Vector / Hybrid RRF`
-              }}
-            </p>
-          </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-[13.5px] leading-[18px] font-semibold tracking-tight text-foreground">
+            {{ activeChartMode === "daily_bars" ? "每日负载" : "3 模式检索评测" }}
+          </h2>
 
           <div class="flex items-center gap-2.5 shrink-0">
             <div
@@ -1022,30 +1012,25 @@ function toggleSourceSelection(sourceId: string): void {
       </div>
     </div>
 
-    <!-- Right 38% Card: 信息来源分布 (124px SVG Donut on Left + Borderless Right-Aligned Legend) -->
+    <!-- Right 38% Card: 信息来源分布 -->
     <div
-      class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-3.5 py-2.5 text-[var(--hud-ink)] flex flex-col"
+      class="rounded-[18px] bg-surface px-4 py-3 text-foreground flex flex-col"
     >
-      <div class="flex items-start justify-between gap-2">
-        <div>
-          <h2 class="text-[13.5px] leading-[18px] font-semibold tracking-tight text-[var(--hud-ink)]">
-            信息来源分布
-          </h2>
-          <p class="mt-0.5 text-[11px] leading-[14px] text-[var(--hud-dim)]">
-            知识条目与实时校务占比 · 点击来源高亮详情
-          </p>
-        </div>
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-[13.5px] leading-[18px] font-semibold tracking-tight text-foreground">
+          信息来源分布
+        </h2>
         <button
           v-if="localSelectedSourceId !== null"
           type="button"
           data-testid="donut-clear-selection"
-          class="text-[11px] font-medium text-[var(--hud-dim)] hover:text-[var(--hud-ink)] cursor-pointer transition-colors"
+          class="text-[11px] font-medium text-muted hover:text-foreground cursor-pointer transition-colors"
           @click="
             localSelectedSourceId = null;
             emit('select-source', null);
           "
         >
-          全部来源
+          全部
         </button>
       </div>
 
@@ -1144,21 +1129,16 @@ function toggleSourceSelection(sourceId: string): void {
               @mouseleave="hoveredSourceId = null"
               @click="toggleSourceSelection(seg.item.id)"
             >
-              <div class="flex items-start gap-2 min-w-0">
+              <div class="flex items-center gap-2 min-w-0">
                 <span
                   data-testid="donut-legend-dot"
-                  class="mt-[4.5px] h-[7px] w-[7px] rounded-full shrink-0"
+                  class="h-[7px] w-[7px] rounded-full shrink-0"
                   :style="{ backgroundColor: seg.strokeColor }"
                   aria-hidden="true"
                 />
-                <div class="min-w-0">
-                  <p class="text-[12px] leading-[15px] font-medium text-[var(--hud-ink)] truncate">
-                    {{ seg.item.label }}
-                  </p>
-                  <p class="text-[10px] leading-[13px] text-[var(--hud-muted)] truncate">
-                    {{ seg.item.detail }}
-                  </p>
-                </div>
+                <p class="text-[12px] leading-[16px] font-medium text-foreground truncate">
+                  {{ seg.item.label }}
+                </p>
               </div>
 
               <div class="flex items-baseline gap-1.5 shrink-0 text-right hud-tabular">

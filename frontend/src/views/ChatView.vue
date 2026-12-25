@@ -20,7 +20,7 @@ import HBadge from "../components/ui/HBadge.vue";
 import HButton from "../components/ui/HButton.vue";
 import HChip from "../components/ui/HChip.vue";
 import HModal from "../components/ui/HModal.vue";
-import MagpieIcon from "../components/ui/MagpieIcon.vue";
+import MagpieIcon, { type MagpieIconName } from "../components/ui/MagpieIcon.vue";
 import { useAuthStore } from "../composables/useAuthStore";
 import {
   type AnswerId,
@@ -65,35 +65,30 @@ const correctionSubmitting = ref(false);
 const correctionError = ref<string | null>(null);
 
 interface StarterCardItem {
-  readonly icon: "schedule" | "ddl" | "bus" | "review";
+  readonly icon: MagpieIconName;
   readonly title: string;
-  readonly subtitle: string;
   readonly prompt: string;
 }
 
 const STARTER_CARDS: readonly StarterCardItem[] = [
   {
-    icon: "schedule",
-    title: "查本周课表与校历",
-    subtitle: "联动 1系统教务与教学周",
+    icon: "clock",
+    title: "本周课表与校历",
     prompt: "这周是第几教学周？帮我查本周课表和四平、嘉定图书馆开放时间",
   },
   {
-    icon: "ddl",
-    title: "盘点近 7 天 Canvas 作业",
-    subtitle: "按截止时间排查未交待办",
+    icon: "rules",
+    title: "近 7 天 Canvas 作业",
     prompt: "帮我查未来 7 天有哪些 Canvas 作业截止，按紧急程度排一下",
   },
   {
-    icon: "bus",
-    title: "跨校区班车与短驳",
-    subtitle: "四平与嘉定下一班发车时刻",
+    icon: "requests",
+    title: "跨校区班车时刻",
     prompt: "四平到嘉定校车下一班几点？需要提前预约吗？",
   },
   {
-    icon: "review",
-    title: "YourTJ 选课口碑速查",
-    subtitle: "汇总学生社区真实课程评价",
+    icon: "people",
+    title: "YourTJ 选课口碑",
     prompt: "搜一下 YourTJ 上数据结构这门课的评分与选课评价",
   },
 ];
@@ -632,15 +627,15 @@ onUnmounted(() => {
         </p>
         <div
           v-else-if="!auth.isAuthenticated.value"
-          class="rounded-2xl bg-surface p-3 text-xs text-muted leading-relaxed"
+          class="rounded-2xl bg-surface p-3 text-xs text-muted"
         >
-          登录后自动保存本人多轮校园问答记录。
+          登录后保存会话
         </div>
         <div
           v-else-if="conversations.length === 0"
-          class="rounded-2xl bg-surface p-3 text-xs text-muted leading-relaxed"
+          class="rounded-2xl bg-surface p-3 text-xs text-muted"
         >
-          暂无历史会话，直接提问即可开始。
+          暂无会话
         </div>
         <ul v-else class="space-y-1">
           <li
@@ -715,7 +710,7 @@ onUnmounted(() => {
           @click="useTongjiCli = !useTongjiCli"
         >
           <MagpieIcon name="bolt" :size="12" />
-          <span>tongji-cli 实时查课/作业/评课</span>
+          <span>tongji-cli</span>
         </button>
       </header>
 
@@ -738,20 +733,18 @@ onUnmounted(() => {
           <!-- Auth Prompt if Signed Out -->
           <div
             v-if="!auth.isAuthenticated.value"
-            class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-accent-soft px-5 py-3.5"
+            class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-accent-soft px-4 py-2.5"
           >
-            <div class="min-w-0">
-              <p class="text-[13.5px] font-semibold text-foreground">先登录同济统一身份认证</p>
-              <p class="text-xs text-muted">
-                登录后可实时调用 tongji-cli 查本人课表、Canvas 作业并保存多轮对话。
-              </p>
+            <div class="flex items-center gap-2 text-[13px] font-medium text-foreground">
+              <MagpieIcon name="lock" :size="13" class="text-accent" />
+              <span>同济统一身份认证</span>
             </div>
             <HButton variant="solid" color="primary" size="sm" @click="auth.openAuthModal()">
               立即登录
             </HButton>
           </div>
 
-          <!-- Centered Clean HeroUI Empty State (Zero Decorative Icon Boxes) -->
+          <!-- Centered Clean Empty State -->
           <div
             v-if="currentMessages.length === 0"
             class="my-auto flex flex-col items-center justify-center py-8 text-center"
@@ -759,20 +752,17 @@ onUnmounted(() => {
             <h2 class="text-[22px] font-semibold tracking-tight text-foreground">
               今天想查点什么？
             </h2>
-            <p class="mt-2 max-w-md text-[13px] text-muted leading-relaxed">
-              实时联动 1系统课表、Canvas 待办、班车时刻与 YourTJ 选课口碑，每条校内结论均附带原文依据。
-            </p>
 
             <div class="mt-6 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
               <button
                 v-for="card in STARTER_CARDS"
                 :key="card.title"
                 type="button"
-                class="group rounded-[20px] bg-surface px-4 py-3.5 text-left transition-all duration-150 hover:bg-surface-hover active:scale-[0.985] cursor-pointer"
+                class="group flex items-center gap-2.5 rounded-[18px] bg-surface px-4 py-3.5 text-left transition-all duration-150 hover:bg-surface-hover active:scale-[0.985] cursor-pointer"
                 @click="sendQuestion(card.prompt)"
               >
-                <p class="text-[13px] font-semibold text-foreground">{{ card.title }}</p>
-                <p class="mt-1 text-[11.5px] text-muted line-clamp-1">{{ card.subtitle }}</p>
+                <MagpieIcon :name="card.icon" :size="15" class="text-muted group-hover:text-foreground" />
+                <span class="text-[13px] font-medium text-foreground">{{ card.title }}</span>
               </button>
             </div>
           </div>

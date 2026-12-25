@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import MagpieIcon, { type MagpieIconName } from "./MagpieIcon.vue";
+
 export interface TabItem {
   readonly id: string;
   readonly label: string;
+  readonly icon?: MagpieIconName | undefined;
   readonly badge?: string | number | undefined;
 }
 
@@ -51,6 +54,7 @@ function selectTab(id: string): void {
       ]"
       @click="selectTab(tab.id)"
     >
+      <MagpieIcon v-if="tab.icon !== undefined" :name="tab.icon" :size="13" />
       <span>{{ tab.label }}</span>
       <span
         v-if="tab.badge !== undefined && tab.badge !== ''"

@@ -7,13 +7,14 @@ import { ROLE_LABELS } from "../types/domain";
 import HBadge, { type BadgeColor } from "./ui/HBadge.vue";
 import HButton from "./ui/HButton.vue";
 import HModal from "./ui/HModal.vue";
-import MagpieIcon from "./ui/MagpieIcon.vue";
+import MagpieIcon, { type MagpieIconName } from "./ui/MagpieIcon.vue";
 
 const auth = useAuthStore();
 const infoNotice = ref<string | null>(null);
 
 interface SiteStatusRow {
   readonly key: "jw" | "canvas" | "card" | "space";
+  readonly icon: MagpieIconName;
   readonly label: string;
   readonly sourceLabel: string;
   readonly state: string;
@@ -36,18 +37,20 @@ const hasBuiltInCliEngine = computed<boolean>(
 const siteStatusRows = computed<readonly SiteStatusRow[]>(() => {
   const sites = auth.authStatus.value?.sites;
   return [
-    { key: "jw", label: "1系统课表", sourceLabel: "1系统教务", state: sites?.jw ?? "unknown" },
+    { key: "jw", icon: "clock", label: "1系统教务", sourceLabel: "1.tongji", state: sites?.jw ?? "unknown" },
     {
       key: "canvas",
-      label: "Canvas 待办",
-      sourceLabel: "Canvas 课程",
+      icon: "rules",
+      label: "Canvas 课程",
+      sourceLabel: "canvas",
       state: sites?.canvas ?? "unknown",
     },
-    { key: "card", label: "一卡通", sourceLabel: "余额同步", state: sites?.card ?? "unknown" },
+    { key: "card", icon: "gauge", label: "一卡通", sourceLabel: "yikatong", state: sites?.card ?? "unknown" },
     {
       key: "space",
-      label: "图书馆空间",
-      sourceLabel: "空间预约",
+      icon: "library",
+      label: "空间预约",
+      sourceLabel: "space",
       state: sites?.space ?? "unknown",
     },
   ];
@@ -132,39 +135,30 @@ async function handleLogout(): Promise<void> {
   <HModal
     :open="auth.authModalOpen.value"
     title="同济统一身份认证"
-    subtitle="一次官方认证即可自动同步全校核心数据，密码与 Cookie 仅保留在本机官方认证配置中。"
     max-width-class="max-w-lg"
     @close="auth.closeAuthModal()"
   >
     <div class="space-y-4 text-foreground">
-      <!-- Primary One-Click Unified SSO Hero -->
-      <div
-        class="rounded-[18px] bg-surface-secondary p-4 space-y-3.5"
-      >
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <p class="text-[14px] font-semibold text-foreground truncate">
-                {{
-                  auth.currentUser.value
-                    ? auth.currentUser.value.displayName
-                    : "一键连接同济校园账号"
-                }}
-              </p>
-              <template v-if="auth.currentUser.value">
-                <HBadge
-                  v-for="role in auth.currentUser.value.roles"
-                  :key="role"
-                  color="primary"
-                  size="sm"
-                >
-                  {{ ROLE_LABELS[role] }}
-                </HBadge>
-              </template>
-            </div>
-            <p class="mt-1 text-[12px] leading-[1.5] text-muted">
-              在官方 iam.tongji.edu.cn 登录一次，自动同步 1系统课表、Canvas 待办、一卡通与图书馆。
+      <div class="rounded-[18px] bg-surface-secondary p-4 space-y-3.5">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+            <p class="text-[14px] font-semibold text-foreground truncate">
+              {{
+                auth.currentUser.value
+                  ? auth.currentUser.value.displayName
+                  : "同济统一身份认证"
+              }}
             </p>
+            <template v-if="auth.currentUser.value">
+              <HBadge
+                v-for="role in auth.currentUser.value.roles"
+                :key="role"
+                color="primary"
+                size="sm"
+              >
+                {{ ROLE_LABELS[role] }}
+              </HBadge>
+            </template>
           </div>
 
           <HButton
@@ -177,7 +171,7 @@ async function handleLogout(): Promise<void> {
             @click="handleProbeRefresh"
           >
             <MagpieIcon name="sync" :size="12" />
-            探测状态
+            探测
           </HButton>
         </div>
 
@@ -307,12 +301,10 @@ async function handleLogout(): Promise<void> {
             :data-testid="`tongji-site-pill-${row.key}`"
             class="flex items-center justify-between gap-2 rounded-2xl bg-surface px-3 py-2.5"
           >
-            <div class="min-w-0">
+            <div class="flex items-center gap-2 min-w-0">
+              <MagpieIcon :name="row.icon" :size="13" class="text-muted" />
               <p class="text-[12px] font-medium text-foreground truncate">
                 {{ row.label }}
-              </p>
-              <p class="text-[10.5px] text-muted truncate">
-                {{ row.sourceLabel }}
               </p>
             </div>
             <HBadge :color="badgeColorForSiteState(row.state)" size="sm" dot>
@@ -381,10 +373,7 @@ async function handleLogout(): Promise<void> {
             class="transition-transform duration-150 group-open:rotate-90"
           />
         </summary>
-        <div class="border-t border-[var(--hud-hairline)] px-3.5 py-3 space-y-2.5">
-          <p class="text-[11.5px] leading-[1.5] text-muted">
-            无校网或暂未登录官方认证时，可使用本地演示账号快速体验课表、Canvas 与 AI 助手。
-          </p>
+        <div class="border-t border-[var(--hud-hairline)] px-3.5 py-3">
           <div class="flex flex-wrap gap-2">
             <HButton
               data-testid="mock-login-student"

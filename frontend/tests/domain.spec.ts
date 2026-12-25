@@ -154,7 +154,7 @@ describe("TurnOutcome exhaustiveness and SPA router", () => {
       await router.push("/portal");
       await router.isReady();
       const wrapper = mount(App, { global: { plugins: [router] } });
-      expect(wrapper.text()).toContain("校园公开信息浏览");
+      expect(wrapper.text()).toContain("1系统教务公告");
 
       await router.push("/chat");
       expect(wrapper.text()).toContain("今天想查点什么？");

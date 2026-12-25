@@ -8,12 +8,6 @@ import {
   readOptionalNumber,
   readRequiredString,
 } from "../api/guards";
-import {
-  type HudSnapshot,
-  type HudVitalRingId,
-  type HudVitalRingItem,
-  fetchHudSnapshot,
-} from "../api/hud";
 import { runEvalBenchmark } from "../api/ops_and_events";
 import {
   type HudHeatmapCell,
@@ -94,24 +88,6 @@ export type HudModuleFilterId =
   | "library"
   | "life"
   | "yourtj";
-
-export type HudServiceHealthId =
-  | "jw"
-  | "canvas"
-  | "library"
-  | "card"
-  | "hybrid_rrf"
-  | "swr_cache";
-
-export interface HudServiceHealthCard {
-  readonly id: HudServiceHealthId;
-  readonly title: string;
-  readonly tag: string;
-  readonly figure: string;
-  readonly detail: string;
-  readonly progressPercent: number;
-  readonly color: string;
-}
 
 export function isHudStatsRange(value: unknown): value is HudStatsRange {
   return value === "today" || value === "7d" || value === "semester" || value === "eval";
@@ -198,217 +174,6 @@ export function upsampleSparklineBars(
       opacity: Number(Math.min(1, opacity).toFixed(2)),
     };
   });
-}
-
-function classifySiteReadiness(rawStatus: string | null): {
-  readonly figure: string;
-  readonly color: string;
-  readonly progress: number;
-  readonly freshness: string;
-} {
-  if (rawStatus === null) {
-    return {
-      figure: "离线缓存",
-      color: "#98989d",
-      progress: 48,
-      freshness: "快照暂不可达 · 使用统计基线",
-    };
-  }
-  const lower = rawStatus.trim().toLowerCase();
-  if (
-    lower === "ready" ||
-    lower === "ok" ||
-    lower === "authenticated" ||
-    lower === "valid" ||
-    lower === "active"
-  ) {
-    return {
-      figure: "已就绪",
-      color: "#3ddc84",
-      progress: 94,
-      freshness: "SSO 会话有效 · 实时只读就绪",
-    };
-  }
-  if (lower.includes("stale") || lower.includes("warn") || lower.includes("partial")) {
-    return {
-      figure: "缓存降级",
-      color: "#ffd23f",
-      progress: 64,
-      freshness: "SWR 陈旧回退 · 后台静默刷新",
-    };
-  }
-  if (lower.includes("login") || lower.includes("auth") || lower.includes("expired")) {
-    return {
-      figure: "待认证",
-      color: "#ffd23f",
-      progress: 38,
-      freshness: "需同济统一认证刷新会话",
-    };
-  }
-  return {
-    figure: "只读待命",
-    color: "#82aaff",
-    progress: 56,
-    freshness: `状态 ${rawStatus} · 本地缓存兜底`,
-  };
-}
-
-function findVitalRing(
-  snapshot: HudSnapshot | null,
-  ringId: HudVitalRingId,
-): HudVitalRingItem | null {
-  if (snapshot === null) {
-    return null;
-  }
-  return snapshot.vitalRings.find((item) => item.id === ringId) ?? null;
-}
-
-function formatShortTime(iso: string | null): string {
-  if (iso === null || iso.length === 0) {
-    return "本地快照";
-  }
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) {
-    return iso.slice(11, 16) || "刚刚";
-  }
-  const hh = String(parsed.getHours()).padStart(2, "0");
-  const mm = String(parsed.getMinutes()).padStart(2, "0");
-  return `${hh}:${mm}`;
-}
-
-export function buildServiceHealthCards(
-  stats: HudStatisticsData,
-  snapshot: HudSnapshot | null,
-): readonly HudServiceHealthCard[] {
-  const jwState = classifySiteReadiness(snapshot?.tongjiIam.sites.jw ?? null);
-  const canvasState = classifySiteReadiness(snapshot?.tongjiIam.sites.canvas ?? null);
-  const spaceState = classifySiteReadiness(snapshot?.tongjiIam.sites.space ?? null);
-  const cardState = classifySiteReadiness(snapshot?.tongjiIam.sites.card ?? null);
-
-  const jwRing = findVitalRing(snapshot, "jw_schedule");
-  const canvasRing = findVitalRing(snapshot, "canvas_homework");
-  const spaceRing = findVitalRing(snapshot, "library_space");
-  const cardRing = findVitalRing(snapshot, "campus_card");
-
-  const hybridMode = stats.evalComparison.modes.find((m) => m.mode === "hybrid");
-  const rawHit = hybridMode?.hitRate ?? 0.96;
-  const hitPct = Math.max(0, Math.min(100, rawHit <= 1 ? rawHit * 100 : rawHit));
-  const p95Text =
-    hybridMode?.p95LatencyMs !== undefined && hybridMode.p95LatencyMs !== null
-      ? `${Math.round(hybridMode.p95LatencyMs)} ms`
-      : "26 ms";
-
-  const readySitesCount =
-    snapshot === null
-      ? null
-      : [
-          snapshot.tongjiIam.sites.jw,
-          snapshot.tongjiIam.sites.canvas,
-          snapshot.tongjiIam.sites.space,
-          snapshot.tongjiIam.sites.card,
-        ].filter((st) => {
-          const s = st.trim().toLowerCase();
-          return s === "ready" || s === "ok" || s === "authenticated" || s === "valid";
-        }).length;
-
-  const checkedTime = formatShortTime(snapshot?.tongjiIam.checkedAt ?? stats.generatedAt);
-
-  return [
-    {
-      id: "jw",
-      title: "1系统教务",
-      tag: "1.tongji",
-      figure: jwRing?.figure ?? jwState.figure,
-      detail:
-        jwRing !== null && jwRing.detail.length > 0
-          ? `${jwRing.detail} · 校验 ${checkedTime}`
-          : `${jwState.freshness} · 第 ${stats.currentWeek} 周`,
-      progressPercent:
-        jwRing?.percent !== null && jwRing?.percent !== undefined
-          ? Math.max(12, Math.min(100, Math.round(jwRing.percent)))
-          : jwState.progress,
-      color: jwState.color,
-    },
-    {
-      id: "canvas",
-      title: "Canvas 课程",
-      tag: "LMS",
-      figure: canvasRing?.figure ?? canvasState.figure,
-      detail:
-        canvasRing !== null && canvasRing.detail.length > 0
-          ? `${canvasRing.detail} · 校验 ${checkedTime}`
-          : `${canvasState.freshness} · 作业提醒同步`,
-      progressPercent:
-        canvasRing?.percent !== null && canvasRing?.percent !== undefined
-          ? Math.max(12, Math.min(100, Math.round(canvasRing.percent)))
-          : canvasState.progress,
-      color: canvasState.color,
-    },
-    {
-      id: "library",
-      title: "图书馆空间",
-      tag: "研习室",
-      figure: spaceRing?.figure ?? spaceState.figure,
-      detail:
-        spaceRing !== null && spaceRing.detail.length > 0
-          ? `${spaceRing.detail} · 校验 ${checkedTime}`
-          : `${spaceState.freshness} · 四平/嘉定馆藏`,
-      progressPercent:
-        spaceRing?.percent !== null && spaceRing?.percent !== undefined
-          ? Math.max(12, Math.min(100, Math.round(spaceRing.percent)))
-          : spaceState.progress,
-      color: spaceState.color,
-    },
-    {
-      id: "card",
-      title: "校园一卡通",
-      tag: "支付",
-      figure: cardRing?.figure ?? cardState.figure,
-      detail:
-        cardRing !== null && cardRing.detail.length > 0
-          ? `${cardRing.detail} · 校验 ${checkedTime}`
-          : `${cardState.freshness} · 余额快照只读`,
-      progressPercent:
-        cardRing?.percent !== null && cardRing?.percent !== undefined
-          ? Math.max(12, Math.min(100, Math.round(cardRing.percent)))
-          : cardState.progress,
-      color: cardState.color,
-    },
-    {
-      id: "hybrid_rrf",
-      title: "Hybrid RRF 内存索引",
-      tag: "P95",
-      figure: p95Text,
-      detail: `命中率 ${hitPct.toFixed(1)}% · ${stats.evalComparison.totalCases} 题基准 · 向量+BM25 常驻`,
-      progressPercent: Math.max(18, Math.round(hitPct)),
-      color: hitPct >= 85 ? "#3ddc84" : "#ffd23f",
-    },
-    {
-      id: "swr_cache",
-      title: "tongji-cli SWR 缓存",
-      tag: "SWR",
-      figure:
-        readySitesCount !== null
-          ? `${readySitesCount}/4 就绪`
-          : "离线兜底",
-      detail:
-        snapshot !== null
-          ? `${snapshot.tongjiIam.cliInstalled ? "CLI 已安装" : "CLI 未检出"} · ${snapshot.tongjiIam.statusLabel} · ${checkedTime}`
-          : `快照离线回退 · 统计生成于 ${checkedTime}`,
-      progressPercent:
-        readySitesCount !== null
-          ? Math.max(20, Math.round(((readySitesCount + 1) / 5) * 100))
-          : 50,
-      color:
-        readySitesCount === null
-          ? "#98989d"
-          : readySitesCount >= 3
-            ? "#0a84ff"
-            : readySitesCount >= 1
-              ? "#ffd23f"
-              : "#98989d",
-    },
-  ];
 }
 
 function readStringField(obj: Record<string, unknown>, key: string): ParseResult<string> {
@@ -895,7 +660,6 @@ const chartMode = ref<HudChartMode>("daily_bars");
 const selectedSourceId = ref<string | null>(null);
 
 const stats = ref<HudStatisticsData | null>(null);
-const liveSnapshot = ref<HudSnapshot | null>(null);
 const loading = ref(false);
 const errorMessage = ref<string | null>(null);
 
@@ -944,13 +708,6 @@ const kpiGridColsClass = computed<string>(() =>
   kpiCards.value.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-5",
 );
 
-const serviceHealthCards = computed<readonly HudServiceHealthCard[]>(() => {
-  if (stats.value === null) {
-    return [];
-  }
-  return buildServiceHealthCards(stats.value, liveSnapshot.value);
-});
-
 function matchSourceForModule(moduleId: HudModuleFilterId): string | null {
   if (moduleId === "all" || stats.value === null) {
     return null;
@@ -973,18 +730,7 @@ function selectModuleFilter(moduleId: HudModuleFilterId): void {
   selectedSourceId.value = matchSourceForModule(moduleId);
 }
 
-async function refreshSnapshotSilently(signal: AbortSignal): Promise<void> {
-  try {
-    const snapResult = await fetchHudSnapshot({ signal });
-    if (!signal.aborted && snapResult.ok) {
-      liveSnapshot.value = snapResult.value;
-    }
-  } catch {
-    // Graceful offline fallback: keep existing snapshot or null without surfacing an error.
-  }
-}
-
-async function loadStatistics(range: HudStatsRange, includeSnapshot = true): Promise<void> {
+async function loadStatistics(range: HudStatsRange): Promise<void> {
   activeController?.abort();
   const controller = new AbortController();
   activeController = controller;
@@ -992,18 +738,11 @@ async function loadStatistics(range: HudStatsRange, includeSnapshot = true): Pro
   loading.value = true;
   errorMessage.value = null;
 
-  const snapshotTask = includeSnapshot
-    ? refreshSnapshotSilently(controller.signal)
-    : Promise.resolve();
-
   try {
-    const [result] = await Promise.all([
-      fetchHudStatistics({
-        range,
-        signal: controller.signal,
-      }),
-      snapshotTask,
-    ]);
+    const result = await fetchHudStatistics({
+      range,
+      signal: controller.signal,
+    });
     if (controller.signal.aborted) {
       return;
     }
@@ -1022,7 +761,7 @@ async function loadStatistics(range: HudStatsRange, includeSnapshot = true): Pro
     errorMessage.value =
       err instanceof Error && err.message.length > 0
         ? `统计数据加载失败：${err.message}`
-        : "统计数据加载失败，请确认本地后端服务正在运行";
+        : "统计数据加载失败";
   } finally {
     if (!controller.signal.aborted) {
       loading.value = false;
@@ -1036,7 +775,7 @@ async function handleRangeChange(range: HudStatsRange): Promise<void> {
   }
   selectedRange.value = range;
   chartMode.value = range === "eval" ? "eval_comparison" : "daily_bars";
-  await loadStatistics(range, false);
+  await loadStatistics(range);
 }
 
 async function handleTriggerEval(): Promise<void> {
@@ -1117,7 +856,7 @@ async function handleTriggerEval(): Promise<void> {
 }
 
 onMounted(() => {
-  void loadStatistics(selectedRange.value, true);
+  void loadStatistics(selectedRange.value);
 });
 
 onUnmounted(() => {
@@ -1191,11 +930,10 @@ onUnmounted(() => {
             data-testid="stats-refresh-btn"
             aria-label="刷新校园统计数据"
             :disabled="loading"
-            class="inline-flex h-[26px] items-center gap-1 rounded-[7px] bg-[var(--hud-card)] px-2.5 text-[12px] font-medium text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)] disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--hud-blue)]"
-            @click="loadStatistics(selectedRange, true)"
+            class="inline-flex h-[26px] items-center gap-1 rounded-[7px] bg-surface px-2.5 text-[12px] font-medium text-muted transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+            @click="loadStatistics(selectedRange)"
           >
             <MagpieIcon name="sync" :size="12" :class="{ 'animate-spin': loading }" />
-            <span>{{ loading ? "刷新中" : "刷新" }}</span>
           </button>
         </div>
       </header>
@@ -1205,7 +943,7 @@ onUnmounted(() => {
         v-if="errorMessage !== null"
         role="alert"
         data-testid="stats-error-banner"
-        class="flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-[#ff453a]/12 px-3.5 py-2.5 text-[12px] text-[#ff6961]"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-danger-soft px-3.5 py-2.5 text-[12px] text-danger-soft-foreground"
       >
         <div class="flex items-center gap-2 min-w-0">
           <MagpieIcon name="warn" :size="14" class="text-danger-soft-foreground" />
@@ -1214,8 +952,8 @@ onUnmounted(() => {
         <button
           type="button"
           data-testid="stats-retry-btn"
-          class="h-[24px] rounded-[6px] px-2.5 text-[11px] font-medium text-[var(--hud-ink)] cursor-pointer hover:bg-[#ff453a]/15"
-          @click="loadStatistics(selectedRange, true)"
+          class="h-[24px] rounded-full px-2.5 text-[11px] font-medium text-foreground cursor-pointer hover:bg-danger-soft-hover"
+          @click="loadStatistics(selectedRange)"
         >
           重试
         </button>
@@ -1233,48 +971,46 @@ onUnmounted(() => {
           <div
             v-for="idx in 5"
             :key="`kpi-skel-${idx}`"
-            class="h-[132px] rounded-[10px] bg-[var(--hud-card)] animate-pulse"
+            class="h-[118px] rounded-[18px] bg-surface animate-pulse"
           />
         </div>
-        <div
-          class="h-[236px] rounded-[10px] bg-[var(--hud-card)] animate-pulse"
-        />
+        <div class="h-[236px] rounded-[18px] bg-surface animate-pulse" />
       </div>
 
       <!-- Main Statistics Dashboard -->
       <template v-if="stats !== null">
         <!-- Top Figures KPI Cards with 48-Bar Micro-Histogram Sparkline -->
         <section
-          aria-label="核心校务指标概览"
-          :class="['grid grid-cols-1 sm:grid-cols-2 gap-2.5', kpiGridColsClass]"
+          aria-label="核心指标"
+          :class="['grid grid-cols-1 sm:grid-cols-2 gap-3', kpiGridColsClass]"
         >
           <article
             v-for="card in kpiCards"
             :key="card.kpi.id"
             data-testid="kpi-card"
             :data-kpi-id="card.kpi.id"
-            class="rounded-[10px] bg-[var(--hud-card)] px-3 py-2.5 flex flex-col justify-between transition-colors"
-            :style="{
-              borderColor: card.focused ? card.stroke : 'var(--hud-border)',
-            }"
+            :class="[
+              'rounded-[18px] px-3.5 py-3 flex flex-col justify-between transition-colors',
+              card.focused ? 'bg-surface-hover' : 'bg-surface',
+            ]"
           >
             <div>
-              <h2 class="text-[11.5px] leading-[15px] font-normal text-[#98989d] truncate">
+              <h2 class="text-[11.5px] leading-[15px] font-normal text-muted truncate">
                 {{ card.kpi.label }}
               </h2>
               <p
                 data-testid="kpi-value"
-                class="mt-0.5 text-[22px] leading-[26px] font-bold tracking-tight text-[var(--hud-ink)] hud-tabular truncate"
+                class="mt-1 text-[22px] leading-[26px] font-bold tracking-tight text-foreground hud-tabular truncate"
               >
                 {{ card.kpi.value }}
               </p>
-              <p class="mt-0.5 text-[11px] leading-[14px] text-[var(--hud-muted)] truncate">
+              <p class="mt-0.5 text-[11px] leading-[14px] text-muted truncate">
                 {{ card.kpi.subtext }}
               </p>
             </div>
 
-            <!-- Crisp 48-Bar Vertical Micro-Histogram Sparkline (height: 22px, 1.5px gaps) -->
-            <div class="mt-1.5">
+            <!-- Crisp 48-Bar Vertical Micro-Histogram Sparkline -->
+            <div class="mt-2">
               <svg
                 data-testid="kpi-sparkline"
                 :viewBox="`0 0 ${SPARKLINE_VIEWBOX_WIDTH} ${SPARKLINE_HEIGHT}`"
@@ -1317,7 +1053,7 @@ onUnmounted(() => {
           :active-module-label="activeModuleLabel"
         />
 
-        <!-- Middle 62% / 38% Split: Thin Daily Bars & 3-Mode Eval + 132px Source Donut -->
+        <!-- Middle Split: Daily Bars / 3-Mode Eval + Source Donut -->
         <HudSourceDonutAndBars
           :daily-bars="stats.dailyBars"
           :eval-comparison="stats.evalComparison"
@@ -1330,85 +1066,6 @@ onUnmounted(() => {
           @select-source="selectedSourceId = $event"
           @trigger-eval="handleTriggerEval"
         />
-
-        <!-- Bottom 6-Card Single-Row "校内系统与检索引擎实时状态" Strip (matching Subscriptions and balances) -->
-        <section
-          data-testid="hud-service-health-strip"
-          aria-label="校内系统与检索引擎实时状态"
-          class="rounded-[10px] bg-[var(--hud-card)] px-3.5 py-2.5"
-        >
-          <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <div class="flex flex-wrap items-baseline gap-2 min-w-0">
-              <h2 class="text-[13px] leading-[17px] font-semibold tracking-tight text-[var(--hud-ink)]">
-                校内系统与检索引擎实时状态
-              </h2>
-              <p class="text-[11px] leading-[14px] text-[var(--hud-dim)] truncate">
-                同济校内核心站点会话、Hybrid RRF 常驻内存索引与 tongji-cli 本地 SWR 缓存鲜活度
-              </p>
-            </div>
-            <span
-              data-testid="service-health-source-tag"
-              class="text-[11px] text-[var(--hud-muted)] hud-tabular shrink-0"
-            >
-              {{ liveSnapshot !== null ? "实时快照已同步" : "离线基线回退" }}
-            </span>
-          </div>
-
-          <div
-            data-testid="service-health-grid"
-            class="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2"
-          >
-            <article
-              v-for="svc in serviceHealthCards"
-              :key="svc.id"
-              data-testid="service-health-card"
-              :data-service-id="svc.id"
-              class="rounded-[8px] bg-[var(--hud-bg)]/45 px-2 py-2 flex flex-col justify-between gap-1.5 min-w-0"
-            >
-              <div class="flex items-baseline justify-between gap-1 min-w-0">
-                <div class="flex items-center gap-1 min-w-0">
-                  <span
-                    class="h-[6px] w-[6px] rounded-full shrink-0"
-                    :style="{ backgroundColor: svc.color }"
-                    aria-hidden="true"
-                  />
-                  <h3
-                    class="text-[11.5px] leading-[15px] font-medium tracking-tight text-[var(--hud-ink)] truncate"
-                    :title="`${svc.title} (${svc.tag})`"
-                  >
-                    {{ svc.title }}
-                  </h3>
-                  <span class="sr-only">{{ svc.tag }}</span>
-                </div>
-                <span class="text-[12px] leading-[15px] font-bold text-[var(--hud-ink)] hud-tabular shrink-0">
-                  {{ svc.figure }}
-                </span>
-              </div>
-
-              <!-- Crisp Semantic Progress / Freshness Bar -->
-              <div
-                class="h-[3px] w-full rounded-full bg-[var(--hud-ring-track)] overflow-hidden"
-                aria-hidden="true"
-              >
-                <div
-                  data-testid="service-health-bar"
-                  class="h-full rounded-full transition-all duration-300"
-                  :style="{
-                    width: `${svc.progressPercent}%`,
-                    backgroundColor: svc.color,
-                  }"
-                />
-              </div>
-
-              <p
-                class="text-[10.5px] leading-[13.5px] text-[var(--hud-dim)] hud-tabular truncate"
-                :title="svc.detail"
-              >
-                {{ svc.detail }}
-              </p>
-            </article>
-          </div>
-        </section>
       </template>
     </div>
   </div>

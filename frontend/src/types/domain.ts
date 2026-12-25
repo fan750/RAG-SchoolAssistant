@@ -369,6 +369,58 @@ export interface CampusNoticeItem {
   readonly url: string | null;
 }
 
+export interface JwNoticeItem {
+  readonly id: string;
+  readonly title: string;
+  readonly publishedAt: string | null;
+  readonly url: string | null;
+}
+
+export interface JwNoticeDetail {
+  readonly id: string;
+  readonly title: string;
+  readonly publishedAt: string | null;
+  readonly url: string | null;
+  readonly body: string;
+  readonly attachments: readonly string[];
+  readonly links: readonly { readonly title: string; readonly url: string }[];
+}
+
+export interface JwSchemeSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly grade: string | null;
+  readonly url: string | null;
+}
+
+export interface JwSchemeTable {
+  readonly columns: readonly string[];
+  readonly rows: readonly Readonly<Record<string, string | null>>[];
+}
+
+export interface JwSchemeSection {
+  readonly title: string;
+  readonly body: string;
+  readonly tables: readonly JwSchemeTable[];
+}
+
+export interface JwSchemeDetail {
+  readonly id: string;
+  readonly name: string;
+  readonly grade: string | null;
+  readonly url: string | null;
+  readonly sections: readonly JwSchemeSection[];
+}
+
+export interface JwExamItem {
+  readonly courseName: string;
+  readonly courseCode: string | null;
+  readonly examTime: string | null;
+  readonly location: string | null;
+  readonly seat: string | null;
+  readonly status: string | null;
+}
+
 export interface ServiceGuideItem {
   readonly title: string;
   readonly category: string | null;

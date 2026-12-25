@@ -186,21 +186,91 @@ describe("TongjiAuthModal & PortalView Cockpit", () => {
     wrapper.unmount();
   });
 
-  it("renders Cockpit omnibar, login_required gate, blurred grades, YourTJ attribution, and BR-09 badge", async () => {
+  it("renders focused 校园百宝箱 with 1系统公告, 培养方案, blurred grades, YourTJ attribution, and BR-09 badge without overlapping main screen", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes("/api/v1/campus-services/overview")) {
+      if (url.includes("/api/v1/campus-services/jw/notices/n-1")) {
         return jsonResponse({
           status: "ok",
           fetched_at: "2026-04-01T09:00:00Z",
-          official_portal_url: "https://1.tongji.edu.cn",
+          official_portal_url: "https://1.tongji.edu.cn/workbench",
           data: {
-            calendar_week: { semester: "2025-2026学年第二学期", week: 8 },
-            library_hours_siping: "08:00 - 22:00",
-            library_hours_jiading: "08:00 - 22:00",
-            clinic_guide: "四平/嘉定校医院门诊 08:00-17:00",
-            shuttle_hint: "嘉定班车下一班 15:00",
+            id: "n-1",
+            item: {
+              id: "n-1",
+              title: "关于2026年春季学期选课退课安排的通知",
+              date: "2026-04-01",
+              body: "请在规定时间内登录1系统完成选退课确认。",
+              links: [],
+              attachments: ["选课时间表.pdf"],
+            },
           },
+          notice: null,
+        });
+      }
+      if (url.includes("/api/v1/campus-services/jw/notices")) {
+        return jsonResponse({
+          status: "ok",
+          fetched_at: "2026-04-01T09:00:00Z",
+          official_portal_url: "https://1.tongji.edu.cn/workbench",
+          data: {
+            items: [
+              {
+                id: "n-1",
+                title: "关于2026年春季学期选课退课安排的通知",
+                date: "2026-04-01",
+                url: "https://1.tongji.edu.cn/myAnnouncement",
+              },
+            ],
+          },
+          notice: null,
+        });
+      }
+      if (url.includes("/api/v1/campus-services/jw/schemes/s-1")) {
+        return jsonResponse({
+          status: "ok",
+          fetched_at: "2026-04-01T09:00:00Z",
+          official_portal_url: "https://1.tongji.edu.cn/workbench",
+          data: {
+            id: "s-1",
+            item: {
+              id: "s-1",
+              名称: "计算机科学与技术培养方案",
+              年级: "2023",
+              章节: [
+                {
+                  标题: "毕业学分要求",
+                  正文: "总学分不少于 160 学分。",
+                  表格: [
+                    {
+                      列: ["模块", "学分"],
+                      行: [{ 模块: "专业必修", 学分: "68" }],
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+          notice: null,
+        });
+      }
+      if (url.includes("/api/v1/campus-services/jw/schemes")) {
+        return jsonResponse({
+          status: "ok",
+          fetched_at: "2026-04-01T09:00:00Z",
+          official_portal_url: "https://1.tongji.edu.cn/workbench",
+          data: {
+            items: [{ id: "s-1", 名称: "计算机科学与技术培养方案", 年级: "2023" }],
+          },
+          notice: null,
+        });
+      }
+      if (url.includes("/api/v1/campus-services/jw/exams")) {
+        return jsonResponse({
+          status: "ok",
+          fetched_at: "2026-04-01T09:00:00Z",
+          official_portal_url: "https://1.tongji.edu.cn/workbench",
+          data: { items: [] },
           notice: null,
         });
       }
@@ -233,14 +303,17 @@ describe("TongjiAuthModal & PortalView Cockpit", () => {
           notice: null,
         });
       }
-      if (url.includes("/api/v1/campus-services/yourtj/courses")) {
+      if (url.includes("/api/v1/campus-services/courses/explore")) {
         return jsonResponse({
           status: "ok",
           fetched_at: "2026-04-01T09:00:00Z",
           official_portal_url: "https://f.yourtj.de",
           notice: "数据源自 YourTJ 学生社区 f.yourtj.de，仅供选课参考",
           data: {
-            items: [{ title: "数据结构", teacher: "李教授", rating: "4.9", review_count: 35 }],
+            query: "数据结构",
+            community_notice: "数据源自 YourTJ 学生社区 f.yourtj.de",
+            courses: [{ id: "c1", title: "数据结构", teacher: "李教授", rating_label: "4.9", review_count: 35 }],
+            pk_sections: [],
           },
         });
       }
@@ -261,14 +334,16 @@ describe("TongjiAuthModal & PortalView Cockpit", () => {
     const wrapper = mount(PortalView, { global: { plugins: [router] } });
     await flushPromises();
 
-    // 1. Focus strip & login_required gate (zero unauthenticated 401 calls on mount)
-    expect(wrapper.text()).toContain("第 8 教学周");
+    // 1. Default 1系统公告 tab renders login_required gate + BR-09 badge & ZERO overlap with /workbench
+    expect(wrapper.text()).toContain("1系统教务公告");
     expect(wrapper.text()).toContain("连接同济统一认证");
+    expect(wrapper.text()).toContain("地点待核实");
+    expect(wrapper.text()).toContain("公告有更新，地点待核实");
     const calledUrls = fetchMock.mock.calls.map((c) => String(c[0]));
     expect(calledUrls.some((u) => u.includes("/api/v1/campus-services/today"))).toBe(false);
     expect(calledUrls.some((u) => u.includes("/api/v1/campus-services/timetable"))).toBe(false);
 
-    // Authenticate session before accessing personal academics tab
+    // Authenticate session -> triggers 1系统公告 fetch and lets us inspect notice detail
     const rawUserId = "00000000-0000-4000-8000-000000000001";
     expect(isUserId(rawUserId)).toBe(true);
     if (isUserId(rawUserId)) {
@@ -288,27 +363,38 @@ describe("TongjiAuthModal & PortalView Cockpit", () => {
         },
         checkedAt: "2026-04-01T09:00:00Z",
       };
+      useAuthStore().authVersion.value += 1;
     }
-
-    // 2. Academics tab: grades blurred by default, unblurred on toggle
-    const academicsTab = wrapper
-      .findAll("button[role='tab']")
-      .find((b) => b.text().includes("学业与成绩"));
-    await academicsTab?.trigger("click");
     await flushPromises();
+
+    expect(wrapper.find("[data-testid='jw-notice-row']").text()).toContain("选课退课安排");
+    await wrapper.find("[data-testid='jw-notice-row'] button").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-testid='jw-notice-detail']").text()).toContain("选课时间表.pdf");
+
+    // 2. 培养方案与成绩 tab: renders schemes + chapters + blurred grades toggle
+    const curriculumTab = wrapper
+      .findAll("button[role='tab']")
+      .find((b) => b.text().includes("培养方案与成绩"));
+    await curriculumTab?.trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find("[data-testid='jw-scheme-btn']").text()).toContain("计算机科学与技术培养方案");
+    await wrapper.find("[data-testid='jw-scheme-btn']").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-testid='jw-scheme-detail']").text()).toContain("专业必修");
 
     const gpaCell = wrapper.find("[data-testid='gpa-value']");
     expect(gpaCell.classes()).toContain("privacy-blur");
     expect(wrapper.find("[data-testid='grade-score-cell']").classes()).toContain("privacy-blur");
-
     await wrapper.find("[data-testid='toggle-grade-privacy']").trigger("click");
     expect(wrapper.find("[data-testid='gpa-value']").classes()).not.toContain("privacy-blur");
 
-    // 3. YourTJ tab: explicit community attribution
-    const yourtjTab = wrapper
+    // 3. 办事与选课 tab: explicit YourTJ community attribution
+    const guidesTab = wrapper
       .findAll("button[role='tab']")
-      .find((b) => b.text().includes("评课与百科"));
-    await yourtjTab?.trigger("click");
+      .find((b) => b.text().includes("办事与选课"));
+    await guidesTab?.trigger("click");
     await flushPromises();
     expect(wrapper.text()).toContain("社区经验 · YourTJ");
 
@@ -317,14 +403,12 @@ describe("TongjiAuthModal & PortalView Cockpit", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("李教授");
 
-    // 4. Announcements tab: BR-09 pending_change badge + ask assistant redirect
-    const annTab = wrapper
+    // 4. Ask assistant redirect from BR-09 public entry on tab 1
+    const noticesTab = wrapper
       .findAll("button[role='tab']")
-      .find((b) => b.text().includes("校内讲座与公告"));
-    await annTab?.trigger("click");
+      .find((b) => b.text().includes("1系统公告"));
+    await noticesTab?.trigger("click");
     await flushPromises();
-    expect(wrapper.text()).toContain("地点待核实");
-    expect(wrapper.text()).toContain("公告有更新，地点待核实");
 
     const askBtn = wrapper.findAll("button").find((b) => b.text().includes("就此公告问助手"));
     await askBtn?.trigger("click");

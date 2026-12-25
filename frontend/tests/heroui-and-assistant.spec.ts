@@ -185,7 +185,7 @@ describe("Markdown AST parser, AssistantProse & IME Enter composition guard", ()
     expect(createConversationCalls).toBe(0);
     chatWrapper.unmount();
 
-    // 2. Docked HudWorkbenchView composer ignores Enter when isComposing === true and jumps to /chat
+    // 2. HudWorkbenchView omits docked AI pane and routes /workbench?q=... cleanly to /chat
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [
@@ -202,22 +202,8 @@ describe("Markdown AST parser, AssistantProse & IME Enter composition guard", ()
     });
     await flushPromises();
 
-    const wbInput = wbWrapper.find("[data-testid='workbench-composer-input']");
-    await wbInput.setValue("ke'biao");
-    wbInput.element.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: "Enter",
-        isComposing: true,
-        bubbles: true,
-        cancelable: true,
-      }),
-    );
-    await flushPromises();
-    expect(createConversationCalls).toBe(0);
-
-    await wbWrapper.find("[data-testid='ai-open-fullscreen-btn']").trigger("click");
-    await flushPromises();
-    expect(router.currentRoute.value.path).toBe("/chat");
+    expect(wbWrapper.find("[data-testid='docked-ai-pane']").exists()).toBe(false);
+    expect(wbWrapper.find("[data-testid='workbench-composer-input']").exists()).toBe(false);
 
     wbWrapper.unmount();
   });

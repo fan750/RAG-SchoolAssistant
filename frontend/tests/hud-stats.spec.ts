@@ -577,7 +577,7 @@ describe("HudSemesterHeatmap component", () => {
 
     // Legend square click filters intensity
     await wrapper.find('[data-testid="intensity-filter-4"]').trigger("click");
-    expect(wrapper.find('[data-testid="heatmap-intensity-bar"]').text()).toContain("/ 126 天");
+    expect(wrapper.find('[data-testid="heatmap-intensity-bar"]').text()).toContain("/ 126");
 
     // Switch to [ 按时段 ] (24 hours x 7 weekdays = 168 slots) and verify exact sum conservation
     const hourly = buildHourlyHeatmapCells(cells);
@@ -818,33 +818,9 @@ describe("HudStatsView full view, 48-bar sparklines, 6-card service strip & admi
     expect(wrapper.find('[data-testid="range-btn-semester"]').text()).toBe("本学期");
     expect(wrapper.find('[data-testid="range-btn-eval"]').text()).toBe("50 题评测");
 
-    // Bottom 6-card service health strip populated from live snapshot
-    const serviceStrip = wrapper.find('[data-testid="hud-service-health-strip"]');
-    expect(serviceStrip.exists()).toBe(true);
-    expect(serviceStrip.text()).toContain("校内系统与检索引擎实时状态");
-    expect(wrapper.find('[data-testid="service-health-source-tag"]').text()).toBe("实时快照已同步");
-
-    const serviceGrid = wrapper.find('[data-testid="service-health-grid"]');
-    expect(serviceGrid.exists()).toBe(true);
-    expect(serviceGrid.classes()).toContain("xl:grid-cols-6");
-
-    const serviceCards = wrapper.findAll('[data-testid="service-health-card"]');
-    expect(serviceCards).toHaveLength(6);
-    expect(wrapper.findAll('[data-testid="service-health-bar"]')).toHaveLength(6);
-
-    const expectedServices = [
-      "1系统教务",
-      "Canvas 课程",
-      "图书馆空间",
-      "校园一卡通",
-      "Hybrid RRF 内存索引",
-      "tongji-cli SWR 缓存",
-    ] as const;
-    for (const title of expectedServices) {
-      expect(serviceStrip.text()).toContain(title);
-    }
-    expect(serviceStrip.text()).toContain("14 节课");
-    expect(serviceStrip.text()).toContain("3/4 就绪");
+    // Bottom service-health strip removed cleanly so /stats focuses strictly on metrics & charts
+    expect(wrapper.find('[data-testid="hud-service-health-strip"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-testid="service-health-card"]')).toHaveLength(0);
 
     // Module filter selection highlights heatmap badge
     await wrapper.find('[data-module-id="rag"]').trigger("click");
@@ -906,8 +882,8 @@ describe("HudStatsView full view, 48-bar sparklines, 6-card service strip & admi
     await flushPromises();
 
     expect(wrapper.find('[data-testid="stats-error-banner"]').exists()).toBe(false);
-    expect(wrapper.findAll('[data-testid="service-health-card"]')).toHaveLength(6);
-    expect(wrapper.find('[data-testid="service-health-source-tag"]').text()).toBe("离线基线回退");
+    expect(wrapper.find('[data-testid="hud-service-health-strip"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-testid="kpi-card"]')).toHaveLength(5);
     expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
 });

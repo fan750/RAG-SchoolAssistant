@@ -42,11 +42,19 @@ _OVERVIEW_SWR_CACHE = SwrMemoCache(
     fresh_ttl_seconds=OVERVIEW_SWR_FRESH_SECONDS,
     stale_ttl_seconds=OVERVIEW_SWR_STALE_SECONDS,
 )
+_JW_TOOLBOX_SWR_CACHE = SwrMemoCache(
+    fresh_ttl_seconds=120.0,
+    stale_ttl_seconds=1200.0,
+)
+_VALID_PUBLIC_NOTICE_SOURCES: frozenset[str] = frozenset(
+    {"all", "jiading", "sports", "graduate", "undergraduate", "library"}
+)
 
 
 def clear_overview_cache() -> None:
-    """Clear the in-memory SWR response cache for `get_campus_overview()`."""
+    """Clear the in-memory SWR response caches for campus overview and toolbox queries."""
     _OVERVIEW_SWR_CACHE.clear()
+    _JW_TOOLBOX_SWR_CACHE.clear()
 
 
 register_cache_reset_hook(clear_overview_cache)
@@ -69,6 +77,13 @@ def _require_non_empty_keyword(keyword: str) -> str:
     cleaned = keyword.strip()
     if not cleaned:
         raise AppError(422, "EMPTY_KEYWORD", "检索关键词不能为空")
+    return cleaned
+
+
+def _require_identifier(raw_id: str, label: str) -> str:
+    cleaned = raw_id.strip()
+    if not cleaned or cleaned.startswith("-"):
+        raise AppError(422, "INVALID_IDENTIFIER", f"{label}编号格式无效")
     return cleaned
 
 
@@ -586,6 +601,175 @@ def search_campus_notices(
     return res.to_envelope(
         OFFICIAL_PORTAL_URLS["notices"],
         data={"keyword": cleaned, "items": items},
+    )
+
+
+def _is_cacheable_envelope(env: CampusServiceEnvelope) -> bool:
+    return env.status in ("ok", "partial")
+
+
+def list_latest_campus_notices(
+    source: str = "all",
+    *,
+    runner: TongjiCliRunner | None = None,
+) -> CampusServiceEnvelope:
+    """List latest official public notices from campus departments (page 1)."""
+    normalized = source.strip().lower() or "all"
+    if normalized not in _VALID_PUBLIC_NOTICE_SOURCES:
+        raise AppError(422, "INVALID_NOTICE_SOURCE", f"不支持的通知来源: {source}")
+    cli = runner or get_runner()
+
+    def _compute() -> CampusServiceEnvelope:
+        res = cli.run(["notices", "list", "--source", normalized, "--page", "1"])
+        items = _extract_items(res.payload, "notices")
+        return res.to_envelope(
+            OFFICIAL_PORTAL_URLS["notices"],
+            data={"source": normalized, "items": items},
+        )
+
+    return _JW_TOOLBOX_SWR_CACHE.get_or_compute(
+        ("public_notices_latest", id(cli), normalized),
+        _compute,
+        active=should_use_response_swr(cli),
+        should_cache=_is_cacheable_envelope,
+    )
+
+
+def get_jw_notices(
+    search: str | None = None,
+    *,
+    runner: TongjiCliRunner | None = None,
+) -> CampusServiceEnvelope:
+    """Fetch personal 1系统教务工作台 notices via `tongji jw notices list --json`."""
+    cleaned = (search or "").strip()
+    cli = runner or get_runner()
+
+    def _compute() -> CampusServiceEnvelope:
+        cmd = ["jw", "notices", "list"]
+        if cleaned:
+            cmd.extend(["--search", cleaned])
+        res = cli.run(cmd)
+        _record_observed_sites(res.payload, res.fetched_at)
+        items = _extract_items(res.payload, "jw")
+        return res.to_envelope(
+            OFFICIAL_PORTAL_URLS["jw"],
+            data={"search": cleaned or None, "items": items},
+        )
+
+    return _JW_TOOLBOX_SWR_CACHE.get_or_compute(
+        ("jw_notices_list", id(cli), cleaned.casefold()),
+        _compute,
+        active=should_use_response_swr(cli),
+        should_cache=_is_cacheable_envelope,
+    )
+
+
+def get_jw_notice_detail(
+    notice_id: str,
+    *,
+    runner: TongjiCliRunner | None = None,
+) -> CampusServiceEnvelope:
+    """Fetch one personal 1系统教务 notice body and attachments via `tongji jw notices show`."""
+    cleaned_id = _require_identifier(notice_id, "教务公告")
+    cli = runner or get_runner()
+
+    def _compute() -> CampusServiceEnvelope:
+        res = cli.run(["jw", "notices", "show", cleaned_id])
+        _record_observed_sites(res.payload, res.fetched_at)
+        items = _extract_items(res.payload, "jw")
+        return res.to_envelope(
+            OFFICIAL_PORTAL_URLS["jw"],
+            data={"id": cleaned_id, "item": items[0] if items else None},
+        )
+
+    return _JW_TOOLBOX_SWR_CACHE.get_or_compute(
+        ("jw_notice_detail", id(cli), cleaned_id),
+        _compute,
+        active=should_use_response_swr(cli),
+        should_cache=_is_cacheable_envelope,
+    )
+
+
+def get_jw_schemes(
+    *,
+    runner: TongjiCliRunner | None = None,
+) -> CampusServiceEnvelope:
+    """Fetch personal 培养方案 directory via `tongji jw schemes list --json`."""
+    cli = runner or get_runner()
+
+    def _compute() -> CampusServiceEnvelope:
+        res = cli.run(["jw", "schemes", "list"])
+        _record_observed_sites(res.payload, res.fetched_at)
+        items = _extract_items(res.payload, "jw")
+        return res.to_envelope(
+            OFFICIAL_PORTAL_URLS["jw"],
+            data={"items": items},
+        )
+
+    return _JW_TOOLBOX_SWR_CACHE.get_or_compute(
+        ("jw_schemes_list", id(cli)),
+        _compute,
+        active=should_use_response_swr(cli),
+        should_cache=_is_cacheable_envelope,
+    )
+
+
+def get_jw_scheme_detail(
+    scheme_id: str,
+    chapter: str | None = None,
+    *,
+    runner: TongjiCliRunner | None = None,
+) -> CampusServiceEnvelope:
+    """Fetch chapters, credit requirements, and tables for one personal 培养方案."""
+    cleaned_id = _require_identifier(scheme_id, "培养方案")
+    cleaned_chapter = (chapter or "").strip()
+    cli = runner or get_runner()
+
+    def _compute() -> CampusServiceEnvelope:
+        cmd = ["jw", "schemes", "show", cleaned_id]
+        if cleaned_chapter:
+            cmd.extend(["--chapter", cleaned_chapter])
+        res = cli.run(cmd)
+        _record_observed_sites(res.payload, res.fetched_at)
+        items = _extract_items(res.payload, "jw")
+        return res.to_envelope(
+            OFFICIAL_PORTAL_URLS["jw"],
+            data={
+                "id": cleaned_id,
+                "chapter": cleaned_chapter or None,
+                "item": items[0] if items else None,
+            },
+        )
+
+    return _JW_TOOLBOX_SWR_CACHE.get_or_compute(
+        ("jw_scheme_detail", id(cli), cleaned_id, cleaned_chapter),
+        _compute,
+        active=should_use_response_swr(cli),
+        should_cache=_is_cacheable_envelope,
+    )
+
+
+def get_jw_exams(
+    *,
+    runner: TongjiCliRunner | None = None,
+) -> CampusServiceEnvelope:
+    """Fetch personal exam schedule via `tongji jw exams --json`."""
+    cli = runner or get_runner()
+
+    def _compute() -> CampusServiceEnvelope:
+        res = cli.run(["jw", "exams"])
+        _record_observed_sites(res.payload, res.fetched_at)
+        items = _extract_items(res.payload, "jw")
+        return res.to_envelope(
+            OFFICIAL_PORTAL_URLS["jw"],
+            data={"items": items},
+        )
+
+    return _JW_TOOLBOX_SWR_CACHE.get_or_compute(
+        ("jw_exams", id(cli)),
+        _compute,
+        active=should_use_response_swr(cli),
+        should_cache=_is_cacheable_envelope,
     )
 
 

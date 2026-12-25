@@ -37,17 +37,10 @@ function formatTime(iso: string): string {
     v-else-if="envelope?.status === 'login_required'"
     class="rounded-2xl bg-surface-secondary p-5 text-center"
   >
-    <h3 class="text-[13.5px] font-semibold text-foreground">
-      {{ emptyTitle ?? "连接同济统一身份认证后查看实时校务数据" }}
+    <h3 class="text-[13px] font-semibold text-foreground">
+      {{ emptyTitle ?? "需同济统一身份认证" }}
     </h3>
-    <p class="mx-auto mt-1 max-w-md text-[12px] leading-[1.55] text-muted">
-      {{
-        envelope.notice ??
-        emptyDescription ??
-        "仅通过本地 tongji-cli 只读拉取您的课表、作业、成绩或一卡通信息，不在服务端持久化个人隐私数据。"
-      }}
-    </p>
-    <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+    <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
       <HButton variant="solid" color="primary" size="sm" @click="auth.openAuthModal()">
         连接同济统一认证
       </HButton>
@@ -57,7 +50,7 @@ function formatTime(iso: string): string {
         rel="noopener noreferrer"
         class="button button--tertiary button--sm !h-7 !rounded-full !px-3 !text-[12px]"
       >
-        <span>{{ portalLabel ?? "打开官方门户" }}</span>
+        <span>{{ portalLabel ?? "官方门户" }}</span>
         <MagpieIcon name="open" :size="12" />
       </a>
     </div>
@@ -116,14 +109,14 @@ function formatTime(iso: string): string {
       v-if="envelope"
       class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-muted"
     >
-      <span>状态：{{ formatCampusStatusLabel(envelope.status) }} · 更新于 {{ formatTime(envelope.fetchedAt) }}</span>
+      <span class="hud-tabular">{{ formatCampusStatusLabel(envelope.status) }} · {{ formatTime(envelope.fetchedAt) }}</span>
       <a
         :href="envelope.officialPortalUrl"
         target="_blank"
         rel="noopener noreferrer"
         class="inline-flex items-center gap-1 text-muted hover:text-accent-soft-foreground"
       >
-        <span>前往官方原始页面核对</span>
+        <span>官方页面</span>
         <MagpieIcon name="open" :size="11" />
       </a>
     </div>

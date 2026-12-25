@@ -464,7 +464,7 @@ describe("CourseDecisionExplorer", () => {
 
     const wrapper = mount(CourseDecisionExplorer);
     expect(wrapper.find("[data-testid='yourtj-community-notice']").text()).toContain(
-      "YourTJ 学生社区提示",
+      "YourTJ",
     );
 
     const dsChip = wrapper
@@ -480,7 +480,7 @@ describe("CourseDecisionExplorer", () => {
     );
     expect(wrapper.text()).toContain("刘教授");
     expect(wrapper.text()).toContain("4.8 分");
-    expect(wrapper.text()).toContain("64 条评价");
+    expect(wrapper.text()).toContain("64 评");
     expect(wrapper.findAll("[data-testid='pk-section-chip']").length).toBe(1);
 
     await wrapper.find("[data-testid='ask-course-advice-btn']").trigger("click");

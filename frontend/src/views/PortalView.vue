@@ -4,23 +4,23 @@ import { useRouter } from "vue-router";
 
 import {
   fetchCampusAcademics,
-  fetchCampusAssignments,
-  fetchCampusCard,
   fetchCampusOverview,
-  fetchCampusTimetable,
-  fetchCampusToday,
+  fetchJwExams,
+  fetchJwNoticeDetail,
+  fetchJwNotices,
+  fetchJwSchemeDetail,
+  fetchJwSchemes,
+  fetchLatestCampusNotices,
   fetchLibrarySeats,
   searchCampusNotices,
   searchLibraryBooks,
   searchServiceGuides,
-  searchYourTjCourses,
   searchYourTjWiki,
 } from "../api/campus";
 import { fetchPublicEntries } from "../api/client";
 import CampusStateGate from "../components/CampusStateGate.vue";
 import CampusLifeQuickCards from "../components/cockpit/CampusLifeQuickCards.vue";
 import CourseDecisionExplorer from "../components/cockpit/CourseDecisionExplorer.vue";
-import WeeklyTimetableGrid from "../components/cockpit/WeeklyTimetableGrid.vue";
 import HBadge from "../components/ui/HBadge.vue";
 import HButton from "../components/ui/HButton.vue";
 import HCard from "../components/ui/HCard.vue";
@@ -32,12 +32,14 @@ import { useAuthStore } from "../composables/useAuthStore";
 import { useCommandPalette } from "../composables/useCommandPalette";
 import {
   type AcademicsData,
-  type AssignmentItem,
-  type CampusCardData,
   type CampusNoticeItem,
   type CampusOverviewData,
   type CampusServiceEnvelope,
-  type CourseSlotItem,
+  type JwExamItem,
+  type JwNoticeDetail,
+  type JwNoticeItem,
+  type JwSchemeDetail,
+  type JwSchemeSummary,
   type LibraryBookItem,
   type LibrarySeatsData,
   type PublicEntryView,
@@ -45,9 +47,6 @@ import {
   SCENE_LABELS,
   type SceneCode,
   type ServiceGuideItem,
-  type TimetableData,
-  type TodayAgendaData,
-  type YourTjCourseItem,
   type YourTjWikiItem,
 } from "../types/domain";
 
@@ -56,19 +55,15 @@ const auth = useAuthStore();
 const palette = useCommandPalette();
 const controller = new AbortController();
 
-function handleQuickAsk(question: string, contextLabel: string): void {
-  palette.openQuickAsk(question, contextLabel);
+function makeLoginRequiredEnvelope<T>(portalUrl: string): CampusServiceEnvelope<T> {
+  return {
+    status: "login_required",
+    fetchedAt: new Date().toISOString(),
+    officialPortalUrl: portalUrl,
+    data: null,
+    notice: "完成同济统一身份认证后可查看",
+  };
 }
-
-// Hero Omnibar
-const omnibarQuery = ref("");
-const omnibarSuggestions = [
-  "这周是第几教学周？图书馆几点关门？",
-  "周五学术讲座的最新时间和地点是什么？",
-  "帮我看看本周课表和近期 Canvas 作业",
-  "四平到嘉定校车下一班几点？",
-  "YourTJ 上有哪些高分通识课推荐？",
-] as const;
 
 function jumpToAssistant(question: string): void {
   const trimmed = question.trim();
@@ -79,186 +74,122 @@ function jumpToAssistant(question: string): void {
   void router.push({ path: "/chat", query: { q: trimmed } });
 }
 
-// Active Tab
-const activeTab = ref("schedule");
+function handleQuickAsk(question: string, contextLabel: string): void {
+  palette.openQuickAsk(question, contextLabel);
+}
 
-// 1. Overview (fast browserless)
-const overviewEnvelope = ref<CampusServiceEnvelope<CampusOverviewData> | null>(null);
-const overviewLoading = ref(false);
+// Active Tab (zero overlap with /workbench)
+type ToolboxTabId = "notices" | "curriculum" | "life" | "library" | "guides";
+const activeTab = ref<ToolboxTabId>("notices");
 
-// 2. Public verified entries (DES-04)
+// 1. 1系统教务公告 + 公开讲座与部门通知 (Tab 1: notices)
+const jwNoticesEnvelope = ref<CampusServiceEnvelope<readonly JwNoticeItem[]> | null>(
+  makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench"),
+);
+const jwNoticesLoading = ref(false);
+const jwNoticeSearch = ref("");
+const jwNoticesLoaded = ref(false);
+
+const expandedNoticeId = ref<string | null>(null);
+const noticeDetailCache = ref<Record<string, JwNoticeDetail>>({});
+const noticeDetailLoadingId = ref<string | null>(null);
+const noticeDetailError = ref<string | null>(null);
+
 const publicEntries = ref<readonly PublicEntryView[]>([]);
 const publicEntriesLoading = ref(false);
 const publicEntriesError = ref<string | null>(null);
 const selectedScene = ref<SceneCode | "all">("all");
 
-function makeLoginRequiredEnvelope<T>(portalUrl: string): CampusServiceEnvelope<T> {
-  return {
-    status: "login_required",
-    fetchedAt: new Date().toISOString(),
-    officialPortalUrl: portalUrl,
-    data: null,
-    notice: "请先完成同济统一身份认证后查看个人校务数据。",
-  };
-}
+const noticeKeyword = ref("");
+const publicNoticeSource = ref<string>("all");
+const publicNoticesEnvelope = ref<CampusServiceEnvelope<readonly CampusNoticeItem[]> | null>(null);
+const publicNoticesLoading = ref(false);
 
-// 3. Today & Timetable & Assignments (Tab 1)
-const todayEnvelope = ref<CampusServiceEnvelope<TodayAgendaData> | null>(
+const PUBLIC_NOTICE_SOURCES = [
+  { id: "all", label: "全部" },
+  { id: "undergraduate", label: "本科生院" },
+  { id: "graduate", label: "研究生院" },
+  { id: "jiading", label: "嘉定" },
+  { id: "library", label: "图书馆" },
+  { id: "sports", label: "体育部" },
+] as const;
+
+// 2. 培养方案 + 考试 + 成绩学分 (Tab 2: curriculum)
+const schemesEnvelope = ref<CampusServiceEnvelope<readonly JwSchemeSummary[]> | null>(
   makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench"),
 );
-const todayLoading = ref(false);
-const todayError = ref<string | null>(null);
+const schemesLoading = ref(false);
+const schemesLoaded = ref(false);
+const selectedSchemeId = ref<string | null>(null);
+const schemeDetailCache = ref<Record<string, JwSchemeDetail>>({});
+const schemeDetailLoading = ref(false);
+const schemeDetailError = ref<string | null>(null);
+const activeChapterIndex = ref(0);
 
-const timetableWeek = ref<"this" | "next">("this");
-const timetableEnvelope = ref<CampusServiceEnvelope<TimetableData> | null>(
+const examsEnvelope = ref<CampusServiceEnvelope<readonly JwExamItem[]> | null>(
   makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench"),
 );
-const timetableLoading = ref(false);
-const timetableError = ref<string | null>(null);
+const examsLoading = ref(false);
 
-const assignmentScope = ref<"upcoming" | "overdue">("upcoming");
-const assignmentsEnvelope = ref<CampusServiceEnvelope<readonly AssignmentItem[]> | null>(
-  makeLoginRequiredEnvelope("https://canvas.tongji.edu.cn/courses"),
-);
-const assignmentsLoading = ref(false);
-const assignmentsError = ref<string | null>(null);
-
-// 4. Academics & Privacy Mask (Tab 2)
 const academicsEnvelope = ref<CampusServiceEnvelope<AcademicsData> | null>(
   makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench"),
 );
 const academicsLoading = ref(false);
 const academicsError = ref<string | null>(null);
-const academicsLoaded = ref(false);
 const gradesMasked = ref(true);
 
-// 5. Library & Campus Life (Tab 3)
+// 3. 图书馆 + 校园生活概览 (Tab 3: life, Tab 4: library)
+const overviewEnvelope = ref<CampusServiceEnvelope<CampusOverviewData> | null>(null);
+const overviewLoaded = ref(false);
+
 const librarySeatsEnvelope = ref<CampusServiceEnvelope<LibrarySeatsData> | null>(
   makeLoginRequiredEnvelope("https://space.tongji.edu.cn/"),
 );
 const librarySeatsLoading = ref(false);
-const librarySeatsError = ref<string | null>(null);
 const librarySeatsLoaded = ref(false);
-
-const cardEnvelope = ref<CampusServiceEnvelope<CampusCardData> | null>(
-  makeLoginRequiredEnvelope("https://yikatong.tongji.edu.cn/"),
-);
-const cardLoading = ref(false);
-const cardError = ref<string | null>(null);
 
 const bookKeyword = ref("");
 const bookResultsEnvelope = ref<CampusServiceEnvelope<readonly LibraryBookItem[]> | null>(null);
 const bookSearchLoading = ref(false);
 const bookSearchError = ref<string | null>(null);
 
+// 4. 一网通办 + YourTJ 百科 (Tab 5: guides)
 const guideKeyword = ref("");
 const guideResultsEnvelope = ref<CampusServiceEnvelope<readonly ServiceGuideItem[]> | null>(null);
 const guideSearchLoading = ref(false);
-
-const noticeKeyword = ref("");
-const noticeResultsEnvelope = ref<CampusServiceEnvelope<readonly CampusNoticeItem[]> | null>(null);
-const noticeSearchLoading = ref(false);
-
-// 6. YourTJ Courses & Wiki (Tab 4)
-const yourtjCourseKeyword = ref("");
-const yourtjCoursesEnvelope = ref<CampusServiceEnvelope<readonly YourTjCourseItem[]> | null>(null);
-const yourtjCoursesLoading = ref(false);
-const yourtjCoursesError = ref<string | null>(null);
+const QUICK_GUIDES = ["成绩单", "在读证明", "请假", "补办校园卡"] as const;
 
 const yourtjWikiKeyword = ref("");
 const yourtjWikiEnvelope = ref<CampusServiceEnvelope<readonly YourTjWikiItem[]> | null>(null);
 const yourtjWikiLoading = ref(false);
 const yourtjWikiError = ref<string | null>(null);
-
-// Derived metrics for Today Focus Strip
-const calendarLabel = computed(
-  () => overviewEnvelope.value?.data?.calendarWeek.label ?? "2025-2026 学年 · 校历待同步",
-);
-
-const todayCourseCount = computed(() => todayEnvelope.value?.data?.coursesToday.length ?? 0);
-const upcomingAssignmentCount = computed(
-  () =>
-    assignmentsEnvelope.value?.data?.length ??
-    todayEnvelope.value?.data?.assignmentsDueToday.length ??
-    0,
-);
-
-const cardBalanceSummary = computed(() => {
-  if (cardEnvelope.value?.status === "login_required") return "未认证";
-  const bal = cardEnvelope.value?.data?.balance;
-  if (bal !== null && bal !== undefined && bal.length > 0) {
-    return bal.includes("元") || bal.includes("¥") ? bal : `¥ ${bal}`;
-  }
-  return "待查询";
-});
-
-const shuttleHintText = computed(
-  () => overviewEnvelope.value?.data?.shuttleHint ?? "四平 ↔ 嘉定班车与地铁短驳",
-);
-
-const publishedEntryCount = computed(
-  () => publicEntries.value.filter((item) => item.kind === "published").length,
-);
-const pendingChangeEntryCount = computed(
-  () => publicEntries.value.filter((item) => item.kind === "pending_change").length,
-);
+const QUICK_WIKI_TOPICS = ["选课", "转专业", "四平", "嘉定"] as const;
 
 const tabs = computed<readonly TabItem[]>(() => [
-  { id: "schedule", label: "日程与课表", badge: todayCourseCount.value || undefined },
-  { id: "academics", label: "学业与成绩" },
-  { id: "life", label: "图书馆与生活" },
-  { id: "yourtj", label: "评课与百科" },
   {
-    id: "announcements",
-    label: "校内讲座与公告",
-    badge: publicEntries.value.length || undefined,
+    id: "notices",
+    label: "1系统公告",
+    icon: "network",
+    badge: (jwNoticesEnvelope.value?.data?.length ?? 0) || undefined,
   },
+  { id: "curriculum", label: "培养方案与成绩", icon: "rules" },
+  { id: "life", label: "班车·教室·场馆", icon: "discover" },
+  { id: "library", label: "图书馆", icon: "library" },
+  { id: "guides", label: "办事与选课", icon: "context" },
 ]);
 
-const weekdayColumns = [
-  { day: 1, label: "周一" },
-  { day: 2, label: "周二" },
-  { day: 3, label: "周三" },
-  { day: 4, label: "周四" },
-  { day: 5, label: "周五" },
-  { day: 6, label: "周六" },
-  { day: 7, label: "周日" },
-] as const;
+const activeSchemeDetail = computed<JwSchemeDetail | null>(() => {
+  if (selectedSchemeId.value === null) return null;
+  return schemeDetailCache.value[selectedSchemeId.value] ?? null;
+});
 
-const coursesByWeekday = computed(() => {
-  const courses = timetableEnvelope.value?.data?.courses ?? [];
-  const grouped = new Map<number, CourseSlotItem[]>();
-  for (const col of weekdayColumns) {
-    grouped.set(col.day, []);
-  }
-  for (const item of courses) {
-    const day = item.weekday ?? 1;
-    const bucket = grouped.get(day);
-    if (bucket !== undefined) {
-      bucket.push(item);
-    }
-  }
-  return grouped;
+const activeSchemeChapter = computed(() => {
+  const detail = activeSchemeDetail.value;
+  if (detail === null || detail.sections.length === 0) return null;
+  return detail.sections[activeChapterIndex.value] ?? detail.sections[0] ?? null;
 });
 
 // Loaders
-async function loadOverview(): Promise<void> {
-  overviewLoading.value = true;
-  try {
-    const res = await fetchCampusOverview({ signal: controller.signal });
-    if (res.ok) {
-      overviewEnvelope.value = res.value;
-      if (res.value.data !== null) {
-        auth.setSemesterWeekPill(res.value.data.calendarWeek.label);
-      }
-    }
-  } catch {
-    // Offline gracefully handled.
-  } finally {
-    overviewLoading.value = false;
-  }
-}
-
 async function loadPublicEntries(): Promise<void> {
   publicEntriesLoading.value = true;
   publicEntriesError.value = null;
@@ -274,116 +205,196 @@ async function loadPublicEntries(): Promise<void> {
     }
   } catch {
     if (!controller.signal.aborted) {
-      publicEntriesError.value = "暂未连接后端服务，无法拉取公开讲座与公告。";
+      publicEntriesError.value = "公告加载失败";
     }
   } finally {
     publicEntriesLoading.value = false;
   }
 }
 
-async function loadToday(): Promise<void> {
-  todayLoading.value = true;
-  todayError.value = null;
+async function loadJwNotices(): Promise<void> {
+  if (!auth.isAuthenticated.value) {
+    jwNoticesEnvelope.value = makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench");
+    return;
+  }
+  jwNoticesLoading.value = true;
+  jwNoticesLoaded.value = true;
   try {
-    const res = await fetchCampusToday({ signal: controller.signal });
+    const res = await fetchJwNotices(jwNoticeSearch.value, { signal: controller.signal });
     if (res.ok) {
-      todayEnvelope.value = res.value;
-    } else {
-      todayError.value = res.reason;
+      jwNoticesEnvelope.value = res.value;
     }
   } catch {
-    if (!controller.signal.aborted) todayError.value = "暂未连接后端服务";
+    // Keep graceful state.
   } finally {
-    todayLoading.value = false;
+    jwNoticesLoading.value = false;
   }
 }
 
-async function loadTimetable(week: "this" | "next" = timetableWeek.value): Promise<void> {
-  timetableWeek.value = week;
-  timetableLoading.value = true;
-  timetableError.value = null;
+async function toggleJwNoticeDetail(item: JwNoticeItem): Promise<void> {
+  if (expandedNoticeId.value === item.id) {
+    expandedNoticeId.value = null;
+    return;
+  }
+  expandedNoticeId.value = item.id;
+  noticeDetailError.value = null;
+  if (noticeDetailCache.value[item.id] !== undefined) {
+    return;
+  }
+  noticeDetailLoadingId.value = item.id;
   try {
-    const res = await fetchCampusTimetable(week, { signal: controller.signal });
-    if (res.ok) {
-      timetableEnvelope.value = res.value;
+    const res = await fetchJwNoticeDetail(item.id, { signal: controller.signal });
+    if (res.ok && res.value.data !== null) {
+      noticeDetailCache.value = {
+        ...noticeDetailCache.value,
+        [item.id]: res.value.data,
+      };
     } else {
-      timetableError.value = res.reason;
+      noticeDetailError.value = res.ok ? (res.value.notice ?? "未能读取公告正文") : res.reason;
     }
   } catch {
-    if (!controller.signal.aborted) timetableError.value = "暂未连接后端服务";
+    if (!controller.signal.aborted) {
+      noticeDetailError.value = "公告正文读取失败";
+    }
   } finally {
-    timetableLoading.value = false;
+    if (noticeDetailLoadingId.value === item.id) {
+      noticeDetailLoadingId.value = null;
+    }
   }
 }
 
-async function loadAssignments(scope: "upcoming" | "overdue" = assignmentScope.value): Promise<void> {
-  assignmentScope.value = scope;
-  assignmentsLoading.value = true;
-  assignmentsError.value = null;
+async function handlePublicNoticeSearch(): Promise<void> {
+  const kw = noticeKeyword.value.trim();
+  publicNoticesLoading.value = true;
   try {
-    const res = await fetchCampusAssignments(scope, { signal: controller.signal });
+    const res =
+      kw.length > 0
+        ? await searchCampusNotices(kw, { signal: controller.signal })
+        : await fetchLatestCampusNotices(publicNoticeSource.value, { signal: controller.signal });
     if (res.ok) {
-      assignmentsEnvelope.value = res.value;
-    } else {
-      assignmentsError.value = res.reason;
+      publicNoticesEnvelope.value = res.value;
     }
   } catch {
-    if (!controller.signal.aborted) assignmentsError.value = "暂未连接后端服务";
+    // Keep graceful state.
   } finally {
-    assignmentsLoading.value = false;
+    publicNoticesLoading.value = false;
   }
 }
 
-async function loadAcademics(): Promise<void> {
+async function handleSelectPublicNoticeSource(source: string): Promise<void> {
+  publicNoticeSource.value = source;
+  noticeKeyword.value = "";
+  await handlePublicNoticeSearch();
+}
+
+async function loadCurriculumTab(): Promise<void> {
+  if (!auth.isAuthenticated.value) {
+    schemesEnvelope.value = makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench");
+    academicsEnvelope.value = makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench");
+    examsEnvelope.value = makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench");
+    return;
+  }
+  schemesLoaded.value = true;
+  schemesLoading.value = true;
   academicsLoading.value = true;
+  examsLoading.value = true;
   academicsError.value = null;
-  academicsLoaded.value = true;
+  await Promise.allSettled([
+    fetchJwSchemes({ signal: controller.signal })
+      .then((res) => {
+        if (res.ok) {
+          schemesEnvelope.value = res.value;
+          const first = res.value.data?.[0];
+          if (first !== undefined && selectedSchemeId.value === null) {
+            selectedSchemeId.value = first.id;
+          }
+        }
+      })
+      .finally(() => {
+        schemesLoading.value = false;
+      }),
+    fetchCampusAcademics({ signal: controller.signal })
+      .then((res) => {
+        if (res.ok) {
+          academicsEnvelope.value = res.value;
+        } else {
+          academicsError.value = res.reason;
+        }
+      })
+      .finally(() => {
+        academicsLoading.value = false;
+      }),
+    fetchJwExams({ signal: controller.signal })
+      .then((res) => {
+        if (res.ok) {
+          examsEnvelope.value = res.value;
+        }
+      })
+      .finally(() => {
+        examsLoading.value = false;
+      }),
+  ]);
+}
+
+async function loadSchemeDetail(schemeId: string): Promise<void> {
+  selectedSchemeId.value = schemeId;
+  activeChapterIndex.value = 0;
+  schemeDetailError.value = null;
+  if (schemeDetailCache.value[schemeId] !== undefined) {
+    return;
+  }
+  schemeDetailLoading.value = true;
   try {
-    const res = await fetchCampusAcademics({ signal: controller.signal });
-    if (res.ok) {
-      academicsEnvelope.value = res.value;
+    const res = await fetchJwSchemeDetail(schemeId, undefined, { signal: controller.signal });
+    if (res.ok && res.value.data !== null) {
+      schemeDetailCache.value = {
+        ...schemeDetailCache.value,
+        [schemeId]: res.value.data,
+      };
     } else {
-      academicsError.value = res.reason;
+      schemeDetailError.value = res.ok ? (res.value.notice ?? "未能读取培养方案详情") : res.reason;
     }
   } catch {
-    if (!controller.signal.aborted) academicsError.value = "暂未连接后端服务";
+    if (!controller.signal.aborted) {
+      schemeDetailError.value = "培养方案详情加载失败";
+    }
   } finally {
-    academicsLoading.value = false;
+    schemeDetailLoading.value = false;
+  }
+}
+
+async function loadOverviewIfNeeded(): Promise<void> {
+  if (overviewLoaded.value) return;
+  overviewLoaded.value = true;
+  try {
+    const res = await fetchCampusOverview({ signal: controller.signal });
+    if (res.ok) {
+      overviewEnvelope.value = res.value;
+      if (res.value.data !== null) {
+        auth.setSemesterWeekPill(res.value.data.calendarWeek.label);
+      }
+    }
+  } catch {
+    // Offline fallback handled quietly.
   }
 }
 
 async function loadLibrarySeats(): Promise<void> {
+  if (!auth.isAuthenticated.value) {
+    librarySeatsEnvelope.value = makeLoginRequiredEnvelope("https://space.tongji.edu.cn/");
+    return;
+  }
   librarySeatsLoading.value = true;
-  librarySeatsError.value = null;
   librarySeatsLoaded.value = true;
   try {
     const res = await fetchLibrarySeats({ signal: controller.signal });
     if (res.ok) {
       librarySeatsEnvelope.value = res.value;
-    } else {
-      librarySeatsError.value = res.reason;
     }
   } catch {
-    if (!controller.signal.aborted) librarySeatsError.value = "暂未连接后端服务";
+    // Keep graceful state.
   } finally {
     librarySeatsLoading.value = false;
-  }
-}
-
-async function loadCard(): Promise<void> {
-  cardLoading.value = true;
-  cardError.value = null;
-  try {
-    const res = await fetchCampusCard({ signal: controller.signal });
-    if (res.ok) {
-      cardEnvelope.value = res.value;
-    } else {
-      cardError.value = res.reason;
-    }
-  } catch {
-    if (!controller.signal.aborted) cardError.value = "暂未连接后端服务";
-  } finally {
-    cardLoading.value = false;
   }
 }
 
@@ -400,13 +411,18 @@ async function handleBookSearch(): Promise<void> {
       bookSearchError.value = res.reason;
     }
   } catch {
-    if (!controller.signal.aborted) bookSearchError.value = "馆藏检索失败";
+    if (!controller.signal.aborted) {
+      bookSearchError.value = "馆藏检索失败";
+    }
   } finally {
     bookSearchLoading.value = false;
   }
 }
 
-async function handleGuideSearch(): Promise<void> {
+async function handleGuideSearch(preset?: string): Promise<void> {
+  if (preset !== undefined) {
+    guideKeyword.value = preset;
+  }
   const kw = guideKeyword.value.trim();
   if (kw.length === 0) return;
   guideSearchLoading.value = true;
@@ -419,44 +435,6 @@ async function handleGuideSearch(): Promise<void> {
     // Keep graceful state.
   } finally {
     guideSearchLoading.value = false;
-  }
-}
-
-async function handleNoticeSearch(): Promise<void> {
-  const kw = noticeKeyword.value.trim();
-  if (kw.length === 0) return;
-  noticeSearchLoading.value = true;
-  try {
-    const res = await searchCampusNotices(kw, { signal: controller.signal });
-    if (res.ok) {
-      noticeResultsEnvelope.value = res.value;
-    }
-  } catch {
-    // Keep graceful state.
-  } finally {
-    noticeSearchLoading.value = false;
-  }
-}
-
-async function handleYourTjCourseSearch(preset?: string): Promise<void> {
-  if (preset !== undefined) {
-    yourtjCourseKeyword.value = preset;
-  }
-  const kw = yourtjCourseKeyword.value.trim();
-  if (kw.length === 0) return;
-  yourtjCoursesLoading.value = true;
-  yourtjCoursesError.value = null;
-  try {
-    const res = await searchYourTjCourses(kw, { signal: controller.signal });
-    if (res.ok) {
-      yourtjCoursesEnvelope.value = res.value;
-    } else {
-      yourtjCoursesError.value = res.reason;
-    }
-  } catch {
-    if (!controller.signal.aborted) yourtjCoursesError.value = "YourTJ 课程检索失败";
-  } finally {
-    yourtjCoursesLoading.value = false;
   }
 }
 
@@ -476,18 +454,22 @@ async function handleYourTjWikiSearch(preset?: string): Promise<void> {
       yourtjWikiError.value = res.reason;
     }
   } catch {
-    if (!controller.signal.aborted) yourtjWikiError.value = "YourTJ 百科检索失败";
+    if (!controller.signal.aborted) {
+      yourtjWikiError.value = "百科检索失败";
+    }
   } finally {
     yourtjWikiLoading.value = false;
   }
 }
 
 watch(activeTab, (tab) => {
-  if (!auth.isAuthenticated.value) return;
-  if (tab === "academics" && !academicsLoaded.value) {
-    void loadAcademics();
+  if (tab === "curriculum" && !schemesLoaded.value) {
+    void loadCurriculumTab();
   }
-  if (tab === "life" && !librarySeatsLoaded.value) {
+  if (tab === "life" || tab === "library") {
+    void loadOverviewIfNeeded();
+  }
+  if (tab === "library" && auth.isAuthenticated.value && !librarySeatsLoaded.value) {
     void loadLibrarySeats();
   }
 });
@@ -500,38 +482,31 @@ watch(
   () => auth.authVersion.value,
   () => {
     if (!auth.isAuthenticated.value) {
-      todayEnvelope.value = makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench");
-      timetableEnvelope.value = makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench");
-      assignmentsEnvelope.value = makeLoginRequiredEnvelope("https://canvas.tongji.edu.cn/courses");
+      jwNoticesEnvelope.value = makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench");
+      schemesEnvelope.value = makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench");
+      examsEnvelope.value = makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench");
       academicsEnvelope.value = makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench");
       librarySeatsEnvelope.value = makeLoginRequiredEnvelope("https://space.tongji.edu.cn/");
-      cardEnvelope.value = makeLoginRequiredEnvelope("https://yikatong.tongji.edu.cn/");
-      academicsLoaded.value = false;
+      jwNoticesLoaded.value = false;
+      schemesLoaded.value = false;
       librarySeatsLoaded.value = false;
       return;
     }
-    void Promise.allSettled([
-      loadToday(),
-      loadTimetable(timetableWeek.value),
-      loadAssignments(assignmentScope.value),
-      loadCard(),
-      academicsLoaded.value ? loadAcademics() : Promise.resolve(),
-      librarySeatsLoaded.value ? loadLibrarySeats() : Promise.resolve(),
-    ]);
+    if (activeTab.value === "notices") {
+      void loadJwNotices();
+    } else if (activeTab.value === "curriculum") {
+      void loadCurriculumTab();
+    } else if (activeTab.value === "library") {
+      void loadLibrarySeats();
+    }
   },
 );
 
 onMounted(() => {
-  const initialTasks: Array<Promise<unknown>> = [loadOverview(), loadPublicEntries()];
+  void loadPublicEntries();
   if (auth.isAuthenticated.value) {
-    initialTasks.push(
-      loadToday(),
-      loadTimetable("this"),
-      loadAssignments("upcoming"),
-      loadCard(),
-    );
+    void loadJwNotices();
   }
-  void Promise.allSettled(initialTasks);
 });
 
 onUnmounted(() => {
@@ -540,506 +515,715 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="space-y-6 text-[var(--hud-ink)]">
-    <!-- Hero Top Omnibar -->
-    <HCard tone="tinted" class="relative overflow-hidden">
-      <div class="flex flex-col gap-4">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p class="text-[11.5px] font-medium text-[var(--hud-blue)]">
-              校园公开信息浏览 · 个人实时校务工作台
-            </p>
-            <h1 class="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--hud-ink)]">
-              今天想查哪项同济校务或公告？
-            </h1>
-            <p class="mt-1 text-[13px] text-[var(--hud-dim)]">
-              整合官方已审核公告与只读 tongji-cli 实时数据，信息带原文核对且严守改址待核实规范。
-            </p>
-          </div>
-          <HBadge color="success" dot>只读安全接入</HBadge>
-        </div>
-
-        <form
-          class="flex flex-col gap-2 sm:flex-row"
-          @submit.prevent="jumpToAssistant(omnibarQuery)"
-        >
-          <div class="relative flex-1">
-            <MagpieIcon
-              name="search"
-              :size="14"
-              class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
-            />
-            <input
-              v-model="omnibarQuery"
-              type="text"
-              placeholder="向同济 AI 助手提问（支持课表、作业、校车、讲座、评课）..."
-              class="h-11 w-full rounded-full bg-surface-secondary pl-10 pr-4 text-[13.5px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/35"
-            />
-          </div>
-          <HButton type="submit" variant="solid" color="primary" size="lg" class="shrink-0">
-            立即问助手
-          </HButton>
-        </form>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-xs text-[var(--hud-muted)]">快捷提问：</span>
-          <HChip
-            v-for="prompt in omnibarSuggestions"
-            :key="prompt"
-            @click="jumpToAssistant(prompt)"
-          >
-            {{ prompt }}
-          </HChip>
-        </div>
-      </div>
-    </HCard>
-
-    <!-- Today Focus Strip: 4 clean metric cards (zero decorative corner icon boxes) -->
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <HCard hoverable>
-        <span class="text-xs font-medium text-muted">当前教学周</span>
-        <HSkeleton v-if="overviewLoading" class="mt-3" height-class="h-6" />
-        <template v-else>
-          <p class="mt-2.5 text-lg font-semibold tracking-tight text-foreground hud-tabular">
-            {{
-              overviewEnvelope?.data?.calendarWeek.week !== null &&
-              overviewEnvelope?.data?.calendarWeek.week !== undefined
-                ? `第 ${overviewEnvelope.data.calendarWeek.week} 教学周`
-                : calendarLabel
-            }}
-          </p>
-          <p class="mt-1 truncate text-xs text-muted">
-            {{ overviewEnvelope?.data?.calendarWeek.semester ?? calendarLabel }}
-          </p>
-        </template>
-      </HCard>
-
-      <HCard hoverable>
-        <span class="text-xs font-medium text-muted">今日课程与近期作业</span>
-        <p class="mt-2.5 text-lg font-semibold tracking-tight text-foreground hud-tabular">
-          {{ todayCourseCount }} 节课程 · {{ upcomingAssignmentCount }} 项作业
-        </p>
-        <p class="mt-1 text-xs text-muted">
-          {{
-            todayEnvelope?.status === "login_required"
-              ? "连接统一认证后自动同步个人日程"
-              : "数据实时来源于教务与 Canvas"
-          }}
-        </p>
-      </HCard>
-
-      <HCard hoverable>
-        <span class="text-xs font-medium text-muted">一卡通与校车速览</span>
-        <p class="mt-2.5 text-lg font-semibold tracking-tight text-foreground hud-tabular">
-          {{ cardBalanceSummary }}
-        </p>
-        <p class="mt-1 truncate text-xs text-muted" :title="shuttleHintText">
-          {{ shuttleHintText }}
-        </p>
-      </HCard>
-
-      <HCard hoverable>
-        <span class="text-xs font-medium text-muted">校内讲座与公告状态</span>
-        <p class="mt-2.5 text-lg font-semibold tracking-tight text-foreground hud-tabular">
-          {{ publishedEntryCount }} 条已核实
-          <span
-            v-if="pendingChangeEntryCount > 0"
-            class="ml-1 text-sm font-medium text-warning-soft-foreground"
-          >
-            · {{ pendingChangeEntryCount }} 待核实变更
-          </span>
-        </p>
-        <p class="mt-1 text-xs text-muted">
-          改址待审公告自动隐藏未核实地点（BR-09）
-        </p>
-      </HCard>
-    </div>
-
-    <!-- 5 Segmented Tabs -->
+  <section data-testid="portal-toolbox-view" class="space-y-5 text-foreground">
+    <!-- Compact Magpie-Icon Tab Strip -->
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <HTabs v-model="activeTab" :items="tabs" aria-label="同济校园工作台视图切换" />
-      <HButton
-        variant="ghost"
-        color="default"
-        size="sm"
-        @click="loadOverview(); loadPublicEntries();"
-      >
-        <MagpieIcon name="sync" :size="12" />
-        刷新公开概览
-      </HButton>
+      <HTabs
+        :model-value="activeTab"
+        :items="tabs"
+        aria-label="校园百宝箱功能分区"
+        @update:model-value="activeTab = $event as ToolboxTabId"
+      />
     </div>
 
-    <!-- TAB 1: 日程与课表 -->
-    <div v-if="activeTab === 'schedule'" class="space-y-6">
-      <WeeklyTimetableGrid
-        :authenticated="auth.isAuthenticated.value"
-        @ask-assistant="handleQuickAsk"
-        @request-login="auth.openAuthModal()"
-      />
-
-      <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <!-- Today Timeline -->
-        <HCard class="lg:col-span-5">
-          <template #header>
-            <div class="flex items-center justify-between gap-2">
-              <h2 class="text-[13.5px] font-semibold text-foreground">今日时间线</h2>
-              <HButton variant="ghost" color="default" size="sm" @click="loadToday()">
-                刷新
-              </HButton>
-            </div>
-          </template>
-
-          <CampusStateGate
-            :loading="todayLoading"
-            :error="todayError"
-            :envelope="todayEnvelope"
-            empty-title="登录统一认证查看今日排课与截止作业"
-            portal-label="前往 1系统"
-            @retry="loadToday()"
-          >
-            <div class="space-y-4">
-              <div>
-                <p class="text-[11px] font-semibold uppercase tracking-wider text-[var(--hud-muted)]">
-                  今日课程
-                </p>
-                <p
-                  v-if="(todayEnvelope?.data?.coursesToday.length ?? 0) === 0"
-                  class="mt-2 rounded-[8px] bg-[var(--hud-sidebar)] px-3.5 py-3 text-xs text-[var(--hud-dim)]"
-                >
-                  今日暂无教务排课，可安心安排自习或阅读。
-                </p>
-                <ul v-else class="mt-2 space-y-2">
-                  <li
-                    v-for="(course, idx) in todayEnvelope?.data?.coursesToday ?? []"
-                    :key="`${course.title}-${idx}`"
-                    class="rounded-[8px] bg-[var(--hud-sidebar)]/70 p-3"
-                  >
-                    <div class="flex items-start justify-between gap-2">
-                      <p class="text-[13px] font-semibold text-[var(--hud-ink)]">{{ course.title }}</p>
-                      <HBadge v-if="course.time" color="primary" size="sm">
-                        {{ course.time }}
-                      </HBadge>
-                    </div>
-                    <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                      <span v-if="course.location">{{ course.location }}</span>
-                      <span v-if="course.teacher">{{ course.teacher }}</span>
-                    </p>
-                  </li>
-                </ul>
-              </div>
-
-              <div>
-                <p class="text-[11px] font-semibold uppercase tracking-wider text-[var(--hud-muted)]">
-                  今日截止作业
-                </p>
-                <p
-                  v-if="(todayEnvelope?.data?.assignmentsDueToday.length ?? 0) === 0"
-                  class="mt-2 rounded-[8px] bg-[var(--hud-sidebar)] px-3.5 py-3 text-xs text-[var(--hud-dim)]"
-                >
-                  今天没有到期的 Canvas 作业。
-                </p>
-                <ul v-else class="mt-2 space-y-2">
-                  <li
-                    v-for="task in todayEnvelope?.data?.assignmentsDueToday ?? []"
-                    :key="task.id"
-                    class="flex items-center justify-between gap-2 rounded-[8px] bg-[var(--hud-warn)]/10 px-3.5 py-2.5"
-                  >
-                    <div class="min-w-0">
-                      <p class="truncate text-xs font-semibold text-[var(--hud-ink)]">{{ task.title }}</p>
-                      <p v-if="task.courseName" class="text-[11px] text-[var(--hud-dim)]">
-                        {{ task.courseName }}
-                      </p>
-                    </div>
-                    <HBadge color="warning" size="sm">{{ task.dueAt ?? "今日截止" }}</HBadge>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </CampusStateGate>
-        </HCard>
-
-        <!-- Canvas Assignments (7-day / overdue) -->
-        <HCard class="lg:col-span-7">
-          <template #header>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h2 class="text-[13.5px] font-semibold text-foreground">Canvas 作业待办</h2>
-              <div class="flex items-center gap-1.5">
-                <HChip
-                  :selected="assignmentScope === 'upcoming'"
-                  @click="loadAssignments('upcoming')"
-                >
-                  未来 7 天
-                </HChip>
-                <HChip
-                  :selected="assignmentScope === 'overdue'"
-                  color="warning"
-                  @click="loadAssignments('overdue')"
-                >
-                  已逾期未交
-                </HChip>
-              </div>
-            </div>
-          </template>
-
-          <CampusStateGate
-            :loading="assignmentsLoading"
-            :error="assignmentsError"
-            :envelope="assignmentsEnvelope"
-            empty-title="登录 Canvas 查看 7 日内待办与逾期作业"
-            portal-label="前往 Canvas"
-            @retry="loadAssignments(assignmentScope)"
-          >
-            <p
-              v-if="(assignmentsEnvelope?.data?.length ?? 0) === 0"
-              class="rounded-[8px] bg-[var(--hud-sidebar)] px-4 py-8 text-center text-xs text-[var(--hud-dim)]"
-            >
-              {{
-                assignmentScope === "overdue"
-                  ? "太棒了，当前没有逾期未提交的 Canvas 作业。"
-                  : "未来 7 天内暂无待提交的普通作业。"
-              }}
-            </p>
-            <ul v-else class="divide-y divide-[var(--hud-hairline)]">
-              <li
-                v-for="item in assignmentsEnvelope?.data ?? []"
-                :key="item.id"
-                class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-              >
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-2">
-                    <p class="truncate text-[13px] font-medium text-[var(--hud-ink)]">{{ item.title }}</p>
-                    <HBadge v-if="item.overdue" color="danger" size="sm">已逾期</HBadge>
-                    <HBadge v-else-if="item.status" color="default" size="sm">
-                      {{ item.status }}
-                    </HBadge>
-                  </div>
-                  <p class="mt-0.5 text-xs text-[var(--hud-dim)]">
-                    {{ item.courseName ?? "Canvas 课程" }}
-                  </p>
-                </div>
-                <div class="flex items-center gap-2">
-                  <HBadge :color="item.overdue ? 'danger' : 'primary'" size="sm">
-                    {{ item.dueAt ?? "未标注截止时间" }}
-                  </HBadge>
-                  <a
-                    v-if="item.url"
-                    :href="item.url"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="text-xs text-[var(--hud-blue)] hover:underline"
-                  >
-                    详情
-                  </a>
-                </div>
-              </li>
-            </ul>
-          </CampusStateGate>
-        </HCard>
-      </div>
-
-      <!-- Compact Mon-Sun Weekly Timetable -->
-      <HCard>
+    <!-- TAB 1: 1系统公告 & 校内公开通知 -->
+    <div v-if="activeTab === 'notices'" class="space-y-5">
+      <!-- 1系统教务工作台公告 -->
+      <HCard data-testid="jw-notices-card">
         <template #header>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <h2 class="text-[13.5px] font-semibold text-foreground">一周课表总览（周一至周日）</h2>
-              <HBadge v-if="timetableEnvelope?.data?.weekLabel" color="default" size="sm">
-                {{ timetableEnvelope.data.weekLabel }}
+              <MagpieIcon name="network" :size="14" class="text-muted" />
+              <h2 class="text-[13.5px] font-semibold text-foreground">1系统教务公告</h2>
+              <HBadge
+                v-if="jwNoticesEnvelope?.data && jwNoticesEnvelope.data.length > 0"
+                color="primary"
+                size="sm"
+              >
+                {{ jwNoticesEnvelope.data.length }}
               </HBadge>
             </div>
-            <div class="flex items-center gap-1.5">
-              <HChip :selected="timetableWeek === 'this'" @click="loadTimetable('this')">
-                本周
-              </HChip>
-              <HChip :selected="timetableWeek === 'next'" @click="loadTimetable('next')">
-                下周
-              </HChip>
+
+            <div class="flex items-center gap-2">
+              <form
+                v-if="auth.isAuthenticated.value"
+                class="flex items-center gap-1.5"
+                @submit.prevent="loadJwNotices()"
+              >
+                <div class="relative">
+                  <MagpieIcon
+                    name="search"
+                    :size="12"
+                    class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"
+                  />
+                  <input
+                    v-model="jwNoticeSearch"
+                    type="text"
+                    aria-label="搜索1系统教务公告"
+                    data-testid="jw-notices-search-input"
+                    placeholder="筛选标题..."
+                    class="h-7 w-44 rounded-full bg-surface-secondary pl-7 pr-3 text-xs text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45"
+                  />
+                </div>
+                <HButton type="submit" variant="bordered" size="sm" :loading="jwNoticesLoading">
+                  <MagpieIcon name="sync" :size="12" />
+                </HButton>
+              </form>
+              <a
+                href="https://1.tongji.edu.cn/myAnnouncement"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="打开1系统公告页"
+                class="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-default hover:text-foreground"
+              >
+                <MagpieIcon name="open" :size="13" />
+              </a>
             </div>
           </div>
         </template>
 
         <CampusStateGate
-          :loading="timetableLoading"
-          :error="timetableError"
-          :envelope="timetableEnvelope"
-          empty-title="登录 1系统教务同步本周 / 下周个人课表"
-          portal-label="前往 1.tongji.edu.cn"
-          @retry="loadTimetable(timetableWeek)"
+          :envelope="jwNoticesEnvelope"
+          :loading="jwNoticesLoading"
+          :error="null"
+          empty-title="登录查看 1系统教务公告"
+          @retry="loadJwNotices()"
         >
-          <div class="grid grid-cols-1 gap-3 md:grid-cols-7">
+          <div
+            v-if="jwNoticesEnvelope?.data && jwNoticesEnvelope.data.length > 0"
+            class="divide-y divide-[var(--hud-hairline)]"
+          >
             <div
-              v-for="col in weekdayColumns"
-              :key="col.day"
-              class="rounded-[10px] bg-[var(--hud-sidebar)]/70 p-3 flex flex-col gap-2"
+              v-for="item in jwNoticesEnvelope.data.slice(0, 20)"
+              :key="item.id"
+              data-testid="jw-notice-row"
+              class="py-2.5 first:pt-0 last:pb-0"
             >
-              <div class="flex items-center justify-between border-b border-[var(--hud-hairline)] pb-1.5">
-                <span class="text-xs font-semibold text-[var(--hud-ink)]">{{ col.label }}</span>
-                <span class="text-[11px] text-[var(--hud-muted)] hud-tabular">
-                  {{ coursesByWeekday.get(col.day)?.length ?? 0 }} 节
-                </span>
+              <div class="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  class="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer group"
+                  @click="toggleJwNoticeDetail(item)"
+                >
+                  <MagpieIcon
+                    name="chev-right"
+                    :size="12"
+                    :class="[
+                      'text-muted transition-transform duration-150',
+                      expandedNoticeId === item.id ? 'rotate-90' : '',
+                    ]"
+                  />
+                  <span class="truncate text-[13px] font-medium text-foreground group-hover:text-accent-soft-foreground">
+                    {{ item.title }}
+                  </span>
+                </button>
+
+                <div class="flex shrink-0 items-center gap-2">
+                  <span v-if="item.publishedAt" class="text-[11px] text-muted hud-tabular">
+                    {{ item.publishedAt }}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="问助手解读该公告"
+                    title="问助手"
+                    class="flex h-6 w-6 items-center justify-center rounded-full text-muted hover:bg-accent-soft hover:text-accent-soft-foreground cursor-pointer"
+                    @click="jumpToAssistant(`请帮我总结 1系统教务公告「${item.title}」的关键时间与要求`)"
+                  >
+                    <MagpieIcon name="sessions" :size="12" />
+                  </button>
+                </div>
               </div>
-              <p
-                v-if="(coursesByWeekday.get(col.day)?.length ?? 0) === 0"
-                class="py-4 text-center text-[11px] text-[var(--hud-muted)]"
-              >
-                无排课
-              </p>
+
+              <!-- Expanded Notice Detail -->
               <div
-                v-for="(course, idx) in coursesByWeekday.get(col.day) ?? []"
-                :key="`${col.day}-${idx}`"
-                class="rounded-[8px] bg-[var(--hud-card)] p-2.5"
+                v-if="expandedNoticeId === item.id"
+                data-testid="jw-notice-detail"
+                class="mt-2.5 ml-5 rounded-2xl bg-surface-secondary p-3.5 text-xs space-y-2"
               >
-                <p class="text-xs font-semibold leading-snug text-[var(--hud-ink)]">
-                  {{ course.title }}
+                <HSkeleton v-if="noticeDetailLoadingId === item.id" :lines="3" />
+                <p v-else-if="noticeDetailError" class="text-danger-soft-foreground">
+                  {{ noticeDetailError }}
                 </p>
-                <p v-if="course.time" class="mt-1 text-[11px] font-medium text-[var(--hud-blue)] hud-tabular">
-                  {{ course.time }}
-                </p>
-                <p v-if="course.location" class="mt-0.5 text-[11px] text-[var(--hud-dim)]">
-                  {{ course.location }}
-                </p>
+                <template v-else-if="noticeDetailCache[item.id]">
+                  <p class="whitespace-pre-wrap leading-relaxed text-foreground">
+                    {{ noticeDetailCache[item.id]?.body || "无正文文本" }}
+                  </p>
+                  <div
+                    v-if="(noticeDetailCache[item.id]?.links.length ?? 0) > 0"
+                    class="flex flex-wrap gap-2 pt-1"
+                  >
+                    <a
+                      v-for="(lnk, lIdx) in noticeDetailCache[item.id]?.links"
+                      :key="`lnk-${lIdx}`"
+                      :href="lnk.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-medium text-accent-soft-foreground hover:underline"
+                    >
+                      <span>{{ lnk.title }}</span>
+                      <MagpieIcon name="open" :size="10" />
+                    </a>
+                  </div>
+                  <div
+                    v-if="(noticeDetailCache[item.id]?.attachments.length ?? 0) > 0"
+                    class="flex flex-wrap gap-1.5 pt-1"
+                  >
+                    <HBadge
+                      v-for="(att, aIdx) in noticeDetailCache[item.id]?.attachments"
+                      :key="`att-${aIdx}`"
+                      color="default"
+                      size="sm"
+                    >
+                      <MagpieIcon name="doc" :size="10" />
+                      {{ att }}
+                    </HBadge>
+                  </div>
+                </template>
               </div>
             </div>
           </div>
+
+          <p v-else class="text-xs text-muted">暂无 1系统教务公告</p>
         </CampusStateGate>
       </HCard>
+
+      <!-- 部门公开通知 + 校内已核实讲座公告 -->
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2 items-start">
+        <!-- 校内已核实公告与讲座 (Knowledge Base DES-04 / BR-09) -->
+        <HCard data-testid="verified-announcements-card">
+          <template #header>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <MagpieIcon name="doc" :size="14" class="text-muted" />
+                <h2 class="text-[13.5px] font-semibold text-foreground">校内讲座与公告</h2>
+                <HBadge color="default" size="sm">{{ publicEntries.length }}</HBadge>
+              </div>
+
+              <div class="flex flex-wrap gap-1">
+                <HChip :selected="selectedScene === 'all'" @click="selectedScene = 'all'">
+                  全部
+                </HChip>
+                <HChip
+                  v-for="scene in SCENE_CODES"
+                  :key="scene"
+                  :selected="selectedScene === scene"
+                  @click="selectedScene = scene"
+                >
+                  {{ SCENE_LABELS[scene] }}
+                </HChip>
+              </div>
+            </div>
+          </template>
+
+          <HSkeleton v-if="publicEntriesLoading" :lines="4" />
+          <p v-else-if="publicEntriesError" class="text-xs text-danger-soft-foreground">
+            {{ publicEntriesError }}
+          </p>
+          <div v-else-if="publicEntries.length > 0" class="space-y-2.5">
+            <div
+              v-for="entry in publicEntries"
+              :key="entry.entryId"
+              class="rounded-2xl bg-surface-secondary p-3.5 space-y-2"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <HBadge color="primary" size="sm">{{ SCENE_LABELS[entry.scene] }}</HBadge>
+                  <HBadge
+                    v-if="entry.kind === 'pending_change'"
+                    color="warning"
+                    size="sm"
+                    dot
+                  >
+                    {{ entry.pendingFields.includes("location") ? "地点待核实" : "变更待核实" }}
+                  </HBadge>
+                </div>
+
+                <a
+                  :href="entry.sourceUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-flex items-center gap-1 text-[11px] text-muted hover:text-foreground"
+                >
+                  <span>原文</span>
+                  <MagpieIcon name="open" :size="11" />
+                </a>
+              </div>
+
+              <p class="text-[13px] font-semibold text-foreground">{{ entry.title }}</p>
+
+              <p
+                v-if="entry.kind === 'pending_change'"
+                class="rounded-xl bg-warning-soft px-2.5 py-1.5 text-[11.5px] text-warning-soft-foreground"
+              >
+                {{ entry.pendingNotice }}
+              </p>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-muted">
+                <div class="flex flex-wrap items-center gap-3 hud-tabular">
+                  <span v-if="entry.confirmedTime">{{ entry.confirmedTime }}</span>
+                  <span v-if="entry.kind === 'published' && entry.confirmedLocation">
+                    {{ entry.confirmedLocation }}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-1 font-medium text-accent-soft-foreground hover:underline cursor-pointer"
+                  @click="jumpToAssistant(`请介绍「${entry.title}」的最新时间、地点和参与方式`)"
+                >
+                  <MagpieIcon name="sessions" :size="11" />
+                  <span>就此公告问助手</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <p v-else class="text-xs text-muted">暂无条目</p>
+        </HCard>
+
+        <!-- 各学院/部门公开通知检索 -->
+        <HCard data-testid="dept-notices-card">
+          <template #header>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <MagpieIcon name="search" :size="14" class="text-muted" />
+                <h2 class="text-[13.5px] font-semibold text-foreground">部门公开通知</h2>
+              </div>
+              <a
+                href="https://bksy.tongji.edu.cn"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="打开本科生院"
+                class="inline-flex h-6 w-6 items-center justify-center rounded-full text-muted hover:bg-default hover:text-foreground"
+              >
+                <MagpieIcon name="open" :size="12" />
+              </a>
+            </div>
+          </template>
+
+          <div class="space-y-3">
+            <form class="flex items-center gap-2" @submit.prevent="handlePublicNoticeSearch()">
+              <div class="relative flex-1">
+                <MagpieIcon
+                  name="search"
+                  :size="12"
+                  class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+                />
+                <input
+                  v-model="noticeKeyword"
+                  type="text"
+                  aria-label="检索校内部门通知"
+                  placeholder="转专业 / 选课 / 奖学金..."
+                  class="h-8 w-full rounded-full bg-surface-secondary pl-8 pr-3 text-xs text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45"
+                />
+              </div>
+              <HButton type="submit" variant="solid" color="primary" size="sm" :loading="publicNoticesLoading">
+                检索
+              </HButton>
+            </form>
+
+            <div class="flex flex-wrap gap-1.5">
+              <HChip
+                v-for="src in PUBLIC_NOTICE_SOURCES"
+                :key="src.id"
+                :selected="publicNoticeSource === src.id && noticeKeyword.trim().length === 0"
+                @click="handleSelectPublicNoticeSource(src.id)"
+              >
+                {{ src.label }}
+              </HChip>
+            </div>
+
+            <HSkeleton v-if="publicNoticesLoading" :lines="4" />
+
+            <ul
+              v-else-if="publicNoticesEnvelope?.data && publicNoticesEnvelope.data.length > 0"
+              class="divide-y divide-[var(--hud-hairline)] rounded-2xl bg-surface-secondary"
+            >
+              <li
+                v-for="(item, idx) in publicNoticesEnvelope.data.slice(0, 12)"
+                :key="`pub-notice-${idx}`"
+                class="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+              >
+                <div class="min-w-0 flex-1">
+                  <p class="truncate font-medium text-foreground">{{ item.title }}</p>
+                  <div class="mt-0.5 flex items-center gap-2 text-[11px] text-muted hud-tabular">
+                    <span v-if="item.department">{{ item.department }}</span>
+                    <span v-if="item.publishedAt">{{ item.publishedAt }}</span>
+                  </div>
+                </div>
+                <a
+                  v-if="item.url"
+                  :href="item.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted hover:bg-default hover:text-foreground"
+                >
+                  <MagpieIcon name="open" :size="12" />
+                </a>
+              </li>
+            </ul>
+          </div>
+        </HCard>
+      </div>
     </div>
 
-    <!-- TAB 2: 学业与成绩 -->
-    <div v-else-if="activeTab === 'academics'" class="space-y-6">
-      <HCard>
+    <!-- TAB 2: 培养方案、考试日程与成绩学分 -->
+    <div v-else-if="activeTab === 'curriculum'" class="space-y-5">
+      <HCard v-if="!auth.isAuthenticated.value" data-testid="curriculum-auth-gate">
         <template #header>
-          <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <MagpieIcon name="rules" :size="14" class="text-muted" />
+            <h2 class="text-[13.5px] font-semibold text-foreground">培养方案 · 考试 · 成绩</h2>
+          </div>
+        </template>
+        <CampusStateGate
+          :envelope="schemesEnvelope"
+          :loading="false"
+          :error="null"
+          empty-title="登录查看培养方案、考试安排与成绩单"
+          @retry="loadCurriculumTab()"
+        />
+      </HCard>
+
+      <template v-else>
+      <!-- 培养方案 -->
+      <HCard data-testid="jw-schemes-card">
+        <template #header>
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <h2 class="text-[13.5px] font-semibold text-foreground">成绩与学分进度</h2>
-              <HBadge :color="gradesMasked ? 'secondary' : 'success'" size="sm">
-                {{ gradesMasked ? "隐私遮罩已开启" : "成绩可见" }}
-              </HBadge>
+              <MagpieIcon name="rules" :size="14" class="text-muted" />
+              <h2 class="text-[13.5px] font-semibold text-foreground">我的培养方案</h2>
             </div>
+
             <div class="flex items-center gap-2">
               <HButton
-                variant="flat"
-                color="secondary"
+                v-if="auth.isAuthenticated.value"
+                variant="bordered"
                 size="sm"
+                :loading="schemesLoading"
+                @click="loadCurriculumTab()"
+              >
+                <MagpieIcon name="sync" :size="12" />
+                刷新
+              </HButton>
+              <a
+                href="https://1.tongji.edu.cn/myBclCultureScheme"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="打开1系统培养方案"
+                class="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-default hover:text-foreground"
+              >
+                <MagpieIcon name="open" :size="13" />
+              </a>
+            </div>
+          </div>
+        </template>
+
+        <CampusStateGate
+          :envelope="schemesEnvelope"
+          :loading="schemesLoading"
+          :error="null"
+          empty-title="登录查看个人培养方案"
+          @retry="loadCurriculumTab()"
+        >
+          <div v-if="schemesEnvelope?.data && schemesEnvelope.data.length > 0" class="space-y-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                v-for="scheme in schemesEnvelope.data"
+                :key="scheme.id"
+                type="button"
+                data-testid="jw-scheme-btn"
+                :class="[
+                  'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+                  selectedSchemeId === scheme.id
+                    ? 'bg-accent text-accent-foreground'
+                    : 'bg-surface-secondary text-foreground hover:bg-surface-hover',
+                ]"
+                @click="loadSchemeDetail(scheme.id)"
+              >
+                <span>{{ scheme.name }}</span>
+                <span v-if="scheme.grade" class="opacity-75 hud-tabular">{{ scheme.grade }}</span>
+              </button>
+
+              <HButton
+                v-if="selectedSchemeId !== null && activeSchemeDetail === null"
+                variant="flat"
+                color="primary"
+                size="sm"
+                data-testid="load-scheme-detail-btn"
+                :loading="schemeDetailLoading"
+                @click="loadSchemeDetail(selectedSchemeId)"
+              >
+                展开章节与学分表
+              </HButton>
+            </div>
+
+            <HSkeleton v-if="schemeDetailLoading" :lines="5" />
+
+            <p v-else-if="schemeDetailError" class="text-xs text-danger-soft-foreground">
+              {{ schemeDetailError }}
+            </p>
+
+            <div
+              v-else-if="activeSchemeDetail !== null"
+              data-testid="jw-scheme-detail"
+              class="space-y-3"
+            >
+              <!-- Chapter selector pills -->
+              <div class="flex flex-wrap gap-1.5">
+                <HChip
+                  v-for="(sec, sIdx) in activeSchemeDetail.sections"
+                  :key="`chap-${sIdx}`"
+                  :selected="activeChapterIndex === sIdx"
+                  @click="activeChapterIndex = sIdx"
+                >
+                  {{ sec.title }}
+                </HChip>
+              </div>
+
+              <!-- Selected chapter content & structured tables -->
+              <div
+                v-if="activeSchemeChapter !== null"
+                class="rounded-2xl bg-surface-secondary p-4 space-y-3"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="text-[13px] font-semibold text-foreground">
+                    {{ activeSchemeChapter.title }}
+                  </h3>
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-1 text-[11.5px] font-medium text-accent-soft-foreground hover:underline cursor-pointer"
+                    @click="
+                      jumpToAssistant(
+                        `结合我的培养方案「${activeSchemeDetail.name}」的「${activeSchemeChapter.title}」章节，帮我梳理学分要求与必修课`,
+                      )
+                    "
+                  >
+                    <MagpieIcon name="sessions" :size="11" />
+                    <span>问助手</span>
+                  </button>
+                </div>
+
+                <p
+                  v-if="activeSchemeChapter.body.length > 0"
+                  class="whitespace-pre-wrap text-xs leading-relaxed text-muted"
+                >
+                  {{ activeSchemeChapter.body }}
+                </p>
+
+                <div
+                  v-for="(tbl, tIdx) in activeSchemeChapter.tables"
+                  :key="`tbl-${tIdx}`"
+                  class="overflow-x-auto rounded-xl bg-surface"
+                >
+                  <table class="w-full text-left text-xs">
+                    <thead>
+                      <tr class="border-b border-[var(--hud-hairline)] text-[11px] text-muted">
+                        <th
+                          v-for="col in tbl.columns"
+                          :key="col"
+                          class="px-3 py-2 font-medium whitespace-nowrap"
+                        >
+                          {{ col }}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-[var(--hud-hairline)]">
+                      <tr v-for="(row, rIdx) in tbl.rows.slice(0, 60)" :key="`r-${rIdx}`">
+                        <template v-if="row['分类'] && Object.keys(row).length <= 2">
+                          <td
+                            :colspan="Math.max(1, tbl.columns.length)"
+                            class="bg-accent-soft/50 px-3 py-1.5 font-semibold text-foreground"
+                          >
+                            {{ row["分类"] }}
+                            <span v-if="row['说明']" class="ml-2 font-normal text-muted">
+                              {{ row["说明"] }}
+                            </span>
+                          </td>
+                        </template>
+                        <template v-else>
+                          <td
+                            v-for="col in tbl.columns"
+                            :key="`${rIdx}-${col}`"
+                            class="px-3 py-2 text-foreground hud-tabular"
+                          >
+                            {{ row[col] ?? "-" }}
+                          </td>
+                        </template>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p v-else class="text-xs text-muted">暂无培养方案</p>
+        </CampusStateGate>
+      </HCard>
+
+      <!-- 考试日程 -->
+      <HCard data-testid="jw-exams-card">
+        <template #header>
+          <div class="flex items-center gap-2">
+            <MagpieIcon name="clock" :size="14" class="text-muted" />
+            <h2 class="text-[13.5px] font-semibold text-foreground">考试安排</h2>
+          </div>
+        </template>
+
+        <CampusStateGate
+          :envelope="examsEnvelope"
+          :loading="examsLoading"
+          :error="null"
+          empty-title="登录查看考试安排"
+          @retry="loadCurriculumTab()"
+        >
+          <div
+            v-if="examsEnvelope?.data && examsEnvelope.data.length > 0"
+            class="overflow-x-auto rounded-2xl bg-surface-secondary"
+          >
+            <table class="w-full text-left text-xs">
+              <thead>
+                <tr class="border-b border-[var(--hud-hairline)] text-[11px] text-muted">
+                  <th class="px-3.5 py-2.5 font-medium">课程</th>
+                  <th class="px-3.5 py-2.5 font-medium">时间</th>
+                  <th class="px-3.5 py-2.5 font-medium">考场</th>
+                  <th class="px-3.5 py-2.5 font-medium">座位</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[var(--hud-hairline)]">
+                <tr v-for="(exam, eIdx) in examsEnvelope.data" :key="`exam-${eIdx}`">
+                  <td class="px-3.5 py-2.5 font-medium text-foreground">{{ exam.courseName }}</td>
+                  <td class="px-3.5 py-2.5 text-muted hud-tabular">{{ exam.examTime ?? "-" }}</td>
+                  <td class="px-3.5 py-2.5 text-foreground">{{ exam.location ?? "-" }}</td>
+                  <td class="px-3.5 py-2.5 text-muted hud-tabular">{{ exam.seat ?? "-" }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p v-else class="text-xs text-muted">当前无待考安排</p>
+        </CampusStateGate>
+      </HCard>
+
+      <!-- 成绩单与学分进度 -->
+      <HCard data-testid="academics-card">
+        <template #header>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <MagpieIcon name="gauge" :size="14" class="text-muted" />
+              <h2 class="text-[13.5px] font-semibold text-foreground">成绩与学分</h2>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <HButton
                 data-testid="toggle-grade-privacy"
+                variant="bordered"
+                color="default"
+                size="sm"
                 @click="gradesMasked = !gradesMasked"
               >
-                <MagpieIcon v-if="gradesMasked" name="eye" :size="13" />
-                <MagpieIcon v-else name="eye-off" :size="13" />
-                {{ gradesMasked ? "显示成绩" : "隐藏成绩" }}
-              </HButton>
-              <HButton variant="bordered" color="default" size="sm" @click="loadAcademics()">
-                <MagpieIcon name="sync" :size="12" />
-                同步
+                <MagpieIcon :name="gradesMasked ? 'eye' : 'eye-off'" :size="13" />
+                <span>{{ gradesMasked ? "显示成绩" : "隐私打码" }}</span>
               </HButton>
             </div>
           </div>
         </template>
 
         <CampusStateGate
+          :envelope="academicsEnvelope"
           :loading="academicsLoading"
           :error="academicsError"
-          :envelope="academicsEnvelope"
-          empty-title="登录 1系统教务查看个人成绩与分类学分"
-          portal-label="前往教务成绩单"
-          @retry="loadAcademics()"
+          empty-title="登录查看成绩与学分"
+          @retry="loadCurriculumTab()"
         >
-          <div class="space-y-5">
-            <!-- Summary Strip -->
+          <p v-if="academicsError" class="mb-3 text-xs text-danger-soft-foreground">
+            {{ academicsError }}
+          </p>
+
+          <div v-if="academicsEnvelope?.data" class="space-y-4">
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-4">
-                <p class="text-xs text-[var(--hud-dim)]">平均绩点（GPA）</p>
+              <div class="rounded-2xl bg-surface-secondary p-3.5">
+                <p class="text-[11px] text-muted">绩点 (GPA)</p>
                 <p
                   data-testid="gpa-value"
                   :class="[
-                    'mt-1.5 text-2xl font-semibold tracking-tight text-[var(--hud-ink)] hud-tabular',
-                    gradesMasked ? 'privacy-blur' : '',
+                    'mt-1 text-2xl font-bold text-foreground hud-tabular transition-all',
+                    gradesMasked ? 'privacy-blur select-none' : '',
                   ]"
                 >
-                  {{ academicsEnvelope?.data?.gpa ?? "暂无数据" }}
+                  {{ academicsEnvelope.data.gpa ?? "--" }}
                 </p>
               </div>
-              <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-4">
-                <p class="text-xs text-[var(--hud-dim)]">累计已修学分</p>
-                <p
-                  :class="[
-                    'mt-1.5 text-2xl font-semibold tracking-tight text-[var(--hud-ink)] hud-tabular',
-                    gradesMasked ? 'privacy-blur' : '',
-                  ]"
-                >
-                  {{ academicsEnvelope?.data?.earnedCredits ?? "暂无数据" }}
+              <div class="rounded-2xl bg-surface-secondary p-3.5">
+                <p class="text-[11px] text-muted">已获学分</p>
+                <p class="mt-1 text-2xl font-bold text-foreground hud-tabular">
+                  {{ academicsEnvelope.data.earnedCredits ?? "--" }}
                 </p>
               </div>
-              <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-4">
-                <p class="text-xs text-[var(--hud-dim)]">已收录课程成绩</p>
-                <p class="mt-1.5 text-2xl font-semibold tracking-tight text-[var(--hud-ink)] hud-tabular">
-                  {{ academicsEnvelope?.data?.grades.length ?? 0 }} 门
+              <div class="rounded-2xl bg-surface-secondary p-3.5">
+                <p class="text-[11px] text-muted">已出分课程</p>
+                <p class="mt-1 text-2xl font-bold text-foreground hud-tabular">
+                  {{ academicsEnvelope.data.grades.length }}
                 </p>
               </div>
             </div>
 
-            <!-- Credit categories -->
             <div
-              v-if="(academicsEnvelope?.data?.creditMetrics.length ?? 0) > 0"
-              class="flex flex-wrap gap-2"
+              v-if="academicsEnvelope.data.creditMetrics.length > 0"
+              class="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
             >
               <div
-                v-for="metric in academicsEnvelope?.data?.creditMetrics ?? []"
+                v-for="metric in academicsEnvelope.data.creditMetrics"
                 :key="metric.label"
-                class="rounded-[8px] bg-[var(--hud-card)] px-3 py-1.5 text-xs"
+                class="rounded-2xl bg-surface-secondary px-3 py-2.5"
               >
-                <span class="text-[var(--hud-dim)]">{{ metric.label }}：</span>
-                <span :class="['font-semibold text-[var(--hud-ink)] hud-tabular', gradesMasked ? 'privacy-blur' : '']">
+                <p class="truncate text-[11px] text-muted">{{ metric.label }}</p>
+                <p class="mt-0.5 text-sm font-semibold text-foreground hud-tabular">
                   {{ metric.value }}
-                </span>
+                </p>
               </div>
             </div>
 
-            <!-- Grades table -->
-            <div class="overflow-x-auto rounded-[10px]">
-              <table class="min-w-full divide-y divide-[var(--hud-hairline)] text-left text-[13px]">
-                <thead class="bg-[var(--hud-sidebar)] text-xs font-semibold text-[var(--hud-dim)]">
-                  <tr>
-                    <th class="px-4 py-2.5">课程名称</th>
-                    <th class="px-4 py-2.5">学期</th>
-                    <th class="px-4 py-2.5">学分</th>
-                    <th class="px-4 py-2.5">成绩</th>
-                    <th class="px-4 py-2.5">绩点</th>
+            <div
+              v-if="academicsEnvelope.data.grades.length > 0"
+              class="overflow-x-auto rounded-2xl bg-surface-secondary"
+            >
+              <table class="w-full text-left text-xs">
+                <thead>
+                  <tr class="border-b border-[var(--hud-hairline)] text-[11px] text-muted">
+                    <th class="px-3.5 py-2.5 font-medium">课程</th>
+                    <th class="px-3.5 py-2.5 font-medium">学期</th>
+                    <th class="px-3.5 py-2.5 font-medium">学分</th>
+                    <th class="px-3.5 py-2.5 font-medium">成绩</th>
+                    <th class="px-3.5 py-2.5 font-medium">绩点</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-[var(--hud-hairline)] bg-[var(--hud-card)]">
-                  <tr v-if="(academicsEnvelope?.data?.grades.length ?? 0) === 0">
-                    <td colspan="5" class="px-4 py-8 text-center text-xs text-[var(--hud-dim)]">
-                      暂无已公开的课程成绩记录。
-                    </td>
-                  </tr>
+                <tbody class="divide-y divide-[var(--hud-hairline)]">
                   <tr
-                    v-for="(row, idx) in academicsEnvelope?.data?.grades ?? []"
-                    :key="`${row.courseName}-${idx}`"
-                    class="hover:bg-[var(--hud-card-hover)]"
+                    v-for="(grade, idx) in academicsEnvelope.data.grades.slice(0, 30)"
+                    :key="`${grade.courseName}-${idx}`"
                   >
-                    <td class="px-4 py-2.5 font-medium text-[var(--hud-ink)]">
-                      {{ row.courseName }}
-                      <span v-if="row.courseCode" class="ml-1 text-xs text-[var(--hud-muted)]">
-                        {{ row.courseCode }}
-                      </span>
-                    </td>
-                    <td class="px-4 py-2.5 text-xs text-[var(--hud-dim)]">{{ row.semester ?? "-" }}</td>
-                    <td class="px-4 py-2.5 text-xs text-[var(--hud-dim)] hud-tabular">{{ row.credit ?? "-" }}</td>
-                    <td class="px-4 py-2.5">
+                    <td class="px-3.5 py-2.5 font-medium text-foreground">{{ grade.courseName }}</td>
+                    <td class="px-3.5 py-2.5 text-muted hud-tabular">{{ grade.semester ?? "-" }}</td>
+                    <td class="px-3.5 py-2.5 text-muted hud-tabular">{{ grade.credit ?? "-" }}</td>
+                    <td class="px-3.5 py-2.5">
                       <span
                         data-testid="grade-score-cell"
                         :class="[
-                          'inline-block rounded-[6px] bg-[var(--hud-blue)]/14 px-2 py-0.5 text-xs font-semibold text-[var(--hud-blue)] hud-tabular',
-                          gradesMasked ? 'privacy-blur' : '',
+                          'font-semibold text-foreground hud-tabular transition-all',
+                          gradesMasked ? 'privacy-blur select-none' : '',
                         ]"
                       >
-                        {{ row.score }}
+                        {{ grade.score }}
                       </span>
                     </td>
-                    <td class="px-4 py-2.5 text-xs text-[var(--hud-ink)] hud-tabular">
-                      <span :class="gradesMasked ? 'privacy-blur inline-block' : ''">
-                        {{ row.gradePoint ?? "-" }}
+                    <td class="px-3.5 py-2.5">
+                      <span
+                        :class="[
+                          'text-muted hud-tabular transition-all',
+                          gradesMasked ? 'privacy-blur select-none' : '',
+                        ]"
+                      >
+                        {{ grade.gradePoint ?? "-" }}
                       </span>
                     </td>
                   </tr>
@@ -1049,105 +1233,173 @@ onUnmounted(() => {
           </div>
         </CampusStateGate>
       </HCard>
+      </template>
     </div>
 
-    <!-- TAB 3: 图书馆与生活 -->
-    <div v-else-if="activeTab === 'life'" class="space-y-6">
+    <!-- TAB 3: 班车·教室·场馆 + 校医院 -->
+    <div v-else-if="activeTab === 'life'" class="space-y-4">
       <CampusLifeQuickCards @ask-assistant="handleQuickAsk" />
 
-      <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <!-- Library Hours + Clinic + Shuttle -->
-        <HCard>
-          <template #header>
-            <h2 class="text-[13.5px] font-semibold text-foreground">图书馆开馆与校园生活</h2>
-          </template>
-          <div class="space-y-2.5 text-xs">
-            <div class="rounded-xl bg-surface-secondary p-3">
-              <p class="font-semibold text-foreground">四平路校区图书馆</p>
-              <p class="mt-1 text-muted">
-                {{ overviewEnvelope?.data?.libraryHoursSiping ?? "常规开放 08:00 - 22:00" }}
-              </p>
-            </div>
-            <div class="rounded-xl bg-surface-secondary p-3">
-              <p class="font-semibold text-foreground">嘉定校区图书馆</p>
-              <p class="mt-1 text-muted">
-                {{ overviewEnvelope?.data?.libraryHoursJiading ?? "常规开放 08:00 - 22:00" }}
-              </p>
-            </div>
-            <div class="rounded-xl bg-accent-soft p-3">
-              <p class="font-semibold text-accent-soft-foreground">校车与短驳提示</p>
-              <p class="mt-1 text-foreground/90">{{ shuttleHintText }}</p>
-            </div>
-            <div class="rounded-xl bg-success-soft p-3">
-              <p class="font-semibold text-success-soft-foreground">校医院就诊指南</p>
-              <p class="mt-1 text-foreground/90">
-                {{ overviewEnvelope?.data?.clinicGuide ?? "门诊与急诊安排请以校医院最新公告为准" }}
+      <HCard v-if="overviewEnvelope?.data">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-start gap-2.5 min-w-0">
+            <MagpieIcon name="info" :size="14" class="mt-0.5 text-muted" />
+            <div class="min-w-0">
+              <h3 class="text-[13px] font-semibold text-foreground">校医院</h3>
+              <p class="mt-0.5 text-xs text-muted line-clamp-2">
+                {{ overviewEnvelope.data.clinicGuide }}
               </p>
             </div>
           </div>
+          <a
+            href="https://hospital.tongji.edu.cn/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-accent-soft-foreground hover:underline"
+          >
+            <span>官网</span>
+            <MagpieIcon name="open" :size="11" />
+          </a>
+        </div>
+      </HCard>
+    </div>
+
+    <!-- TAB 4: 图书馆（开放时段 + 馆藏检索 + 余座与借阅） -->
+    <div v-else-if="activeTab === 'library'" class="space-y-4">
+      <div v-if="overviewEnvelope?.data" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div class="rounded-[18px] bg-surface p-4">
+          <div class="flex items-center gap-1.5 text-[11.5px] text-muted">
+            <MagpieIcon name="clock" :size="12" />
+            <span>四平图书馆</span>
+          </div>
+          <p class="mt-1 text-xs font-medium text-foreground">
+            {{ overviewEnvelope.data.libraryHoursSiping }}
+          </p>
+        </div>
+        <div class="rounded-[18px] bg-surface p-4">
+          <div class="flex items-center gap-1.5 text-[11.5px] text-muted">
+            <MagpieIcon name="clock" :size="12" />
+            <span>嘉定图书馆</span>
+          </div>
+          <p class="mt-1 text-xs font-medium text-foreground">
+            {{ overviewEnvelope.data.libraryHoursJiading }}
+          </p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <!-- 馆藏直查 -->
+        <HCard>
+          <template #header>
+            <div class="flex items-center gap-2">
+              <MagpieIcon name="library" :size="14" class="text-muted" />
+              <h2 class="text-[13.5px] font-semibold text-foreground">馆藏检索</h2>
+            </div>
+          </template>
+
+          <div class="space-y-3">
+            <form class="flex items-center gap-2" @submit.prevent="handleBookSearch()">
+              <div class="relative flex-1">
+                <MagpieIcon
+                  name="search"
+                  :size="12"
+                  class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+                />
+                <input
+                  v-model="bookKeyword"
+                  type="text"
+                  aria-label="检索同济馆藏图书"
+                  placeholder="书名 / 作者 / 索书号..."
+                  class="h-8 w-full rounded-full bg-surface-secondary pl-8 pr-3 text-xs text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45"
+                />
+              </div>
+              <HButton type="submit" variant="solid" color="primary" size="sm" :loading="bookSearchLoading">
+                搜索
+              </HButton>
+            </form>
+
+            <p v-if="bookSearchError" class="text-xs text-danger-soft-foreground">{{ bookSearchError }}</p>
+            <HSkeleton v-else-if="bookSearchLoading" :lines="4" />
+
+            <ul
+              v-else-if="bookResultsEnvelope?.data && bookResultsEnvelope.data.length > 0"
+              class="divide-y divide-[var(--hud-hairline)] rounded-2xl bg-surface-secondary"
+            >
+              <li
+                v-for="(book, idx) in bookResultsEnvelope.data.slice(0, 8)"
+                :key="`book-${idx}`"
+                class="px-3.5 py-2.5 text-xs space-y-1"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-semibold text-foreground">{{ book.title }}</span>
+                  <HBadge v-if="book.availability" color="success" size="sm">
+                    {{ book.availability }}
+                  </HBadge>
+                </div>
+                <p class="text-[11px] text-muted hud-tabular">
+                  <span v-if="book.author">{{ book.author }}</span>
+                  <span v-if="book.callNumber" class="ml-2 font-mono">{{ book.callNumber }}</span>
+                  <span v-if="book.location" class="ml-2">{{ book.location }}</span>
+                </p>
+              </li>
+            </ul>
+          </div>
         </HCard>
 
-        <!-- Library Seats & Active Loans -->
-        <HCard class="lg:col-span-2">
+        <!-- 余座与个人借阅 -->
+        <HCard>
           <template #header>
             <div class="flex items-center justify-between gap-2">
-              <h2 class="text-[13.5px] font-semibold text-foreground">余座总览与当前借阅</h2>
-              <HButton variant="ghost" color="default" size="sm" @click="loadLibrarySeats()">
-                刷新
+              <div class="flex items-center gap-2">
+                <MagpieIcon name="cube" :size="14" class="text-muted" />
+                <h2 class="text-[13.5px] font-semibold text-foreground">余座与借阅</h2>
+              </div>
+              <HButton
+                v-if="auth.isAuthenticated.value"
+                variant="ghost"
+                size="sm"
+                :loading="librarySeatsLoading"
+                @click="loadLibrarySeats()"
+              >
+                <MagpieIcon name="sync" :size="12" />
               </HButton>
             </div>
           </template>
 
           <CampusStateGate
-            :loading="librarySeatsLoading"
-            :error="librarySeatsError"
             :envelope="librarySeatsEnvelope"
-            empty-title="登录统一认证查看图书馆余座与本人借阅清单"
-            portal-label="打开图书馆空间预约"
+            :loading="librarySeatsLoading"
+            :error="null"
+            empty-title="登录查看图书馆余座与借阅"
             @retry="loadLibrarySeats()"
           >
-            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div>
-                <p class="text-xs font-semibold text-[var(--hud-dim)]">各馆区余座</p>
-                <p
-                  v-if="(librarySeatsEnvelope?.data?.areas.length ?? 0) === 0"
-                  class="mt-2 rounded-[8px] bg-[var(--hud-sidebar)] p-3 text-xs text-[var(--hud-dim)]"
+            <div v-if="librarySeatsEnvelope?.data" class="space-y-3">
+              <div
+                v-if="librarySeatsEnvelope.data.areas.length > 0"
+                class="grid grid-cols-1 gap-2 sm:grid-cols-2"
+              >
+                <div
+                  v-for="area in librarySeatsEnvelope.data.areas.slice(0, 6)"
+                  :key="area.name"
+                  class="flex items-center justify-between rounded-2xl bg-surface-secondary px-3 py-2 text-xs"
                 >
-                  暂无余座统计数据。
-                </p>
-                <ul v-else class="mt-2 space-y-2">
+                  <span class="truncate font-medium text-foreground">{{ area.name }}</span>
+                  <HBadge color="success" size="sm">{{ area.statusText }}</HBadge>
+                </div>
+              </div>
+
+              <div v-if="librarySeatsEnvelope.data.loans.length > 0" class="space-y-1.5">
+                <p class="text-[11px] font-medium text-muted">当前借阅</p>
+                <ul class="divide-y divide-[var(--hud-hairline)] rounded-2xl bg-surface-secondary">
                   <li
-                    v-for="(area, idx) in librarySeatsEnvelope?.data?.areas ?? []"
-                    :key="`${area.name}-${idx}`"
-                    class="flex items-center justify-between rounded-[8px] bg-[var(--hud-card)] px-3 py-2 text-xs"
+                    v-for="(loan, idx) in librarySeatsEnvelope.data.loans"
+                    :key="`loan-${idx}`"
+                    class="flex items-center justify-between gap-2 px-3 py-2 text-xs"
                   >
-                    <span class="font-medium text-[var(--hud-ink)]">
-                      {{ area.campus ? `${area.campus} · ` : "" }}{{ area.name }}
+                    <span class="truncate font-medium text-foreground">{{ loan.title }}</span>
+                    <span v-if="loan.dueDate" class="shrink-0 text-[11px] text-muted hud-tabular">
+                      {{ loan.dueDate }}
                     </span>
-                    <HBadge color="success" size="sm">{{ area.statusText }}</HBadge>
-                  </li>
-                </ul>
-              </div>
-
-              <div>
-                <p class="text-xs font-semibold text-[var(--hud-dim)]">本人在借图书</p>
-                <p
-                  v-if="(librarySeatsEnvelope?.data?.loans.length ?? 0) === 0"
-                  class="mt-2 rounded-[8px] bg-[var(--hud-sidebar)] p-3 text-xs text-[var(--hud-dim)]"
-                >
-                  当前没有在借图书。
-                </p>
-                <ul v-else class="mt-2 space-y-2">
-                  <li
-                    v-for="(loan, idx) in librarySeatsEnvelope?.data?.loans ?? []"
-                    :key="`${loan.title}-${idx}`"
-                    class="rounded-[8px] bg-[var(--hud-card)] p-2.5 text-xs"
-                  >
-                    <p class="font-semibold text-[var(--hud-ink)]">{{ loan.title }}</p>
-                    <p class="mt-0.5 text-[var(--hud-dim)]">
-                      应还：{{ loan.dueDate ?? "待核实" }}
-                      <span v-if="loan.location"> · {{ loan.location }}</span>
-                    </p>
                   </li>
                 </ul>
               </div>
@@ -1155,449 +1407,178 @@ onUnmounted(() => {
           </CampusStateGate>
         </HCard>
       </div>
+    </div>
 
-      <!-- Card + Book Search + Service Guide & Notice Search -->
-      <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <HCard class="lg:col-span-4">
-          <template #header>
-            <div class="flex items-center justify-between gap-2">
-              <h2 class="text-[13.5px] font-semibold text-foreground">校园一卡通</h2>
-              <HButton variant="ghost" color="default" size="sm" @click="loadCard()">
-                刷新
-              </HButton>
+    <!-- TAB 5: 一网通办办事指南 + 选课对照 + YourTJ 百科 -->
+    <div v-else-if="activeTab === 'guides'" class="space-y-5">
+      <!-- 一网通办办事指南 -->
+      <HCard>
+        <template #header>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <MagpieIcon name="info" :size="14" class="text-muted" />
+              <h2 class="text-[13.5px] font-semibold text-foreground">一网通办办事指南</h2>
             </div>
-          </template>
-          <CampusStateGate
-            :loading="cardLoading"
-            :error="cardError"
-            :envelope="cardEnvelope"
-            empty-title="登录查看校园卡余额"
-            portal-label="前往一卡通服务"
-            @retry="loadCard()"
-          >
-            <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-5 text-[var(--hud-ink)]">
-              <p class="text-xs text-[var(--hud-dim)]">当前卡内余额</p>
-              <p class="mt-2 text-3xl font-semibold tracking-tight hud-tabular">
-                {{ cardBalanceSummary }}
-              </p>
-              <p v-if="cardEnvelope?.data?.status" class="mt-2 text-xs text-[var(--hud-ok)]">
-                卡状态：{{ cardEnvelope.data.status }}
-              </p>
-              <p v-if="cardEnvelope?.data?.summaryText" class="mt-1 text-xs text-[var(--hud-dim)]">
-                {{ cardEnvelope.data.summaryText }}
-              </p>
-            </div>
-          </CampusStateGate>
-        </HCard>
-
-        <HCard class="lg:col-span-8">
-          <template #header>
-            <h2 class="text-[13.5px] font-semibold text-foreground">图书馆馆藏检索（免登录直查）</h2>
-          </template>
-          <form class="flex gap-2" @submit.prevent="handleBookSearch">
-            <input
-              v-model="bookKeyword"
-              type="text"
-              placeholder="输入书名、作者或关键词，例如：操作系统、线性代数..."
-              class="flex-1 rounded-[8px] bg-[var(--hud-input)] px-3.5 py-2 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
-            />
-            <HButton type="submit" variant="solid" color="primary" :loading="bookSearchLoading">
-              查馆藏
-            </HButton>
-          </form>
-
-          <p v-if="bookSearchError" class="mt-3 text-xs text-[var(--hud-crit)]">{{ bookSearchError }}</p>
-          <div v-else-if="bookResultsEnvelope" class="mt-4 space-y-2">
-            <p
-              v-if="(bookResultsEnvelope.data?.length ?? 0) === 0"
-              class="rounded-[8px] bg-[var(--hud-sidebar)] px-4 py-5 text-center text-xs text-[var(--hud-dim)]"
+            <a
+              href="https://all.tongji.edu.cn/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 text-[11.5px] text-muted hover:text-foreground"
             >
-              未检索到匹配馆藏书目，可尝试精简关键词。
-            </p>
-            <div
-              v-for="(book, idx) in bookResultsEnvelope.data ?? []"
-              :key="`${book.title}-${idx}`"
-              class="flex flex-wrap items-start justify-between gap-2 rounded-[8px] bg-[var(--hud-sidebar)]/60 p-3 text-xs"
-            >
-              <div class="min-w-0 flex-1">
-                <p class="font-semibold text-[var(--hud-ink)]">{{ book.title }}</p>
-                <p class="mt-0.5 text-[var(--hud-dim)]">
-                  {{ [book.author, book.publisher, book.callNumber].filter(Boolean).join(" · ") || "同济大学图书馆藏" }}
-                </p>
-              </div>
-              <HBadge v-if="book.availability" color="primary" size="sm">
-                {{ book.availability }}
-              </HBadge>
-            </div>
+              <span>all.tongji.edu.cn</span>
+              <MagpieIcon name="open" :size="11" />
+            </a>
           </div>
-        </HCard>
-      </div>
+        </template>
 
-      <!-- Service Guides & Campus Notices Search -->
-      <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <HCard>
-          <template #header>
-            <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">一网通办办事指南检索</h2>
-          </template>
-          <form class="flex gap-2" @submit.prevent="handleGuideSearch">
-            <input
-              v-model="guideKeyword"
-              type="text"
-              placeholder="例如：在读证明、成绩单、校园网、户籍..."
-              class="flex-1 rounded-[8px] bg-[var(--hud-input)] px-3.5 py-2 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
-            />
-            <HButton type="submit" variant="flat" color="primary" :loading="guideSearchLoading">
-              搜索指南
+        <div class="space-y-3">
+          <form class="flex items-center gap-2" @submit.prevent="handleGuideSearch()">
+            <div class="relative flex-1">
+              <MagpieIcon
+                name="search"
+                :size="12"
+                class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+              />
+              <input
+                v-model="guideKeyword"
+                type="text"
+                aria-label="检索办事指南"
+                placeholder="成绩单 / 在读证明 / 请假..."
+                class="h-8 w-full rounded-full bg-surface-secondary pl-8 pr-3 text-xs text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45"
+              />
+            </div>
+            <HButton type="submit" variant="solid" color="primary" size="sm" :loading="guideSearchLoading">
+              搜索
             </HButton>
           </form>
-          <ul v-if="guideResultsEnvelope?.data?.length" class="mt-4 space-y-2">
-            <li
-              v-for="(guide, idx) in guideResultsEnvelope.data"
-              :key="`${guide.title}-${idx}`"
-              class="rounded-[8px] bg-[var(--hud-sidebar)]/60 p-3 text-xs"
+
+          <div class="flex flex-wrap gap-1.5">
+            <HChip
+              v-for="kw in QUICK_GUIDES"
+              :key="kw"
+              :selected="guideKeyword === kw"
+              @click="handleGuideSearch(kw)"
+            >
+              {{ kw }}
+            </HChip>
+          </div>
+
+          <HSkeleton v-if="guideSearchLoading" :lines="3" />
+          <div
+            v-else-if="guideResultsEnvelope?.data && guideResultsEnvelope.data.length > 0"
+            class="grid grid-cols-1 gap-2.5 md:grid-cols-2"
+          >
+            <div
+              v-for="(guide, idx) in guideResultsEnvelope.data.slice(0, 6)"
+              :key="`guide-${idx}`"
+              class="rounded-2xl bg-surface-secondary p-3 text-xs space-y-1"
             >
               <div class="flex items-center justify-between gap-2">
-                <p class="font-semibold text-[var(--hud-ink)]">{{ guide.title }}</p>
+                <span class="font-semibold text-foreground">{{ guide.title }}</span>
                 <a
                   v-if="guide.url"
                   :href="guide.url"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="text-[var(--hud-blue)] hover:underline"
+                  class="text-muted hover:text-foreground"
                 >
-                  办理入口
+                  <MagpieIcon name="open" :size="12" />
                 </a>
               </div>
-              <p v-if="guide.summary" class="mt-1 text-[var(--hud-dim)]">{{ guide.summary }}</p>
-            </li>
-          </ul>
-        </HCard>
+              <p v-if="guide.department" class="text-[11px] text-muted">{{ guide.department }}</p>
+              <p v-if="guide.summary" class="line-clamp-2 text-muted">{{ guide.summary }}</p>
+            </div>
+          </div>
+        </div>
+      </HCard>
 
-        <HCard>
-          <template #header>
-            <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">同济公开通知即时检索</h2>
-          </template>
-          <form class="flex gap-2" @submit.prevent="handleNoticeSearch">
-            <input
-              v-model="noticeKeyword"
-              type="text"
-              placeholder="例如：选课、放假、奖学金、四六级..."
-              class="flex-1 rounded-[8px] bg-[var(--hud-input)] px-3.5 py-2 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
-            />
-            <HButton type="submit" variant="flat" color="primary" :loading="noticeSearchLoading">
-              搜通知
+      <!-- 选课口碑与 PK 排课对照 -->
+      <CourseDecisionExplorer @ask-assistant="handleQuickAsk" />
+
+      <!-- YourTJ 校园百科 -->
+      <HCard>
+        <template #header>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <MagpieIcon name="library" :size="14" class="text-muted" />
+              <h2 class="text-[13.5px] font-semibold text-foreground">校园百科</h2>
+              <HBadge color="secondary" size="sm">社区经验 · YourTJ</HBadge>
+            </div>
+            <a
+              href="https://f.yourtj.de/wiki"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 text-[11.5px] text-muted hover:text-foreground"
+            >
+              <span>Wiki</span>
+              <MagpieIcon name="open" :size="11" />
+            </a>
+          </div>
+        </template>
+
+        <div class="space-y-3">
+          <form class="flex items-center gap-2" @submit.prevent="handleYourTjWikiSearch()">
+            <div class="relative flex-1">
+              <MagpieIcon
+                name="search"
+                :size="12"
+                class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+              />
+              <input
+                v-model="yourtjWikiKeyword"
+                type="text"
+                aria-label="搜索 YourTJ 百科"
+                placeholder="转专业 / 选课 / 四平..."
+                class="h-8 w-full rounded-full bg-surface-secondary pl-8 pr-3 text-xs text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45"
+              />
+            </div>
+            <HButton type="submit" variant="solid" color="primary" size="sm" :loading="yourtjWikiLoading">
+              搜索
             </HButton>
           </form>
-          <ul v-if="noticeResultsEnvelope?.data?.length" class="mt-4 space-y-2">
-            <li
-              v-for="(notice, idx) in noticeResultsEnvelope.data"
-              :key="`${notice.title}-${idx}`"
-              class="rounded-[8px] bg-[var(--hud-sidebar)]/60 p-3 text-xs"
+
+          <div class="flex flex-wrap gap-1.5">
+            <HChip
+              v-for="topic in QUICK_WIKI_TOPICS"
+              :key="topic"
+              :selected="yourtjWikiKeyword === topic"
+              @click="handleYourTjWikiSearch(topic)"
+            >
+              {{ topic }}
+            </HChip>
+          </div>
+
+          <p v-if="yourtjWikiError" class="text-xs text-danger-soft-foreground">
+            {{ yourtjWikiError }}
+          </p>
+          <HSkeleton v-else-if="yourtjWikiLoading" :lines="3" />
+
+          <div
+            v-else-if="yourtjWikiEnvelope?.data && yourtjWikiEnvelope.data.length > 0"
+            class="grid grid-cols-1 gap-2.5 md:grid-cols-2"
+          >
+            <div
+              v-for="(wiki, idx) in yourtjWikiEnvelope.data.slice(0, 6)"
+              :key="`wiki-${idx}`"
+              class="rounded-2xl bg-surface-secondary p-3 text-xs space-y-1"
             >
               <div class="flex items-center justify-between gap-2">
-                <p class="font-semibold text-[var(--hud-ink)]">{{ notice.title }}</p>
-                <span v-if="notice.publishedAt" class="text-[11px] text-[var(--hud-muted)] hud-tabular">
-                  {{ notice.publishedAt }}
-                </span>
-              </div>
-              <p v-if="notice.summary" class="mt-1 text-[var(--hud-dim)]">{{ notice.summary }}</p>
-              <a
-                v-if="notice.url"
-                :href="notice.url"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="mt-1.5 inline-flex items-center gap-1 text-accent-soft-foreground hover:underline"
-              >
-                <span>阅读原文</span>
-                <MagpieIcon name="open" :size="11" />
-              </a>
-            </li>
-          </ul>
-        </HCard>
-      </div>
-    </div>
-
-    <!-- TAB 4: 评课与百科 (YourTJ Browserless Community) -->
-    <div v-else-if="activeTab === 'yourtj'" class="space-y-6">
-      <div
-        class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-warning-soft px-4 py-3 text-xs text-foreground"
-      >
-        <div class="flex items-center gap-2">
-          <HBadge color="warning" size="sm" dot>社区经验 · YourTJ</HBadge>
-          <span>
-            本页数据免登录直连 YourTJ 学生社区（f.yourtj.de），仅供选课与生活经验参考，不代表同济大学官方教务结论。
-          </span>
-        </div>
-        <a
-          href="https://f.yourtj.de"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex items-center gap-1 font-medium text-warning-soft-foreground hover:underline"
-        >
-          <span>访问 YourTJ</span>
-          <MagpieIcon name="open" :size="11" />
-        </a>
-      </div>
-
-      <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <!-- YourTJ Course Reviews -->
-        <HCard>
-          <template #header>
-            <div class="flex items-center justify-between gap-2">
-              <h2 class="text-[13.5px] font-semibold text-foreground">YourTJ 课程评价检索</h2>
-              <HBadge color="warning" size="sm">社区经验 · YourTJ</HBadge>
-            </div>
-          </template>
-
-          <form class="flex gap-2" @submit.prevent="handleYourTjCourseSearch()">
-            <input
-              v-model="yourtjCourseKeyword"
-              type="text"
-              placeholder="输入课程名或教师，例如：数据结构、高数、软件工程..."
-              class="flex-1 rounded-[8px] bg-[var(--hud-input)] px-3.5 py-2 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-warn)]/25"
-            />
-            <HButton type="submit" variant="solid" color="warning" :loading="yourtjCoursesLoading">
-              搜评课
-            </HButton>
-          </form>
-
-          <div class="mt-2.5 flex flex-wrap gap-1.5">
-            <HChip
-              v-for="sample in ['数据结构', '操作系统', '体育', '通识']"
-              :key="sample"
-              color="warning"
-              @click="handleYourTjCourseSearch(sample)"
-            >
-              {{ sample }}
-            </HChip>
-          </div>
-
-          <p v-if="yourtjCoursesError" class="mt-3 text-xs text-[var(--hud-crit)]">{{ yourtjCoursesError }}</p>
-          <div v-else-if="yourtjCoursesEnvelope" class="mt-4 space-y-2.5">
-            <p
-              v-if="yourtjCoursesEnvelope.notice"
-              class="text-[11px] text-[var(--hud-warn)]"
-            >
-              {{ yourtjCoursesEnvelope.notice }}
-            </p>
-            <p
-              v-if="(yourtjCoursesEnvelope.data?.length ?? 0) === 0"
-              class="rounded-[8px] bg-[var(--hud-sidebar)] px-4 py-6 text-center text-xs text-[var(--hud-dim)]"
-            >
-              暂无匹配的 YourTJ 评课条目。
-            </p>
-            <div
-              v-for="(course, idx) in yourtjCoursesEnvelope.data ?? []"
-              :key="`${course.title}-${idx}`"
-              class="rounded-[8px] bg-[var(--hud-sidebar)]/65 p-3.5 text-xs"
-            >
-              <div class="flex items-start justify-between gap-2">
-                <div>
-                  <p class="font-semibold text-[var(--hud-ink)]">{{ course.title }}</p>
-                  <p class="mt-0.5 text-[var(--hud-dim)]">
-                    {{ [course.teacher, course.department, course.code].filter(Boolean).join(" · ") }}
-                  </p>
-                </div>
-                <div class="flex items-center gap-1.5">
-                  <HBadge v-if="course.rating" color="warning" size="sm">
-                    评分 {{ course.rating }}
-                  </HBadge>
-                  <HBadge v-if="course.reviewCount !== null" color="default" size="sm">
-                    {{ course.reviewCount }} 条评价
-                  </HBadge>
-                </div>
-              </div>
-              <p v-if="course.summary" class="mt-2 text-[var(--hud-dim)] leading-relaxed">
-                {{ course.summary }}
-              </p>
-              <div class="mt-2 flex items-center justify-between">
-                <HBadge color="default" size="sm">社区经验 · YourTJ</HBadge>
-                <a
-                  v-if="course.url"
-                  :href="course.url"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="text-[var(--hud-warn)] hover:underline"
-                >
-                  查看社区原帖
-                </a>
-              </div>
-            </div>
-          </div>
-        </HCard>
-
-        <!-- YourTJ Campus Wiki -->
-        <HCard>
-          <template #header>
-            <div class="flex items-center justify-between gap-2">
-              <h2 class="text-[13.5px] font-semibold text-foreground">YourTJ 校园生存百科</h2>
-              <HBadge color="warning" size="sm">社区经验 · YourTJ</HBadge>
-            </div>
-          </template>
-
-          <form class="flex gap-2" @submit.prevent="handleYourTjWikiSearch()">
-            <input
-              v-model="yourtjWikiKeyword"
-              type="text"
-              placeholder="输入生活攻略关键词，例如：宿舍、嘉定交通、选课攻略..."
-              class="flex-1 rounded-[8px] bg-[var(--hud-input)] px-3.5 py-2 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
-            />
-            <HButton type="submit" variant="solid" color="default" :loading="yourtjWikiLoading">
-              搜百科
-            </HButton>
-          </form>
-
-          <div class="mt-2.5 flex flex-wrap gap-1.5">
-            <HChip
-              v-for="sample in ['嘉定', '选课', '食堂', '校园网']"
-              :key="sample"
-              color="default"
-              @click="handleYourTjWikiSearch(sample)"
-            >
-              {{ sample }}
-            </HChip>
-          </div>
-
-          <p v-if="yourtjWikiError" class="mt-3 text-xs text-[var(--hud-crit)]">{{ yourtjWikiError }}</p>
-          <div v-else-if="yourtjWikiEnvelope" class="mt-4 space-y-2.5">
-            <p
-              v-if="(yourtjWikiEnvelope.data?.length ?? 0) === 0"
-              class="rounded-[8px] bg-[var(--hud-sidebar)] px-4 py-6 text-center text-xs text-[var(--hud-dim)]"
-            >
-              暂无匹配的校园百科词条。
-            </p>
-            <div
-              v-for="(wiki, idx) in yourtjWikiEnvelope.data ?? []"
-              :key="`${wiki.title}-${idx}`"
-              class="rounded-[8px] bg-[var(--hud-sidebar)]/65 p-3.5 text-xs"
-            >
-              <div class="flex items-start justify-between gap-2">
-                <p class="font-semibold text-[var(--hud-ink)]">{{ wiki.title }}</p>
-                <HBadge v-if="wiki.category" color="default" size="sm">{{ wiki.category }}</HBadge>
-              </div>
-              <p v-if="wiki.snippet" class="mt-1.5 text-[var(--hud-dim)] leading-relaxed">
-                {{ wiki.snippet }}
-              </p>
-              <div class="mt-2 flex items-center justify-between">
-                <HBadge color="warning" size="sm">社区经验 · YourTJ</HBadge>
+                <span class="font-semibold text-foreground">{{ wiki.title }}</span>
                 <a
                   v-if="wiki.url"
                   :href="wiki.url"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="text-[var(--hud-dim)] hover:text-[var(--hud-blue)] hover:underline"
+                  class="text-muted hover:text-foreground"
                 >
-                  阅读百科原文
+                  <MagpieIcon name="open" :size="12" />
                 </a>
               </div>
+              <p v-if="wiki.snippet" class="line-clamp-2 text-muted">{{ wiki.snippet }}</p>
             </div>
           </div>
-        </HCard>
-      </div>
-
-      <CourseDecisionExplorer @ask-assistant="handleQuickAsk" />
-    </div>
-
-    <!-- TAB 5: 校内讲座与公告 (DES-04 Verified Public Entries) -->
-    <div v-else-if="activeTab === 'announcements'" class="space-y-5">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <HChip :selected="selectedScene === 'all'" @click="selectedScene = 'all'">
-            全部场景
-          </HChip>
-          <HChip
-            v-for="scene in SCENE_CODES"
-            :key="scene"
-            :selected="selectedScene === scene"
-            @click="selectedScene = scene"
-          >
-            {{ SCENE_LABELS[scene] }}
-          </HChip>
         </div>
-        <HButton variant="bordered" color="default" size="sm" @click="loadPublicEntries()">
-          <MagpieIcon name="sync" :size="12" />
-          刷新公告
-        </HButton>
-      </div>
-
-      <div v-if="publicEntriesLoading" class="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <HCard v-for="n in 4" :key="n">
-          <HSkeleton :lines="3" />
-        </HCard>
-      </div>
-
-      <HCard v-else-if="publicEntriesError" tone="subtle">
-        <p class="text-[13px] text-[var(--hud-crit)]">{{ publicEntriesError }}</p>
       </HCard>
-
-      <HCard v-else-if="publicEntries.length === 0" tone="subtle">
-        <p class="py-8 text-center text-[13px] text-[var(--hud-dim)]">
-          当前筛选场景下暂无已发布的公开公告与讲座。
-        </p>
-      </HCard>
-
-      <div v-else class="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <HCard v-for="item in publicEntries" :key="item.entryId" hoverable>
-          <div class="flex flex-wrap items-start justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <HBadge color="primary" size="sm">{{ SCENE_LABELS[item.scene] }}</HBadge>
-              <HBadge
-                v-if="item.kind === 'pending_change'"
-                color="warning"
-                size="sm"
-                dot
-              >
-                {{ item.pendingFields.includes("location") ? "地点待核实" : "信息待核实" }}
-              </HBadge>
-              <HBadge v-else color="success" size="sm" dot>已核实发布</HBadge>
-            </div>
-            <span v-if="item.publishedAt" class="text-[11px] text-[var(--hud-muted)] hud-tabular">
-              发布于 {{ item.publishedAt.slice(0, 10) }}
-            </span>
-          </div>
-
-          <h3 class="mt-3 text-[15px] font-semibold tracking-tight text-[var(--hud-ink)]">
-            {{ item.title }}
-          </h3>
-
-          <div class="mt-3 space-y-1.5 text-xs text-muted">
-            <p v-if="item.confirmedTime">
-              已确认时间：{{ item.confirmedTime }}
-            </p>
-            <p v-if="item.kind === 'published' && item.confirmedLocation">
-              已确认地点：{{ item.confirmedLocation }}
-            </p>
-            <div
-              v-else-if="item.kind === 'pending_change'"
-              class="mt-2 rounded-xl bg-warning-soft px-3 py-2 text-warning-soft-foreground"
-            >
-              {{ item.pendingNotice }}
-            </div>
-          </div>
-
-          <template #footer>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <a
-                :href="item.sourceUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-accent-soft-foreground"
-              >
-                <span>查看原公告</span>
-                <MagpieIcon name="open" :size="12" />
-              </a>
-              <HButton
-                variant="flat"
-                color="primary"
-                size="sm"
-                @click="jumpToAssistant(`关于「${item.title}」的最新时间、地点与注意事项是什么？`)"
-              >
-                就此公告问助手
-              </HButton>
-            </div>
-          </template>
-        </HCard>
-      </div>
     </div>
   </section>
 </template>

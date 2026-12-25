@@ -577,47 +577,37 @@ function handleLegendLevelClick(level: HudHeatmapLevel): void {
   <section
     data-testid="hud-semester-heatmap"
     aria-label="校历活跃热力图"
-    class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-3.5 py-2.5 text-[var(--hud-ink)] transition-colors"
+    class="rounded-[18px] bg-surface px-4 py-3 text-foreground transition-colors"
   >
-    <!-- Header Row: Title & Meta on Left, Sleek 24px [ 按教学周 | 按时段 ] Segmented Toggle on Top-Right -->
-    <div class="flex flex-wrap items-start justify-between gap-2.5">
-      <div class="min-w-0">
-        <div class="flex flex-wrap items-center gap-2">
-          <h2 class="text-[13.5px] leading-[18px] font-semibold tracking-tight text-[var(--hud-ink)]">
-            校历活跃热力图
-          </h2>
-          <span class="text-[11px] leading-[16px] font-medium text-[var(--hud-dim)] hud-tabular">
-            {{ semesterLabel }} · 第 {{ currentWeek }} 周
-          </span>
-          <span
-            v-if="activeModuleLabel"
-            data-testid="heatmap-module-badge"
-            class="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-[10.5px] font-medium text-accent-soft-foreground"
+    <div class="flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex flex-wrap items-center gap-2 min-w-0">
+        <h2 class="text-[13.5px] leading-[18px] font-semibold tracking-tight text-foreground">
+          校历活跃热力图
+        </h2>
+        <span class="text-[11px] leading-[16px] font-medium text-muted hud-tabular">
+          {{ semesterLabel }} · 第 {{ currentWeek }} 周
+        </span>
+        <span
+          v-if="activeModuleLabel"
+          data-testid="heatmap-module-badge"
+          class="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-[10.5px] font-medium text-accent-soft-foreground"
+        >
+          <span>{{ activeModuleLabel }}</span>
+        </span>
+        <span
+          v-if="minLevel > 0"
+          data-testid="heatmap-intensity-bar"
+          class="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2 py-0.5 text-[10.5px] font-medium text-success-soft-foreground hud-tabular"
+        >
+          <span>L{{ minLevel }}+ · {{ matchingDayCount }} / {{ cells.length }}</span>
+          <button
+            type="button"
+            class="underline opacity-80 hover:opacity-100 cursor-pointer"
+            @click="minLevel = 0"
           >
-            <span>{{ activeModuleLabel }}</span>
-          </span>
-          <span
-            v-if="minLevel > 0"
-            data-testid="heatmap-intensity-bar"
-            class="inline-flex items-center gap-1.5 rounded-[5px] bg-[#3ddc84]/15 px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--hud-ok)] hud-tabular"
-          >
-            <span>L{{ minLevel }}+ · {{ matchingDayCount }} / {{ cells.length }} 天</span>
-            <button
-              type="button"
-              class="underline opacity-80 hover:opacity-100 cursor-pointer"
-              @click="minLevel = 0"
-            >
-              全部
-            </button>
-          </span>
-        </div>
-        <p class="mt-0.5 text-[11px] leading-[14px] text-[var(--hud-dim)]">
-          {{
-            viewMode === "weeks"
-              ? "每日排课、Canvas 截止与校内问答密度 · 悬停查看单日详情，点击锁定日期"
-              : "按星期与 24 小时时段聚合全学期排课、Canvas 截止与校内问答热度"
-          }}
-        </p>
+            全部
+          </button>
+        </span>
       </div>
 
       <!-- Top-Right 24px Segmented Toggle (matching [ By day | By hour ] in mac-statistics.webp) -->
@@ -947,53 +937,41 @@ function handleLegendLevelClick(level: HudHeatmapLevel): void {
     <!-- Single 1px Hairline Divider + Borderless 4-Column Summary -->
     <div
       data-testid="heatmap-summary-metrics"
-      class="mt-2 pt-2 border-t border-[var(--hud-hairline)] grid grid-cols-2 sm:grid-cols-4 gap-4"
+      class="mt-2.5 pt-2.5 border-t border-[var(--hud-hairline)] grid grid-cols-2 sm:grid-cols-4 gap-4"
     >
       <div data-testid="summary-metric-active-days">
-        <p class="text-[11px] leading-[14px] text-[var(--hud-dim)]">
-          活跃天数
+        <p class="text-[11px] leading-[14px] text-muted">
+          活跃天数 ({{ activeRatioPercent }}%)
         </p>
-        <p class="mt-0.5 text-[16px] leading-[20px] font-bold tracking-tight text-[var(--hud-ink)] hud-tabular">
+        <p class="mt-0.5 text-[16px] leading-[20px] font-bold tracking-tight text-foreground hud-tabular">
           {{ summary.activeDays }} / {{ summary.totalDays }}
-        </p>
-        <p class="mt-0.5 text-[10.5px] leading-[13.5px] text-[var(--hud-muted)] hud-tabular">
-          有事项记录天数 ({{ activeRatioPercent }}%)
         </p>
       </div>
 
       <div data-testid="summary-metric-daily-avg">
-        <p class="text-[11px] leading-[14px] text-[var(--hud-dim)]">
+        <p class="text-[11px] leading-[14px] text-muted">
           日均交互
         </p>
-        <p class="mt-0.5 text-[16px] leading-[20px] font-bold tracking-tight text-[var(--hud-ink)] hud-tabular">
+        <p class="mt-0.5 text-[16px] leading-[20px] font-bold tracking-tight text-foreground hud-tabular">
           {{ summary.dailyAvg.toFixed(1) }}
-        </p>
-        <p class="mt-0.5 text-[10.5px] leading-[13.5px] text-[var(--hud-muted)]">
-          平均每日课业与问答
         </p>
       </div>
 
       <div data-testid="summary-metric-peak">
-        <p class="text-[11px] leading-[14px] text-[var(--hud-dim)]">
+        <p class="text-[11px] leading-[14px] text-muted">
           峰值教学周
         </p>
-        <p class="mt-0.5 text-[16px] leading-[20px] font-bold tracking-tight text-[var(--hud-ink)] hud-tabular">
+        <p class="mt-0.5 text-[16px] leading-[20px] font-bold tracking-tight text-foreground hud-tabular">
           {{ summary.peakLabel }}
-        </p>
-        <p class="mt-0.5 text-[10.5px] leading-[13.5px] text-[var(--hud-muted)]">
-          本学期最高负载周次
         </p>
       </div>
 
       <div data-testid="summary-metric-streak">
-        <p class="text-[11px] leading-[14px] text-[var(--hud-dim)]">
+        <p class="text-[11px] leading-[14px] text-muted">
           连续活跃
         </p>
-        <p class="mt-0.5 text-[16px] leading-[20px] font-bold tracking-tight text-[var(--hud-ink)] hud-tabular">
+        <p class="mt-0.5 text-[16px] leading-[20px] font-bold tracking-tight text-foreground hud-tabular">
           {{ summary.streakDays }} 天
-        </p>
-        <p class="mt-0.5 text-[10.5px] leading-[13.5px] text-[var(--hud-muted)]">
-          持续活跃无中断记录
         </p>
       </div>
     </div>

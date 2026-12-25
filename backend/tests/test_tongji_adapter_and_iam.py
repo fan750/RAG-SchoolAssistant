@@ -1120,13 +1120,156 @@ def test_combined_app_openapi_includes_tongji_iam_and_campus_adapter_routes() ->
         "/api/v1/campus-services/today",
         "/api/v1/campus-services/timetable",
         "/api/v1/campus-services/academics",
+        "/api/v1/campus-services/jw/notices",
+        "/api/v1/campus-services/jw/notices/{notice_id}",
+        "/api/v1/campus-services/jw/schemes",
+        "/api/v1/campus-services/jw/schemes/{scheme_id}",
+        "/api/v1/campus-services/jw/exams",
         "/api/v1/campus-services/assignments",
         "/api/v1/campus-services/library/seats",
         "/api/v1/campus-services/library/books",
         "/api/v1/campus-services/card",
         "/api/v1/campus-services/notices",
+        "/api/v1/campus-services/notices/latest",
         "/api/v1/campus-services/service-guides",
         "/api/v1/campus-services/yourtj/courses",
         "/api/v1/campus-services/yourtj/wiki",
     }
     assert expected.issubset(paths)
+
+
+def test_jw_notices_schemes_exams_and_latest_public_notices_endpoints(
+    campus_client: TestClient,
+) -> None:
+    def _handler(cmd: tuple[str, ...], _timeout: float | None) -> CliRunResult:
+        if cmd[:3] == ("jw", "notices", "list"):
+            return _ok_result(
+                cmd,
+                {
+                    "jw": {
+                        "status": "ok",
+                        "items": [
+                            {"id": "n-100", "title": "2026春选课通知", "date": "2026-04-01"}
+                        ],
+                    }
+                },
+            )
+        if cmd[:3] == ("jw", "notices", "show"):
+            return _ok_result(
+                cmd,
+                {
+                    "jw": {
+                        "status": "ok",
+                        "items": [
+                            {
+                                "id": cmd[3],
+                                "title": "2026春选课通知",
+                                "date": "2026-04-01",
+                                "body": "选课正文详情",
+                                "links": [],
+                                "attachments": ["附件.pdf"],
+                            }
+                        ],
+                    }
+                },
+            )
+        if cmd[:3] == ("jw", "schemes", "list"):
+            return _ok_result(
+                cmd,
+                {
+                    "jw": {
+                        "status": "ok",
+                        "items": [{"id": "sch-1", "名称": "软件工程培养方案", "年级": "2023"}],
+                    }
+                },
+            )
+        if cmd[:3] == ("jw", "schemes", "show"):
+            return _ok_result(
+                cmd,
+                {
+                    "jw": {
+                        "status": "ok",
+                        "items": [
+                            {
+                                "id": cmd[3],
+                                "名称": "软件工程培养方案",
+                                "章节": [{"标题": "培养目标", "正文": "目标说明", "表格": []}],
+                            }
+                        ],
+                    }
+                },
+            )
+        if cmd[:2] == ("jw", "exams"):
+            return _ok_result(
+                cmd,
+                {
+                    "jw": {
+                        "status": "ok",
+                        "items": [{"课程名称": "编译原理", "考试时间": "2026-06-18 09:00"}],
+                    }
+                },
+            )
+        if cmd[:2] == ("notices", "list"):
+            return _ok_result(
+                cmd,
+                {
+                    "notices": {
+                        "status": "ok",
+                        "items": [
+                            {
+                                "title": "本科生院教学安排",
+                                "date": "2026-04-01",
+                                "source": "本科生院",
+                                "url": "https://bksy.tongji.edu.cn/1",
+                            }
+                        ],
+                    }
+                },
+            )
+        raise AssertionError(f"Unexpected cmd: {cmd}")
+
+    stub = StubTongjiRunner(_handler)
+    set_runner(stub)
+
+    # Public latest notices endpoint works without login
+    latest_resp = campus_client.get("/api/v1/campus-services/notices/latest?source=undergraduate")
+    assert latest_resp.status_code == 200
+    assert latest_resp.json()["data"]["items"][0]["title"] == "本科生院教学安排"
+
+    # Personal 1系统 notices / schemes / exams require authentication
+    assert campus_client.get("/api/v1/campus-services/jw/notices").status_code == 401
+    assert campus_client.get("/api/v1/campus-services/jw/schemes").status_code == 401
+    assert campus_client.get("/api/v1/campus-services/jw/exams").status_code == 401
+
+    # Authenticate via mock callback
+    cb = campus_client.get(
+        "/api/v1/auth/callback",
+        params={"code": "mock:u-jw-tb:同济同学:user"},
+        follow_redirects=False,
+    )
+    assert cb.status_code in (200, 302, 307)
+
+    notices_resp = campus_client.get("/api/v1/campus-services/jw/notices?search=选课")
+    assert notices_resp.status_code == 200
+    assert notices_resp.json()["data"]["items"][0]["id"] == "n-100"
+    assert ("jw", "notices", "list", "--search", "选课") in stub.calls
+
+    detail_resp = campus_client.get("/api/v1/campus-services/jw/notices/n-100")
+    assert detail_resp.status_code == 200
+    assert detail_resp.json()["data"]["item"]["body"] == "选课正文详情"
+
+    schemes_resp = campus_client.get("/api/v1/campus-services/jw/schemes")
+    assert schemes_resp.status_code == 200
+    assert schemes_resp.json()["data"]["items"][0]["名称"] == "软件工程培养方案"
+
+    scheme_detail_resp = campus_client.get("/api/v1/campus-services/jw/schemes/sch-1")
+    assert scheme_detail_resp.status_code == 200
+    assert scheme_detail_resp.json()["data"]["item"]["章节"][0]["标题"] == "培养目标"
+
+    exams_resp = campus_client.get("/api/v1/campus-services/jw/exams")
+    assert exams_resp.status_code == 200
+    assert exams_resp.json()["data"]["items"][0]["课程名称"] == "编译原理"
+
+    # Mutating nested subcommand `jw schemes image` stays strictly forbidden
+    with pytest.raises(CommandNotAllowedError):
+        classify_whitelisted_command(["jw", "schemes", "image", "sch-1"])

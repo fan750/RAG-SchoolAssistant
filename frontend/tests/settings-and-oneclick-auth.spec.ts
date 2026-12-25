@@ -435,10 +435,10 @@ describe("One-click Instant Non-Blocking SSO API, Auth Store & TongjiAuthModal",
     expect(probeBtn.classes()).toContain("whitespace-nowrap");
 
     // 4 compact live status pills + collapsed offline demo disclosure
-    expect(wrapper.get('[data-testid="tongji-site-pill-jw"]').text()).toContain("1系统课表");
-    expect(wrapper.get('[data-testid="tongji-site-pill-canvas"]').text()).toContain("Canvas 待办");
+    expect(wrapper.get('[data-testid="tongji-site-pill-jw"]').text()).toContain("1系统教务");
+    expect(wrapper.get('[data-testid="tongji-site-pill-canvas"]').text()).toContain("Canvas 课程");
     expect(wrapper.get('[data-testid="tongji-site-pill-card"]').text()).toContain("一卡通");
-    expect(wrapper.get('[data-testid="tongji-site-pill-space"]').text()).toContain("图书馆空间");
+    expect(wrapper.get('[data-testid="tongji-site-pill-space"]').text()).toContain("空间预约");
     expect(wrapper.get('[data-testid="offline-demo-disclosure"]').attributes("open")).toBeUndefined();
 
     // Click primary hero CTA -> Frame 0 (0 ms) optimistic feedback BEFORE /login/start even resolves!
@@ -910,25 +910,7 @@ describe("State 3 Workbench AgentHUD Tactile Physics & Instant Auth Auto-Refresh
     expect(wrapper.get('[data-testid="timetable-course-card"]').classes()).toContain(
       "hud-glow-card-upcoming",
     );
-
-    // Start AI turn stream -> docked composer gains .hud-composer-streaming while streaming
-    const composerForm = wrapper.get('[data-testid="workbench-composer-form"]');
-    expect(composerForm.classes()).not.toContain("hud-composer-streaming");
-
-    await wrapper.get('[data-testid="workbench-composer-input"]').setValue("今天有什么课？");
-    await wrapper.get('[data-testid="workbench-send-btn"]').trigger("click");
-    await flushPromises();
-
-    expect(composerForm.classes()).toContain("hud-composer-streaming");
-
-    streamTurnDeferred.resolve(
-      new Response("event: turn.started\ndata: {\"turn_id\":\"00000000-0000-4000-8000-000000000601\"}\n\n", {
-        status: 200,
-        headers: { "Content-Type": "text/event-stream" },
-      }),
-    );
-    await flushPromises();
-    expect(composerForm.classes()).not.toContain("hud-composer-streaming");
+    expect(wrapper.find('[data-testid="docked-ai-pane"]').exists()).toBe(false);
 
     wrapper.unmount();
   });

@@ -14,19 +14,6 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function sseResponse(
-  events: readonly { readonly event: string; readonly data: unknown }[],
-): Response {
-  const payload =
-    events
-      .map((item) => `event: ${item.event}\ndata: ${JSON.stringify(item.data)}\n\n`)
-      .join("") + "\n";
-  return new Response(payload, {
-    status: 200,
-    headers: { "Content-Type": "text/event-stream" },
-  });
-}
-
 interface MockBoardOptions {
   readonly authenticated: boolean;
   readonly demo?: boolean;
@@ -313,6 +300,7 @@ function makeTestRouter() {
     history: createMemoryHistory(),
     routes: [
       { path: "/workbench", component: HudWorkbenchView },
+      { path: "/chat", component: { template: "<div data-testid='chat-page'>chat</div>" } },
       { path: "/settings", component: { template: "<div data-testid='settings-page'>settings</div>" } },
     ],
   });
@@ -385,10 +373,10 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     expect(useAuthStore().authModalOpen.value).toBe(true);
     useAuthStore().closeAuthModal();
 
-    // Unbound dorm card renders 1-click "去设置绑定寝室 →" button navigating to /settings
+    // Unbound dorm card renders 1-click "绑定寝室" button navigating to /settings
     const bindBtn = wrapper.find("[data-testid='hero-dorm-bind-btn']");
     expect(bindBtn.exists()).toBe(true);
-    expect(bindBtn.text()).toContain("去设置绑定寝室 →");
+    expect(bindBtn.text()).toContain("绑定寝室");
     await bindBtn.trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.path).toBe("/settings");
@@ -490,7 +478,7 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     );
 
     expect(wrapper.find("[data-testid='hero-canvas-count']").text()).toBe("4 项待办");
-    expect(wrapper.find("[data-testid='hero-canvas-overdue']").text()).toBe("1 项已逾期");
+    expect(wrapper.find("[data-testid='hero-canvas-overdue']").text()).toBe("1 逾期");
     expect(wrapper.find("[data-testid='hero-canvas-link']").attributes("href")).toBe(
       "https://canvas.tongji.edu.cn/",
     );
@@ -504,12 +492,15 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
       "嘉定 友园8号楼 422",
     );
 
+    // Docked AI Assistant pane is removed from the main workbench (lives in /chat)
+    expect(wrapper.find("[data-testid='docked-ai-pane']").exists()).toBe(false);
+
     // 3. Weekly Timetable Matrix: exact per-section CSS grid (1..11), today highlighted, ongoing & next classes
     expect(
       wrapper.find("[data-testid='timetable-day-header-3']").attributes("data-today"),
     ).toBe("true");
-    expect(wrapper.find("[data-testid='timetable-section-row-1']").text()).toContain("第1节");
-    expect(wrapper.find("[data-testid='timetable-section-row-11']").text()).toContain("第11节");
+    expect(wrapper.find("[data-testid='timetable-section-row-1']").text()).toContain("08:00");
+    expect(wrapper.find("[data-testid='timetable-section-row-11']").text()).toContain("20:10");
 
     const courseCards = wrapper.findAll("[data-testid='timetable-course-card']");
     expect(courseCards).toHaveLength(4);
@@ -531,18 +522,17 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
       "grid-row: 9 / 12",
     );
 
-    // Clicking a course opens popover with "让 AI 查这门课评价/作业"
+    // Clicking a course opens popover and "问助手" routes cleanly to /chat?q=...
     await ongoingCard?.trigger("click");
     const popover = wrapper.find("[data-testid='timetable-course-popover']");
     expect(popover.exists()).toBe(true);
-    expect(popover.text()).toContain("让 AI 查这门课评价/作业");
     await wrapper.find("[data-testid='course-ask-ai-btn']").trigger("click");
     await flushPromises();
+    expect(router.currentRoute.value.path).toBe("/chat");
+    expect(String(router.currentRoute.value.query["q"])).toContain("数据结构与算法");
 
-    const composerEl = wrapper.find("[data-testid='workbench-composer-input']").element;
-    expect(composerEl instanceof HTMLTextAreaElement ? composerEl.value : "").toContain(
-      "数据结构与算法",
-    );
+    await router.push("/workbench");
+    await flushPromises();
 
     // Switch timetable to 下周 -> fetches week=next and updates Hero Card 1 to #0a84ff upcoming class
     await wrapper.find("[data-testid='timetable-week-next']").trigger("click");
@@ -554,7 +544,7 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     expect(wrapper.find("[data-testid='hero-class-status']").text()).toContain("下节 08:00");
     expect(wrapper.find("[data-testid='timetable-semester-label']").text()).toContain("第 16 周");
 
-    // 4. Canvas 待办清单 filtering (全部 4 / 即将截止 3 / 已逾期 1) & 1-click "问助手" prefill
+    // 4. Canvas 待办清单 filtering (全部 4 / 待交 3 / 逾期 1) & 1-click "问助手" routing to /chat
     expect(wrapper.findAll("[data-testid='canvas-todo-item']")).toHaveLength(4);
 
     await wrapper.find("[data-testid='canvas-filter-upcoming']").trigger("click");
@@ -567,10 +557,11 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
 
     await overdueTodos[0]?.find("[data-testid='canvas-todo-ask-btn']").trigger("click");
     await flushPromises();
-    const composerAfterTodo = wrapper.find("[data-testid='workbench-composer-input']").element;
-    expect(
-      composerAfterTodo instanceof HTMLTextAreaElement ? composerAfterTodo.value : "",
-    ).toContain("链表复杂度课前小测 Quiz 2");
+    expect(router.currentRoute.value.path).toBe("/chat");
+    expect(String(router.currentRoute.value.query["q"])).toContain("链表复杂度课前小测 Quiz 2");
+
+    await router.push("/workbench");
+    await flushPromises();
 
     // 5. YourTJ Hot Topics & Inline Quick Course-Rating Search with < 1 ms SWR cache
     const hotItems = wrapper.findAll("[data-testid='yourtj-hot-item']");
@@ -589,258 +580,19 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     expect(resultCards).toHaveLength(1);
     expect(resultCards[0]?.text()).toContain("数据结构与算法");
     expect(resultCards[0]?.text()).toContain("4.7 分");
-    expect(resultCards[0]?.text()).toContain("63 条社区评价");
+    expect(resultCards[0]?.text()).toContain("63 评");
 
-    // Second search for "数据结构" hits SWR cache (< 1 ms · SWR) instantly
+    // Second search for "数据结构" hits SWR cache (< 1 ms) instantly
     await wrapper.find("[data-testid='yourtj-course-search-btn']").trigger("click");
     expect(wrapper.find("[data-testid='yourtj-search-latency']").text()).toContain("< 1 ms");
     await flushPromises();
 
-    // 6. View-mode pills isolate sections cleanly
-    await wrapper.find("[data-testid='view-mode-canvas']").trigger("click");
-    expect(wrapper.find("[data-testid='weekly-timetable-section']").exists()).toBe(false);
-    expect(wrapper.find("[data-testid='canvas-todos-section']").exists()).toBe(true);
-    expect(wrapper.find("[data-testid='yourtj-section']").exists()).toBe(false);
-
-    await wrapper.find("[data-testid='view-mode-overview']").trigger("click");
-    expect(wrapper.find("[data-testid='weekly-timetable-section']").exists()).toBe(true);
-    expect(wrapper.find("[data-testid='yourtj-section']").exists()).toBe(true);
-
     wrapper.unmount();
   });
 
-  it("streams multi-turn SSE answers in the collapsible right docked AI Assistant pane with #0a84ff user pills, borderless prose, and expandable citation disclosure", async () => {
-    seedAuthenticatedUser();
-
-    const convId = "00000000-0000-4000-8000-000000000201";
-    const turnId1 = "00000000-0000-4000-8000-000000000301";
-    const answerId1 = "00000000-0000-4000-8000-000000000401";
-    const turnId2 = "00000000-0000-4000-8000-000000000302";
-    const answerId2 = "00000000-0000-4000-8000-000000000402";
-    const chunkId = "00000000-0000-4000-8000-000000000501";
-
-    let turnCallCount = 0;
-    const capturedCliFlags: boolean[] = [];
-
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  it("provides resilient offline Demo Mode preview, course-popover YourTJ lookup, and forwards /workbench?q=... to /chat", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      const method = init?.method ?? "GET";
-
-      if (url.includes("/api/v1/hud/student-board")) {
-        return jsonResponse(makeStudentBoardPayload({ authenticated: true, dormBound: true }));
-      }
-      if (url.endsWith("/api/v1/conversations") && method === "POST") {
-        return jsonResponse({
-          conversation_id: convId,
-          scene_filter: null,
-          created_at: "2026-04-08T10:20:00Z",
-          turn_count: 0,
-        });
-      }
-      if (url.includes(`/api/v1/conversations/${convId}/turns`) && method === "POST") {
-        turnCallCount += 1;
-        if (typeof init?.body === "string") {
-          const parsedBody: unknown = JSON.parse(init.body);
-          if (
-            typeof parsedBody === "object" &&
-            parsedBody !== null &&
-            "use_tongji_cli" in parsedBody &&
-            typeof parsedBody.use_tongji_cli === "boolean"
-          ) {
-            capturedCliFlags.push(parsedBody.use_tongji_cli);
-          }
-        }
-
-        if (turnCallCount === 1) {
-          return sseResponse([
-            { event: "turn.started", data: { turn_id: turnId1 } },
-            {
-              event: "answer.delta",
-              data: { delta: "四平路与嘉定校区图书馆每日开放时间为 08:00-22:30。" },
-            },
-            {
-              event: "turn.completed",
-              data: {
-                turn_id: turnId1,
-                answer_id: answerId1,
-                result_type: "complete",
-                answer_text: "四平路与嘉定校区图书馆每日开放时间为 08:00-22:30。",
-                confirmed_facts: [
-                  { fact_key: "hours", statement: "每日开放时间为 08:00-22:30。" },
-                ],
-                unconfirmed_items: [],
-                pending_notices: [],
-                expired_notices: [],
-                citations: [
-                  {
-                    fact_key: "hours",
-                    chunk_id: chunkId,
-                    source_title: "同济大学图书馆开放时间公告",
-                    publisher_unit: "图书馆",
-                    published_at: "2026-04-01T08:00:00Z",
-                    valid_until: null,
-                    excerpt: "四平总馆与嘉定分馆每日 08:00-22:30 开馆。",
-                    source_url: "https://lib.tongji.edu.cn/hours",
-                    source_locator: "第 1 条",
-                    source_status: "published",
-                  },
-                ],
-                tool_traces: [],
-                pii_sanitized_warning: false,
-                repair_count: 0,
-                timing_ms: { app_processing_ms: 1.2, llm_wait_ms: 0.8, end_to_end_ms: 2 },
-              },
-            },
-          ]);
-        }
-
-        return sseResponse([
-          { event: "turn.started", data: { turn_id: turnId2 } },
-          {
-            event: "tool.executed",
-            data: {
-              traces: [
-                {
-                  tool_name: "life.shuttle",
-                  source_kind: "official_tongji",
-                  status: "ok",
-                  summary_text: "四平至嘉定下一班校车 13:30 发车",
-                  official_url: "https://1.tongji.edu.cn",
-                  fetched_at: "2026-04-08T10:21:00Z",
-                },
-              ],
-            },
-          },
-          {
-            event: "turn.completed",
-            data: {
-              turn_id: turnId2,
-              answer_id: answerId2,
-              result_type: "complete",
-              answer_text: "四平到嘉定下一班校车将于 13:30 在大礼堂东侧发车。",
-              confirmed_facts: [],
-              unconfirmed_items: [],
-              pending_notices: [],
-              expired_notices: [],
-              citations: [],
-              tool_traces: [
-                {
-                  tool_name: "life.shuttle",
-                  source_kind: "official_tongji",
-                  status: "ok",
-                  summary_text: "四平至嘉定下一班校车 13:30 发车",
-                  official_url: "https://1.tongji.edu.cn",
-                  fetched_at: "2026-04-08T10:21:00Z",
-                },
-              ],
-              pii_sanitized_warning: false,
-              repair_count: 0,
-              timing_ms: { app_processing_ms: 1.5, llm_wait_ms: 1.5, end_to_end_ms: 3 },
-            },
-          },
-        ]);
-      }
-      return jsonResponse({}, 404);
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    const router = makeTestRouter();
-    await router.push("/workbench");
-    await router.isReady();
-
-    const wrapper = mount(HudWorkbenchView, {
-      global: { plugins: [router], stubs: { Teleport: true } },
-    });
-    await flushPromises();
-
-    // Verify docked right AI pane header, starter chips, and HeroUI rounded-[22px] composer
-    const aiPane = wrapper.find("[data-testid='docked-ai-pane']");
-    expect(aiPane.exists()).toBe(true);
-    expect(wrapper.find("[data-testid='ai-pane-title']").text()).toBe("同济 AI 助手");
-    expect(wrapper.find("[data-testid='workbench-composer-form']").classes()).toContain(
-      "rounded-[22px]",
-    );
-    expect(wrapper.find("[data-testid='workbench-send-btn']").classes()).toContain("bg-accent");
-
-    const starterChips = wrapper.findAll("[data-testid='ai-starter-chip']").map((n) => n.text());
-    expect(starterChips).toEqual([
-      "今天还有什么课和 DDL？",
-      "帮我查《数据结构》选课评价",
-      "图书馆几点开门？",
-      "四平到嘉定班车时刻",
-    ]);
-
-    // Collapse and re-expand docked AI Assistant pane
-    await wrapper.find("[data-testid='toggle-ai-pane-btn']").trigger("click");
-    expect(wrapper.find("[data-testid='docked-ai-pane']").exists()).toBe(false);
-    expect(wrapper.find("[data-testid='docked-ai-collapsed']").exists()).toBe(true);
-
-    await wrapper.find("[data-testid='toggle-ai-pane-btn']").trigger("click");
-    expect(wrapper.find("[data-testid='docked-ai-pane']").exists()).toBe(true);
-
-    // Turn 1: click starter chip "图书馆几点开门？"
-    await wrapper.findAll("[data-testid='ai-starter-chip']")[2]?.trigger("click");
-    await flushPromises();
-
-    const userBubbles1 = wrapper.findAll("[data-testid='workbench-user-bubble']");
-    expect(userBubbles1).toHaveLength(1);
-    expect(userBubbles1[0]?.classes()).toContain("bg-accent");
-    expect(userBubbles1[0]?.text()).toBe("图书馆几点开门？");
-
-    // Borderless prose rendered once (zero duplicate fact boxes!)
-    const turn1 = wrapper.findAll("[data-testid='workbench-assistant-turn']")[0];
-    expect(turn1?.find("[data-testid='workbench-assistant-prose']").text()).toBe(
-      "四平路与嘉定校区图书馆每日开放时间为 08:00-22:30。",
-    );
-    const proseMatches = turn1?.text().match(/08:00-22:30/g) ?? [];
-    expect(proseMatches).toHaveLength(1);
-
-    // Expandable citation disclosure ("1 条依据 · 2 ms")
-    const disclosure1 = turn1?.find("[data-testid='citation-disclosure-toggle']");
-    expect(disclosure1?.text()).toContain("1 条依据 · 2 ms");
-    expect(turn1?.find("[data-testid='inline-citation-drawer']").exists()).toBe(false);
-    await disclosure1?.trigger("click");
-    expect(turn1?.find("[data-testid='inline-citation-card']").text()).toContain(
-      "同济大学图书馆开放时间公告",
-    );
-
-    // Turn 2: toggle tongji-cli switch off, test Shift+Enter does not submit, then Enter submits follow-up
-    const cliToggle = wrapper.find("[data-testid='workbench-toggle-cli']");
-    expect(cliToggle.attributes("aria-checked")).toBe("true");
-    await cliToggle.trigger("click");
-    expect(cliToggle.attributes("aria-checked")).toBe("false");
-
-    const composer = wrapper.find("[data-testid='workbench-composer-input']");
-    await composer.setValue("四平到嘉定班车时刻");
-    await composer.trigger("keydown", { key: "Enter", shiftKey: true });
-    expect(turnCallCount).toBe(1);
-
-    await composer.trigger("keydown", { key: "Enter", shiftKey: false });
-    await flushPromises();
-
-    expect(turnCallCount).toBe(2);
-    expect(capturedCliFlags).toEqual([true, false]);
-    expect(wrapper.findAll("[data-testid='workbench-user-bubble']")).toHaveLength(2);
-    const turn2 = wrapper.findAll("[data-testid='workbench-assistant-turn']")[1];
-    expect(turn2?.find("[data-testid='inline-tool-trace']").text()).toContain("life.shuttle");
-    expect(turn2?.find("[data-testid='workbench-assistant-prose']").text()).toContain("13:30");
-
-    // Click "+" new conversation button -> resets stream back to starter chips
-    await wrapper.find("[data-testid='ai-new-conversation-btn']").trigger("click");
-    expect(wrapper.findAll("[data-testid='workbench-user-bubble']")).toHaveLength(0);
-    expect(wrapper.findAll("[data-testid='ai-starter-chip']")).toHaveLength(4);
-
-    wrapper.unmount();
-  });
-
-  it("provides resilient offline Demo Mode preview, course-popover YourTJ lookup, unauthenticated prompt preservation, and clean refused-turn help link", async () => {
-    const convId = "00000000-0000-4000-8000-000000000299";
-    const turnId = "00000000-0000-4000-8000-000000000399";
-    const answerId = "00000000-0000-4000-8000-000000000499";
-
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      const method = init?.method ?? "GET";
 
       if (url.includes("/api/v1/hud/student-board")) {
         return jsonResponse({ detail: "Backend offline" }, 503);
@@ -874,37 +626,6 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
           },
         });
       }
-      if (url.endsWith("/api/v1/conversations") && method === "POST") {
-        return jsonResponse({
-          conversation_id: convId,
-          scene_filter: null,
-          created_at: "2026-04-08T10:25:00Z",
-          turn_count: 0,
-        });
-      }
-      if (url.includes(`/api/v1/conversations/${convId}/turns`) && method === "POST") {
-        return sseResponse([
-          {
-            event: "turn.completed",
-            data: {
-              turn_id: turnId,
-              answer_id: answerId,
-              result_type: "refused",
-              answer_text: "未检索到已核实的校方通知依据。",
-              confirmed_facts: [],
-              unconfirmed_items: [],
-              pending_notices: [],
-              expired_notices: [],
-              help_entry_url: "https://all.tongji.edu.cn/help",
-              citations: [],
-              tool_traces: [],
-              pii_sanitized_warning: false,
-              repair_count: 0,
-              timing_ms: { app_processing_ms: 1, llm_wait_ms: 1, end_to_end_ms: 2 },
-            },
-          },
-        ]);
-      }
       return jsonResponse({}, 404);
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -926,7 +647,7 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     expect(wrapper.find("[data-testid='hero-canvas-count']").text()).toBe("4 项待办");
     expect(wrapper.find("[data-testid='hero-card-balance-value']").text()).toBe("¥ 86.50");
 
-    // Click course card -> click "搜口碑" in course popover -> populates YourTJ course results
+    // Click course card -> click "口碑" in course popover -> populates YourTJ course results
     const osCard = wrapper.findAll("[data-testid='timetable-course-card']")[0];
     await osCard?.trigger("click");
     await wrapper.find("[data-testid='course-search-yourtj-btn']").trigger("click");
@@ -934,28 +655,18 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     expect(wrapper.find("[data-testid='yourtj-course-results']").text()).toContain("操作系统原理");
     expect(wrapper.find("[data-testid='yourtj-course-results']").text()).toContain("4.5 分");
 
-    // Unauthenticated send preserves draft question and opens auth modal
-    const composer = wrapper.find("[data-testid='workbench-composer-input']");
-    await composer.setValue("未登录草稿提问");
-    await wrapper.find("[data-testid='workbench-send-btn']").trigger("click");
-    await flushPromises();
-    expect(useAuthStore().authModalOpen.value).toBe(true);
-    expect(composer.element instanceof HTMLTextAreaElement ? composer.element.value : "").toBe(
-      "未登录草稿提问",
-    );
-
-    // Authenticate and send -> refused turn renders understated inline help link without bulky governance cards
-    useAuthStore().closeAuthModal();
-    seedAuthenticatedUser();
-    await wrapper.find("[data-testid='workbench-send-btn']").trigger("click");
-    await flushPromises();
-
-    expect(wrapper.find("[data-testid='inline-refused-actions']").text()).toContain(
-      "官方求助通道",
-    );
-    expect(wrapper.find("[data-testid='hud-action-stream-card']").exists()).toBe(false);
-
     wrapper.unmount();
+
+    // Opening /workbench?q=... seamlessly forwards to /chat?q=...
+    await router.push("/workbench?q=图书馆几点开门");
+    await flushPromises();
+    const qWrapper = mount(HudWorkbenchView, {
+      global: { plugins: [router], stubs: { Teleport: true } },
+    });
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe("/chat");
+    expect(router.currentRoute.value.query["q"]).toBe("图书馆几点开门");
+    qWrapper.unmount();
   });
 
   it("renders a 1-3 section course as ONE continuous card spanning rows 1..3 (never split into 1-2 + 3-4)", async () => {

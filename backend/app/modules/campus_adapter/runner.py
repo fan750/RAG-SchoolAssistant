@@ -66,6 +66,8 @@ BROWSER_WHITELIST: frozenset[tuple[str, ...]] = frozenset(
         ("jw", "grades"),
         ("jw", "credits"),
         ("jw", "notices"),
+        ("jw", "schemes"),
+        ("jw", "exams"),
         ("canvas", "assignments"),
         ("canvas", "courses"),
         ("library", "loans"),
@@ -88,6 +90,7 @@ HTTP_WHITELIST: frozenset[tuple[str, ...]] = frozenset(
         ("library", "search"),
         ("clinic", "guide"),
         ("clinic", "hours"),
+        ("notices", "list"),
         ("notices", "search"),
         ("rooms", "buildings"),
         ("rooms", "search"),
@@ -109,6 +112,7 @@ ALLOWED_WHITELIST: frozenset[tuple[str, ...]] = BROWSER_WHITELIST | HTTP_WHITELI
 
 _ALLOWED_NESTED_SUBCOMMANDS: dict[tuple[str, ...], frozenset[str]] = {
     ("jw", "notices"): frozenset({"list", "show"}),
+    ("jw", "schemes"): frozenset({"list", "show"}),
     ("library", "seats"): frozenset({"availability", "list"}),
     ("yourtj", "course"): frozenset({"show", "reviews"}),
     ("yourtj", "pk"): frozenset(
@@ -378,6 +382,7 @@ class SwrMemoCache:
         compute: Callable[[], CampusServiceEnvelope],
         *,
         active: bool,
+        should_cache: Callable[[CampusServiceEnvelope], bool] | None = None,
     ) -> CampusServiceEnvelope:
         if not active:
             return compute()
@@ -407,11 +412,12 @@ class SwrMemoCache:
 
         if stale_value is not None:
             if should_refresh:
-                self._spawn_refresh(key, compute, refresh_epoch)
+                self._spawn_refresh(key, compute, refresh_epoch, should_cache)
             return stale_value
 
         value = compute()
-        self._store(key, value, compute_epoch)
+        if should_cache is None or should_cache(value):
+            self._store(key, value, compute_epoch)
         return value
 
     def _store(
@@ -438,11 +444,12 @@ class SwrMemoCache:
         key: tuple[Any, ...],
         compute: Callable[[], CampusServiceEnvelope],
         expected_epoch: int,
+        should_cache: Callable[[CampusServiceEnvelope], bool] | None = None,
     ) -> None:
         try:
             worker = threading.Thread(
                 target=self._run_refresh,
-                args=(key, compute, expected_epoch),
+                args=(key, compute, expected_epoch, should_cache),
                 name="campus-swr-memo-refresh",
                 daemon=True,
             )
@@ -457,6 +464,7 @@ class SwrMemoCache:
         key: tuple[Any, ...],
         compute: Callable[[], CampusServiceEnvelope],
         expected_epoch: int,
+        should_cache: Callable[[CampusServiceEnvelope], bool] | None = None,
     ) -> None:
         try:
             refreshed = compute()
@@ -470,6 +478,9 @@ class SwrMemoCache:
         with self._lock:
             self._inflight.discard(key)
             if self._epoch != expected_epoch:
+                return
+            if should_cache is not None and not should_cache(refreshed):
+                self._entries.pop(key, None)
                 return
             self._entries[key] = _SwrEntry(
                 fresh_until=now + self._fresh_ttl,

@@ -15,10 +15,16 @@ from app.modules.campus_adapter.service import (
     get_campus_connections,
     get_campus_overview,
     get_card_balance,
+    get_jw_exams,
+    get_jw_notice_detail,
+    get_jw_notices,
+    get_jw_scheme_detail,
+    get_jw_schemes,
     get_library_seats_and_loans,
     get_public_calendar,
     get_timetable,
     get_today_schedule,
+    list_latest_campus_notices,
     search_campus_notices,
     search_library_books,
     search_service_guides,
@@ -77,6 +83,50 @@ def campus_services_academics(
     return get_academics()
 
 
+@router.get("/api/v1/campus-services/jw/notices", response_model=CampusServiceEnvelope)
+def campus_services_jw_notices(
+    search: str | None = Query(default=None, max_length=100),
+    _actor: AuthenticatedActor = Depends(require_authenticated_actor),
+) -> CampusServiceEnvelope:
+    """Fetch personal 1系统教务工作台 notices."""
+    return get_jw_notices(search=search)
+
+
+@router.get("/api/v1/campus-services/jw/notices/{notice_id}", response_model=CampusServiceEnvelope)
+def campus_services_jw_notice_detail(
+    notice_id: str,
+    _actor: AuthenticatedActor = Depends(require_authenticated_actor),
+) -> CampusServiceEnvelope:
+    """Fetch detailed content and attachments of a single 1系统教务 notice."""
+    return get_jw_notice_detail(notice_id=notice_id)
+
+
+@router.get("/api/v1/campus-services/jw/schemes", response_model=CampusServiceEnvelope)
+def campus_services_jw_schemes(
+    _actor: AuthenticatedActor = Depends(require_authenticated_actor),
+) -> CampusServiceEnvelope:
+    """Fetch personal 培养方案 directory from 1系统教务."""
+    return get_jw_schemes()
+
+
+@router.get("/api/v1/campus-services/jw/schemes/{scheme_id}", response_model=CampusServiceEnvelope)
+def campus_services_jw_scheme_detail(
+    scheme_id: str,
+    chapter: str | None = Query(default=None, max_length=120),
+    _actor: AuthenticatedActor = Depends(require_authenticated_actor),
+) -> CampusServiceEnvelope:
+    """Fetch chapters, credit requirements, and curriculum tables of one 培养方案."""
+    return get_jw_scheme_detail(scheme_id=scheme_id, chapter=chapter)
+
+
+@router.get("/api/v1/campus-services/jw/exams", response_model=CampusServiceEnvelope)
+def campus_services_jw_exams(
+    _actor: AuthenticatedActor = Depends(require_authenticated_actor),
+) -> CampusServiceEnvelope:
+    """Fetch personal exam schedule from 1系统教务."""
+    return get_jw_exams()
+
+
 @router.get("/api/v1/campus-services/assignments", response_model=CampusServiceEnvelope)
 def campus_services_assignments(
     scope: Literal["upcoming", "overdue"] = Query(default="upcoming"),
@@ -116,6 +166,14 @@ def campus_services_notices(
 ) -> CampusServiceEnvelope:
     """Search official Tongji public campus notices."""
     return search_campus_notices(keyword=keyword)
+
+
+@router.get("/api/v1/campus-services/notices/latest", response_model=CampusServiceEnvelope)
+def campus_services_notices_latest(
+    source: str = Query(default="all", max_length=32),
+) -> CampusServiceEnvelope:
+    """List latest official public notices across campus departments."""
+    return list_latest_campus_notices(source=source)
 
 
 @router.get("/api/v1/campus-services/service-guides", response_model=CampusServiceEnvelope)
