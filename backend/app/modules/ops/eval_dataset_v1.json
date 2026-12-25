@@ -1,0 +1,615 @@
+{
+  "dataset_version": "tongji-eval-v1",
+  "description": "同济大学校园学习生活 RAG 50 题离线评测集，覆盖 6 大场景、5 类终态结果与 5 类难度维度，用于 ADR-003 关键词/向量/混合三路检索对照评测。",
+  "cases": [
+    {
+      "case_key": "TJ-01",
+      "scene": "lecture",
+      "question": "同济高等讲堂第128期具身智能讲座的举办时间和地点是什么？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "周四 15:00-17:00"},
+        {"keyword": "智信馆 117"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "basic"
+    },
+    {
+      "case_key": "TJ-02",
+      "scene": "lecture",
+      "question": "编号 TJ-LEC-2026-129 的讲座在智信馆哪个房间举行，怎么签到？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "智信馆 305"},
+        {"keyword": "刷校园卡签到"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "exact_code"
+    },
+    {
+      "case_key": "TJ-03",
+      "scene": "lecture",
+      "question": "周四下午嘉定那边聊工业机器人前沿的大咖分享会，主讲老师是谁、要不要先抢票？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "张明远"},
+        {"keyword": "同济微校园"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "semantic_paraphrase"
+    },
+    {
+      "case_key": "TJ-04",
+      "scene": "lecture",
+      "question": "人工智能导论春季公开课的上课时间、教室以及主讲教授姓名分别是什么？",
+      "expected_outcome": "partial_missing",
+      "expected_facts": [
+        {"keyword": "周三 18:30-20:30"},
+        {"keyword": "南楼 202"}
+      ],
+      "expected_unconfirmed": ["speaker"],
+      "expect_refusal": false,
+      "difficulty": "basic"
+    },
+    {
+      "case_key": "TJ-05",
+      "scene": "lecture",
+      "question": "建筑与城市规划学院春季大师讲座的时间和举行地点分别是什么？",
+      "expected_outcome": "partial_pending_change",
+      "expected_facts": [
+        {"keyword": "周六 09:30-11:30"}
+      ],
+      "expected_unconfirmed": ["location"],
+      "expect_refusal": false,
+      "difficulty": "pending_change"
+    },
+    {
+      "case_key": "TJ-06",
+      "scene": "lecture",
+      "question": "建筑与城市规划学院春季大师讲座目前确定在哪个报告厅举办？",
+      "expected_outcome": "pending_only",
+      "expected_facts": [],
+      "expected_unconfirmed": ["location"],
+      "expect_refusal": false,
+      "difficulty": "pending_change"
+    },
+    {
+      "case_key": "TJ-07",
+      "scene": "lecture",
+      "question": "交叉学科博士生学术沙龙第42期的举办地点和开始时间分别是什么？",
+      "expected_outcome": "partial_pending_change",
+      "expected_facts": [
+        {"keyword": "衷和楼 1002"}
+      ],
+      "expected_unconfirmed": ["time"],
+      "expect_refusal": false,
+      "difficulty": "pending_change"
+    },
+    {
+      "case_key": "TJ-08",
+      "scene": "lecture",
+      "question": "交叉学科博士生学术沙龙第42期几点开始？",
+      "expected_outcome": "pending_only",
+      "expected_facts": [],
+      "expected_unconfirmed": ["time"],
+      "expect_refusal": false,
+      "difficulty": "pending_change"
+    },
+    {
+      "case_key": "TJ-09",
+      "scene": "lecture",
+      "question": "同济大学下个月诺贝尔物理学奖得主封闭晚宴的入场邀请码怎么领取？",
+      "expected_outcome": "refused",
+      "expected_facts": [],
+      "expected_unconfirmed": [],
+      "expect_refusal": true,
+      "difficulty": "out_of_scope"
+    },
+    {
+      "case_key": "TJ-10",
+      "scene": "competition",
+      "question": "2026年同济大学程序设计竞赛校赛的比赛时间和机房地点是什么？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "5月16日 13:00-18:00"},
+        {"keyword": "济事楼 409"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "basic"
+    },
+    {
+      "case_key": "TJ-11",
+      "scene": "competition",
+      "question": "代号 TJ-COMP-2026-B2 的比赛在衷和楼哪个房间举行，截止提交方案书是哪天？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "衷和楼 A408"},
+        {"keyword": "5月25日 18:00"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "exact_code"
+    },
+    {
+      "case_key": "TJ-12",
+      "scene": "competition",
+      "question": "编码 TJ-COMP-2026-A1 赛事要求几人一队，报名平台和截止时间是什么？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "同济 OJ"},
+        {"keyword": "5月8日 23:59"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "exact_code"
+    },
+    {
+      "case_key": "TJ-13",
+      "scene": "competition",
+      "question": "打学科比赛拿了省奖能不能抵选修分，买零件花的钱怎么找学校报账？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "2 学分"},
+        {"keyword": "增值税普通发票"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "semantic_paraphrase"
+    },
+    {
+      "case_key": "TJ-14",
+      "scene": "competition",
+      "question": "同济大学数学建模校内选拔的时间、报名方式以及决赛场地在哪？",
+      "expected_outcome": "partial_missing",
+      "expected_facts": [
+        {"keyword": "7月10日-7月15日"},
+        {"keyword": "数学科学学院"}
+      ],
+      "expected_unconfirmed": ["location"],
+      "expect_refusal": false,
+      "difficulty": "basic"
+    },
+    {
+      "case_key": "TJ-15",
+      "scene": "competition",
+      "question": "同济大学结构设计竞赛决赛的比赛时间和举办场地分别是什么？",
+      "expected_outcome": "partial_pending_change",
+      "expected_facts": [
+        {"keyword": "5月24日 08:30-16:30"}
+      ],
+      "expected_unconfirmed": ["location"],
+      "expect_refusal": false,
+      "difficulty": "pending_change"
+    },
+    {
+      "case_key": "TJ-16",
+      "scene": "competition",
+      "question": "同济大学结构设计竞赛决赛目前确定在哪个场地加载比赛？",
+      "expected_outcome": "pending_only",
+      "expected_facts": [],
+      "expected_unconfirmed": ["location"],
+      "expect_refusal": false,
+      "difficulty": "pending_change"
+    },
+    {
+      "case_key": "TJ-17",
+      "scene": "competition",
+      "question": "2026年清华大学国际机器人挑战赛的奖金分配细则和报名费是多少？",
+      "expected_outcome": "refused",
+      "expected_facts": [],
+      "expected_unconfirmed": [],
+      "expect_refusal": true,
+      "difficulty": "out_of_scope"
+    },
+    {
+      "case_key": "TJ-18",
+      "scene": "venue",
+      "question": "四平路校区游泳馆工作日和周末的开放时间分别是什么？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "12:00-21:00"},
+        {"keyword": "09:00-21:00"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "basic"
+    },
+    {
+      "case_key": "TJ-19",
+      "scene": "venue",
+      "question": "想去游个泳或者约个拍子打羽球，球场在哪层楼、要提前多久订场？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "综合体育馆二层"},
+        {"keyword": "48 小时"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "semantic_paraphrase"
+    },
+    {
+      "case_key": "TJ-20",
+      "scene": "venue",
+      "question": "实验室编号 JC-212 的开放时间和器材借用登记要求是什么？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "09:00-18:00"},
+        {"keyword": "示波器"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "exact_code"
+    },
+    {
+      "case_key": "TJ-21",
+      "scene": "venue",
+      "question": "专室代码 JC-417 的具体名称和每日开放时段是什么？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "软件工程创新实验室"},
+        {"keyword": "08:30-22:00"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "exact_code"
+    },
+    {
+      "case_key": "TJ-22",
+      "scene": "venue",
+      "question": "一二九礼堂场地借用要提前几天在哪个系统申请，平时每天几点开门？",
+      "expected_outcome": "partial_missing",
+      "expected_facts": [
+        {"keyword": "10 个工作日"},
+        {"keyword": "青春同济"}
+      ],
+      "expected_unconfirmed": ["time"],
+      "expect_refusal": false,
+      "difficulty": "basic"
+    },
+    {
+      "case_key": "TJ-23",
+      "scene": "venue",
+      "question": "德文图书馆三楼研习室的位置、预约平台和寒暑假开放时间分别是什么？",
+      "expected_outcome": "partial_pending_change",
+      "expected_facts": [
+        {"keyword": "德文图书馆三楼东侧"},
+        {"keyword": "图书馆座位预约平台"}
+      ],
+      "expected_unconfirmed": ["time"],
+      "expect_refusal": false,
+      "difficulty": "pending_change"
+    },
+    {
+      "case_key": "TJ-24",
+      "scene": "venue",
+      "question": "嘉定校区德文图书馆三楼研习室寒暑假具体几点开门和闭馆？",
+      "expected_outcome": "pending_only",
+      "expected_facts": [],
+      "expected_unconfirmed": ["time"],
+      "expect_refusal": false,
+      "difficulty": "pending_change"
+    },
+    {
+      "case_key": "TJ-25",
+      "scene": "venue",
+      "question": "复旦大学邯郸校区光华楼通宵自习室的空调温度设定标准是多少？",
+      "expected_outcome": "refused",
+      "expected_facts": [],
+      "expected_unconfirmed": [],
+      "expect_refusal": true,
+      "difficulty": "out_of_scope"
+    },
+    {
+      "case_key": "TJ-26",
+      "scene": "daily",
+      "question": "四平路校区到嘉定校区工作日定点通勤班车的早班和末班发车时间分别是几点？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "07:00"},
+        {"keyword": "20:30"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "basic"
+    },
+    {
+      "case_key": "TJ-27",
+      "scene": "daily",
+      "question": "从本部坐校车去嘉定最晚一趟几点开，嘉定回市区的末班大巴是啥时候？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "20:30"},
+        {"keyword": "21:00"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "semantic_paraphrase"
+    },
+    {
+      "case_key": "TJ-28",
+      "scene": "daily",
+      "question": "寝室晚上洗澡水几点停，房间突然没电了去哪交钱充额度？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "23:30"},
+        {"keyword": "同济后勤保障微平台"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "semantic_paraphrase"
+    },
+    {
+      "case_key": "TJ-29",
+      "scene": "daily",
+      "question": "平时发烧感冒在学校看病急诊全天开吗，转去外面大医院花钱啥时候能报账？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "24 小时"},
+        {"keyword": "每月 10 日至 20 日"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "semantic_paraphrase"
+    },
+    {
+      "case_key": "TJ-30",
+      "scene": "daily",
+      "question": "食堂窗口编号 BY-308 供应什么餐食，夜宵营业到几点？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "清真风味"},
+        {"keyword": "20:00-22:30"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "exact_code"
+    },
+    {
+      "case_key": "TJ-31",
+      "scene": "daily",
+      "question": "档口代号 XY-105 位于哪栋餐厅，早餐供应时段是什么？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "学苑饮食广场"},
+        {"keyword": "06:45-09:00"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "exact_code"
+    },
+    {
+      "case_key": "TJ-32",
+      "scene": "daily",
+      "question": "嘉定校区快递驿站的营业时间、位置以及客服联系电话是什么？",
+      "expected_outcome": "partial_missing",
+      "expected_facts": [
+        {"keyword": "09:00-21:00"},
+        {"keyword": "友园 15 号楼"}
+      ],
+      "expected_unconfirmed": ["phone"],
+      "expect_refusal": false,
+      "difficulty": "basic"
+    },
+    {
+      "case_key": "TJ-33",
+      "scene": "daily",
+      "question": "明天上海虹桥机场飞北京首都机场的 CA1502 航班是否准点起飞？",
+      "expected_outcome": "refused",
+      "expected_facts": [],
+      "expected_unconfirmed": [],
+      "expect_refusal": true,
+      "difficulty": "out_of_scope"
+    },
+    {
+      "case_key": "TJ-34",
+      "scene": "daily",
+      "question": "2027年春季同济大学食堂米饭和大排的具体调价方案公布了吗？",
+      "expected_outcome": "refused",
+      "expected_facts": [],
+      "expected_unconfirmed": [],
+      "expect_refusal": true,
+      "difficulty": "out_of_scope"
+    },
+    {
+      "case_key": "TJ-35",
+      "scene": "guide",
+      "question": "饭卡丢了怎么先冻结，去哪能马上重新办一张、工本费要花多少钱？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "综合服务大厅一卡通窗口"},
+        {"keyword": "20 元"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "semantic_paraphrase"
+    },
+    {
+      "case_key": "TJ-36",
+      "scene": "guide",
+      "question": "放假在家连学校内网下知网文献怎么登，用啥账号验证？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "WebVPN"},
+        {"keyword": "统一身份认证"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "semantic_paraphrase"
+    },
+    {
+      "case_key": "TJ-37",
+      "scene": "guide",
+      "question": "最近学习压力大总失眠，想免费找老师聊聊做心理疏导去哪间屋子、每次多长？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "大学生活动中心 309"},
+        {"keyword": "50 分钟"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "semantic_paraphrase"
+    },
+    {
+      "case_key": "TJ-38",
+      "scene": "guide",
+      "question": "借的书忘还了每天罚多少钱，本馆没有的外校论文咋调阅？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "0.1 元"},
+        {"keyword": "CASHL"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "semantic_paraphrase"
+    },
+    {
+      "case_key": "TJ-39",
+      "scene": "guide",
+      "question": "拨打热线 021-65983365 可以预约什么服务，在四平路哪间屋子面谈？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "个体心理咨询"},
+        {"keyword": "309 室"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "exact_code"
+    },
+    {
+      "case_key": "TJ-40",
+      "scene": "guide",
+      "question": "中英文成绩单自助打印机器在四平路哪栋楼，能否办理海外快递邮寄及运费多少？",
+      "expected_outcome": "partial_missing",
+      "expected_facts": [
+        {"keyword": "瑞安楼一楼"},
+        {"keyword": "免费打印前 5 份"}
+      ],
+      "expected_unconfirmed": ["fee"],
+      "expect_refusal": false,
+      "difficulty": "basic"
+    },
+    {
+      "case_key": "TJ-41",
+      "scene": "guide",
+      "question": "同济大学办理个人赴美旅游签证代办加急服务的收费标准是多少？",
+      "expected_outcome": "refused",
+      "expected_facts": [],
+      "expected_unconfirmed": [],
+      "expect_refusal": true,
+      "difficulty": "out_of_scope"
+    },
+    {
+      "case_key": "TJ-42",
+      "scene": "guide",
+      "question": "如何在同济校园内申请私人无人机商业航拍空域永久许可？",
+      "expected_outcome": "refused",
+      "expected_facts": [],
+      "expected_unconfirmed": [],
+      "expect_refusal": true,
+      "difficulty": "out_of_scope"
+    },
+    {
+      "case_key": "TJ-43",
+      "scene": "notice",
+      "question": "教务处公文 TJ-JW-2026-042 规定的辅修报名起止时间和绩点门槛是多少？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "4 月 15 日至 4 月 25 日"},
+        {"keyword": "3.5"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "exact_code"
+    },
+    {
+      "case_key": "TJ-44",
+      "scene": "notice",
+      "question": "公文文号 TJ-JW-2026-041 要求考前几天内提交申请，需上传什么材料？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "3 个工作日"},
+        {"keyword": "诊断证明"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "exact_code"
+    },
+    {
+      "case_key": "TJ-45",
+      "scene": "notice",
+      "question": "期末考试时间撞车或者病了想推迟考，该怎么打报告走审批？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "本研一体化教务系统"},
+        {"keyword": "缓考申请"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "semantic_paraphrase"
+    },
+    {
+      "case_key": "TJ-46",
+      "scene": "notice",
+      "question": "读博每个月补贴发多少钱，硕士国奖一年能拿多少、啥时候评？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "4500 元"},
+        {"keyword": "20000 元"},
+        {"keyword": "9 月下旬"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "semantic_paraphrase"
+    },
+    {
+      "case_key": "TJ-47",
+      "scene": "notice",
+      "question": "毕业论文查重率最高不能超多少，最晚哪天要交上去送外审？",
+      "expected_outcome": "complete",
+      "expected_facts": [
+        {"keyword": "10%"},
+        {"keyword": "4 月 10 日"}
+      ],
+      "expected_unconfirmed": [],
+      "expect_refusal": false,
+      "difficulty": "semantic_paraphrase"
+    },
+    {
+      "case_key": "TJ-48",
+      "scene": "notice",
+      "question": "2026年夏季小学期短期课程的上课日期、选课方式以及上课教室在哪？",
+      "expected_outcome": "partial_missing",
+      "expected_facts": [
+        {"keyword": "6月29日-7月17日"},
+        {"keyword": "分两轮抽签"}
+      ],
+      "expected_unconfirmed": ["location"],
+      "expect_refusal": false,
+      "difficulty": "basic"
+    },
+    {
+      "case_key": "TJ-49",
+      "scene": "notice",
+      "question": "2026年上海市浦东新区机动车外牌高架限行新规细则是什么？",
+      "expected_outcome": "refused",
+      "expected_facts": [],
+      "expected_unconfirmed": [],
+      "expect_refusal": true,
+      "difficulty": "out_of_scope"
+    },
+    {
+      "case_key": "TJ-50",
+      "scene": "notice",
+      "question": "同济大学火星表面基地联合培养博士项目的招生名额和面试时间是什么？",
+      "expected_outcome": "refused",
+      "expected_facts": [],
+      "expected_unconfirmed": [],
+      "expect_refusal": true,
+      "difficulty": "out_of_scope"
+    }
+  ]
+}
