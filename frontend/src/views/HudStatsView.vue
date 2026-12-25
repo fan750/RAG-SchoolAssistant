@@ -1133,7 +1133,7 @@ onUnmounted(() => {
     data-testid="hud-stats-view"
     class="w-full bg-[var(--hud-bg)] text-[var(--hud-ink)] transition-colors"
   >
-    <div class="max-w-[1180px] mx-auto px-5 py-3 space-y-2.5">
+    <div class="max-w-[1180px] mx-auto px-5 py-2 space-y-2">
       <!-- Top macOS Filter Bar: 26px Segmented Module Filter (Left) + 26px Range & Refresh (Right) -->
       <header class="flex flex-wrap items-center justify-between gap-2.5">
         <!-- Module Filter 26px Segmented Control -->
@@ -1246,14 +1246,14 @@ onUnmounted(() => {
         <!-- Top Figures KPI Cards with 48-Bar Micro-Histogram Sparkline -->
         <section
           aria-label="核心校务指标概览"
-          :class="['grid grid-cols-1 sm:grid-cols-2 gap-3', kpiGridColsClass]"
+          :class="['grid grid-cols-1 sm:grid-cols-2 gap-2.5', kpiGridColsClass]"
         >
           <article
             v-for="card in kpiCards"
             :key="card.kpi.id"
             data-testid="kpi-card"
             :data-kpi-id="card.kpi.id"
-            class="rounded-[10px] border bg-[var(--hud-card)] p-3 flex flex-col justify-between transition-colors"
+            class="rounded-[10px] border bg-[var(--hud-card)] px-3 py-2.5 flex flex-col justify-between transition-colors"
             :style="{
               borderColor: card.focused ? card.stroke : 'var(--hud-border)',
             }"
@@ -1264,7 +1264,7 @@ onUnmounted(() => {
               </h2>
               <p
                 data-testid="kpi-value"
-                class="mt-0.5 text-[24px] leading-[28px] font-bold tracking-tight text-[var(--hud-ink)] hud-tabular truncate"
+                class="mt-0.5 text-[22px] leading-[26px] font-bold tracking-tight text-[var(--hud-ink)] hud-tabular truncate"
               >
                 {{ card.kpi.value }}
               </p>
@@ -1273,13 +1273,13 @@ onUnmounted(() => {
               </p>
             </div>
 
-            <!-- Crisp 48-Bar Vertical Micro-Histogram Sparkline (height: 24px, 1.5px gaps) -->
-            <div class="mt-2">
+            <!-- Crisp 48-Bar Vertical Micro-Histogram Sparkline (height: 22px, 1.5px gaps) -->
+            <div class="mt-1.5">
               <svg
                 data-testid="kpi-sparkline"
                 :viewBox="`0 0 ${SPARKLINE_VIEWBOX_WIDTH} ${SPARKLINE_HEIGHT}`"
                 preserveAspectRatio="none"
-                class="w-full h-[24px] block"
+                class="w-full h-[22px] block"
                 aria-hidden="true"
               >
                 <line
@@ -1331,59 +1331,63 @@ onUnmounted(() => {
           @trigger-eval="handleTriggerEval"
         />
 
-        <!-- Bottom 6-Card "校内系统与检索引擎实时状态" Strip -->
+        <!-- Bottom 6-Card Single-Row "校内系统与检索引擎实时状态" Strip (matching Subscriptions and balances) -->
         <section
           data-testid="hud-service-health-strip"
           aria-label="校内系统与检索引擎实时状态"
-          class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-3"
+          class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-3.5 py-2.5"
         >
           <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <div>
+            <div class="flex flex-wrap items-baseline gap-2 min-w-0">
               <h2 class="text-[13px] leading-[17px] font-semibold tracking-tight text-[var(--hud-ink)]">
                 校内系统与检索引擎实时状态
               </h2>
-              <p class="mt-0.5 text-[11px] leading-[14px] text-[var(--hud-dim)]">
+              <p class="text-[11px] leading-[14px] text-[var(--hud-dim)] truncate">
                 同济校内核心站点会话、Hybrid RRF 常驻内存索引与 tongji-cli 本地 SWR 缓存鲜活度
               </p>
             </div>
             <span
               data-testid="service-health-source-tag"
-              class="text-[11px] text-[var(--hud-muted)] hud-tabular"
+              class="text-[11px] text-[var(--hud-muted)] hud-tabular shrink-0"
             >
               {{ liveSnapshot !== null ? "实时快照已同步" : "离线基线回退" }}
             </span>
           </div>
 
-          <div class="mt-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+          <div
+            data-testid="service-health-grid"
+            class="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2"
+          >
             <article
               v-for="svc in serviceHealthCards"
               :key="svc.id"
               data-testid="service-health-card"
               :data-service-id="svc.id"
-              class="rounded-[9px] border border-[var(--hud-border)] bg-[var(--hud-bg)]/45 px-3 py-2 flex flex-col justify-between gap-1.5"
+              class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-bg)]/45 px-2 py-2 flex flex-col justify-between gap-1.5 min-w-0"
             >
-              <div class="flex items-baseline justify-between gap-2">
-                <div class="flex items-center gap-1.5 min-w-0">
+              <div class="flex items-baseline justify-between gap-1 min-w-0">
+                <div class="flex items-center gap-1 min-w-0">
                   <span
-                    class="h-[7px] w-[7px] rounded-full shrink-0"
+                    class="h-[6px] w-[6px] rounded-full shrink-0"
                     :style="{ backgroundColor: svc.color }"
                     aria-hidden="true"
                   />
-                  <h3 class="text-[13px] leading-[17px] font-medium text-[var(--hud-ink)] truncate">
+                  <h3
+                    class="text-[11.5px] leading-[15px] font-medium tracking-tight text-[var(--hud-ink)] truncate"
+                    :title="`${svc.title} (${svc.tag})`"
+                  >
                     {{ svc.title }}
                   </h3>
-                  <span class="text-[10.5px] text-[var(--hud-muted)] shrink-0">
-                    {{ svc.tag }}
-                  </span>
+                  <span class="sr-only">{{ svc.tag }}</span>
                 </div>
-                <span class="text-[14px] leading-[18px] font-bold text-[var(--hud-ink)] hud-tabular shrink-0">
+                <span class="text-[12px] leading-[15px] font-bold text-[var(--hud-ink)] hud-tabular shrink-0">
                   {{ svc.figure }}
                 </span>
               </div>
 
               <!-- Crisp Semantic Progress / Freshness Bar -->
               <div
-                class="h-[3.5px] w-full rounded-full bg-[var(--hud-ring-track)] overflow-hidden"
+                class="h-[3px] w-full rounded-full bg-[var(--hud-ring-track)] overflow-hidden"
                 aria-hidden="true"
               >
                 <div
@@ -1396,7 +1400,10 @@ onUnmounted(() => {
                 />
               </div>
 
-              <p class="text-[11px] leading-[14px] text-[var(--hud-dim)] hud-tabular truncate">
+              <p
+                class="text-[10.5px] leading-[13.5px] text-[var(--hud-dim)] hud-tabular truncate"
+                :title="svc.detail"
+              >
                 {{ svc.detail }}
               </p>
             </article>
