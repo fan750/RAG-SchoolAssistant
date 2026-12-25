@@ -24,13 +24,14 @@ from app.modules.campus_adapter.runner import (
     TongjiCliRunner,
     default_site_statuses,
     get_runner,
+    is_live_cli_runner,
     read_cached_site_statuses,
     record_site_statuses,
     reset_site_status_cache,
 )
 from app.modules.campus_adapter.schemas import utc_iso_now
-from app.modules.hud.student_board import spawn_personal_cache_warmup
-from app.persistence.database import get_db
+from app.modules.hud.student_board import DEMO_DISPLAY_NAMES, spawn_personal_cache_warmup
+from app.persistence.database import get_db, release_read_session_if_clean
 from app.persistence.models import AppSession, User, UserRole, utcnow
 from app.persistence.seed import seed_fixed_roles
 
@@ -118,6 +119,45 @@ class _TongjiLoginFlowState:
 _LOGIN_FLOW_LOCK = threading.Lock()
 _LOGIN_FLOW_STATE = _TongjiLoginFlowState()
 
+# Single-flight status probe deduplication so concurrent `probe=true` callers share one run.
+_STATUS_PROBE_LOCK = threading.Lock()
+_STATUS_PROBE_INFLIGHT: threading.Event | None = None
+_STATUS_PROBE_RESULT: tuple[dict[str, str], str] | None = None
+
+
+def _run_singleflight_status_probe(runner: TongjiCliRunner) -> tuple[dict[str, str], str]:
+    global _STATUS_PROBE_INFLIGHT, _STATUS_PROBE_RESULT
+    with _STATUS_PROBE_LOCK:
+        inflight = _STATUS_PROBE_INFLIGHT
+        if inflight is None:
+            inflight = threading.Event()
+            _STATUS_PROBE_INFLIGHT = inflight
+            is_leader = True
+        else:
+            is_leader = False
+
+    if not is_leader:
+        inflight.wait(timeout=60.0)
+        with _STATUS_PROBE_LOCK:
+            if _STATUS_PROBE_RESULT is not None:
+                return dict(_STATUS_PROBE_RESULT[0]), _STATUS_PROBE_RESULT[1]
+        cached_sites, cached_at, _ = read_cached_site_statuses(cli_installed=True)
+        return cached_sites, cached_at
+
+    try:
+        result = runner.run(["status"])
+        observed = _extract_site_statuses(result.payload)
+        if not observed:
+            observed = {"jw": result.status, "canvas": result.status}
+        sites, checked_at = record_site_statuses(observed, checked_at=result.fetched_at)
+        with _STATUS_PROBE_LOCK:
+            _STATUS_PROBE_RESULT = (dict(sites), checked_at)
+        return sites, checked_at
+    finally:
+        with _STATUS_PROBE_LOCK:
+            _STATUS_PROBE_INFLIGHT = None
+        inflight.set()
+
 
 def _is_runner_bundled(runner: object) -> bool:
     check = getattr(runner, "is_bundled", None)
@@ -135,6 +175,9 @@ def reset_tongji_login_flow() -> None:
 
 def reset_tongji_status_cache() -> None:
     """Clear the in-memory Tongji site status cache and login flow state (primarily for tests)."""
+    global _STATUS_PROBE_RESULT
+    with _STATUS_PROBE_LOCK:
+        _STATUS_PROBE_RESULT = None
     reset_site_status_cache()
     reset_tongji_login_flow()
 
@@ -186,6 +229,7 @@ def _resolve_optional_user(
     request: Request,
     db: Session,
     settings: Settings,
+    response: Response | None = None,
 ) -> UserProfile | None:
     """Resolve current user from `campus_session` cookie without raising 401 on absence."""
     raw_session_id = request.cookies.get(settings.session_cookie_name)
@@ -197,16 +241,34 @@ def _resolve_optional_user(
         return None
 
     app_session = db.get(AppSession, session_uuid)
+    now_utc = utcnow()
     if (
         app_session is None
         or app_session.revoked_at is not None
-        or _as_utc(app_session.expires_at) <= utcnow()
+        or _as_utc(app_session.expires_at) <= now_utc
     ):
         return None
 
     user = db.get(User, app_session.user_id)
     if user is None or user.status != "active":
         return None
+
+    # Sliding expiration: silently extend active sessions once half their TTL has elapsed.
+    if response is not None and not (db.new or db.dirty or db.deleted):
+        remaining = _as_utc(app_session.expires_at) - now_utc
+        half_ttl = dt.timedelta(hours=settings.session_ttl_hours) / 2
+        if remaining < half_ttl:
+            app_session.expires_at = now_utc + dt.timedelta(hours=settings.session_ttl_hours)
+            db.commit()
+            response.set_cookie(
+                key=settings.session_cookie_name,
+                value=str(app_session.id),
+                httponly=True,
+                samesite="lax",
+                secure=settings.cookie_secure,
+                max_age=settings.session_ttl_hours * 3600,
+                path="/",
+            )
 
     role_rows = db.scalars(select(UserRole.role_code).where(UserRole.user_id == user.id)).all()
     return UserProfile(
@@ -293,12 +355,22 @@ def get_tongji_auth_status(
     settings: Settings = Depends(get_settings),
 ) -> TongjiAuthStatusResponse:
     """Return app session and Tongji IAM site statuses without spawning Chrome by default."""
-    user_profile = _resolve_optional_user(request, db, settings)
+    user_profile = _resolve_optional_user(request, db, settings, response=response)
     runner = get_runner()
     cli_installed = runner.is_installed()
 
     if not probe:
         sites, checked_at, _fresh = read_cached_site_statuses(cli_installed)
+        if (
+            user_profile is not None
+            and user_profile.display_name not in DEMO_DISPLAY_NAMES
+            and cli_installed
+            and not _is_official_authenticated(sites)
+            and sites.get("jw") != "login_required"
+            and sites.get("canvas") != "login_required"
+            and is_live_cli_runner(runner)
+        ):
+            spawn_personal_cache_warmup(runner)
     elif not cli_installed:
         sites = default_site_statuses(cli_installed=False)
         checked_at = utc_iso_now()
@@ -307,11 +379,9 @@ def get_tongji_auth_status(
         if is_fresh and not force:
             sites, checked_at = cached_sites, cached_at
         else:
-            result = runner.run(["status"])
-            observed = _extract_site_statuses(result.payload)
-            if not observed:
-                observed = {"jw": result.status, "canvas": result.status}
-            sites, checked_at = record_site_statuses(observed, checked_at=result.fetched_at)
+            # Release pooled DB connection before potentially slow browser subprocess.
+            release_read_session_if_clean(db)
+            sites, checked_at = _run_singleflight_status_probe(runner)
 
     if _is_official_authenticated(sites):
         if user_profile is None and auto_restore:
@@ -343,6 +413,7 @@ def login_with_tongji_iam(
 
     # Never pass `--site all` to tongji-cli; bare `status` / `login` performs unified Tongji SSO
     # covering `jw` + `canvas` cleanly in one browser step.
+    release_read_session_if_clean(db)
     status_args = ["status"] if payload.site == "all" else ["status", "--site", payload.site]
     login_args = ["login"] if payload.site == "all" else ["login", "--site", payload.site]
 

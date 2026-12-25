@@ -44,6 +44,7 @@ from app.modules.campus_adapter.runner import (
 )
 from app.modules.campus_adapter.schemas import OFFICIAL_PORTAL_URLS, utc_iso_now
 from app.modules.hud.service import resolve_optional_user
+from app.persistence.database import release_read_session_if_clean
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,9 @@ CARD_PORTAL_URL = OFFICIAL_PORTAL_URLS["card"]
 STUDENT_BOARD_L1_TTL_SECONDS: float = 3.0
 PERSONAL_SWR_FRESH_SECONDS: float = 180.0
 PERSONAL_SWR_STALE_SECONDS: float = 1800.0
+DORM_SWR_FRESH_SECONDS: float = 300.0
+DORM_SWR_STALE_SECONDS: float = 1800.0
+DORM_NEGATIVE_COOLDOWN_SECONDS: float = 180.0
 _MAX_L1_ENTRIES: int = 128
 
 _STANDARD_BLOCKS: tuple[tuple[int, int], ...] = (
@@ -226,6 +230,16 @@ class _PersonalCacheEntry:
     result: CliRunResult
 
 
+@dataclass(slots=True)
+class _DormCacheEntry:
+    fresh_until: float
+    stale_until: float
+    value: StudentDormBalance
+
+
+_DormCacheKey = tuple[int, str, str, str, str]
+
+
 _BoardL1Key = tuple[
     int,  # id(runner)
     bool,  # cli_installed
@@ -244,6 +258,8 @@ _BOARD_L1_CACHE: dict[_BoardL1Key, _L1BoardEntry] = {}
 _PERSONAL_LOCK = threading.Lock()
 _PERSONAL_CACHE: dict[tuple[int, tuple[str, ...]], _PersonalCacheEntry] = {}
 _PERSONAL_INFLIGHT: set[tuple[int, tuple[str, ...]]] = set()
+_DORM_SWR_CACHE: dict[_DormCacheKey, _DormCacheEntry] = {}
+_DORM_INFLIGHT: set[_DormCacheKey] = set()
 _PERSONAL_CACHE_EPOCH: int = 0
 _PERSONAL_CACHE_VERSION: int = 0
 
@@ -258,6 +274,8 @@ def clear_student_board_cache() -> None:
         _PERSONAL_CACHE_VERSION += 1
         _PERSONAL_CACHE.clear()
         _PERSONAL_INFLIGHT.clear()
+        _DORM_SWR_CACHE.clear()
+        _DORM_INFLIGHT.clear()
 
 
 register_cache_reset_hook(clear_student_board_cache)
@@ -1428,48 +1446,15 @@ def _format_meter_reading(
     return None
 
 
-def _fetch_dorm_balance(
+def _query_dorm_balance_sync(
     runner: TongjiCliRunner,
     *,
-    campus: str | None,
-    building: str | None,
-    floor: str | None,
-    room: str | None,
-    use_demo: bool,
+    c: str,
+    b: str,
+    f: str,
+    r: str,
+    room_label: str,
 ) -> StudentDormBalance:
-    c = (campus or "").strip()
-    b = (building or "").strip()
-    f = (floor or "").strip()
-    r = (room or "").strip()
-
-    if not (c and b and f and r):
-        if use_demo:
-            return StudentDormBalance(
-                status="ok",
-                electricity_text="电 48.2 度",
-                water_text="水 9.4 吨",
-                room_label="嘉定 友园8号楼 422",
-                notice="演示寝室水电余量，前往设置可绑定本人寝室",
-            )
-        return StudentDormBalance(
-            status="unconfigured",
-            electricity_text="--",
-            water_text="--",
-            room_label="未绑定寝室",
-            notice="前往设置绑定寝室查水电",
-        )
-
-    short_campus = c.removesuffix("校区") or c
-    room_label = f"{short_campus} {b} {r}"
-    if not runner.is_installed():
-        return StudentDormBalance(
-            status="unavailable",
-            electricity_text="--",
-            water_text="--",
-            room_label=room_label,
-            notice="未检测到 tongji CLI，暂无法查询宿舍水电",
-        )
-
     elec_args = ["dorm", "electricity", "--meter", c, b, f, r]
     water_args = ["dorm", "water", "--meter", c, b, f, r]
 
@@ -1534,6 +1519,157 @@ def _fetch_dorm_balance(
         water_text="--",
         room_label=room_label,
         notice=fallback_notice,
+    )
+
+
+def _store_dorm_swr(
+    key: _DormCacheKey,
+    value: StudentDormBalance,
+    expected_epoch: int,
+) -> None:
+    global _PERSONAL_CACHE_VERSION
+    now_mono = time.monotonic()
+    fresh_ttl = (
+        DORM_SWR_FRESH_SECONDS
+        if value.status in ("ok", "partial")
+        else DORM_NEGATIVE_COOLDOWN_SECONDS
+    )
+    stale_ttl = (
+        DORM_SWR_STALE_SECONDS
+        if value.status in ("ok", "partial")
+        else DORM_NEGATIVE_COOLDOWN_SECONDS
+    )
+    with _PERSONAL_LOCK:
+        if _PERSONAL_CACHE_EPOCH != expected_epoch:
+            return
+        _DORM_SWR_CACHE[key] = _DormCacheEntry(
+            fresh_until=now_mono + fresh_ttl,
+            stale_until=now_mono + stale_ttl,
+            value=value,
+        )
+        _PERSONAL_CACHE_VERSION += 1
+
+
+def _spawn_dorm_swr_refresh(
+    runner: TongjiCliRunner,
+    *,
+    key: _DormCacheKey,
+    c: str,
+    b: str,
+    f: str,
+    r: str,
+    room_label: str,
+    expected_epoch: int,
+) -> None:
+    def _worker() -> None:
+        try:
+            res = _query_dorm_balance_sync(runner, c=c, b=b, f=f, r=r, room_label=room_label)
+            _store_dorm_swr(key, res, expected_epoch)
+        finally:
+            with _PERSONAL_LOCK:
+                _DORM_INFLIGHT.discard(key)
+
+    try:
+        threading.Thread(
+            target=_worker,
+            name="tongji-dorm-swr-refresh",
+            daemon=True,
+        ).start()
+    except Exception:
+        with _PERSONAL_LOCK:
+            _DORM_INFLIGHT.discard(key)
+        logger.debug("failed to spawn dorm SWR refresh thread", exc_info=True)
+
+
+def _fetch_dorm_balance(
+    runner: TongjiCliRunner,
+    *,
+    campus: str | None,
+    building: str | None,
+    floor: str | None,
+    room: str | None,
+    use_demo: bool,
+) -> StudentDormBalance:
+    c = (campus or "").strip()
+    b = (building or "").strip()
+    f = (floor or "").strip()
+    r = (room or "").strip()
+
+    if not (c and b and f and r):
+        if use_demo:
+            return StudentDormBalance(
+                status="ok",
+                electricity_text="电 48.2 度",
+                water_text="水 9.4 吨",
+                room_label="嘉定 友园8号楼 422",
+                notice="演示寝室水电余量，前往设置可绑定本人寝室",
+            )
+        return StudentDormBalance(
+            status="unconfigured",
+            electricity_text="--",
+            water_text="--",
+            room_label="未绑定寝室",
+            notice="前往设置绑定寝室查水电",
+        )
+
+    short_campus = c.removesuffix("校区") or c
+    room_label = f"{short_campus} {b} {r}"
+    if not runner.is_installed():
+        return StudentDormBalance(
+            status="unavailable",
+            electricity_text="--",
+            water_text="--",
+            room_label=room_label,
+            notice="未检测到 tongji CLI，暂无法查询宿舍水电",
+        )
+
+    if not is_live_cli_runner(runner):
+        return _query_dorm_balance_sync(runner, c=c, b=b, f=f, r=r, room_label=room_label)
+
+    # Live mode: strictly non-blocking SWR so slow/off-intranet dorm meters never stall HTTP or DB.
+    key: _DormCacheKey = (id(runner), c, b, f, r)
+    now_mono = time.monotonic()
+    should_spawn = False
+    cached_value: StudentDormBalance | None = None
+    with _PERSONAL_LOCK:
+        epoch = _PERSONAL_CACHE_EPOCH
+        entry = _DORM_SWR_CACHE.get(key)
+        if entry is not None:
+            if now_mono < entry.fresh_until:
+                return entry.value
+            if now_mono < entry.stale_until:
+                cached_value = entry.value
+                if key not in _DORM_INFLIGHT and not _should_skip_background_threads():
+                    _DORM_INFLIGHT.add(key)
+                    should_spawn = True
+            else:
+                _DORM_SWR_CACHE.pop(key, None)
+        if cached_value is None and key not in _DORM_INFLIGHT:
+            if not _should_skip_background_threads():
+                _DORM_INFLIGHT.add(key)
+                should_spawn = True
+
+    if should_spawn:
+        _spawn_dorm_swr_refresh(
+            runner,
+            key=key,
+            c=c,
+            b=b,
+            f=f,
+            r=r,
+            room_label=room_label,
+            expected_epoch=epoch,
+        )
+
+    if cached_value is not None:
+        return cached_value
+
+    return StudentDormBalance(
+        status="syncing",
+        electricity_text="--",
+        water_text="--",
+        room_label=room_label,
+        notice="正在后台查询宿舍水电（需校内网或 VPN）...",
     )
 
 
@@ -1675,6 +1811,8 @@ def build_student_board(
     runner = get_runner()
     cli_installed = runner.is_installed()
     user_profile = resolve_optional_user(request, db, settings)
+    # Release pooled DB connection immediately before any CLI/HTTP work so pool never exhausts.
+    release_read_session_if_clean(db)
     sites, _checked_at, _fresh = read_cached_site_statuses(cli_installed)
 
     now_shanghai = (
@@ -1718,6 +1856,15 @@ def build_student_board(
             _BOARD_L1_CACHE.pop(l1_key, None)
 
     tongji_connected = sites.get("jw") == "authenticated" or sites.get("canvas") == "authenticated"
+    has_active_iam_session = (
+        user_profile is not None
+        and user_profile.display_name not in DEMO_DISPLAY_NAMES
+        and cli_installed
+        and not (sites.get("jw") == "login_required" and sites.get("canvas") == "login_required")
+    )
+    effective_connected = tongji_connected or (
+        has_active_iam_session and is_live_cli_runner(runner)
+    )
 
     use_demo = demo or (
         user_profile is not None
@@ -1785,7 +1932,7 @@ def build_student_board(
             subtitle="演示校园一卡通 · 可正常消费",
             official_url=CARD_PORTAL_URL,
         )
-    elif tongji_connected:
+    elif effective_connected:
         tt_res, tt_syncing = _read_personal_swr(
             runner, ("jw", "timetable", "--week", week), week_for_warmup=week
         )
@@ -1841,7 +1988,9 @@ def build_student_board(
 
     latest_sites, _latest_checked, _latest_fresh = read_cached_site_statuses(cli_installed)
     latest_tongji_connected = (
-        latest_sites.get("jw") == "authenticated" or latest_sites.get("canvas") == "authenticated"
+        latest_sites.get("jw") == "authenticated"
+        or latest_sites.get("canvas") == "authenticated"
+        or (has_active_iam_session and is_live_cli_runner(runner))
     )
     latest_authenticated = (user_profile is not None) or latest_tongji_connected
     latest_user_name = (

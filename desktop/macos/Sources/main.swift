@@ -974,6 +974,7 @@ protocol HudBridgeDelegate: AnyObject {
     func handleStartWindowDrag()
     func handleToggleWindowZoom()
     func handleStartOverlayDrag()
+    func handleAuthSucceeded()
 }
 
 final class HudScriptBridge: NSObject, WKScriptMessageHandler {
@@ -1057,6 +1058,9 @@ final class HudScriptBridge: NSObject, WKScriptMessageHandler {
 
         case "startOverlayDrag":
             delegate?.handleStartOverlayDrag()
+
+        case "authSucceeded":
+            delegate?.handleAuthSucceeded()
 
         default:
             break
@@ -2130,6 +2134,12 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     func handleToggleWindowZoom() {
         workbenchWindow?.performZoom(nil)
+    }
+
+    func handleAuthSucceeded() {
+        let script =
+            "window.dispatchEvent(new CustomEvent('tongji-hud:auth-succeeded', { detail: { nativeSync: true } }));"
+        hudWebView?.evaluateJavaScript(script, completionHandler: nil)
     }
 
     func handleStartOverlayDrag() {

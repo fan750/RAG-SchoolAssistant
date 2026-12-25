@@ -13,6 +13,7 @@ import {
   startTongjiLoginSession,
   toTongjiSiteStatuses,
 } from "../api/auth";
+import { postNativeHudMessage } from "./useHudTheme";
 import type {
   TongjiAuthStatus as DomainTongjiAuthStatus,
   TongjiSiteStatuses,
@@ -45,6 +46,39 @@ let pollInFlight = false;
 let pollAttemptCount = 0;
 let activeLoginGeneration = 0;
 let activeScopeConsumers = 0;
+let inflightProbePromise: Promise<boolean> | null = null;
+let inflightPassivePromise: Promise<boolean> | null = null;
+
+const TRANSIENT_SITE_STATES: ReadonlySet<string> = new Set([
+  "unverified",
+  "unavailable",
+  "unknown",
+  "unreachable",
+]);
+
+function mergeResilientSites(
+  prev: TongjiSiteStatuses | undefined,
+  next: TongjiSiteStatuses,
+  preserveAuthenticated: boolean,
+): TongjiSiteStatuses {
+  if (!preserveAuthenticated || prev === undefined) {
+    return next;
+  }
+  const pick = (key: keyof TongjiSiteStatuses): string => {
+    const incoming = next[key];
+    const existing = prev[key];
+    if (existing === "authenticated" && TRANSIENT_SITE_STATES.has(incoming)) {
+      return existing;
+    }
+    return incoming;
+  };
+  return {
+    jw: pick("jw"),
+    canvas: pick("canvas"),
+    space: pick("space"),
+    card: pick("card"),
+  };
+}
 
 function stopLoginPolling(): void {
   if (pollTimerId !== null) {
@@ -58,6 +92,7 @@ function stopLoginPolling(): void {
 function dispatchAuthSucceededEvent(): void {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("tongji-hud:auth-succeeded"));
+    postNativeHudMessage({ action: "authSucceeded" });
   }
 }
 
@@ -213,35 +248,74 @@ export function useAuthStore() {
     signal?: AbortSignal,
     autoRestore?: boolean,
   ): Promise<boolean> {
-    loadingStatus.value = true;
-    authError.value = null;
-    try {
-      const shouldAutoRestore =
-        autoRestore !== undefined ? autoRestore : !isAuthenticated.value;
-      const options =
-        signal !== undefined
-          ? { probe, autoRestore: shouldAutoRestore, signal }
-          : { probe, autoRestore: shouldAutoRestore };
-      const result = await fetchTongjiAuthStatus(options);
-      if (result.ok) {
-        const wasAuthenticated = authStatus.value?.appAuthenticated === true;
-        authStatus.value = result.value;
-        cliBundled.value = result.value.cliBundled;
-        if (wasAuthenticated !== result.value.appAuthenticated) {
-          authVersion.value += 1;
-        }
-        return true;
+    if (signal === undefined) {
+      if (probe && inflightProbePromise !== null) {
+        return inflightProbePromise;
       }
-      authError.value = result.reason;
-      return false;
-    } catch {
-      if (!signal?.aborted) {
-        authError.value = "暂未连接后端认证服务";
+      if (!probe && inflightPassivePromise !== null) {
+        return inflightPassivePromise;
       }
-      return false;
-    } finally {
-      loadingStatus.value = false;
     }
+
+    const run = (async (): Promise<boolean> => {
+      loadingStatus.value = true;
+      authError.value = null;
+      try {
+        const shouldAutoRestore =
+          autoRestore !== undefined ? autoRestore : !isAuthenticated.value;
+        const options =
+          signal !== undefined
+            ? { probe, autoRestore: shouldAutoRestore, signal }
+            : { probe, autoRestore: shouldAutoRestore };
+        const result = await fetchTongjiAuthStatus(options);
+        if (result.ok) {
+          const prev = authStatus.value;
+          const wasAuthenticated = prev?.appAuthenticated === true;
+          const mergedSites = mergeResilientSites(
+            prev?.sites,
+            result.value.sites,
+            result.value.appAuthenticated,
+          );
+          authStatus.value = {
+            ...result.value,
+            sites: mergedSites,
+          };
+          cliBundled.value = result.value.cliBundled;
+          if (wasAuthenticated !== result.value.appAuthenticated) {
+            authVersion.value += 1;
+          }
+          return true;
+        }
+        // Transient error: preserve existing authenticated state instead of wiping it.
+        if (!isAuthenticated.value) {
+          authError.value = result.reason;
+        }
+        return false;
+      } catch {
+        if (!signal?.aborted && !isAuthenticated.value) {
+          authError.value = "暂未连接后端认证服务";
+        }
+        return false;
+      } finally {
+        loadingStatus.value = false;
+        if (signal === undefined) {
+          if (probe) {
+            inflightProbePromise = null;
+          } else {
+            inflightPassivePromise = null;
+          }
+        }
+      }
+    })();
+
+    if (signal === undefined) {
+      if (probe) {
+        inflightProbePromise = run;
+      } else {
+        inflightPassivePromise = run;
+      }
+    }
+    return run;
   }
 
   async function signInWithTongji(
@@ -438,6 +512,8 @@ export function useAuthStore() {
   function resetForTests(): void {
     activeLoginGeneration += 1;
     stopLoginPolling();
+    inflightProbePromise = null;
+    inflightPassivePromise = null;
     authStatus.value = null;
     loadingStatus.value = false;
     actionLoading.value = false;

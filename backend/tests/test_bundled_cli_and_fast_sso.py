@@ -724,3 +724,111 @@ def test_parse_jw_timetable_preserves_1_to_3_and_coalesces_contiguous_rows() -> 
     assert courses[0].time_range == "08:00-10:45"
     assert (courses[1].weekday, courses[1].start_section, courses[1].end_section) == (2, 1, 3)
     assert courses[1].time_range == "08:00-10:45"
+
+
+def test_site_status_cache_preserves_authenticated_on_transient_errors_and_singleflights_probes(
+    sso_client: TestClient,
+) -> None:
+    # 1. Transient unverified / unavailable MUST NOT overwrite authenticated; login_required MUST.
+    record_site_statuses({"jw": "authenticated", "canvas": "authenticated"})
+    after_blip, _ = record_site_statuses({"jw": "unverified", "canvas": "unavailable"})
+    assert after_blip["jw"] == "authenticated"
+    assert after_blip["canvas"] == "authenticated"
+
+    after_logout_signal, _ = record_site_statuses({"jw": "login_required"})
+    assert after_logout_signal["jw"] == "login_required"
+    assert after_logout_signal["canvas"] == "authenticated"
+
+    # 2. Concurrent GET /api/v1/auth/tongji/status?probe=true&force=true coalesces into 1 CLI run.
+    reset_tongji_status_cache()
+    probe_entered = threading.Event()
+    release_probe = threading.Event()
+
+    def probe_handler(cmd: tuple[str, ...]) -> CliRunResult:
+        assert cmd == ("status",)
+        probe_entered.set()
+        assert release_probe.wait(timeout=3.0)
+        return _cli_result(
+            cmd,
+            {"jw": {"status": "authenticated"}, "canvas": {"status": "authenticated"}},
+            status="ok",
+        )
+
+    stub = BlockingStubRunner(probe_handler, installed=True, bundled=True)
+    set_runner(stub)
+
+    results: list[dict[str, Any]] = []
+    errors: list[Exception] = []
+
+    def _call_probe() -> None:
+        try:
+            r = sso_client.get(
+                "/api/v1/auth/tongji/status",
+                params={"probe": "true", "force": "true"},
+            )
+            assert r.status_code == 200
+            results.append(r.json())
+        except Exception as exc:
+            errors.append(exc)
+
+    threads = [threading.Thread(target=_call_probe) for _ in range(4)]
+    for t in threads:
+        t.start()
+    assert probe_entered.wait(timeout=2.0)
+    time.sleep(0.05)
+    release_probe.set()
+    for t in threads:
+        t.join(timeout=3.0)
+
+    assert errors == []
+    assert len(results) == 4
+    assert all(item["sites"]["jw"] == "authenticated" for item in results)
+    assert len(stub.calls) == 1, f"Expected single-flight status probe, got calls={stub.calls}"
+
+
+def test_student_board_nonblocking_dorm_swr_and_iam_session_continuity_in_live_mode(
+    sso_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.modules.hud import student_board as sb_mod
+
+    # Authenticate a real (non-demo) Tongji IAM session first.
+    record_site_statuses({"jw": "authenticated", "canvas": "authenticated"})
+    stub = BlockingStubRunner(
+        lambda cmd: (
+            _cli_result(cmd, {"yourtj": {"status": "ok", "items": []}}, status="ok")
+            if cmd[:2] == ("yourtj", "topics")
+            else (_ for _ in ()).throw(AssertionError(f"Live mode must not block on {cmd}"))
+        ),
+        installed=True,
+        bundled=True,
+    )
+    set_runner(stub)
+    start_resp = sso_client.post("/api/v1/auth/tongji/login/start")
+    assert start_resp.status_code == 200
+    assert start_resp.json()["app_authenticated"] is True
+
+    # Simulate backend restart: in-memory site cache wiped to unverified while cookie stays valid.
+    reset_tongji_status_cache()
+    sb_mod.clear_student_board_cache()
+    monkeypatch.setattr(sb_mod, "is_live_cli_runner", lambda _cli: True)
+
+    resp = sso_client.get(
+        "/api/v1/hud/student-board",
+        params={
+            "dorm_campus": "嘉定校区",
+            "dorm_building": "朋园6号楼",
+            "dorm_floor": "4 层",
+            "dorm_room": "416",
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    # Must NOT drop to auth_required when real IAM session cookie is still valid!
+    assert body["auth_state"]["authenticated"] is True
+    assert body["auth_state"]["tongji_connected"] is True
+    assert body["current_or_next_class"]["state"] != "auth_required"
+    # Dorm balance must return non-blocking syncing immediately instead of stalling 25s!
+    assert body["dorm_balance"]["status"] == "syncing"
+    assert body["dorm_balance"]["room_label"] == "嘉定 朋园6号楼 416"
+    assert stub.calls == [("yourtj", "topics", "--sort", "hot")]

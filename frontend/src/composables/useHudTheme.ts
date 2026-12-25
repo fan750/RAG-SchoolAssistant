@@ -48,6 +48,9 @@ export type NativeHudMessage =
     }
   | {
       readonly action: "startOverlayDrag";
+    }
+  | {
+      readonly action: "authSucceeded";
     };
 
 const THEME_STORAGE_KEY = "tongji-hud:theme";

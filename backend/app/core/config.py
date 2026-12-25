@@ -32,7 +32,7 @@ class Settings(BaseSettings):
         min_length=8,
         alias="CAMPUS_UID_HASH_SALT",
     )
-    session_ttl_hours: int = Field(default=12, ge=1, le=168, alias="SESSION_TTL_HOURS")
+    session_ttl_hours: int = Field(default=168, ge=1, le=720, alias="SESSION_TTL_HOURS")
     cookie_secure: bool = Field(default=False, alias="COOKIE_SECURE")
     session_cookie_name: str = "campus_session"
     object_storage_endpoint: str = Field(

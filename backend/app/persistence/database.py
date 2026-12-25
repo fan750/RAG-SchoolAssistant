@@ -20,6 +20,9 @@ def build_engine(database_url: str) -> Engine:
         connect_args["check_same_thread"] = False
     if use_wal:
         engine_kwargs["pool_use_lifo"] = True
+        engine_kwargs["pool_size"] = 24
+        engine_kwargs["max_overflow"] = 48
+        engine_kwargs["pool_timeout"] = 15
 
     engine = create_engine(
         database_url,
@@ -79,3 +82,16 @@ def get_db() -> Generator[Session, None, None]:
         yield session
     finally:
         session.close()
+
+
+def release_read_session_if_clean(db: Session) -> None:
+    """Return a clean file-backed read session to the pool before slow subprocess/network I/O."""
+    if db.new or db.dirty or db.deleted:
+        return
+    bind = db.get_bind()
+    if not isinstance(bind, Engine):
+        return
+    url_text = str(bind.url)
+    if ":memory:" in url_text or "mode=memory" in url_text:
+        return
+    db.close()

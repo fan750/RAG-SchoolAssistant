@@ -213,7 +213,10 @@ def _invoke_cache_reset_hooks() -> None:
 
 
 CORE_SITE_KEYS: tuple[str, ...] = ("jw", "canvas", "space", "card")
-STATUS_PROBE_CACHE_TTL_SECONDS: float = 60.0
+STATUS_PROBE_CACHE_TTL_SECONDS: float = 300.0
+_TRANSIENT_SITE_STATES: frozenset[str] = frozenset(
+    {"unverified", "unavailable", "unknown", "unreachable"}
+)
 
 
 @dataclass(slots=True)
@@ -244,8 +247,14 @@ def record_site_statuses(
     *,
     checked_at: str | None = None,
     ttl_seconds: float = STATUS_PROBE_CACHE_TTL_SECONDS,
+    allow_transient_downgrade: bool = False,
 ) -> tuple[dict[str, str], str]:
-    """Merge observed Tongji site statuses into the shared 60s status cache."""
+    """Merge observed Tongji site statuses into the shared status cache.
+
+    Transient failures (`unverified`, `unavailable`, `unreachable`, `unknown`) never
+    clobber an already-verified `authenticated` site unless `allow_transient_downgrade=True`.
+    Explicit `login_required` always transitions the site out of `authenticated`.
+    """
     global _SITE_STATUS_CACHE
     ts = checked_at or utc_iso_now()
     now_mono = time.monotonic()
@@ -256,6 +265,12 @@ def record_site_statuses(
             else {site: "unverified" for site in CORE_SITE_KEYS}
         )
         for site, state in updates.items():
+            if (
+                not allow_transient_downgrade
+                and merged.get(site) == "authenticated"
+                and state in _TRANSIENT_SITE_STATES
+            ):
+                continue
             merged[site] = state
         for core_site in CORE_SITE_KEYS:
             merged.setdefault(core_site, "unverified")
