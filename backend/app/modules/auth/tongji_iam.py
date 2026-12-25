@@ -305,9 +305,11 @@ def get_tongji_auth_status(
                 observed = {"jw": result.status, "canvas": result.status}
             sites, checked_at = record_site_statuses(observed, checked_at=result.fetched_at)
 
-    if user_profile is None and auto_restore and _is_official_authenticated(sites):
-        user_profile = _issue_tongji_iam_session(db, settings, response)
-        spawn_personal_cache_warmup(runner)
+    if _is_official_authenticated(sites):
+        if user_profile is None and auto_restore:
+            user_profile = _issue_tongji_iam_session(db, settings, response)
+        if probe or (auto_restore and user_profile is not None):
+            spawn_personal_cache_warmup(runner)
 
     return TongjiAuthStatusResponse(
         app_authenticated=user_profile is not None,
@@ -423,6 +425,8 @@ def _run_tongji_login_worker(
         )
 
     authenticated = _is_official_authenticated(observed)
+    if authenticated:
+        spawn_personal_cache_warmup(runner)
     with _LOGIN_FLOW_LOCK:
         if not _is_flow_still_active(flow_id):
             return

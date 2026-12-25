@@ -662,6 +662,30 @@ def _map_non_json_failure(stderr: str, stdout: str) -> tuple[CampusServiceStatus
             "unavailable",
             "当前运行环境缺少启动专用浏览器的权限，请检查浏览器配置或直接前往官方门户。",
         )
+    if (
+        "target page, context or browser has been closed" in lowered
+        or "browser has been closed" in lowered
+    ):
+        return (
+            "unavailable",
+            "认证浏览器窗口已关闭或未能完成启动，请重新点击一键认证并保持弹出窗口打开直至登录完成。",
+        )
+    if (
+        "executable doesn't exist" in lowered
+        or "download new browsers" in lowered
+        or "可执行文件缺失" in combined
+        or ("请确认已安装" in combined and ("chrome" in lowered or "chromium" in lowered))
+    ):
+        return (
+            "unavailable",
+            "内置认证浏览器未就绪（未找到可用的 Chrome 或 Chromium），"
+            "请安装 Google Chrome 或运行 playwright install chromium 后重试。",
+        )
+    if "未完成操作" in combined:
+        return (
+            "unavailable",
+            "认证浏览器窗口已关闭或未能完成启动，请重新点击一键认证并保持弹出窗口打开直至登录完成。",
+        )
     if "login_required" in lowered or "未登录" in combined:
         return (
             "login_required",
@@ -1075,12 +1099,15 @@ class TongjiCliRunner:
             )
 
         status, notice = _map_non_json_failure(completed.stderr, completed.stdout)
+        stderr_lines = [line.strip() for line in completed.stderr.splitlines() if line.strip()]
+        stderr_snippet = redact_sensitive_text(stderr_lines[-1])[:200] if stderr_lines else ""
         logger.warning(
-            "tongji-cli non-json failure prefix=%s rc=%s status=%s elapsed=%.2fs",
+            "tongji-cli non-json failure prefix=%s rc=%s status=%s elapsed=%.2fs detail=%s",
             " ".join(prefix),
             completed.returncode,
             status,
             elapsed,
+            stderr_snippet or "<empty>",
         )
         return CliRunResult(
             command=cmd_tuple,

@@ -517,3 +517,101 @@ def test_async_sso_cancel_prevents_late_completion_and_allows_fresh_restart(
     idle_body = sso_client.get("/api/v1/auth/tongji/login/progress").json()
     assert idle_body["phase"] == "idle"
     assert idle_body["flow_id"] == ""
+
+
+def test_browser_session_fallback_recovers_missing_playwright_revision_and_maps_errors(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from app.modules.campus_adapter.runner import _map_non_json_failure
+
+    vendor_root = str(BACKEND_DIR / "vendor")
+    added = False
+    if vendor_root not in sys.path:
+        sys.path.insert(0, vendor_root)
+        added = True
+    try:
+        browser_session = importlib.import_module("tongji_cli.browser_session")
+
+        # 1. Missing Playwright revision falls back to newest cached Chromium on same profile.
+        fake_exe = (
+            tmp_path
+            / "chromium-1248"
+            / "chrome-mac-arm64"
+            / "Google Chrome for Testing.app"
+            / "Contents"
+            / "MacOS"
+            / "Google Chrome for Testing"
+        )
+        fake_exe.parent.mkdir(parents=True, exist_ok=True)
+        fake_exe.write_text("#!/bin/sh\n", encoding="utf-8")
+        fake_exe.chmod(0o755)
+
+        calls: list[dict[str, Any]] = []
+
+        class _MissingRevChromium:
+            def launch_persistent_context(self, profile: Path, **kwargs: Any) -> str:
+                calls.append({"profile": profile, **kwargs})
+                if kwargs.get("channel") == "chromium":
+                    raise RuntimeError(
+                        "BrowserType.launch_persistent_context: Executable doesn't exist at "
+                        "/cache/chromium-1260/chrome"
+                    )
+                return "recovered-ctx"
+
+        monkeypatch.setattr(browser_session, "CHANNEL", "chromium")
+        monkeypatch.setattr(
+            browser_session, "_find_installed_playwright_chromium", lambda: fake_exe
+        )
+        monkeypatch.setattr(browser_session, "_has_system_chrome", lambda: True)
+
+        profile_dir = tmp_path / "chromium-profile"
+        ctx = browser_session.open_session(
+            SimpleNamespace(chromium=_MissingRevChromium()), profile_dir, interactive=True
+        )
+        assert ctx == "recovered-ctx"
+        assert len(calls) == 2
+        assert calls[1]["profile"] == profile_dir
+        assert calls[1]["executable_path"] == str(fake_exe)
+        assert "channel" not in calls[1]
+        assert browser_session.active_macos_app_target() == str(fake_exe.parents[2])
+
+        # 2. When no cached Playwright Chromium exists, falls back to system Chrome cleanly.
+        calls.clear()
+        monkeypatch.setattr(browser_session, "_find_installed_playwright_chromium", lambda: None)
+        ctx2 = browser_session.open_session(
+            SimpleNamespace(chromium=_MissingRevChromium()), profile_dir, interactive=True
+        )
+        assert ctx2 == "recovered-ctx"
+        assert len(calls) == 2
+        assert calls[1]["channel"] == "chrome"
+        assert browser_session.active_macos_app_target() == "Google Chrome"
+
+        # 3. Non-missing errors (e.g. SingletonLock) must NOT trigger silent fallback.
+        class _LockedChromium:
+            def launch_persistent_context(self, _profile: Path, **_kwargs: Any) -> str:
+                raise RuntimeError("Failed to create a ProcessSingleton for your profile")
+
+        with pytest.raises(RuntimeError, match="ProcessSingleton"):
+            browser_session.open_session(
+                SimpleNamespace(chromium=_LockedChromium()), profile_dir, interactive=True
+            )
+    finally:
+        if added and vendor_root in sys.path:
+            sys.path.remove(vendor_root)
+
+    # 4. Non-JSON runner error mapping distinguishes browser missing vs closed window.
+    st_missing, msg_missing = _map_non_json_failure(
+        "Playwright Chromium 可执行文件缺失（Executable doesn't exist）。"
+        "请确认已安装浏览器后重试。",
+        "",
+    )
+    assert st_missing == "unavailable"
+    assert "未就绪" in msg_missing
+
+    st_closed, msg_closed = _map_non_json_failure(
+        "Playwright Chromium 未完成操作（Target page, context or browser has been closed）。",
+        "",
+    )
+    assert st_closed == "unavailable"
+    assert "窗口已关闭" in msg_closed

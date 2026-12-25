@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Error, TimeoutError as BrowserTimeout, sync_playwright
 
 from tongji_cli.media import courses as media_courses
-from tongji_cli.browser_session import CHANNEL, PROFILE, open_session
+from tongji_cli.browser_session import CHANNEL, PROFILE, active_macos_app_target, open_session
 from tongji_cli.common import QueryUnavailable, failure
 from tongji_cli.jw.commands import personal_change_command
 
@@ -171,15 +171,26 @@ def signed_in_queries(args, now, site_items):
             page = context.pages[0] if context.pages else context.new_page()
             if interactive:
                 page.bring_to_front()
-                if sys.platform == "darwin" and CHANNEL == "chrome":
-                    try:
-                        subprocess.Popen(
-                            ["/usr/bin/osascript", "-e", 'tell application "Google Chrome" to activate'],
-                            stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL,
-                        )
-                    except OSError:
-                        pass
+                if sys.platform == "darwin":
+                    app_target = active_macos_app_target()
+                    if app_target:
+                        try:
+                            subprocess.Popen(
+                                [
+                                    "/usr/bin/osascript",
+                                    "-e",
+                                    "on run argv",
+                                    "-e",
+                                    "tell application (item 1 of argv) to activate",
+                                    "-e",
+                                    "end run",
+                                    app_target,
+                                ],
+                                stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,
+                            )
+                        except OSError:
+                            pass
             for site in sites:
                 if interactive:
                     if site == "yourtj":

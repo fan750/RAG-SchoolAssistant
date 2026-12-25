@@ -123,6 +123,12 @@ def main():
         return run(arguments())
     except Error as error:
         browser = "Chrome" if CHANNEL == "chrome" else "Playwright Chromium"
-        if "SingletonLock" in str(error) or "ProcessSingleton" in str(error):
+        detail = str(error).strip()
+        if "SingletonLock" in detail or "ProcessSingleton" in detail:
             sys.exit(f"专用 {browser} 正被另一条 tongji 命令使用，请在它结束后重试。")
-        sys.exit(f"{browser} 未完成操作。请确认已安装 {browser}，并保持专用窗口打开。")
+        first_line = detail.splitlines()[0].strip() if detail else ""
+        if "Executable doesn't exist" in detail or "download new browsers" in detail:
+            sys.exit(f"{browser} 可执行文件缺失（{first_line}）。请确认已安装浏览器后重试。")
+        if first_line:
+            sys.exit(f"{browser} 未完成操作（{first_line}）。请保持专用窗口打开后重试。")
+        sys.exit(f"{browser} 未完成操作。请保持专用窗口打开后重试。")
