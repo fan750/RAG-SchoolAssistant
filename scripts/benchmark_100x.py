@@ -1045,7 +1045,7 @@ def run_benchmark(args: argparse.Namespace) -> dict[str, Any]:
     )
 
     return {
-        "generated_at": dt.datetime.now(dt.UTC).isoformat().replace("+00:00", "Z"),
+        "generated_at": dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z"),  # noqa: UP017
         "base_url": args.base_url.rstrip("/"),
         "warmup_runs": args.warmup,
         "timed_runs": args.runs,
