@@ -10,6 +10,7 @@ import {
 import {
   type HudPillShape,
   type HudSurfaceMode,
+  STALE_BOARD_THRESHOLD_MS,
   isHudAppearance,
   resolveEdgeDockSide,
 } from "../components/hud/HudNotchIsland.vue";
@@ -100,6 +101,20 @@ export function postNativeHudMessage(message: NativeHudBridgeMessage): boolean {
 function isSafeExternalUrl(url: string): boolean {
   return url.startsWith("https://") || url.startsWith("http://");
 }
+
+function readNativeHoverExpanded(event: Event): boolean | null {
+  if (!("detail" in event)) {
+    return null;
+  }
+  const detail: unknown = event.detail;
+  if (typeof detail === "boolean") {
+    return detail;
+  }
+  if (isRecord(detail) && typeof detail["expanded"] === "boolean") {
+    return detail["expanded"];
+  }
+  return null;
+}
 </script>
 
 <script setup lang="ts">
@@ -137,6 +152,7 @@ const appearance = ref<HudAppearance>(resolveInitialTheme());
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let activeFetchController: AbortController | null = null;
+let lastBoardFetchAt = 0;
 let previousHtmlBg = "";
 let previousBodyBg = "";
 let previousBodyBgImage = "";
@@ -182,9 +198,9 @@ function resolveInitialTheme(): HudAppearance {
 const containerAlignmentClass = computed<string>(() => {
   switch (edgeSide.value) {
     case "edge-left":
-      return "items-center justify-start";
+      return "justify-start";
     case "edge-right":
-      return "items-center justify-end";
+      return "justify-end";
     default: {
       const _exhaustive: never = edgeSide.value;
       return _exhaustive;
@@ -198,6 +214,7 @@ async function refreshStudentBoard(): Promise<void> {
   }
   const controller = new AbortController();
   activeFetchController = controller;
+  lastBoardFetchAt = Date.now();
 
   const p = studentPrefs.prefs.value;
   const result = await fetchStudentBoard(
@@ -216,6 +233,16 @@ async function refreshStudentBoard(): Promise<void> {
   if (result.ok) {
     studentBoard.value = result.value;
     boardLoadedFromServer.value = true;
+    lastBoardFetchAt = Date.now();
+  }
+}
+
+function refreshStudentBoardIfStale(): void {
+  if (
+    !boardLoadedFromServer.value ||
+    Date.now() - lastBoardFetchAt >= STALE_BOARD_THRESHOLD_MS
+  ) {
+    void refreshStudentBoard();
   }
 }
 
@@ -337,6 +364,12 @@ function handleCustomRefresh(): void {
   void refreshStudentBoard();
 }
 
+function handleNativeHover(event: Event): void {
+  if (readNativeHoverExpanded(event) === true) {
+    refreshStudentBoardIfStale();
+  }
+}
+
 watch(
   () => studentPrefs.prefs.value.edgeSide,
   (nextSide) => {
@@ -347,12 +380,12 @@ watch(
 );
 
 watch(
-  () => [
-    studentPrefs.prefs.value.demoMode,
-    studentPrefs.prefs.value.dormCampus,
-    studentPrefs.prefs.value.dormBuilding,
-    studentPrefs.prefs.value.dormFloor,
-    studentPrefs.prefs.value.dormRoom,
+  [
+    () => studentPrefs.prefs.value.demoMode,
+    () => studentPrefs.prefs.value.dormCampus,
+    () => studentPrefs.prefs.value.dormBuilding,
+    () => studentPrefs.prefs.value.dormFloor,
+    () => studentPrefs.prefs.value.dormRoom,
   ],
   () => {
     void refreshStudentBoard();
@@ -375,6 +408,8 @@ onMounted(() => {
     window.addEventListener("tongji-hud:mode-change", handleCustomModeChange);
     window.addEventListener("tongji-hud:set-theme", handleCustomSetTheme);
     window.addEventListener("tongji-hud:refresh", handleCustomRefresh);
+    window.addEventListener("tongji-hud:auth-succeeded", handleCustomRefresh);
+    window.addEventListener("tongji-hud:native-hover", handleNativeHover);
   }
 
   void refreshStudentBoard();
@@ -401,6 +436,8 @@ onUnmounted(() => {
     window.removeEventListener("tongji-hud:mode-change", handleCustomModeChange);
     window.removeEventListener("tongji-hud:set-theme", handleCustomSetTheme);
     window.removeEventListener("tongji-hud:refresh", handleCustomRefresh);
+    window.removeEventListener("tongji-hud:auth-succeeded", handleCustomRefresh);
+    window.removeEventListener("tongji-hud:native-hover", handleNativeHover);
   }
   if (appliedTransparentBody && typeof document !== "undefined") {
     document.documentElement.style.background = previousHtmlBg;
@@ -417,7 +454,7 @@ onUnmounted(() => {
     :data-board-live="boardLoadedFromServer ? 'true' : 'false'"
     :data-snapshot-live="boardLoadedFromServer ? 'true' : 'false'"
     :data-edge-side="edgeSide"
-    class="hud-overlay-stage bg-transparent min-h-screen w-screen overflow-hidden flex"
+    class="hud-overlay-stage h-screen w-screen overflow-hidden bg-transparent flex items-center"
     :class="containerAlignmentClass"
   >
     <HudNotchIsland
