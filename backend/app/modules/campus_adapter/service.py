@@ -14,9 +14,12 @@ from zoneinfo import ZoneInfo
 from app.core.errors import AppError
 from app.modules.campus_adapter.runner import (
     CliRunResult,
+    SwrMemoCache,
     TongjiCliRunner,
     get_runner,
     record_site_statuses,
+    register_cache_reset_hook,
+    should_use_response_swr,
 )
 from app.modules.campus_adapter.schemas import (
     OFFICIAL_PORTAL_URLS,
@@ -30,8 +33,23 @@ from app.modules.campus_adapter.schemas import (
 
 SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
 OVERVIEW_SUBCALL_TIMEOUT_SECONDS: float = 4.0
+OVERVIEW_SWR_FRESH_SECONDS: float = 60.0
+OVERVIEW_SWR_STALE_SECONDS: float = 600.0
 MAX_CALENDAR_SPAN_DAYS: int = 92
 CLINIC_BODY_PREVIEW_CHARS: int = 360
+
+_OVERVIEW_SWR_CACHE = SwrMemoCache(
+    fresh_ttl_seconds=OVERVIEW_SWR_FRESH_SECONDS,
+    stale_ttl_seconds=OVERVIEW_SWR_STALE_SECONDS,
+)
+
+
+def clear_overview_cache() -> None:
+    """Clear the in-memory SWR response cache for `get_campus_overview()`."""
+    _OVERVIEW_SWR_CACHE.clear()
+
+
+register_cache_reset_hook(clear_overview_cache)
 
 SHUTTLE_HINT_PAYLOAD: dict[str, Any] = {
     "routes": [
@@ -220,14 +238,11 @@ def _compact_clinic_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return compacted
 
 
-def get_campus_overview(
+def _compute_campus_overview(
+    cli: TongjiCliRunner,
     *,
-    runner: TongjiCliRunner | None = None,
-    subcall_timeout: float = OVERVIEW_SUBCALL_TIMEOUT_SECONDS,
+    subcall_timeout: float,
 ) -> CampusServiceEnvelope:
-    """Fast parallel browserless overview of calendar, library hours, clinic, and shuttle hint."""
-    cli = runner or get_runner()
-
     sub_commands: dict[str, list[str]] = {
         "calendar_week": ["calendar", "week"],
         "library_hours_siping": ["library", "hours", "四平"],
@@ -281,6 +296,21 @@ def get_campus_overview(
             "shuttle_hint": SHUTTLE_HINT_PAYLOAD,
         },
         notice=notice,
+    )
+
+
+def get_campus_overview(
+    *,
+    runner: TongjiCliRunner | None = None,
+    subcall_timeout: float = OVERVIEW_SUBCALL_TIMEOUT_SECONDS,
+) -> CampusServiceEnvelope:
+    """Fast parallel browserless overview of calendar, library hours, clinic, and shuttle hint."""
+    cli = runner or get_runner()
+    cache_key = (id(cli), float(subcall_timeout))
+    return _OVERVIEW_SWR_CACHE.get_or_compute(
+        cache_key,
+        lambda: _compute_campus_overview(cli, subcall_timeout=subcall_timeout),
+        active=should_use_response_swr(cli),
     )
 
 

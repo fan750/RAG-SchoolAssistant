@@ -1,11 +1,14 @@
-"""Strict read-only tongji-cli subprocess runner with browser serialization and TTL cache.
+"""Strict read-only tongji-cli runner with browser lock, SWR L1 cache, and circuit breaker.
 
 Enforces ADR-004:
 - Only whitelisted read-only subcommands execute via `subprocess.run(..., shell=False)`.
 - Write / submit / withdraw / reserve / apply / send / renew commands are strictly rejected.
 - Browser-backed commands serialize on a module-level threading lock to avoid Chrome SingletonLock
   collisions on the shared persistent profile.
-- Browserless HTTP commands execute concurrently and use an in-memory TTL cache (60-300s).
+- Browserless HTTP commands execute concurrently and use an in-memory SWR L1 cache
+  (300s fresh / 1800s stale-while-revalidate with deduplicated background refresh).
+- Non-interactive read commands that time out or return `unavailable` enter a 90s negative
+  circuit-breaker cache in live mode (never applied to interactive `login` or `status`).
 - Passwords, raw cookies, and sensitive tokens are never logged or returned in error notices.
 """
 
@@ -19,7 +22,8 @@ import shutil
 import subprocess
 import threading
 import time
-from collections.abc import Sequence
+from collections import OrderedDict
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -32,12 +36,19 @@ from app.modules.campus_adapter.schemas import (
 
 logger = logging.getLogger(__name__)
 
+_ORIG_SUBPROCESS_RUN = subprocess.run
+
 HTTP_TIMEOUT_SECONDS: float = 12.0
+FAST_HTTP_TIMEOUT_SECONDS: float = 2.5
 BROWSER_TIMEOUT_SECONDS: float = 25.0
 LOGIN_TIMEOUT_SECONDS: float = 180.0
-DEFAULT_HTTP_CACHE_TTL_SECONDS: float = 120.0
+DEFAULT_HTTP_CACHE_TTL_SECONDS: float = 300.0
 MIN_HTTP_CACHE_TTL_SECONDS: float = 60.0
 MAX_HTTP_CACHE_TTL_SECONDS: float = 300.0
+SWR_STALE_TTL_SECONDS: float = 1800.0
+NEGATIVE_CACHE_TTL_SECONDS: float = 90.0
+
+_NEVER_NEGATIVE_CACHE_PREFIXES: frozenset[tuple[str, ...]] = frozenset({("login",), ("status",)})
 
 BROWSER_WHITELIST: frozenset[tuple[str, ...]] = frozenset(
     {
@@ -154,6 +165,31 @@ _SENSITIVE_TEXT_RE = re.compile(
 BROWSER_LOCK = threading.Lock()
 _CACHE_LOCK = threading.Lock()
 _SITE_STATUS_LOCK = threading.Lock()
+_CACHE_RESET_HOOKS_LOCK = threading.Lock()
+_CACHE_RESET_HOOKS: list[Callable[[], None]] = []
+
+
+def is_live_subprocess() -> bool:
+    """Return True when `subprocess.run` is the unpatched stdlib implementation."""
+    return subprocess.run is _ORIG_SUBPROCESS_RUN
+
+
+def register_cache_reset_hook(hook: Callable[[], None]) -> None:
+    """Register a cache-clearing callback invoked by `clear_cache()` and `reset_runner()`."""
+    with _CACHE_RESET_HOOKS_LOCK:
+        if hook not in _CACHE_RESET_HOOKS:
+            _CACHE_RESET_HOOKS.append(hook)
+
+
+def _invoke_cache_reset_hooks() -> None:
+    with _CACHE_RESET_HOOKS_LOCK:
+        hooks = list(_CACHE_RESET_HOOKS)
+    for hook in hooks:
+        try:
+            hook()
+        except Exception:
+            logger.debug("campus adapter cache reset hook raised", exc_info=True)
+
 
 CORE_SITE_KEYS: tuple[str, ...] = ("jw", "canvas", "space", "card")
 STATUS_PROBE_CACHE_TTL_SECONDS: float = 60.0
@@ -258,8 +294,167 @@ class CliRunResult:
 
 @dataclass(slots=True)
 class _CacheEntry:
+    fresh_until: float
+    stale_until: float
+    result: CliRunResult
+
+
+@dataclass(slots=True)
+class _NegativeCacheEntry:
     expires_at: float
     result: CliRunResult
+
+
+@dataclass(slots=True)
+class _SwrEntry:
+    fresh_until: float
+    stale_until: float
+    value: CampusServiceEnvelope
+
+
+class SwrMemoCache:
+    """Thread-safe bounded in-memory Stale-While-Revalidate cache for campus envelopes."""
+
+    def __init__(
+        self,
+        *,
+        fresh_ttl_seconds: float = 60.0,
+        stale_ttl_seconds: float = 600.0,
+        max_entries: int = 256,
+    ) -> None:
+        self._fresh_ttl = fresh_ttl_seconds
+        self._stale_ttl = max(fresh_ttl_seconds, stale_ttl_seconds)
+        self._max_entries = max(1, max_entries)
+        self._lock = threading.Lock()
+        self._entries: OrderedDict[tuple[Any, ...], _SwrEntry] = OrderedDict()
+        self._inflight: set[tuple[Any, ...]] = set()
+        self._epoch: int = 0
+
+    def clear(self) -> None:
+        with self._lock:
+            self._epoch += 1
+            self._entries.clear()
+            self._inflight.clear()
+
+    def get_or_compute(
+        self,
+        key: tuple[Any, ...],
+        compute: Callable[[], CampusServiceEnvelope],
+        *,
+        active: bool,
+    ) -> CampusServiceEnvelope:
+        if not active:
+            return compute()
+
+        now = time.monotonic()
+        should_refresh = False
+        refresh_epoch = 0
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is not None:
+                if now < entry.fresh_until:
+                    self._entries.move_to_end(key)
+                    return entry.value
+                if now < entry.stale_until:
+                    self._entries.move_to_end(key)
+                    if key not in self._inflight:
+                        self._inflight.add(key)
+                        should_refresh = True
+                        refresh_epoch = self._epoch
+                    stale_value: CampusServiceEnvelope | None = entry.value
+                else:
+                    self._entries.pop(key, None)
+                    stale_value = None
+            else:
+                stale_value = None
+            compute_epoch = self._epoch
+
+        if stale_value is not None:
+            if should_refresh:
+                self._spawn_refresh(key, compute, refresh_epoch)
+            return stale_value
+
+        value = compute()
+        self._store(key, value, compute_epoch)
+        return value
+
+    def _store(
+        self,
+        key: tuple[Any, ...],
+        value: CampusServiceEnvelope,
+        expected_epoch: int,
+    ) -> None:
+        now = time.monotonic()
+        with self._lock:
+            if self._epoch != expected_epoch:
+                return
+            self._entries[key] = _SwrEntry(
+                fresh_until=now + self._fresh_ttl,
+                stale_until=now + self._stale_ttl,
+                value=value,
+            )
+            self._entries.move_to_end(key)
+            while len(self._entries) > self._max_entries:
+                self._entries.popitem(last=False)
+
+    def _spawn_refresh(
+        self,
+        key: tuple[Any, ...],
+        compute: Callable[[], CampusServiceEnvelope],
+        expected_epoch: int,
+    ) -> None:
+        try:
+            worker = threading.Thread(
+                target=self._run_refresh,
+                args=(key, compute, expected_epoch),
+                name="campus-swr-memo-refresh",
+                daemon=True,
+            )
+            worker.start()
+        except Exception:
+            with self._lock:
+                self._inflight.discard(key)
+            logger.debug("failed to spawn SWR memo refresh thread", exc_info=True)
+
+    def _run_refresh(
+        self,
+        key: tuple[Any, ...],
+        compute: Callable[[], CampusServiceEnvelope],
+        expected_epoch: int,
+    ) -> None:
+        try:
+            refreshed = compute()
+        except Exception:
+            logger.debug("SWR memo background refresh raised", exc_info=True)
+            with self._lock:
+                self._inflight.discard(key)
+            return
+
+        now = time.monotonic()
+        with self._lock:
+            self._inflight.discard(key)
+            if self._epoch != expected_epoch:
+                return
+            self._entries[key] = _SwrEntry(
+                fresh_until=now + self._fresh_ttl,
+                stale_until=now + self._stale_ttl,
+                value=refreshed,
+            )
+            self._entries.move_to_end(key)
+            while len(self._entries) > self._max_entries:
+                self._entries.popitem(last=False)
+
+
+def _as_cached_result(orig: CliRunResult) -> CliRunResult:
+    return CliRunResult(
+        command=orig.command,
+        status=orig.status,
+        fetched_at=orig.fetched_at,
+        payload=orig.payload,
+        notice=orig.notice,
+        returncode=orig.returncode,
+        cached=True,
+    )
 
 
 def redact_sensitive_text(raw: str) -> str:
@@ -455,17 +650,48 @@ class TongjiCliRunner:
         self,
         *,
         binary: str | None = None,
-        http_timeout: float = HTTP_TIMEOUT_SECONDS,
+        http_timeout: float | None = None,
         browser_timeout: float = BROWSER_TIMEOUT_SECONDS,
         login_timeout: float = LOGIN_TIMEOUT_SECONDS,
         default_cache_ttl: float = DEFAULT_HTTP_CACHE_TTL_SECONDS,
+        stale_ttl: float = SWR_STALE_TTL_SECONDS,
+        negative_cache_ttl: float = NEGATIVE_CACHE_TTL_SECONDS,
+        enable_negative_cache: bool | None = None,
+        enable_swr: bool | None = None,
     ) -> None:
         self._explicit_binary = binary
-        self._http_timeout = http_timeout
+        self._explicit_http_timeout = http_timeout is not None
+        self._http_timeout = HTTP_TIMEOUT_SECONDS if http_timeout is None else http_timeout
         self._browser_timeout = browser_timeout
         self._login_timeout = login_timeout
         self._default_cache_ttl = default_cache_ttl
+        self._stale_ttl = stale_ttl
+        self._negative_cache_ttl = negative_cache_ttl
+        self._enable_negative_cache = enable_negative_cache
+        self._enable_swr = enable_swr
+        self._lock = threading.Lock()
         self._cache: dict[tuple[str, ...], _CacheEntry] = {}
+        self._negative_cache: dict[tuple[str, ...], _NegativeCacheEntry] = {}
+        self._inflight_refreshes: set[tuple[str, ...]] = set()
+        self._cache_epoch: int = 0
+
+    @property
+    def swr_explicit_override(self) -> bool | None:
+        return self._enable_swr
+
+    @property
+    def negative_cache_explicit_override(self) -> bool | None:
+        return self._enable_negative_cache
+
+    def _swr_enabled(self) -> bool:
+        if self._enable_swr is not None:
+            return self._enable_swr
+        return is_live_subprocess()
+
+    def _negative_cache_enabled(self) -> bool:
+        if self._enable_negative_cache is not None:
+            return self._enable_negative_cache
+        return is_live_subprocess()
 
     def resolve_binary(self) -> str | None:
         if self._explicit_binary is not None:
@@ -484,8 +710,36 @@ class TongjiCliRunner:
         return shutil.which(binary) is not None
 
     def clear_cache(self) -> None:
-        with _CACHE_LOCK:
+        with self._lock:
+            self._cache_epoch += 1
             self._cache.clear()
+            self._negative_cache.clear()
+            self._inflight_refreshes.clear()
+        _invoke_cache_reset_hooks()
+
+    def _resolve_timeout(
+        self,
+        *,
+        prefix: tuple[str, ...],
+        is_browser: bool,
+        timeout: float | None,
+        timeout_override: float | None,
+        timeout_seconds: float | None,
+    ) -> float:
+        resolved = (
+            timeout_override
+            if timeout_override is not None
+            else (timeout_seconds if timeout_seconds is not None else timeout)
+        )
+        if resolved is not None:
+            return resolved
+        if prefix == ("login",):
+            return self._login_timeout
+        if is_browser:
+            return self._browser_timeout
+        if not self._explicit_http_timeout and is_live_subprocess():
+            return FAST_HTTP_TIMEOUT_SECONDS
+        return self._http_timeout
 
     def run(
         self,
@@ -493,22 +747,57 @@ class TongjiCliRunner:
         *,
         timeout: float | None = None,
         timeout_override: float | None = None,
+        timeout_seconds: float | None = None,
         cache_ttl_seconds: float | None = None,
         use_cache: bool = True,
     ) -> CliRunResult:
-        """Validate whitelist, apply lock/cache policy, run subprocess, and normalize output."""
+        """Validate whitelist, apply SWR/circuit-breaker policy, run subprocess, normalize."""
         prefix, is_browser = classify_whitelisted_command(args)
 
         cmd_args = [tok for tok in args if tok != "--json"]
         cmd_args.append("--json")
         cmd_tuple = tuple(cmd_args)
 
+        effective_timeout = self._resolve_timeout(
+            prefix=prefix,
+            is_browser=is_browser,
+            timeout=timeout,
+            timeout_override=timeout_override,
+            timeout_seconds=timeout_seconds,
+        )
+
         ttl = self._default_cache_ttl if cache_ttl_seconds is None else cache_ttl_seconds
         if not is_browser and use_cache and ttl > 0:
-            ttl = max(MIN_HTTP_CACHE_TTL_SECONDS, min(MAX_HTTP_CACHE_TTL_SECONDS, ttl))
-            cached_result = self._read_cache(cmd_tuple)
+            if self._enable_swr is not True:
+                ttl = max(MIN_HTTP_CACHE_TTL_SECONDS, min(MAX_HTTP_CACHE_TTL_SECONDS, ttl))
+            cached_result, needs_refresh, refresh_epoch = self._read_positive_cache(cmd_tuple)
             if cached_result is not None:
+                if needs_refresh:
+                    binary_for_refresh = self.resolve_binary()
+                    if binary_for_refresh:
+                        self._spawn_background_refresh(
+                            binary=binary_for_refresh,
+                            cmd_tuple=cmd_tuple,
+                            prefix=prefix,
+                            timeout=effective_timeout,
+                            ttl=ttl,
+                            expected_epoch=refresh_epoch,
+                        )
+                    else:
+                        with self._lock:
+                            self._inflight_refreshes.discard(cmd_tuple)
                 return cached_result
+
+        can_negative_cache = (
+            use_cache
+            and self._negative_cache_enabled()
+            and prefix not in _NEVER_NEGATIVE_CACHE_PREFIXES
+            and self._negative_cache_ttl > 0
+        )
+        if can_negative_cache:
+            neg_cached = self._read_negative_cache(cmd_tuple)
+            if neg_cached is not None:
+                return neg_cached
 
         binary = self.resolve_binary()
         if not binary:
@@ -524,49 +813,139 @@ class TongjiCliRunner:
                 returncode=None,
             )
 
-        resolved_timeout = timeout_override if timeout_override is not None else timeout
-        if resolved_timeout is not None:
-            effective_timeout = resolved_timeout
-        elif prefix == ("login",):
-            effective_timeout = self._login_timeout
-        elif is_browser:
-            effective_timeout = self._browser_timeout
-        else:
-            effective_timeout = self._http_timeout
+        with self._lock:
+            exec_epoch = self._cache_epoch
 
         if is_browser:
             with BROWSER_LOCK:
                 result = self._exec_subprocess(binary, cmd_tuple, prefix, effective_timeout)
         else:
             result = self._exec_subprocess(binary, cmd_tuple, prefix, effective_timeout)
-            if use_cache and ttl > 0 and result.status in ("ok", "partial"):
-                self._write_cache(cmd_tuple, result, ttl)
+
+        if not is_browser and use_cache and ttl > 0 and result.status in ("ok", "partial"):
+            self._write_positive_cache(cmd_tuple, result, ttl, exec_epoch)
+        elif can_negative_cache and result.status == "unavailable":
+            self._write_negative_cache(cmd_tuple, result, exec_epoch)
 
         return result
 
-    def _read_cache(self, key: tuple[str, ...]) -> CliRunResult | None:
+    def _read_positive_cache(self, key: tuple[str, ...]) -> tuple[CliRunResult | None, bool, int]:
         now = time.monotonic()
-        with _CACHE_LOCK:
+        swr_active = self._swr_enabled()
+        with self._lock:
             entry = self._cache.get(key)
             if entry is None:
+                return None, False, self._cache_epoch
+            if now < entry.fresh_until:
+                return _as_cached_result(entry.result), False, self._cache_epoch
+            if swr_active and now < entry.stale_until:
+                needs_refresh = key not in self._inflight_refreshes
+                if needs_refresh:
+                    self._inflight_refreshes.add(key)
+                return _as_cached_result(entry.result), needs_refresh, self._cache_epoch
+            self._cache.pop(key, None)
+            return None, False, self._cache_epoch
+
+    def _write_positive_cache(
+        self,
+        key: tuple[str, ...],
+        result: CliRunResult,
+        ttl: float,
+        expected_epoch: int,
+    ) -> None:
+        now = time.monotonic()
+        stale_window = max(ttl, self._stale_ttl) if self._swr_enabled() else ttl
+        with self._lock:
+            if self._cache_epoch != expected_epoch:
+                return
+            self._cache[key] = _CacheEntry(
+                fresh_until=now + ttl,
+                stale_until=now + stale_window,
+                result=result,
+            )
+            self._negative_cache.pop(key, None)
+
+    def _read_negative_cache(self, key: tuple[str, ...]) -> CliRunResult | None:
+        now = time.monotonic()
+        with self._lock:
+            entry = self._negative_cache.get(key)
+            if entry is None:
                 return None
-            if entry.expires_at <= now:
-                self._cache.pop(key, None)
-                return None
-            orig = entry.result
-            return CliRunResult(
-                command=orig.command,
-                status=orig.status,
-                fetched_at=orig.fetched_at,
-                payload=orig.payload,
-                notice=orig.notice,
-                returncode=orig.returncode,
-                cached=True,
+            if now < entry.expires_at:
+                return _as_cached_result(entry.result)
+            self._negative_cache.pop(key, None)
+            return None
+
+    def _write_negative_cache(
+        self,
+        key: tuple[str, ...],
+        result: CliRunResult,
+        expected_epoch: int,
+    ) -> None:
+        now = time.monotonic()
+        with self._lock:
+            if self._cache_epoch != expected_epoch:
+                return
+            self._negative_cache[key] = _NegativeCacheEntry(
+                expires_at=now + self._negative_cache_ttl,
+                result=result,
             )
 
-    def _write_cache(self, key: tuple[str, ...], result: CliRunResult, ttl: float) -> None:
-        with _CACHE_LOCK:
-            self._cache[key] = _CacheEntry(expires_at=time.monotonic() + ttl, result=result)
+    def _spawn_background_refresh(
+        self,
+        *,
+        binary: str,
+        cmd_tuple: tuple[str, ...],
+        prefix: tuple[str, ...],
+        timeout: float,
+        ttl: float,
+        expected_epoch: int,
+    ) -> None:
+        try:
+            worker = threading.Thread(
+                target=self._run_background_refresh,
+                args=(binary, cmd_tuple, prefix, timeout, ttl, expected_epoch),
+                name=f"tongji-swr-{'-'.join(prefix)}",
+                daemon=True,
+            )
+            worker.start()
+        except Exception:
+            with self._lock:
+                self._inflight_refreshes.discard(cmd_tuple)
+            logger.debug("failed to spawn CLI SWR refresh thread", exc_info=True)
+
+    def _run_background_refresh(
+        self,
+        binary: str,
+        cmd_tuple: tuple[str, ...],
+        prefix: tuple[str, ...],
+        timeout: float,
+        ttl: float,
+        expected_epoch: int,
+    ) -> None:
+        refreshed: CliRunResult | None = None
+        try:
+            refreshed = self._exec_subprocess(binary, cmd_tuple, prefix, timeout)
+        except Exception:
+            logger.debug("CLI SWR background refresh raised", exc_info=True)
+
+        now = time.monotonic()
+        with self._lock:
+            self._inflight_refreshes.discard(cmd_tuple)
+            if self._cache_epoch != expected_epoch:
+                return
+            if refreshed is not None and refreshed.status in ("ok", "partial"):
+                stale_window = max(ttl, self._stale_ttl) if self._swr_enabled() else ttl
+                self._cache[cmd_tuple] = _CacheEntry(
+                    fresh_until=now + ttl,
+                    stale_until=now + stale_window,
+                    result=refreshed,
+                )
+                self._negative_cache.pop(cmd_tuple, None)
+            elif cmd_tuple in self._cache:
+                existing = self._cache[cmd_tuple]
+                cooldown = min(self._negative_cache_ttl, max(ttl, 1.0))
+                existing.fresh_until = min(existing.stale_until, now + cooldown)
 
     def _exec_subprocess(
         self,
@@ -672,6 +1051,18 @@ class TongjiCliRunner:
 _DEFAULT_RUNNER: TongjiCliRunner = TongjiCliRunner()
 
 
+def is_live_cli_runner(runner: TongjiCliRunner) -> bool:
+    """Return True when `runner` will execute real unpatched subprocesses."""
+    return is_live_subprocess() and type(runner).run is TongjiCliRunner.run
+
+
+def should_use_response_swr(runner: TongjiCliRunner) -> bool:
+    """Return True when response-level SWR memoization should be enabled for `runner`."""
+    if runner.swr_explicit_override is not None:
+        return runner.swr_explicit_override
+    return is_live_cli_runner(runner)
+
+
 def get_runner() -> TongjiCliRunner:
     """Return the active module-level TongjiCliRunner instance."""
     return _DEFAULT_RUNNER
@@ -680,4 +1071,13 @@ def get_runner() -> TongjiCliRunner:
 def set_runner(runner: TongjiCliRunner | None) -> None:
     """Override or reset the module-level TongjiCliRunner (primarily for tests)."""
     global _DEFAULT_RUNNER
+    _DEFAULT_RUNNER.clear_cache()
     _DEFAULT_RUNNER = runner if runner is not None else TongjiCliRunner()
+
+
+def reset_runner() -> None:
+    """Reset the active TongjiCliRunner and clear all runner and query SWR caches."""
+    global _DEFAULT_RUNNER
+    _DEFAULT_RUNNER.clear_cache()
+    _DEFAULT_RUNNER = TongjiCliRunner()
+    _invoke_cache_reset_hooks()

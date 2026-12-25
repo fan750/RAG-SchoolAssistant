@@ -26,9 +26,14 @@ from zoneinfo import ZoneInfo
 from app.core.errors import AppError
 from app.modules.campus_adapter.runner import (
     CliRunResult,
+    SwrMemoCache,
     TongjiCliRunner,
     get_runner,
+    is_live_cli_runner,
+    read_cached_site_statuses,
     record_site_statuses,
+    register_cache_reset_hook,
+    should_use_response_swr,
 )
 from app.modules.campus_adapter.schemas import (
     OFFICIAL_PORTAL_URLS,
@@ -44,8 +49,23 @@ UrgencyLevel = Literal["critical", "high", "medium", "low"]
 
 SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
 BUS_NEXT_TIMEOUT_SECONDS: float = 6.0
+DEEP_QUERY_SWR_FRESH_SECONDS: float = 60.0
+DEEP_QUERY_SWR_STALE_SECONDS: float = 600.0
 MAX_DEEP_TOOLS: int = 3
 MAX_TRACE_ITEMS: int = 10
+
+_DEEP_QUERY_SWR_CACHE = SwrMemoCache(
+    fresh_ttl_seconds=DEEP_QUERY_SWR_FRESH_SECONDS,
+    stale_ttl_seconds=DEEP_QUERY_SWR_STALE_SECONDS,
+)
+
+
+def clear_deep_query_caches() -> None:
+    """Clear all in-memory SWR response caches in `deep_queries`."""
+    _DEEP_QUERY_SWR_CACHE.clear()
+
+
+register_cache_reset_hook(clear_deep_query_caches)
 
 ROOMS_PORTAL_URL = "http://classroom.tongji.edu.cn:10010/classroom-info-release/"
 SPORTS_PORTAL_URL = "https://sports.tongji.edu.cn/"
@@ -791,20 +811,20 @@ def _normalize_pk_section(item: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
-def explore_courses(
-    runner: TongjiCliRunner,
-    query: str,
-    semester: str | None = None,
+def _matches_campus_filter(campuses: list[str], campus_filter: str) -> bool:
+    if not campuses:
+        return True
+    return any(campus_filter in entry for entry in campuses)
+
+
+def _compute_explore_courses(
+    cli: TongjiCliRunner,
+    *,
+    cleaned: str,
+    sem_clean: str | None,
+    campus_clean: str | None,
+    page_size: int,
 ) -> CampusServiceEnvelope:
-    """Query browserless `yourtj courses` + `yourtj pk search` and merge community course info."""
-    cleaned = _sanitize_search_arg(query)
-    if not cleaned:
-        raise AppError(422, "EMPTY_QUERY", "检索关键词不能为空")
-
-    sem_clean = _sanitize_search_arg(semester) if semester else None
-    if sem_clean == "":
-        sem_clean = None
-
     courses_args: list[str] = [
         "yourtj",
         "courses",
@@ -813,7 +833,7 @@ def explore_courses(
         "--sort",
         "rating",
         "--size",
-        "12",
+        str(page_size),
     ]
     if sem_clean and not sem_clean.isdigit():
         courses_args.extend(["--term", sem_clean])
@@ -824,8 +844,8 @@ def explore_courses(
         pk_args.extend(["--term", sem_clean])
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        courses_future = pool.submit(runner.run, courses_args)
-        pk_future = pool.submit(runner.run, pk_args)
+        courses_future = pool.submit(cli.run, courses_args)
+        pk_future = pool.submit(cli.run, pk_args)
         courses_res = courses_future.result()
         pk_res = pk_future.result()
 
@@ -836,6 +856,10 @@ def explore_courses(
     pk_by_code = {row["code"]: row for row in pk_sections if row["code"]}
     pk_by_title = {row["title"]: row for row in pk_sections if row["title"]}
     courses = [_normalize_yourtj_course(item, pk_by_code, pk_by_title) for item in raw_courses]
+
+    if campus_clean is not None:
+        courses = [c for c in courses if _matches_campus_filter(c["campus"], campus_clean)]
+        pk_sections = [p for p in pk_sections if _matches_campus_filter(p["campus"], campus_clean)]
 
     courses_ok = courses_res.status in ("ok", "partial")
     pk_ok = pk_res.status in ("ok", "partial")
@@ -868,6 +892,50 @@ def explore_courses(
             "pk_sections": pk_sections,
         },
         notice=notice,
+    )
+
+
+def explore_courses(
+    runner: TongjiCliRunner | None = None,
+    query: str = "",
+    semester: str | None = None,
+    *,
+    campus: str | None = None,
+    page_size: int = 12,
+) -> CampusServiceEnvelope:
+    """Query browserless `yourtj courses` + `yourtj pk search` in parallel with SWR memoization."""
+    cleaned = _sanitize_search_arg(query)
+    if not cleaned:
+        raise AppError(422, "EMPTY_QUERY", "检索关键词不能为空")
+
+    sem_clean = _sanitize_search_arg(semester) if semester else None
+    if sem_clean == "":
+        sem_clean = None
+
+    campus_clean = _sanitize_search_arg(campus) if campus else None
+    if campus_clean == "":
+        campus_clean = None
+
+    resolved_page_size = max(1, min(50, page_size))
+    cli = runner or get_runner()
+    cache_key = (
+        "explore_courses",
+        id(cli),
+        cleaned,
+        sem_clean,
+        campus_clean,
+        resolved_page_size,
+    )
+    return _DEEP_QUERY_SWR_CACHE.get_or_compute(
+        cache_key,
+        lambda: _compute_explore_courses(
+            cli,
+            cleaned=cleaned,
+            sem_clean=sem_clean,
+            campus_clean=campus_clean,
+            page_size=resolved_page_size,
+        ),
+        active=should_use_response_swr(cli),
     )
 
 
@@ -918,10 +986,11 @@ def _run_bounded_bus_next(
         )
 
 
-def fetch_shuttle_info(runner: TongjiCliRunner | None = None) -> CampusServiceEnvelope:
-    """Fetch browserless metro shuttle schedules + bounded 6s inter-campus next buses."""
-    cli = runner or get_runner()
-
+def _compute_shuttle_info(
+    cli: TongjiCliRunner,
+    *,
+    skip_bus_next: bool,
+) -> CampusServiceEnvelope:
     with ThreadPoolExecutor(max_workers=2) as pool:
         line11_future = pool.submit(cli.run, ["bus", "shuttle", "--line", "11"])
         line14_future = pool.submit(cli.run, ["bus", "shuttle", "--line", "14"])
@@ -938,31 +1007,37 @@ def fetch_shuttle_info(runner: TongjiCliRunner | None = None) -> CampusServiceEn
     next_buses: list[dict[str, Any]] = []
     next_degraded_reason: str | None = None
 
-    first_next = _run_bounded_bus_next(cli, "嘉定", "四平")
-    if first_next.status in ("ok", "partial"):
-        next_buses.extend(
-            _normalize_next_bus(item) for item in _extract_items(first_next.payload, "bus")
+    if skip_bus_next:
+        next_degraded_reason = (
+            "校区间定班车实时班次需完成同济统一身份认证（1系统/一卡通）后查询，"
+            "已优先展示 11/14 号线地铁短驳车公开时刻。"
         )
-        second_next = _run_bounded_bus_next(cli, "四平", "嘉定")
-        if second_next.status in ("ok", "partial"):
+    else:
+        first_next = _run_bounded_bus_next(cli, "嘉定", "四平")
+        if first_next.status in ("ok", "partial"):
             next_buses.extend(
-                _normalize_next_bus(item) for item in _extract_items(second_next.payload, "bus")
+                _normalize_next_bus(item) for item in _extract_items(first_next.payload, "bus")
             )
+            second_next = _run_bounded_bus_next(cli, "四平", "嘉定")
+            if second_next.status in ("ok", "partial"):
+                next_buses.extend(
+                    _normalize_next_bus(item) for item in _extract_items(second_next.payload, "bus")
+                )
+            else:
+                next_degraded_reason = (
+                    second_next.notice
+                    or "四平→嘉定方向定班车实时班次暂未核实，已展示嘉定→四平及短驳车时刻。"
+                )
         else:
             next_degraded_reason = (
-                second_next.notice
-                or "四平→嘉定方向定班车实时班次暂未核实，已展示嘉定→四平及短驳车时刻。"
+                "校区间定班车实时班次查询超时或暂不可用（6秒限时降级），"
+                "已优先展示 11/14 号线地铁短驳车时刻。"
+                if first_next.status == "unavailable"
+                else (
+                    first_next.notice
+                    or "校区间定班车班次暂未核实，已优先展示 11/14 号线地铁短驳车时刻。"
+                )
             )
-    else:
-        next_degraded_reason = (
-            "校区间定班车实时班次查询超时或暂不可用（6秒限时降级），"
-            "已优先展示 11/14 号线地铁短驳车时刻。"
-            if first_next.status == "unavailable"
-            else (
-                first_next.notice
-                or "校区间定班车班次暂未核实，已优先展示 11/14 号线地铁短驳车时刻。"
-            )
-        )
 
     degraded_parts: list[str] = []
     if not shuttle_ok:
@@ -989,6 +1064,27 @@ def fetch_shuttle_info(runner: TongjiCliRunner | None = None) -> CampusServiceEn
             "degraded_notice": degraded_notice,
         },
         notice=degraded_notice,
+    )
+
+
+def fetch_shuttle_info(runner: TongjiCliRunner | None = None) -> CampusServiceEnvelope:
+    """Fetch browserless metro shuttle schedules + bounded 6s inter-campus next buses."""
+    cli = runner or get_runner()
+
+    skip_bus_next = False
+    if is_live_cli_runner(cli):
+        cached_sites, _checked_at, _is_fresh = read_cached_site_statuses(cli.is_installed())
+        if (
+            cached_sites.get("jw") != "authenticated"
+            and cached_sites.get("card") != "authenticated"
+        ):
+            skip_bus_next = True
+
+    cache_key = ("shuttle", id(cli), skip_bus_next)
+    return _DEEP_QUERY_SWR_CACHE.get_or_compute(
+        cache_key,
+        lambda: _compute_shuttle_info(cli, skip_bus_next=skip_bus_next),
+        active=should_use_response_swr(cli),
     )
 
 
@@ -1062,18 +1158,12 @@ def _append_normalized_room_dict(
     )
 
 
-def fetch_rooms_info(
-    runner: TongjiCliRunner | None = None,
-    query: str = "",
-    building: str | None = None,
+def _compute_rooms_info(
+    cli: TongjiCliRunner,
+    *,
+    cleaned_q: str,
+    cleaned_building: str | None,
 ) -> CampusServiceEnvelope:
-    """Query public campus buildings directory and/or search classrooms."""
-    cli = runner or get_runner()
-    cleaned_q = _sanitize_search_arg(query)
-    cleaned_building = _sanitize_search_arg(building) if building else None
-    if cleaned_building == "":
-        cleaned_building = None
-
     buildings_args: list[str] = ["rooms", "buildings"]
     if cleaned_building in _CAMPUS_CLI_VALUES:
         buildings_args.extend(["--campus", cleaned_building])
@@ -1152,6 +1242,26 @@ def fetch_rooms_info(
     )
 
 
+def fetch_rooms_info(
+    runner: TongjiCliRunner | None = None,
+    query: str = "",
+    building: str | None = None,
+) -> CampusServiceEnvelope:
+    """Query public campus buildings directory and/or search classrooms."""
+    cli = runner or get_runner()
+    cleaned_q = _sanitize_search_arg(query)
+    cleaned_building = _sanitize_search_arg(building) if building else None
+    if cleaned_building == "":
+        cleaned_building = None
+
+    cache_key = ("rooms", id(cli), cleaned_q, cleaned_building)
+    return _DEEP_QUERY_SWR_CACHE.get_or_compute(
+        cache_key,
+        lambda: _compute_rooms_info(cli, cleaned_q=cleaned_q, cleaned_building=cleaned_building),
+        active=should_use_response_swr(cli),
+    )
+
+
 def _merge_unique_rooms(
     existing: list[dict[str, Any]],
     additions: list[dict[str, Any]],
@@ -1181,20 +1291,28 @@ def _normalize_sports_venue(item: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def fetch_sports_info(
-    runner: TongjiCliRunner | None = None,
+def _compute_sports_info(
+    cli: TongjiCliRunner,
     *,
-    include_venues: bool = False,
+    include_venues: bool,
 ) -> CampusServiceEnvelope:
-    """Fetch official semester sports venue hours, falling back to venue directory if needed."""
-    cli = runner or get_runner()
-    hours_res = cli.run(["sports", "hours"])
+    venues_res: CliRunResult | None = None
+    if include_venues:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            hours_future = pool.submit(cli.run, ["sports", "hours"])
+            venues_future = pool.submit(cli.run, ["sports", "venues"])
+            hours_res = hours_future.result()
+            venues_res = venues_future.result()
+    else:
+        hours_res = cli.run(["sports", "hours"])
+
     hours_block = _extract_block(hours_res.payload, "sports")
     hours_items = _extract_items(hours_res.payload, "sports")
 
-    venues_res: CliRunResult | None = None
     venues_items: list[dict[str, Any]] = []
-    if include_venues or hours_res.status not in ("ok", "partial") or not hours_items:
+    if venues_res is not None:
+        venues_items = _extract_items(venues_res.payload, "sports")
+    elif hours_res.status not in ("ok", "partial") or not hours_items:
         venues_res = cli.run(["sports", "venues"])
         venues_items = _extract_items(venues_res.payload, "sports")
 
@@ -1253,6 +1371,21 @@ def fetch_sports_info(
             "venues": venues,
         },
         notice=notice,
+    )
+
+
+def fetch_sports_info(
+    runner: TongjiCliRunner | None = None,
+    *,
+    include_venues: bool = False,
+) -> CampusServiceEnvelope:
+    """Fetch official semester sports venue hours, falling back to venue directory if needed."""
+    cli = runner or get_runner()
+    cache_key = ("sports", id(cli), bool(include_venues))
+    return _DEEP_QUERY_SWR_CACHE.get_or_compute(
+        cache_key,
+        lambda: _compute_sports_info(cli, include_venues=include_venues),
+        active=should_use_response_swr(cli),
     )
 
 
