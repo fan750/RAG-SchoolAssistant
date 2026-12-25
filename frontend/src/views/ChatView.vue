@@ -577,11 +577,12 @@ onUnmounted(() => {
     class="flex h-full min-h-0 w-full flex-1 overflow-hidden bg-background text-foreground"
   >
     <!-- Left Collapsible Conversation History Rail (HeroUI Surface Secondary) -->
-    <aside
-      v-if="historySidebarOpen"
-      aria-label="会话历史"
-      class="flex w-[256px] shrink-0 flex-col bg-[var(--hud-sidebar)] p-3 gap-3"
-    >
+    <Transition name="hud-rail-left">
+      <aside
+        v-if="historySidebarOpen"
+        aria-label="会话历史"
+        class="flex w-[256px] shrink-0 flex-col bg-[var(--hud-sidebar)] p-3 gap-3"
+      >
       <div class="flex items-center gap-2">
         <HButton variant="solid" color="primary" size="md" full-width @click="handleNewConversation()">
           <MagpieIcon name="plus" :size="13" />
@@ -669,7 +670,8 @@ onUnmounted(() => {
           </li>
         </ul>
       </div>
-    </aside>
+      </aside>
+    </Transition>
 
     <!-- Right Centered HeroUI Chat Canvas (Fixed Viewport, Sticky Bottom Composer) -->
     <div class="relative flex min-w-0 flex-1 flex-col min-h-0">
@@ -715,13 +717,15 @@ onUnmounted(() => {
       </header>
 
       <!-- Floating Toast -->
-      <div
-        v-if="toastMessage"
-        role="status"
-        class="mx-auto mb-1 max-w-[760px] rounded-full bg-success-soft px-4 py-1.5 text-xs font-medium text-success-soft-foreground"
-      >
-        {{ toastMessage }}
-      </div>
+      <Transition name="hud-pill-pop">
+        <div
+          v-if="toastMessage"
+          role="status"
+          class="mx-auto mb-1 max-w-[760px] rounded-full bg-success-soft px-4 py-1.5 text-xs font-medium text-success-soft-foreground"
+        >
+          {{ toastMessage }}
+        </div>
+      </Transition>
 
       <!-- Scrollable Conversation Stream -->
       <div
@@ -768,7 +772,7 @@ onUnmounted(() => {
           </div>
 
           <!-- Active Multi-Turn Stream -->
-          <div v-else class="space-y-7 pb-6">
+          <TransitionGroup v-else name="hud-list" tag="div" class="relative space-y-7 pb-6">
             <AssistantMessageCard
               v-for="msg in currentMessages"
               :key="msg.localId"
@@ -778,24 +782,26 @@ onUnmounted(() => {
               @submit-consultation="handleSubmitConsultation"
               @retry="sendQuestion"
             />
-          </div>
+          </TransitionGroup>
         </div>
       </div>
 
       <!-- Floating Scroll-to-Bottom Pill -->
-      <div
-        v-if="showScrollToBottom && currentMessages.length > 0"
-        class="pointer-events-none absolute inset-x-0 bottom-[106px] z-20 flex justify-center"
-      >
-        <button
-          type="button"
-          class="pointer-events-auto button button--secondary button--sm !h-7 !rounded-full !px-3 !text-xs shadow-lg"
-          @click="scrollToBottom(true)"
+      <Transition name="hud-pill-pop">
+        <div
+          v-if="showScrollToBottom && currentMessages.length > 0"
+          class="pointer-events-none absolute inset-x-0 bottom-[106px] z-20 flex justify-center"
         >
-          <MagpieIcon name="down" :size="13" />
-          <span>回到最新</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            class="pointer-events-auto button button--secondary button--sm !h-7 !rounded-full !px-3 !text-xs shadow-lg"
+            @click="scrollToBottom(true)"
+          >
+            <MagpieIcon name="down" :size="13" />
+            <span>回到最新</span>
+          </button>
+        </div>
+      </Transition>
 
       <!-- Sticky Bottom HeroUI Floating Pill Composer -->
       <div class="shrink-0 px-5 pb-4 pt-2">

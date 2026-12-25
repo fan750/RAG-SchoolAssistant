@@ -80,7 +80,25 @@ function handleQuickAsk(question: string, contextLabel: string): void {
 
 // Active Tab (zero overlap with /workbench)
 type ToolboxTabId = "notices" | "curriculum" | "life" | "library" | "guides";
+const TOOLBOX_TAB_ORDER: readonly ToolboxTabId[] = [
+  "notices",
+  "curriculum",
+  "life",
+  "library",
+  "guides",
+];
 const activeTab = ref<ToolboxTabId>("notices");
+const portalTabTransition = ref<"hud-tab-fwd" | "hud-tab-back">("hud-tab-fwd");
+
+function selectToolboxTab(next: string): void {
+  const nextId = next as ToolboxTabId;
+  const nextIdx = TOOLBOX_TAB_ORDER.indexOf(nextId);
+  const prevIdx = TOOLBOX_TAB_ORDER.indexOf(activeTab.value);
+  if (nextIdx >= 0 && prevIdx >= 0 && nextIdx !== prevIdx) {
+    portalTabTransition.value = nextIdx > prevIdx ? "hud-tab-fwd" : "hud-tab-back";
+  }
+  activeTab.value = nextId;
+}
 
 // 1. 1系统教务公告 + 公开讲座与部门通知 (Tab 1: notices)
 const jwNoticesEnvelope = ref<CampusServiceEnvelope<readonly JwNoticeItem[]> | null>(
@@ -522,12 +540,13 @@ onUnmounted(() => {
         :model-value="activeTab"
         :items="tabs"
         aria-label="校园百宝箱功能分区"
-        @update:model-value="activeTab = $event as ToolboxTabId"
+        @update:model-value="selectToolboxTab"
       />
     </div>
 
+    <Transition :name="portalTabTransition" mode="out-in">
     <!-- TAB 1: 1系统公告 & 校内公开通知 -->
-    <div v-if="activeTab === 'notices'" class="space-y-5">
+    <div v-if="activeTab === 'notices'" key="tab-notices" class="space-y-5">
       <!-- 1系统教务工作台公告 -->
       <HCard data-testid="jw-notices-card">
         <template #header>
@@ -635,51 +654,53 @@ onUnmounted(() => {
               </div>
 
               <!-- Expanded Notice Detail -->
-              <div
-                v-if="expandedNoticeId === item.id"
-                data-testid="jw-notice-detail"
-                class="mt-2.5 ml-5 rounded-2xl bg-surface-secondary p-3.5 text-xs space-y-2"
-              >
-                <HSkeleton v-if="noticeDetailLoadingId === item.id" :lines="3" />
-                <p v-else-if="noticeDetailError" class="text-danger-soft-foreground">
-                  {{ noticeDetailError }}
-                </p>
-                <template v-else-if="noticeDetailCache[item.id]">
-                  <p class="whitespace-pre-wrap leading-relaxed text-foreground">
-                    {{ noticeDetailCache[item.id]?.body || "无正文文本" }}
+              <Transition name="hud-reveal">
+                <div
+                  v-if="expandedNoticeId === item.id"
+                  data-testid="jw-notice-detail"
+                  class="mt-2.5 ml-5 rounded-2xl bg-surface-secondary p-3.5 text-xs space-y-2"
+                >
+                  <HSkeleton v-if="noticeDetailLoadingId === item.id" :lines="3" />
+                  <p v-else-if="noticeDetailError" class="text-danger-soft-foreground">
+                    {{ noticeDetailError }}
                   </p>
-                  <div
-                    v-if="(noticeDetailCache[item.id]?.links.length ?? 0) > 0"
-                    class="flex flex-wrap gap-2 pt-1"
-                  >
-                    <a
-                      v-for="(lnk, lIdx) in noticeDetailCache[item.id]?.links"
-                      :key="`lnk-${lIdx}`"
-                      :href="lnk.url"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-medium text-accent-soft-foreground hover:underline"
+                  <template v-else-if="noticeDetailCache[item.id]">
+                    <p class="whitespace-pre-wrap leading-relaxed text-foreground">
+                      {{ noticeDetailCache[item.id]?.body || "无正文文本" }}
+                    </p>
+                    <div
+                      v-if="(noticeDetailCache[item.id]?.links.length ?? 0) > 0"
+                      class="flex flex-wrap gap-2 pt-1"
                     >
-                      <span>{{ lnk.title }}</span>
-                      <MagpieIcon name="open" :size="10" />
-                    </a>
-                  </div>
-                  <div
-                    v-if="(noticeDetailCache[item.id]?.attachments.length ?? 0) > 0"
-                    class="flex flex-wrap gap-1.5 pt-1"
-                  >
-                    <HBadge
-                      v-for="(att, aIdx) in noticeDetailCache[item.id]?.attachments"
-                      :key="`att-${aIdx}`"
-                      color="default"
-                      size="sm"
+                      <a
+                        v-for="(lnk, lIdx) in noticeDetailCache[item.id]?.links"
+                        :key="`lnk-${lIdx}`"
+                        :href="lnk.url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-medium text-accent-soft-foreground hover:underline"
+                      >
+                        <span>{{ lnk.title }}</span>
+                        <MagpieIcon name="open" :size="10" />
+                      </a>
+                    </div>
+                    <div
+                      v-if="(noticeDetailCache[item.id]?.attachments.length ?? 0) > 0"
+                      class="flex flex-wrap gap-1.5 pt-1"
                     >
-                      <MagpieIcon name="doc" :size="10" />
-                      {{ att }}
-                    </HBadge>
-                  </div>
-                </template>
-              </div>
+                      <HBadge
+                        v-for="(att, aIdx) in noticeDetailCache[item.id]?.attachments"
+                        :key="`att-${aIdx}`"
+                        color="default"
+                        size="sm"
+                      >
+                        <MagpieIcon name="doc" :size="10" />
+                        {{ att }}
+                      </HBadge>
+                    </div>
+                  </template>
+                </div>
+              </Transition>
             </div>
           </div>
 
@@ -867,7 +888,7 @@ onUnmounted(() => {
     </div>
 
     <!-- TAB 2: 培养方案、考试日程与成绩学分 -->
-    <div v-else-if="activeTab === 'curriculum'" class="space-y-5">
+    <div v-else-if="activeTab === 'curriculum'" key="tab-curriculum" class="space-y-5">
       <HCard v-if="!auth.isAuthenticated.value" data-testid="curriculum-auth-gate">
         <template #header>
           <div class="flex items-center gap-2">
@@ -981,10 +1002,12 @@ onUnmounted(() => {
               </div>
 
               <!-- Selected chapter content & structured tables -->
-              <div
-                v-if="activeSchemeChapter !== null"
-                class="rounded-2xl bg-surface-secondary p-4 space-y-3"
-              >
+              <Transition name="hud-reveal" mode="out-in">
+                <div
+                  v-if="activeSchemeChapter !== null"
+                  :key="`chapter-${activeChapterIndex}`"
+                  class="rounded-2xl bg-surface-secondary p-4 space-y-3"
+                >
                 <div class="flex items-center justify-between gap-2">
                   <h3 class="text-[13px] font-semibold text-foreground">
                     {{ activeSchemeChapter.title }}
@@ -1053,7 +1076,8 @@ onUnmounted(() => {
                     </tbody>
                   </table>
                 </div>
-              </div>
+                </div>
+              </Transition>
             </div>
           </div>
 
@@ -1237,7 +1261,7 @@ onUnmounted(() => {
     </div>
 
     <!-- TAB 3: 班车·教室·场馆 + 校医院 -->
-    <div v-else-if="activeTab === 'life'" class="space-y-4">
+    <div v-else-if="activeTab === 'life'" key="tab-life" class="space-y-4">
       <CampusLifeQuickCards @ask-assistant="handleQuickAsk" />
 
       <HCard v-if="overviewEnvelope?.data">
@@ -1265,7 +1289,7 @@ onUnmounted(() => {
     </div>
 
     <!-- TAB 4: 图书馆（开放时段 + 馆藏检索 + 余座与借阅） -->
-    <div v-else-if="activeTab === 'library'" class="space-y-4">
+    <div v-else-if="activeTab === 'library'" key="tab-library" class="space-y-4">
       <div v-if="overviewEnvelope?.data" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div class="rounded-[18px] bg-surface p-4">
           <div class="flex items-center gap-1.5 text-[11.5px] text-muted">
@@ -1410,7 +1434,7 @@ onUnmounted(() => {
     </div>
 
     <!-- TAB 5: 一网通办办事指南 + 选课对照 + YourTJ 百科 -->
-    <div v-else-if="activeTab === 'guides'" class="space-y-5">
+    <div v-else-if="activeTab === 'guides'" key="tab-guides" class="space-y-5">
       <!-- 一网通办办事指南 -->
       <HCard>
         <template #header>
@@ -1580,5 +1604,6 @@ onUnmounted(() => {
         </div>
       </HCard>
     </div>
+    </Transition>
   </section>
 </template>

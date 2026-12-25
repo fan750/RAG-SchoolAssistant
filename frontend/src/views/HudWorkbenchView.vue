@@ -1269,73 +1269,76 @@ onUnmounted(() => {
             </div>
 
             <!-- Course Selection Action Bar -->
-            <div
-              v-if="selectedCourse !== null"
-              data-testid="timetable-course-popover"
-              class="flex flex-wrap items-center justify-between gap-2 bg-accent-soft px-4 py-2.5"
-            >
-              <div class="flex min-w-0 flex-wrap items-center gap-2 text-[12px]">
-                <span class="font-semibold text-foreground">
-                  {{ selectedCourse.courseName }}
-                </span>
-                <span
-                  v-if="selectedCourse.campus.length > 0"
-                  :class="[
-                    'rounded-full px-2 py-0.5 text-[10.5px] font-medium',
-                    campusPillClass(selectedCourse.campus),
-                  ]"
-                >
-                  {{ selectedCourse.campus }}
-                </span>
-                <span class="hud-tabular text-muted">
-                  {{ formatWeekdayLabel(selectedCourse.weekday) }} {{ formatSectionRange(selectedCourse) }}
-                  <template v-if="selectedCourse.timeRange.length > 0">
-                    · {{ selectedCourse.timeRange }}
-                  </template>
-                  <template v-if="selectedCourse.room.length > 0">
-                    · {{ selectedCourse.room }}
-                  </template>
-                  <template v-if="selectedCourse.teacher.length > 0">
-                    · {{ selectedCourse.teacher }}
-                  </template>
-                </span>
+            <Transition name="hud-reveal">
+              <div
+                v-if="selectedCourse !== null"
+                data-testid="timetable-course-popover"
+                class="flex flex-wrap items-center justify-between gap-2 bg-accent-soft px-4 py-2.5"
+              >
+                <div class="flex min-w-0 flex-wrap items-center gap-2 text-[12px]">
+                  <span class="font-semibold text-foreground">
+                    {{ selectedCourse.courseName }}
+                  </span>
+                  <span
+                    v-if="selectedCourse.campus.length > 0"
+                    :class="[
+                      'rounded-full px-2 py-0.5 text-[10.5px] font-medium',
+                      campusPillClass(selectedCourse.campus),
+                    ]"
+                  >
+                    {{ selectedCourse.campus }}
+                  </span>
+                  <span class="hud-tabular text-muted">
+                    {{ formatWeekdayLabel(selectedCourse.weekday) }} {{ formatSectionRange(selectedCourse) }}
+                    <template v-if="selectedCourse.timeRange.length > 0">
+                      · {{ selectedCourse.timeRange }}
+                    </template>
+                    <template v-if="selectedCourse.room.length > 0">
+                      · {{ selectedCourse.room }}
+                    </template>
+                    <template v-if="selectedCourse.teacher.length > 0">
+                      · {{ selectedCourse.teacher }}
+                    </template>
+                  </span>
+                </div>
+
+                <div class="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="course-ask-ai-btn"
+                    class="button button--primary button--sm !h-7 !px-3 !text-[11.5px] cursor-pointer"
+                    @click="handleCourseAskAi(selectedCourse)"
+                  >
+                    <MagpieIcon name="sessions" :size="12" />
+                    <span>问助手</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="course-search-yourtj-btn"
+                    class="button button--tertiary button--sm !h-7 !px-2.5 !text-[11.5px] cursor-pointer"
+                    @click="handleCourseSearchYourtj(selectedCourse)"
+                  >
+                    <MagpieIcon name="search" :size="12" />
+                    <span>口碑</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-label="关闭课程操作栏"
+                    class="button button--ghost button--sm button--icon-only !h-7 !w-7 !p-0 text-muted hover:text-foreground cursor-pointer"
+                    @click="selectedCourse = null"
+                  >
+                    <MagpieIcon name="close" :size="13" />
+                  </button>
+                </div>
               </div>
-
-              <div class="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  data-testid="course-ask-ai-btn"
-                  class="button button--primary button--sm !h-7 !px-3 !text-[11.5px] cursor-pointer"
-                  @click="handleCourseAskAi(selectedCourse)"
-                >
-                  <MagpieIcon name="sessions" :size="12" />
-                  <span>问助手</span>
-                </button>
-
-                <button
-                  type="button"
-                  data-testid="course-search-yourtj-btn"
-                  class="button button--tertiary button--sm !h-7 !px-2.5 !text-[11.5px] cursor-pointer"
-                  @click="handleCourseSearchYourtj(selectedCourse)"
-                >
-                  <MagpieIcon name="search" :size="12" />
-                  <span>口碑</span>
-                </button>
-
-                <button
-                  type="button"
-                  aria-label="关闭课程操作栏"
-                  class="button button--ghost button--sm button--icon-only !h-7 !w-7 !p-0 text-muted hover:text-foreground cursor-pointer"
-                  @click="selectedCourse = null"
-                >
-                  <MagpieIcon name="close" :size="13" />
-                </button>
-              </div>
-            </div>
+            </Transition>
 
             <!-- 7-Day × Exact Section Matrix -->
             <div class="hud-bare-scroll overflow-x-auto">
-              <div class="min-w-[600px]">
+              <Transition :name="weekMode === 'next' ? 'hud-tab-fwd' : 'hud-tab-back'" mode="out-in">
+              <div :key="weekMode" class="min-w-[600px]">
                 <div class="grid grid-cols-[52px_repeat(7,minmax(0,1fr))] border-b border-[var(--hud-hairline)] text-[11.5px]">
                   <div class="flex items-center justify-center py-2 text-[10.5px] font-medium text-muted">
                     节次
@@ -1476,6 +1479,7 @@ onUnmounted(() => {
                   </div>
                 </div>
               </div>
+              </Transition>
             </div>
 
             <div
@@ -1536,7 +1540,12 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <div v-if="filteredCanvasTodos.length > 0" class="divide-y divide-[var(--hud-hairline)]">
+              <TransitionGroup
+                v-if="filteredCanvasTodos.length > 0"
+                name="hud-list"
+                tag="div"
+                class="relative divide-y divide-[var(--hud-hairline)]"
+              >
                 <div
                   v-for="todo in filteredCanvasTodos"
                   :key="todo.id"
@@ -1596,7 +1605,7 @@ onUnmounted(() => {
                     </a>
                   </div>
                 </div>
-              </div>
+              </TransitionGroup>
 
               <div
                 v-else
@@ -1700,10 +1709,12 @@ onUnmounted(() => {
                   {{ courseSearchError }}
                 </p>
 
-                <div
+                <TransitionGroup
                   v-if="courseSearchResult !== null"
+                  name="hud-list"
+                  tag="div"
                   data-testid="yourtj-course-results"
-                  class="space-y-2 pt-0.5"
+                  class="relative space-y-2 pt-0.5"
                 >
                   <div
                     v-for="item in courseSearchResult.courses.slice(0, 3)"
@@ -1752,10 +1763,14 @@ onUnmounted(() => {
                     </div>
                   </div>
 
-                  <p v-if="courseSearchResult.courses.length === 0" class="text-[11.5px] text-muted">
+                  <p
+                    v-if="courseSearchResult.courses.length === 0"
+                    key="yourtj-empty"
+                    class="text-[11.5px] text-muted"
+                  >
                     无匹配课程
                   </p>
-                </div>
+                </TransitionGroup>
               </div>
 
               <div v-if="board.yourtjHot.items.length > 0" class="divide-y divide-[var(--hud-hairline)]">
