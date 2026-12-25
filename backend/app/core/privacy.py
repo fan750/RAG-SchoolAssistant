@@ -7,6 +7,7 @@ import hmac
 import re
 from dataclasses import dataclass
 
+_ID_CARD_RE = re.compile(r"(?<![\dA-Za-z])\d{17}[\dXx](?![\dA-Za-z])")
 _PHONE_RE = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
 _CAMPUS_ID_RE = re.compile(r"(?<!\d)\d{7,12}(?!\d)")
 
@@ -18,8 +19,13 @@ class SanitizedQuestion:
 
 
 def sanitize_question(raw_question: str) -> SanitizedQuestion:
-    """Strip 11-digit mobile phone numbers and 7-12 digit student/staff IDs."""
+    """Strip 18-digit ID cards, 11-digit mobile phones, and 7-12 digit student/staff IDs."""
     warning = False
+
+    def _replace_id_card(_match: re.Match[str]) -> str:
+        nonlocal warning
+        warning = True
+        return "[REDACTED_ID_CARD]"
 
     def _replace_phone(_match: re.Match[str]) -> str:
         nonlocal warning
@@ -31,7 +37,8 @@ def sanitize_question(raw_question: str) -> SanitizedQuestion:
         warning = True
         return "[REDACTED_ID]"
 
-    cleaned = _PHONE_RE.sub(_replace_phone, raw_question)
+    cleaned = _ID_CARD_RE.sub(_replace_id_card, raw_question)
+    cleaned = _PHONE_RE.sub(_replace_phone, cleaned)
     cleaned = _CAMPUS_ID_RE.sub(_replace_id, cleaned)
     return SanitizedQuestion(sanitized_text=cleaned, pii_sanitized_warning=warning)
 
