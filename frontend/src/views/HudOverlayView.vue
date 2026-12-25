@@ -1,27 +1,29 @@
 <script lang="ts">
-import { buildRequestInit, isRecord } from "../api/guards";
+import { isRecord } from "../api/guards";
+import {
+  type EdgeDockSide,
+  type StudentBoardData,
+  createFallbackStudentBoard,
+  fetchStudentBoard,
+  useStudentPrefs,
+} from "../api/studentBoard";
 import {
   type HudPillShape,
-  type HudSnapshotData,
   type HudSurfaceMode,
-  createFallbackHudSnapshot,
   isHudAppearance,
-  isHudPillShape,
-  isHudSurfaceMode,
-  parseHudSnapshot,
+  resolveEdgeDockSide,
 } from "../components/hud/HudNotchIsland.vue";
 import type { HudAppearance } from "../components/hud/HudVitalRing.vue";
 
+export const DEFAULT_STUDENT_BOARD_POLL_MS = 45_000;
+
 export type NativeHudBridgeMessage =
-  | {
-      readonly action: "resize";
-      readonly width: number;
-      readonly height: number;
-      readonly mode: HudSurfaceMode;
-    }
   | {
       readonly action: "hudHoverChanged";
       readonly expanded: boolean;
+    }
+  | {
+      readonly action: "startOverlayDrag";
     }
   | {
       readonly action: "setKeyboardFocus";
@@ -42,6 +44,16 @@ export type NativeHudBridgeMessage =
       readonly action: "openQuickAsk";
       readonly question: string;
       readonly contextLabel: string;
+    }
+  | {
+      readonly action: "setMode";
+      readonly mode: EdgeDockSide;
+    }
+  | {
+      readonly action: "resize";
+      readonly width: number;
+      readonly height: number;
+      readonly mode: HudSurfaceMode;
     };
 
 export function resolveNativeHudPoster():
@@ -85,32 +97,13 @@ export function postNativeHudMessage(message: NativeHudBridgeMessage): boolean {
   }
 }
 
-export async function fetchOverlayHudSnapshot(
-  signal?: AbortSignal,
-): Promise<HudSnapshotData | null> {
-  try {
-    const response = await fetch(
-      "/api/v1/hud/snapshot",
-      buildRequestInit({ signal }),
-    );
-    if (!response.ok) {
-      return null;
-    }
-    const payload: unknown = await response.json();
-    const parsed = parseHudSnapshot(payload);
-    return parsed.ok ? parsed.value : null;
-  } catch {
-    return null;
-  }
-}
-
 function isSafeExternalUrl(url: string): boolean {
   return url.startsWith("https://") || url.startsWith("http://");
 }
 </script>
 
 <script setup lang="ts">
-import { computed, inject, onMounted, onUnmounted, ref } from "vue";
+import { computed, inject, onMounted, onUnmounted, ref, watch } from "vue";
 import { routerKey } from "vue-router";
 
 import HudNotchIsland from "../components/hud/HudNotchIsland.vue";
@@ -128,18 +121,18 @@ const props = withDefaults(
     initialMode: undefined,
     initialPillShape: undefined,
     initialTheme: undefined,
-    pollIntervalMs: 30_000,
+    pollIntervalMs: DEFAULT_STUDENT_BOARD_POLL_MS,
   },
 );
 
 const router = inject(routerKey, null);
 const auth = useAuthStore();
 const palette = useCommandPalette();
+const studentPrefs = useStudentPrefs();
 
-const snapshot = ref<HudSnapshotData>(createFallbackHudSnapshot());
-const snapshotLoadedFromServer = ref(false);
-const surfaceMode = ref<HudSurfaceMode>(resolveInitialMode());
-const pillShape = ref<HudPillShape>(resolveInitialPillShape());
+const studentBoard = ref<StudentBoardData>(createFallbackStudentBoard());
+const boardLoadedFromServer = ref<boolean>(false);
+const edgeSide = ref<EdgeDockSide>(resolveInitialEdgeSide());
 const appearance = ref<HudAppearance>(resolveInitialTheme());
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -149,46 +142,23 @@ let previousBodyBg = "";
 let previousBodyBgImage = "";
 let appliedTransparentBody = false;
 
-function resolveInitialMode(): HudSurfaceMode {
+function resolveInitialEdgeSide(): EdgeDockSide {
+  const preferred = studentPrefs.prefs.value.edgeSide;
   if (props.initialMode !== undefined) {
-    return props.initialMode;
+    return resolveEdgeDockSide(props.initialMode, preferred);
   }
   if (typeof window !== "undefined") {
     try {
       const params = new URLSearchParams(window.location.search);
       const fromQuery = params.get("mode");
-      if (isHudSurfaceMode(fromQuery)) {
+      if (fromQuery === "edge-left" || fromQuery === "edge-right") {
         return fromQuery;
       }
-      if (fromQuery === "island") {
-        return "notch";
-      }
     } catch {
       // Ignore malformed location search.
     }
   }
-  return "notch";
-}
-
-function resolveInitialPillShape(): HudPillShape {
-  if (props.initialPillShape !== undefined) {
-    return props.initialPillShape;
-  }
-  if (typeof window !== "undefined") {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const pillParam = params.get("pill");
-      if (isHudPillShape(pillParam)) {
-        return pillParam;
-      }
-      if (params.get("mode") === "island") {
-        return "island";
-      }
-    } catch {
-      // Ignore malformed location search.
-    }
-  }
-  return "notch";
+  return preferred;
 }
 
 function resolveInitialTheme(): HudAppearance {
@@ -210,54 +180,55 @@ function resolveInitialTheme(): HudAppearance {
 }
 
 const containerAlignmentClass = computed<string>(() => {
-  switch (surfaceMode.value) {
-    case "notch":
-      return "items-start justify-center pt-0";
+  switch (edgeSide.value) {
     case "edge-left":
       return "items-center justify-start";
     case "edge-right":
       return "items-center justify-end";
     default: {
-      const _exhaustive: never = surfaceMode.value;
+      const _exhaustive: never = edgeSide.value;
       return _exhaustive;
     }
   }
 });
 
-async function refreshSnapshot(): Promise<void> {
+async function refreshStudentBoard(): Promise<void> {
   if (activeFetchController !== null) {
     activeFetchController.abort();
   }
   const controller = new AbortController();
   activeFetchController = controller;
 
-  const loaded = await fetchOverlayHudSnapshot(controller.signal);
+  const p = studentPrefs.prefs.value;
+  const result = await fetchStudentBoard(
+    {
+      demo: p.demoMode,
+      dormCampus: p.dormCampus,
+      dormBuilding: p.dormBuilding,
+      dormFloor: p.dormFloor,
+      dormRoom: p.dormRoom,
+    },
+    { signal: controller.signal },
+  );
   if (controller.signal.aborted) {
     return;
   }
-  if (loaded !== null) {
-    snapshot.value = loaded;
-    snapshotLoadedFromServer.value = true;
+  if (result.ok) {
+    studentBoard.value = result.value;
+    boardLoadedFromServer.value = true;
   }
-}
-
-function handleResizeNative(
-  width: number,
-  height: number,
-  mode: HudSurfaceMode,
-): void {
-  postNativeHudMessage({
-    action: "resize",
-    width,
-    height,
-    mode,
-  });
 }
 
 function handleHoverChange(expanded: boolean): void {
   postNativeHudMessage({
     action: "hudHoverChanged",
     expanded,
+  });
+}
+
+function handleStartOverlayDrag(): void {
+  postNativeHudMessage({
+    action: "startOverlayDrag",
   });
 }
 
@@ -324,43 +295,29 @@ function handleOpenQuickAsk(question: string, contextLabel: string): void {
 }
 
 function handleChangeMode(nextMode: HudSurfaceMode): void {
-  surfaceMode.value = nextMode;
-}
-
-function handleChangePillShape(nextShape: HudPillShape): void {
-  pillShape.value = nextShape;
+  const resolved = resolveEdgeDockSide(nextMode, edgeSide.value);
+  edgeSide.value = resolved;
+  studentPrefs.setEdgeSide(resolved);
+  postNativeHudMessage({ action: "setMode", mode: resolved });
 }
 
 function applyExternalModeValue(rawMode: unknown): void {
-  if (isHudSurfaceMode(rawMode)) {
-    surfaceMode.value = rawMode;
-  } else if (rawMode === "island") {
-    surfaceMode.value = "notch";
-    pillShape.value = "island";
+  if (rawMode === "edge-left" || rawMode === "edge-right") {
+    edgeSide.value = rawMode;
+    studentPrefs.setEdgeSide(rawMode);
+  } else if (rawMode === "notch") {
+    edgeSide.value = "edge-right";
+    studentPrefs.setEdgeSide("edge-right");
   }
 }
 
-function handleCustomSetMode(event: Event): void {
+function handleCustomModeChange(event: Event): void {
   if ("detail" in event) {
     const detail: unknown = event.detail;
     if (isRecord(detail)) {
       applyExternalModeValue(detail["mode"]);
-      if (isHudPillShape(detail["pillShape"])) {
-        pillShape.value = detail["pillShape"];
-      }
     } else {
       applyExternalModeValue(detail);
-    }
-  }
-}
-
-function handleCustomSetPillShape(event: Event): void {
-  if ("detail" in event) {
-    const detail: unknown = event.detail;
-    if (isHudPillShape(detail)) {
-      pillShape.value = detail;
-    } else if (isRecord(detail) && isHudPillShape(detail["pillShape"])) {
-      pillShape.value = detail["pillShape"];
     }
   }
 }
@@ -377,8 +334,30 @@ function handleCustomSetTheme(event: Event): void {
 }
 
 function handleCustomRefresh(): void {
-  void refreshSnapshot();
+  void refreshStudentBoard();
 }
+
+watch(
+  () => studentPrefs.prefs.value.edgeSide,
+  (nextSide) => {
+    if (nextSide !== edgeSide.value) {
+      edgeSide.value = nextSide;
+    }
+  },
+);
+
+watch(
+  () => [
+    studentPrefs.prefs.value.demoMode,
+    studentPrefs.prefs.value.dormCampus,
+    studentPrefs.prefs.value.dormBuilding,
+    studentPrefs.prefs.value.dormFloor,
+    studentPrefs.prefs.value.dormRoom,
+  ],
+  () => {
+    void refreshStudentBoard();
+  },
+);
 
 onMounted(() => {
   if (typeof document !== "undefined") {
@@ -392,19 +371,18 @@ onMounted(() => {
   }
 
   if (typeof window !== "undefined") {
-    window.addEventListener("tongji-hud:set-mode", handleCustomSetMode);
-    window.addEventListener("tongji-hud:mode-change", handleCustomSetMode);
-    window.addEventListener("tongji-hud:set-pill-shape", handleCustomSetPillShape);
+    window.addEventListener("tongji-hud:set-mode", handleCustomModeChange);
+    window.addEventListener("tongji-hud:mode-change", handleCustomModeChange);
     window.addEventListener("tongji-hud:set-theme", handleCustomSetTheme);
     window.addEventListener("tongji-hud:refresh", handleCustomRefresh);
   }
 
-  void refreshSnapshot();
+  void refreshStudentBoard();
 
-  const interval = props.pollIntervalMs ?? 30_000;
+  const interval = props.pollIntervalMs ?? DEFAULT_STUDENT_BOARD_POLL_MS;
   if (interval > 0) {
     pollTimer = setInterval(() => {
-      void refreshSnapshot();
+      void refreshStudentBoard();
     }, interval);
   }
 });
@@ -419,9 +397,8 @@ onUnmounted(() => {
     activeFetchController = null;
   }
   if (typeof window !== "undefined") {
-    window.removeEventListener("tongji-hud:set-mode", handleCustomSetMode);
-    window.removeEventListener("tongji-hud:mode-change", handleCustomSetMode);
-    window.removeEventListener("tongji-hud:set-pill-shape", handleCustomSetPillShape);
+    window.removeEventListener("tongji-hud:set-mode", handleCustomModeChange);
+    window.removeEventListener("tongji-hud:mode-change", handleCustomModeChange);
     window.removeEventListener("tongji-hud:set-theme", handleCustomSetTheme);
     window.removeEventListener("tongji-hud:refresh", handleCustomRefresh);
   }
@@ -437,24 +414,25 @@ onUnmounted(() => {
 <template>
   <div
     data-testid="hud-overlay-view"
-    :data-snapshot-live="snapshotLoadedFromServer ? 'true' : 'false'"
+    :data-board-live="boardLoadedFromServer ? 'true' : 'false'"
+    :data-snapshot-live="boardLoadedFromServer ? 'true' : 'false'"
+    :data-edge-side="edgeSide"
     class="hud-overlay-stage bg-transparent min-h-screen w-screen overflow-hidden flex"
     :class="containerAlignmentClass"
   >
     <HudNotchIsland
-      :snapshot="snapshot"
-      :mode="surfaceMode"
-      :pill-shape="pillShape"
+      :student-board="studentBoard"
+      :mode="edgeSide"
       :theme="appearance"
-      @resize-native="handleResizeNative"
+      :delegate-native-bridge="true"
       @hover-change="handleHoverChange"
+      @start-drag="handleStartOverlayDrag"
       @keyboard-focus="handleKeyboardFocus"
       @open-route="handleOpenRoute"
       @open-auth="handleOpenAuth"
       @open-external="handleOpenExternal"
       @open-quick-ask="handleOpenQuickAsk"
       @change-mode="handleChangeMode"
-      @change-pill-shape="handleChangePillShape"
     />
   </div>
 </template>
