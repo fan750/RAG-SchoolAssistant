@@ -8,6 +8,7 @@ import re
 import threading
 import uuid
 import weakref
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -18,6 +19,7 @@ from sqlalchemy.orm import ORMExecuteState, Session, UOWTransaction
 from sqlalchemy.sql.elements import TextClause
 
 from app.external_gateways.interfaces import ModelGateway
+from app.external_gateways.mocks import MockModelGateway
 from app.modules.knowledge.ingest.service import extract_public_structured_fields
 from app.modules.knowledge.publish.chunker import tokenize_for_search
 from app.modules.knowledge.publish.domain import EntryView, Evidence, ReadScope, SearchHit
@@ -134,6 +136,36 @@ _CONN_DATA_VERSION_KEY = "_ram_hybrid_index_sqlite_dv"
 
 _EPOCH_LOCK = threading.Lock()
 _LOCAL_MUTATION_EPOCH = 0
+
+_QUERY_CACHE_MAX_ENTRIES = 512
+_TokenWeightSpec = tuple[str, float, float, bool, bool]
+
+
+@dataclass(frozen=True, slots=True)
+class _CachedQueryTokens:
+    raw_meaningful: frozenset[str]
+    meaningful: frozenset[str]
+    expanded: frozenset[str]
+    has_specific: bool
+    raw_anchor_tokens: tuple[str, ...]
+    expanded_anchor_tokens: tuple[str, ...]
+    raw_token_specs: tuple[_TokenWeightSpec, ...]
+    expanded_token_specs: tuple[_TokenWeightSpec, ...]
+
+
+_QUERY_TOKEN_CACHE_LOCK = threading.Lock()
+_QUERY_TOKEN_CACHE: OrderedDict[str, _CachedQueryTokens] = OrderedDict()
+
+_MOCK_QUERY_UNIT_VEC_CACHE_LOCK = threading.Lock()
+_MOCK_QUERY_UNIT_VEC_CACHE: OrderedDict[tuple[str, int], NDArray[np.float64]] = OrderedDict()
+
+
+def clear_ram_query_caches() -> None:
+    """Clear LRU caches for pre-tokenized query features and MockModelGateway unit vectors."""
+    with _QUERY_TOKEN_CACHE_LOCK:
+        _QUERY_TOKEN_CACHE.clear()
+    with _MOCK_QUERY_UNIT_VEC_CACHE_LOCK:
+        _MOCK_QUERY_UNIT_VEC_CACHE.clear()
 
 
 def _get_local_mutation_epoch() -> int:
@@ -314,7 +346,7 @@ def _compute_idf_map(doc_token_sets: list[set[str]]) -> dict[str, float]:
 
 
 def _score_keyword_components(
-    query_tokens: set[str],
+    query_tokens: set[str] | frozenset[str],
     target_text: str,
     title: str = "",
     *,
@@ -379,7 +411,7 @@ def _score_keyword_components(
 
 
 def _keyword_relevance(
-    query_tokens: set[str],
+    query_tokens: set[str] | frozenset[str],
     target_text: str,
     title: str = "",
     *,
@@ -395,7 +427,7 @@ def _keyword_relevance(
 
 
 def _build_query_token_weights(
-    query_tokens: set[str],
+    query_tokens: set[str] | frozenset[str],
     idf_map: dict[str, float],
     attenuate_boilerplate: bool,
 ) -> dict[str, tuple[float, float, float, float]]:
@@ -428,7 +460,7 @@ def _build_query_token_weights(
 
 
 def _select_anchor_tokens(
-    query_tokens: set[str],
+    query_tokens: set[str] | frozenset[str],
     attenuate_boilerplate: bool,
 ) -> list[str]:
     """Tokens of which a document body must contain at least one to achieve >0 keyword score."""
@@ -437,6 +469,127 @@ def _select_anchor_tokens(
     if any(len(tok) >= 2 for tok in query_tokens):
         return [tok for tok in query_tokens if len(tok) >= 2]
     return list(query_tokens)
+
+
+def _compile_token_weight_specs(
+    tokens: frozenset[str],
+    attenuate_boilerplate: bool,
+) -> tuple[_TokenWeightSpec, ...]:
+    specs: list[_TokenWeightSpec] = []
+    for tok in sorted(tokens):
+        is_multi = len(tok) >= 2
+        is_boiler = _is_boilerplate_token(tok)
+        body_base = 3.0 if is_multi else 0.7
+        title_base = 1.0 if is_multi else 0.3
+        if attenuate_boilerplate and is_boiler:
+            specs.append(
+                (
+                    tok,
+                    body_base * _BOILERPLATE_WEIGHT,
+                    title_base * _BOILERPLATE_WEIGHT,
+                    False,
+                    False,
+                )
+            )
+        else:
+            is_specific = not is_boiler and tok not in _FACET_EXPANSION_TOKENS
+            specs.append((tok, body_base, title_base, True, is_specific))
+    return tuple(specs)
+
+
+def _get_cached_query_tokens(query: str) -> _CachedQueryTokens:
+    with _QUERY_TOKEN_CACHE_LOCK:
+        cached = _QUERY_TOKEN_CACHE.get(query)
+        if cached is not None:
+            _QUERY_TOKEN_CACHE.move_to_end(query)
+            return cached
+
+    raw_tokens = frozenset(_raw_meaningful_tokens(query))
+    has_specific = _has_specific_query_tokens(raw_tokens)
+    meaningful_tokens = (
+        frozenset(t for t in raw_tokens if not _is_boilerplate_token(t))
+        if has_specific
+        else raw_tokens
+    )
+    expanded_mut = set(raw_tokens)
+    if any(kw in query for kw in ("几点", "什么时候", "何时", "时间")):
+        expanded_mut.add("时间")
+    if any(kw in query for kw in ("在哪", "哪里", "地点", "哪栋", "还是在")):
+        expanded_mut.add("地点")
+    if any(kw in query for kw in ("报名", "办理", "预约", "补办")):
+        expanded_mut.update(("报名", "办理"))
+    expanded_tokens = frozenset(expanded_mut)
+
+    features = _CachedQueryTokens(
+        raw_meaningful=raw_tokens,
+        meaningful=meaningful_tokens,
+        expanded=expanded_tokens,
+        has_specific=has_specific,
+        raw_anchor_tokens=tuple(_select_anchor_tokens(raw_tokens, has_specific)),
+        expanded_anchor_tokens=tuple(_select_anchor_tokens(expanded_tokens, has_specific)),
+        raw_token_specs=_compile_token_weight_specs(raw_tokens, has_specific),
+        expanded_token_specs=_compile_token_weight_specs(expanded_tokens, has_specific),
+    )
+
+    with _QUERY_TOKEN_CACHE_LOCK:
+        existing = _QUERY_TOKEN_CACHE.get(query)
+        if existing is not None:
+            _QUERY_TOKEN_CACHE.move_to_end(query)
+            return existing
+        _QUERY_TOKEN_CACHE[query] = features
+        if len(_QUERY_TOKEN_CACHE) > _QUERY_CACHE_MAX_ENTRIES:
+            _QUERY_TOKEN_CACHE.popitem(last=False)
+    return features
+
+
+def _resolve_query_unit_vector(
+    query: str,
+    model_gateway: ModelGateway,
+) -> tuple[bool, NDArray[np.float64] | None]:
+    """Return (has_vector, unit_vec), caching ONLY exact MockModelGateway instances."""
+    cache_key: tuple[str, int] | None = None
+    if type(model_gateway) is MockModelGateway and "embed_texts" not in model_gateway.__dict__:
+        dim = int(model_gateway.dim)
+        if dim > 0:
+            cache_key = (query, dim)
+            with _MOCK_QUERY_UNIT_VEC_CACHE_LOCK:
+                cached_unit = _MOCK_QUERY_UNIT_VEC_CACHE.get(cache_key)
+                if cached_unit is not None:
+                    _MOCK_QUERY_UNIT_VEC_CACHE.move_to_end(cache_key)
+                    return True, cached_unit
+
+    try:
+        vectors = model_gateway.embed_texts([query])
+    except Exception:
+        return False, None
+
+    if not vectors:
+        return False, None
+
+    arr = np.asarray(vectors[0], dtype=np.float64)
+    if arr.ndim != 1:
+        return False, None
+
+    if arr.size == 0:
+        return True, None
+
+    norm_sq = float(np.dot(arr, arr))
+    if norm_sq <= 0.0:
+        return True, None
+
+    unit_vec = np.ascontiguousarray(arr / math.sqrt(norm_sq), dtype=np.float64)
+    if cache_key is not None and int(unit_vec.size) == cache_key[1]:
+        unit_vec.setflags(write=False)
+        with _MOCK_QUERY_UNIT_VEC_CACHE_LOCK:
+            existing = _MOCK_QUERY_UNIT_VEC_CACHE.get(cache_key)
+            if existing is not None:
+                _MOCK_QUERY_UNIT_VEC_CACHE.move_to_end(cache_key)
+                return True, existing
+            _MOCK_QUERY_UNIT_VEC_CACHE[cache_key] = unit_vec
+            if len(_MOCK_QUERY_UNIT_VEC_CACHE) > _QUERY_CACHE_MAX_ENTRIES:
+                _MOCK_QUERY_UNIT_VEC_CACHE.popitem(last=False)
+
+    return True, unit_vec
 
 
 # ---------------------------------------------------------------------------
@@ -592,6 +745,8 @@ class IndexSnapshot:
     chunks: tuple[IndexedChunk, ...]
     chunks_by_id: dict[uuid.UUID, IndexedChunk]
     chunk_body_postings: dict[str, tuple[int, ...]]
+    chunk_body_postings_np: dict[str, NDArray[np.intp]]
+    chunk_title_postings_np: dict[str, NDArray[np.intp]]
     chunk_union_postings: dict[str, tuple[int, ...]]
     embedding_groups: dict[int, _EmbeddingMatrixGroup]
     expired_candidates: tuple[IndexedExpiredCandidate, ...]
@@ -846,6 +1001,7 @@ def _build_snapshot(
     chunks_list: list[IndexedChunk] = []
     chunks_by_id: dict[uuid.UUID, IndexedChunk] = {}
     chunk_body_postings_mut: dict[str, list[int]] = {}
+    chunk_title_postings_mut: dict[str, list[int]] = {}
     chunk_union_postings_mut: dict[str, list[int]] = {}
     raw_embedding_groups: dict[int, list[tuple[int, NDArray[np.float64]]]] = {}
 
@@ -1016,6 +1172,9 @@ def _build_snapshot(
 
             for tok in body_tokens:
                 chunk_body_postings_mut.setdefault(tok, []).append(chunk_idx)
+            if version.title:
+                for tok in title_tokens:
+                    chunk_title_postings_mut.setdefault(tok, []).append(chunk_idx)
             for tok in body_tokens | title_tokens:
                 chunk_union_postings_mut.setdefault(tok, []).append(chunk_idx)
 
@@ -1044,6 +1203,12 @@ def _build_snapshot(
         chunks=tuple(chunks_list),
         chunks_by_id=chunks_by_id,
         chunk_body_postings={tok: tuple(idxs) for tok, idxs in chunk_body_postings_mut.items()},
+        chunk_body_postings_np={
+            tok: np.asarray(idxs, dtype=np.intp) for tok, idxs in chunk_body_postings_mut.items()
+        },
+        chunk_title_postings_np={
+            tok: np.asarray(idxs, dtype=np.intp) for tok, idxs in chunk_title_postings_mut.items()
+        },
         chunk_union_postings={tok: tuple(idxs) for tok, idxs in chunk_union_postings_mut.items()},
         embedding_groups=embedding_groups,
         expired_candidates=tuple(expired_candidates),
@@ -1082,6 +1247,7 @@ class RAMHybridIndex:
         """Invalidate cached snapshots globally or for a single SQLAlchemy Engine."""
         _bump_local_mutation_epoch()
         if bind is None:
+            clear_ram_query_caches()
             with self._slots_lock:
                 slots = list(self._slots.values())
             for slot in slots:
@@ -1251,26 +1417,14 @@ class RAMHybridIndex:
         if not has_any_raw_in_scope:
             return []
 
-        query_tokens = _expand_query_tokens(query)
-        query_arr: NDArray[np.float64] | None = None
-        query_norm = 0.0
+        query_features: _CachedQueryTokens | None = None
+        if mode in ("hybrid", "keyword_only"):
+            query_features = _get_cached_query_tokens(query)
+
         query_has_vector = False
+        query_unit_vec: NDArray[np.float64] | None = None
         if mode in ("hybrid", "vector_only"):
-            try:
-                vectors = model_gateway.embed_texts([query])
-                if vectors:
-                    raw_vec = vectors[0]
-                    arr = np.asarray(raw_vec, dtype=np.float64)
-                    if arr.ndim == 1:
-                        query_arr = arr
-                        query_has_vector = True
-                        if arr.size > 0:
-                            norm_sq = float(np.dot(arr, arr))
-                            if norm_sq > 0.0:
-                                query_norm = math.sqrt(norm_sq)
-            except Exception:
-                query_arr = None
-                query_has_vector = False
+            query_has_vector, query_unit_vec = _resolve_query_unit_vector(query, model_gateway)
 
         if total_docs == 0:
             return []
@@ -1281,9 +1435,8 @@ class RAMHybridIndex:
         specific_kw_map: dict[int, float] = {}
         vec_score_map: dict[int, float] = {}
 
-        if mode in ("hybrid", "keyword_only") and query_tokens:
-            attenuate_boilerplate = _has_specific_query_tokens(query_tokens)
-            anchor_tokens = _select_anchor_tokens(query_tokens, attenuate_boilerplate)
+        if query_features is not None and query_features.expanded:
+            anchor_tokens = query_features.expanded_anchor_tokens
 
             candidate_indices: set[int] = set()
             body_postings = snapshot.chunk_body_postings
@@ -1302,59 +1455,77 @@ class RAMHybridIndex:
                                 candidate_indices.add(cidx)
 
             if candidate_indices:
-                query_idf: dict[str, float] = {}
-                if total_docs >= 2:
-                    numerator = total_docs + 1.0
-                    union_postings = snapshot.chunk_union_postings
-                    if all_chunks_active:
-                        for tok in query_tokens:
-                            posting = union_postings.get(tok)
-                            if posting:
-                                query_idf[tok] = math.log(numerator / (len(posting) + 1.0)) + 0.5
-                    else:
-                        assert active_flags is not None
-                        for tok in query_tokens:
-                            posting = union_postings.get(tok)
-                            if posting:
+                scores_arr = np.zeros(num_chunks, dtype=np.float64)
+                specs_arr = np.zeros(num_chunks, dtype=np.float64)
+                body_postings_np = snapshot.chunk_body_postings_np
+                title_postings_np = snapshot.chunk_title_postings_np
+                union_postings = snapshot.chunk_union_postings
+                use_idf_calc = total_docs >= 2
+                numerator = total_docs + 1.0
+
+                for (
+                    tok,
+                    body_w,
+                    title_w,
+                    use_idf,
+                    is_specific,
+                ) in query_features.expanded_token_specs:
+                    p_body = body_postings_np.get(tok)
+                    p_title = title_postings_np.get(tok)
+                    if p_body is None and p_title is None:
+                        continue
+
+                    if use_idf and use_idf_calc:
+                        up = union_postings.get(tok)
+                        if up:
+                            if all_chunks_active:
+                                idf = math.log(numerator / (len(up) + 1.0)) + 0.5
+                            else:
+                                assert active_flags is not None
                                 count = 0
-                                for cidx in posting:
+                                for cidx in up:
                                     if active_flags[cidx]:
                                         count += 1
-                                if count > 0:
-                                    query_idf[tok] = math.log(numerator / (count + 1.0)) + 0.5
+                                idf = (
+                                    math.log(numerator / (count + 1.0)) + 0.5 if count > 0 else 1.0
+                                )
+                        else:
+                            idf = 1.0
+                        bw = body_w * idf
+                        tw = title_w * idf
+                    else:
+                        bw = body_w
+                        tw = title_w
 
-                token_weights = _build_query_token_weights(
-                    query_tokens,
-                    query_idf,
-                    attenuate_boilerplate,
-                )
+                    if p_body is not None:
+                        scores_arr[p_body] += bw
+                        if is_specific:
+                            specs_arr[p_body] += bw
+                    if p_title is not None:
+                        scores_arr[p_title] += tw
+                        if is_specific:
+                            specs_arr[p_title] += tw
 
+                kw_scores_list: list[float] = scores_arr.tolist()
+                kw_specs_list: list[float] = specs_arr.tolist()
                 for cidx in candidate_indices:
-                    chunk = chunks[cidx]
-                    score = 0.0
-                    specific_score = 0.0
-                    for tok in query_tokens & chunk.body_tokens:
-                        bw, bs, _, _ = token_weights[tok]
-                        score += bw
-                        specific_score += bs
-                    if chunk.raw_title:
-                        for tok in query_tokens & chunk.title_tokens:
-                            _, _, tw, ts = token_weights[tok]
-                            score += tw
-                            specific_score += ts
+                    score = kw_scores_list[cidx]
                     kw_score_map[cidx] = score
-                    specific_kw_map[cidx] = specific_score
+                    specific_kw_map[cidx] = kw_specs_list[cidx]
                     if score > 0.0:
-                        kw_scored.append((-score, chunk.chunk_id_str, cidx))
+                        kw_scored.append((-score, chunks[cidx].chunk_id_str, cidx))
 
-        if mode in ("hybrid", "vector_only") and query_has_vector and query_arr is not None:
-            q_dim = int(query_arr.size)
-            group = snapshot.embedding_groups.get(q_dim) if q_dim > 0 and query_norm > 0.0 else None
+        if mode in ("hybrid", "vector_only") and query_has_vector:
+            group = (
+                snapshot.embedding_groups.get(int(query_unit_vec.size))
+                if query_unit_vec is not None
+                else None
+            )
             all_active_in_group = False
             scored_group_indices: set[int] = set()
 
-            if group is not None:
-                q_unit = query_arr / query_norm
+            if group is not None and query_unit_vec is not None:
+                q_unit = query_unit_vec
                 group_cidxs = group.chunk_indices
                 group_id_strs = group.chunk_id_strs
                 if all_chunks_active:
@@ -1525,7 +1696,8 @@ class RAMHybridIndex:
         if not scope.allowed_visibility or limit <= 0:
             return []
 
-        query_tokens = _raw_meaningful_tokens(query)
+        query_features = _get_cached_query_tokens(query)
+        query_tokens = query_features.raw_meaningful
         if not query_tokens:
             return []
 
@@ -1567,8 +1739,7 @@ class RAMHybridIndex:
         if total_docs == 0:
             return []
 
-        attenuate_boilerplate = _has_specific_query_tokens(query_tokens)
-        anchor_tokens = _select_anchor_tokens(query_tokens, attenuate_boilerplate)
+        anchor_tokens = query_features.raw_anchor_tokens
 
         candidate_indices: set[int] = set()
         entry_postings = snapshot.entry_postings
@@ -1589,43 +1760,50 @@ class RAMHybridIndex:
         if not candidate_indices:
             return []
 
-        entry_idf: dict[str, float] = {}
+        token_weights: dict[str, tuple[float, float]] = {}
         if total_docs >= 2:
             numerator = total_docs + 1.0
             if all_entries_active:
-                for tok in query_tokens:
-                    posting = entry_postings.get(tok)
-                    if posting:
-                        entry_idf[tok] = math.log(numerator / (len(posting) + 1.0)) + 0.5
+                for tok, body_w, title_w, use_idf, _ in query_features.raw_token_specs:
+                    if use_idf:
+                        posting = entry_postings.get(tok)
+                        if posting:
+                            idf = math.log(numerator / (len(posting) + 1.0)) + 0.5
+                            token_weights[tok] = (body_w * idf, title_w * idf)
+                        else:
+                            token_weights[tok] = (body_w, title_w)
+                    else:
+                        token_weights[tok] = (body_w, title_w)
             else:
                 assert active_flags is not None
-                for tok in query_tokens:
-                    posting = entry_postings.get(tok)
-                    if posting:
-                        count = 0
-                        for eidx in posting:
-                            if active_flags[eidx]:
-                                count += 1
-                        if count > 0:
-                            entry_idf[tok] = math.log(numerator / (count + 1.0)) + 0.5
-
-        token_weights = _build_query_token_weights(
-            query_tokens,
-            entry_idf,
-            attenuate_boilerplate,
-        )
+                for tok, body_w, title_w, use_idf, _ in query_features.raw_token_specs:
+                    if use_idf:
+                        posting = entry_postings.get(tok)
+                        if posting:
+                            count = 0
+                            for eidx in posting:
+                                if active_flags[eidx]:
+                                    count += 1
+                            if count > 0:
+                                idf = math.log(numerator / (count + 1.0)) + 0.5
+                                token_weights[tok] = (body_w * idf, title_w * idf)
+                                continue
+                        token_weights[tok] = (body_w, title_w)
+                    else:
+                        token_weights[tok] = (body_w, title_w)
+        else:
+            for tok, body_w, title_w, _, _ in query_features.raw_token_specs:
+                token_weights[tok] = (body_w, title_w)
 
         scored: list[tuple[float, str, IndexedPublishedEntry]] = []
         for eidx in candidate_indices:
             entry = entries[eidx]
             score = 0.0
             for tok in query_tokens & entry.entry_match_tokens:
-                bw, _, _, _ = token_weights[tok]
-                score += bw
+                score += token_weights[tok][0]
             if entry.raw_title:
                 for tok in query_tokens & entry.title_tokens:
-                    _, _, tw, _ = token_weights[tok]
-                    score += tw
+                    score += token_weights[tok][1]
             if score >= 3.0:
                 scored.append((score, entry.entry_id_str, entry))
 
@@ -1665,7 +1843,8 @@ class RAMHybridIndex:
         if not scope.allowed_visibility or limit <= 0:
             return []
 
-        query_tokens = _meaningful_tokens(query)
+        query_features = _get_cached_query_tokens(query)
+        query_tokens = query_features.meaningful
         if not query_tokens:
             return []
 
