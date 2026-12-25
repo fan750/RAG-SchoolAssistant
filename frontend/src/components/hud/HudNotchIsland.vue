@@ -10,11 +10,14 @@ import {
 import {
   type HudAppearance,
   type VitalRingLevel,
-  resolveRingLevelColor,
   resolveRingLevelHex,
+  resolveRingLevelTextColor,
 } from "./HudVitalRing.vue";
 
 export type HudSurfaceMode = "notch" | "edge-left" | "edge-right";
+export type HudPillShape = "notch" | "island";
+
+export const HOVER_CLOSE_GRACE_MS = 180;
 
 export type HudAlertSeverity = "warning" | "critical" | "info" | "ok";
 
@@ -110,7 +113,7 @@ export interface HudSnapshotData {
   readonly pulseItems: readonly HudPulseItem[];
 }
 
-const VALID_RING_LEVELS = ["ok", "warning", "critical", "idle"] as const;
+const VALID_RING_LEVELS = ["ok", "warning", "critical", "info", "idle"] as const;
 const VALID_ALERT_SEVERITIES = ["warning", "critical", "info", "ok"] as const;
 const VALID_ALERT_KINDS = [
   "pending_change",
@@ -130,6 +133,10 @@ const VALID_PULSE_CATEGORIES = [
 
 export function isHudSurfaceMode(value: unknown): value is HudSurfaceMode {
   return value === "notch" || value === "edge-left" || value === "edge-right";
+}
+
+export function isHudPillShape(value: unknown): value is HudPillShape {
+  return value === "notch" || value === "island";
 }
 
 export function isHudAppearance(value: unknown): value is HudAppearance {
@@ -347,11 +354,11 @@ export function parseHudSnapshot(raw: unknown): ParseResult<HudSnapshotData> {
   const rawUser = raw["user"];
   if (rawUser !== null && rawUser !== undefined) {
     if (!isRecord(rawUser)) {
-      return { ok: false, reason: "Field \"user\" must be an object or null" };
+      return { ok: false, reason: 'Field "user" must be an object or null' };
     }
     const displayName = readOptionalString(rawUser, "display_name");
     if (!displayName.ok || displayName.value === null || displayName.value.trim().length === 0) {
-      return { ok: false, reason: "Field \"user.display_name\" must be non-empty string" };
+      return { ok: false, reason: 'Field "user.display_name" must be non-empty string' };
     }
     const roles = readStringArray(rawUser, "roles");
     if (!roles.ok) return roles;
@@ -366,13 +373,13 @@ export function parseHudSnapshot(raw: unknown): ParseResult<HudSnapshotData> {
 
   const rawIam = raw["tongji_iam"];
   if (!isRecord(rawIam)) {
-    return { ok: false, reason: "Field \"tongji_iam\" must be an object" };
+    return { ok: false, reason: 'Field "tongji_iam" must be an object' };
   }
   const cliInstalled = readBoolean(rawIam, "cli_installed", false);
   if (!cliInstalled.ok) return cliInstalled;
   const rawSites = rawIam["sites"];
   if (!isRecord(rawSites)) {
-    return { ok: false, reason: "Field \"tongji_iam.sites\" must be an object" };
+    return { ok: false, reason: 'Field "tongji_iam.sites" must be an object' };
   }
   const siteJw = readOptionalString(rawSites, "jw");
   if (!siteJw.ok) return siteJw;
@@ -389,7 +396,7 @@ export function parseHudSnapshot(raw: unknown): ParseResult<HudSnapshotData> {
 
   const rawSemesterWeek = raw["semester_week"];
   if (!isRecord(rawSemesterWeek)) {
-    return { ok: false, reason: "Field \"semester_week\" must be an object" };
+    return { ok: false, reason: 'Field "semester_week" must be an object' };
   }
   const semester = readOptionalString(rawSemesterWeek, "semester");
   if (!semester.ok) return semester;
@@ -402,7 +409,7 @@ export function parseHudSnapshot(raw: unknown): ParseResult<HudSnapshotData> {
 
   const rawRings = raw["vital_rings"];
   if (!Array.isArray(rawRings)) {
-    return { ok: false, reason: "Field \"vital_rings\" must be an array" };
+    return { ok: false, reason: 'Field "vital_rings" must be an array' };
   }
   const vitalRings: HudVitalRingItem[] = [];
   for (const item of rawRings) {
@@ -415,7 +422,7 @@ export function parseHudSnapshot(raw: unknown): ParseResult<HudSnapshotData> {
   const rawAlerts = raw["active_alerts"];
   if (rawAlerts !== undefined && rawAlerts !== null) {
     if (!Array.isArray(rawAlerts)) {
-      return { ok: false, reason: "Field \"active_alerts\" must be an array" };
+      return { ok: false, reason: 'Field "active_alerts" must be an array' };
     }
     for (const item of rawAlerts) {
       const parsed = parseActiveAlertItem(item);
@@ -428,7 +435,7 @@ export function parseHudSnapshot(raw: unknown): ParseResult<HudSnapshotData> {
   const rawPulse = raw["pulse_items"];
   if (rawPulse !== undefined && rawPulse !== null) {
     if (!Array.isArray(rawPulse)) {
-      return { ok: false, reason: "Field \"pulse_items\" must be an array" };
+      return { ok: false, reason: 'Field "pulse_items" must be an array' };
     }
     for (const item of rawPulse) {
       const parsed = parsePulseItem(item);
@@ -570,7 +577,7 @@ export function createFallbackHudSnapshot(): HudSnapshotData {
 </script>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref, useId, watch } from "vue";
+import { computed, onUnmounted, ref, watch } from "vue";
 import {
   AlertTriangle,
   BarChart3,
@@ -584,6 +591,7 @@ import {
   ExternalLink,
   LayoutGrid,
   Library,
+  MessageSquare,
   PanelLeft,
   PanelRight,
   Send,
@@ -598,11 +606,13 @@ const props = withDefaults(
   defineProps<{
     readonly snapshot: HudSnapshotData;
     readonly mode?: HudSurfaceMode | undefined;
+    readonly pillShape?: HudPillShape | undefined;
     readonly theme?: HudAppearance | undefined;
     readonly initialExpanded?: boolean | undefined;
   }>(),
   {
     mode: "notch",
+    pillShape: "notch",
     theme: "dark",
     initialExpanded: false,
   },
@@ -614,15 +624,17 @@ const emit = defineEmits<{
   "open-quick-ask": [question: string, contextLabel: string];
   "open-external": [url: string];
   "resize-native": [width: number, height: number, mode: HudSurfaceMode];
+  "hover-change": [expanded: boolean];
   "change-mode": [mode: HudSurfaceMode];
+  "change-pill-shape": [shape: HudPillShape];
   "keyboard-focus": [enabled: boolean];
 }>();
 
-const svgUid = useId();
-const rimGradientId = `hud-island-rim-${svgUid}`;
-const rimGlowFilterId = `hud-island-glow-${svgUid}`;
+const MINI_ARC_RADIUS = 4.8;
+const MINI_ARC_CIRCUMFERENCE = 2 * Math.PI * MINI_ARC_RADIUS;
 
 const activeMode = ref<HudSurfaceMode>(props.mode ?? "notch");
+const activePillShape = ref<HudPillShape>(props.pillShape ?? "notch");
 const resolvedTheme = computed<HudAppearance>(() => props.theme ?? "dark");
 
 const hoveredNotch = ref(false);
@@ -630,11 +642,12 @@ const pinnedNotch = ref(props.initialExpanded === true);
 const inputFocused = ref(false);
 const quickAskDraft = ref("");
 const activeAlertIndex = ref(0);
+const peekedRingDetail = ref<VitalRingPeekPayload | null>(null);
 
 const hoveredEdgeRingId = ref<string | null>(null);
 const selectedEdgeRingId = ref<string | null>(null);
 
-let leaveGraceTimer: ReturnType<typeof setTimeout> | null = null;
+let hoverCloseTimer: ReturnType<typeof setTimeout> | null = null;
 
 watch(
   () => props.mode,
@@ -643,6 +656,15 @@ watch(
       activeMode.value = nextMode;
       selectedEdgeRingId.value = null;
       hoveredEdgeRingId.value = null;
+    }
+  },
+);
+
+watch(
+  () => props.pillShape,
+  (nextShape) => {
+    if (nextShape !== undefined && nextShape !== activePillShape.value) {
+      activePillShape.value = nextShape;
     }
   },
 );
@@ -680,28 +702,6 @@ const hasActiveVital = computed<boolean>(() =>
   props.snapshot.vitalRings.some((ring) => ring.level !== "idle"),
 );
 
-const rimStopColors = computed<readonly [string, string, string, string, string]>(() => {
-  const theme = resolvedTheme.value;
-  if (!hasActiveVital.value) {
-    const idleHex = resolveRingLevelHex("idle", theme);
-    return [idleHex, idleHex, idleHex, idleHex, idleHex];
-  }
-  const ringHexAt = (index: number): string => {
-    const ring = props.snapshot.vitalRings[index];
-    if (ring === undefined) {
-      return resolveRingLevelHex("idle", theme);
-    }
-    return resolveRingLevelHex(ring.level, theme);
-  };
-  return [
-    ringHexAt(0),
-    ringHexAt(1),
-    ringHexAt(2),
-    ringHexAt(3),
-    ringHexAt(4),
-  ];
-});
-
 const overallLevel = computed<VitalRingLevel>(() => {
   const rings = props.snapshot.vitalRings;
   if (
@@ -721,14 +721,32 @@ const overallLevel = computed<VitalRingLevel>(() => {
   if (rings.some((ring) => ring.level === "ok")) {
     return "ok";
   }
+  if (rings.some((ring) => ring.level === "info")) {
+    return "info";
+  }
   return "idle";
 });
 
-const compactLeftLabel = computed<string>(() => {
+const restingPillText = computed<string>(() => {
   const sw = props.snapshot.semesterWeek;
+  const scheduleRing = props.snapshot.vitalRings.find((r) => r.id === "jw_schedule");
+
   if (sw.week !== null && Number.isFinite(sw.week)) {
-    return `同济 HUD · 第${sw.week}周`;
+    if (scheduleRing !== undefined && scheduleRing.level !== "idle") {
+      const cleanedDetail = scheduleRing.detail
+        .replace(/^下一节\s*/u, "")
+        .replace(/\s*·\s*/gu, " ")
+        .trim();
+      if (cleanedDetail.length > 0 && cleanedDetail.length <= 16) {
+        return `第${sw.week}周 · ${cleanedDetail}`;
+      }
+      if (scheduleRing.figure.trim().length > 0) {
+        return `第${sw.week}周 · ${scheduleRing.figure}`;
+      }
+    }
+    return `第${sw.week}周 · 同济 HUD`;
   }
+
   const trimmed = sw.label.trim();
   if (trimmed.startsWith("同济")) {
     return trimmed;
@@ -736,37 +754,26 @@ const compactLeftLabel = computed<string>(() => {
   return trimmed.length > 0 ? `同济 HUD · ${trimmed}` : "同济 HUD";
 });
 
-interface UrgentChip {
-  readonly text: string;
-  readonly level: VitalRingLevel;
+const restingMiniRings = computed<readonly HudVitalRingItem[]>(() =>
+  props.snapshot.vitalRings.slice(0, 5),
+);
+
+function miniArcDashoffset(ring: HudVitalRingItem): string {
+  if (ring.percent !== null && Number.isFinite(ring.percent)) {
+    const clamped = Math.max(0, Math.min(100, ring.percent));
+    const ratio = clamped === 0 ? 0 : Math.max(0.12, clamped / 100);
+    return (MINI_ARC_CIRCUMFERENCE * (1 - ratio)).toFixed(2);
+  }
+  const fallbackRatio = ring.level === "idle" ? 0.25 : 0.72;
+  return (MINI_ARC_CIRCUMFERENCE * (1 - fallbackRatio)).toFixed(2);
 }
 
-const compactRightChip = computed<UrgentChip>(() => {
-  const topAlert = orderedAlerts.value[0];
-  if (topAlert !== undefined) {
-    if (topAlert.severity === "critical") {
-      return { text: topAlert.badge || "紧急提醒", level: "critical" };
-    }
-    if (topAlert.kind === "pending_change" || topAlert.severity === "warning") {
-      return { text: topAlert.badge || "待核实", level: "warning" };
-    }
+function miniArcOpacity(ring: HudVitalRingItem): number {
+  if (ring.percent === 0) {
+    return 0;
   }
-  const priorityRing =
-    props.snapshot.vitalRings.find((r) => r.level === "critical") ??
-    props.snapshot.vitalRings.find((r) => r.level === "warning") ??
-    props.snapshot.vitalRings.find((r) => r.id === "campus_card" && r.level === "ok") ??
-    props.snapshot.vitalRings.find((r) => r.id === "jw_schedule" && r.level === "ok") ??
-    props.snapshot.vitalRings.find((r) => r.level === "ok") ??
-    props.snapshot.vitalRings[0];
-
-  if (priorityRing !== undefined) {
-    return {
-      text: priorityRing.figure,
-      level: priorityRing.level,
-    };
-  }
-  return { text: "待连接", level: "idle" };
-});
+  return ring.level === "idle" ? 0.55 : 0.96;
+}
 
 interface SiteBadgeItem {
   readonly key: "jw" | "canvas" | "space" | "card";
@@ -823,57 +830,6 @@ const iamHeaderTitle = computed<string>(() => {
   return "同济统一身份认证 · 未连接";
 });
 
-const notchSvgWidth = computed<number>(() => (isNotchExpanded.value ? 470 : 360));
-const notchSvgHeight = computed<number>(() => {
-  if (!isNotchExpanded.value) {
-    return 38;
-  }
-  return currentAlert.value !== null ? 454 : 356;
-});
-
-function buildIslandPath(width: number, height: number, expanded: boolean): string {
-  const flare = 14;
-  const bottomR = expanded ? 22 : 15;
-  const leftX = flare;
-  const rightX = width - flare;
-  const bottomY = height - 1;
-  return [
-    "M 0 0",
-    `Q ${leftX} 0 ${leftX} ${flare}`,
-    `L ${leftX} ${bottomY - bottomR}`,
-    `Q ${leftX} ${bottomY} ${leftX + bottomR} ${bottomY}`,
-    `L ${rightX - bottomR} ${bottomY}`,
-    `Q ${rightX} ${bottomY} ${rightX} ${bottomY - bottomR}`,
-    `L ${rightX} ${flare}`,
-    `Q ${rightX} 0 ${width} 0`,
-    "Z",
-  ].join(" ");
-}
-
-function buildIslandRimPath(width: number, height: number, expanded: boolean): string {
-  const flare = 14;
-  const bottomR = expanded ? 22 : 15;
-  const leftX = flare;
-  const rightX = width - flare;
-  const bottomY = height - 1;
-  return [
-    `M ${leftX} ${flare}`,
-    `L ${leftX} ${bottomY - bottomR}`,
-    `Q ${leftX} ${bottomY} ${leftX + bottomR} ${bottomY}`,
-    `L ${rightX - bottomR} ${bottomY}`,
-    `Q ${rightX} ${bottomY} ${rightX} ${bottomY - bottomR}`,
-    `L ${rightX} ${flare}`,
-  ].join(" ");
-}
-
-const islandFillPath = computed<string>(() =>
-  buildIslandPath(notchSvgWidth.value, notchSvgHeight.value, isNotchExpanded.value),
-);
-
-const islandRimPath = computed<string>(() =>
-  buildIslandRimPath(notchSvgWidth.value, notchSvgHeight.value, isNotchExpanded.value),
-);
-
 const hoveredEdgeRing = computed<HudVitalRingItem | null>(() => {
   if (hoveredEdgeRingId.value === null) {
     return null;
@@ -919,13 +875,9 @@ const nativeFrameTarget = computed<{
   const mode = activeMode.value;
   if (mode === "notch") {
     if (!isNotchExpanded.value) {
-      return { width: 380, height: 44, mode };
+      return { width: 280, height: 38, mode };
     }
-    return {
-      width: 490,
-      height: currentAlert.value !== null ? 474 : 376,
-      mode,
-    };
+    return { width: 448, height: 520, mode };
   }
   if (selectedEdgeRing.value !== null) {
     return { width: 460, height: 440, mode };
@@ -933,7 +885,7 @@ const nativeFrameTarget = computed<{
   if (hoveredEdgeRing.value !== null) {
     return { width: 292, height: 372, mode };
   }
-  return { width: 84, height: 372, mode };
+  return { width: 76, height: 360, mode };
 });
 
 let lastEmittedFrameKey = "";
@@ -951,30 +903,40 @@ watch(
   { immediate: true },
 );
 
-function clearLeaveGraceTimer(): void {
-  if (leaveGraceTimer !== null) {
-    clearTimeout(leaveGraceTimer);
-    leaveGraceTimer = null;
+watch(isNotchExpanded, (expanded) => {
+  if (activeMode.value === "notch") {
+    emit("hover-change", expanded);
+  }
+  if (!expanded) {
+    peekedRingDetail.value = null;
+  }
+});
+
+function clearHoverCloseTimer(): void {
+  if (hoverCloseTimer !== null) {
+    clearTimeout(hoverCloseTimer);
+    hoverCloseTimer = null;
   }
 }
 
-function handleNotchMouseEnter(): void {
-  clearLeaveGraceTimer();
+function handleHoverEnter(): void {
+  clearHoverCloseTimer();
   hoveredNotch.value = true;
 }
 
-function handleNotchMouseLeave(): void {
-  clearLeaveGraceTimer();
+function handleHoverLeave(): void {
+  clearHoverCloseTimer();
   if (pinnedNotch.value || inputFocused.value) {
     return;
   }
-  leaveGraceTimer = setTimeout(() => {
+  hoverCloseTimer = setTimeout(() => {
+    hoverCloseTimer = null;
     hoveredNotch.value = false;
-  }, 180);
+  }, HOVER_CLOSE_GRACE_MS);
 }
 
 function handleNotchToggleClick(): void {
-  clearLeaveGraceTimer();
+  clearHoverCloseTimer();
   if (isNotchExpanded.value && pinnedNotch.value) {
     pinnedNotch.value = false;
     hoveredNotch.value = false;
@@ -985,6 +947,7 @@ function handleNotchToggleClick(): void {
 }
 
 function handleEscapeCollapse(): void {
+  clearHoverCloseTimer();
   pinnedNotch.value = false;
   hoveredNotch.value = false;
   selectedEdgeRingId.value = null;
@@ -1011,23 +974,23 @@ function resolveSeverityBadgeStyle(severity: HudAlertSeverity): {
   switch (severity) {
     case "critical":
       return {
-        backgroundColor: light ? "rgba(255, 59, 48, 0.14)" : "rgba(255, 69, 58, 0.20)",
-        color: light ? "#d92d20" : "#ff6961",
+        backgroundColor: light ? "rgba(255, 59, 48, 0.14)" : "rgba(255, 69, 58, 0.18)",
+        color: light ? "#d70015" : "#ff6961",
       };
     case "warning":
       return {
-        backgroundColor: light ? "rgba(192, 128, 0, 0.14)" : "rgba(255, 210, 63, 0.18)",
-        color: light ? "#9a6500" : "#ffd23f",
+        backgroundColor: light ? "rgba(192, 128, 0, 0.14)" : "rgba(255, 210, 63, 0.16)",
+        color: light ? "#946300" : "#ffd23f",
       };
     case "info":
       return {
-        backgroundColor: light ? "rgba(47, 98, 208, 0.14)" : "rgba(130, 170, 255, 0.18)",
+        backgroundColor: light ? "rgba(47, 98, 208, 0.14)" : "rgba(130, 170, 255, 0.16)",
         color: light ? "#2f62d0" : "#82aaff",
       };
     case "ok":
       return {
-        backgroundColor: light ? "rgba(31, 157, 76, 0.14)" : "rgba(61, 220, 132, 0.18)",
-        color: light ? "#1f9d4c" : "#3ddc84",
+        backgroundColor: light ? "rgba(31, 157, 76, 0.14)" : "rgba(61, 220, 132, 0.16)",
+        color: light ? "#1e7e34" : "#3ddc84",
       };
     default: {
       const _exhaustive: never = severity;
@@ -1083,6 +1046,7 @@ function stepAlert(delta: number): void {
 }
 
 function handleQuickAskFocus(): void {
+  clearHoverCloseTimer();
   inputFocused.value = true;
   emit("keyboard-focus", true);
 }
@@ -1105,14 +1069,32 @@ function handleQuickAskSubmit(contextLabel: string): void {
   }
 }
 
+function handleFooterQuickAsk(): void {
+  const question = quickAskDraft.value.trim();
+  emit("open-quick-ask", question, "来自同济悬浮 HUD 快捷提问");
+  if (question.length > 0) {
+    quickAskDraft.value = "";
+  }
+  if (inputFocused.value) {
+    inputFocused.value = false;
+    emit("keyboard-focus", false);
+  }
+}
+
 function switchSurfaceMode(nextMode: HudSurfaceMode): void {
-  clearLeaveGraceTimer();
+  clearHoverCloseTimer();
   activeMode.value = nextMode;
   pinnedNotch.value = false;
   hoveredNotch.value = false;
   selectedEdgeRingId.value = null;
   hoveredEdgeRingId.value = null;
   emit("change-mode", nextMode);
+}
+
+function togglePillShape(): void {
+  const nextShape: HudPillShape = activePillShape.value === "notch" ? "island" : "notch";
+  activePillShape.value = nextShape;
+  emit("change-pill-shape", nextShape);
 }
 
 function toggleNotchOrEdgeMode(): void {
@@ -1131,6 +1113,14 @@ function flipEdgeSide(): void {
   }
 }
 
+function handleStripRingPeek(payload: VitalRingPeekPayload): void {
+  peekedRingDetail.value = payload;
+}
+
+function handleStripRingLeave(): void {
+  peekedRingDetail.value = null;
+}
+
 function handleEdgeRingPeek(ringId: string, _payload: VitalRingPeekPayload): void {
   hoveredEdgeRingId.value = ringId;
 }
@@ -1147,7 +1137,7 @@ function handleEdgeRingSelect(ringId: string): void {
 }
 
 onUnmounted(() => {
-  clearLeaveGraceTimer();
+  clearHoverCloseTimer();
 });
 </script>
 
@@ -1155,132 +1145,114 @@ onUnmounted(() => {
   <div
     data-testid="hud-notch-island-root"
     :data-hud-mode="activeMode"
+    :data-pill-shape="activePillShape"
     :data-hud-theme="resolvedTheme"
     :data-glow-state="hasActiveVital ? 'breathing' : 'idle'"
     class="hud-island-shell font-sans select-none"
     @keydown.escape="handleEscapeCollapse"
   >
-    <!-- MODE A: Authentic Agent HUD Camera-Notch Island -->
+    <!-- MODE A: Sleek Hardware-Notch / Floating Island Pill + 420px HoverPanel -->
     <div
       v-if="activeMode === 'notch'"
       data-testid="hud-notch-surface"
-      class="hud-notch-wrapper relative mx-auto"
-      :class="isNotchExpanded ? 'hud-notch-wrapper--expanded' : 'hud-notch-wrapper--compact'"
-      :style="{ width: `${notchSvgWidth}px` }"
-      @mouseenter="handleNotchMouseEnter"
-      @mouseleave="handleNotchMouseLeave"
+      :data-pill-shape="activePillShape"
+      :data-expanded="isNotchExpanded ? 'true' : 'false'"
+      class="hud-notch-surface relative mx-auto flex flex-col items-center"
+      @mouseenter="handleHoverEnter"
+      @mouseleave="handleHoverLeave"
     >
-      <!-- Flared SVG IslandShape housing + multi-segment breathing glow rim -->
-      <svg
-        data-testid="hud-island-shape-svg"
-        class="hud-island-bg pointer-events-none absolute inset-0 h-full w-full overflow-visible"
-        :viewBox="`0 0 ${notchSvgWidth} ${notchSvgHeight}`"
-        preserveAspectRatio="none"
-        aria-hidden="true"
+      <!-- Sleek 260x32 Pure-Black Resting Pill (understated 1px rgba(255,255,255,0.12) rim) -->
+      <button
+        type="button"
+        data-testid="hud-notch-trigger"
+        :aria-expanded="isNotchExpanded"
+        aria-label="展开或收起同济校园刘海悬浮面板"
+        class="hud-resting-pill relative z-20 flex h-[32px] w-[260px] items-center justify-between gap-2 bg-[#000000] px-3 text-left text-[#f5f5f7] transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] cursor-pointer"
+        :class="
+          activePillShape === 'island'
+            ? 'mt-[3px] rounded-full border border-[rgba(255,255,255,0.12)]'
+            : 'rounded-b-[14px] rounded-t-none border-x border-b border-t-0 border-[rgba(255,255,255,0.12)]'
+        "
+        @mouseenter="handleHoverEnter"
+        @mouseleave="handleHoverLeave"
+        @click="handleNotchToggleClick"
       >
-        <defs>
-          <linearGradient :id="rimGradientId" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" :stop-color="rimStopColors[0]" />
-            <stop offset="25%" :stop-color="rimStopColors[1]" />
-            <stop offset="50%" :stop-color="rimStopColors[2]" />
-            <stop offset="75%" :stop-color="rimStopColors[3]" />
-            <stop offset="100%" :stop-color="rimStopColors[4]" />
-          </linearGradient>
-          <filter :id="rimGlowFilterId" x="-12%" y="-12%" width="124%" height="128%">
-            <feGaussianBlur stdDeviation="3.2" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-
-        <path
-          data-testid="hud-island-housing"
-          :d="islandFillPath"
-          class="hud-island-housing-path"
-        />
-
-        <!-- Soft outer glow aura when active -->
-        <path
-          v-if="hasActiveVital"
-          data-testid="hud-island-glow-aura"
-          :d="islandRimPath"
-          fill="none"
-          :stroke="`url(#${rimGradientId})`"
-          stroke-width="3.2"
-          stroke-linecap="round"
-          :filter="`url(#${rimGlowFilterId})`"
-          class="hud-island-rim-breathe"
-        />
-
-        <!-- Crisp 1.6px multi-segment rim stroke -->
-        <path
-          data-testid="hud-island-rim"
-          :d="islandRimPath"
-          fill="none"
-          :stroke="`url(#${rimGradientId})`"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          :class="hasActiveVital ? 'hud-island-rim-stroke-active' : 'hud-island-rim-stroke-idle'"
-        />
-      </svg>
-
-      <!-- Foreground Notch Content (inset inside the 14px flared wings) -->
-      <div class="relative z-10 px-[18px]">
-        <!-- Resting Compact Strip (~360x38px) -->
-        <button
-          type="button"
-          data-testid="hud-notch-trigger"
-          :aria-expanded="isNotchExpanded"
-          aria-label="展开或收起同济校园刘海悬浮面板"
-          class="flex h-[38px] w-full items-center justify-between gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] rounded-b-xl cursor-pointer"
-          @click="handleNotchToggleClick"
-        >
-          <!-- Left Wing -->
-          <span class="flex min-w-0 items-center gap-1.5">
-            <span
-              class="inline-block h-2 w-2 shrink-0 rounded-full"
-              :class="hasActiveVital ? 'hud-status-dot-pulse' : ''"
-              :style="{ backgroundColor: resolveRingLevelHex(overallLevel, resolvedTheme) }"
-            />
-            <span
-              data-testid="hud-notch-left-wing"
-              class="truncate text-[11.5px] font-semibold tracking-tight hud-ink"
-            >
-              {{ compactLeftLabel }}
-            </span>
-          </span>
-
-          <!-- Hardware Camera Notch Center Gap -->
-          <span class="h-1.5 w-6 shrink-0" aria-hidden="true" />
-
-          <!-- Right Wing -->
+        <!-- Left: subtle breathing dot + single-line teaching week / next-class text -->
+        <span class="flex min-w-0 flex-1 items-center gap-1.5">
           <span
-            data-testid="hud-notch-right-wing"
-            class="hud-tabular inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold"
-            :style="{
-              color: resolveRingLevelColor(compactRightChip.level, resolvedTheme),
-              backgroundColor:
-                resolvedTheme === 'light'
-                  ? 'rgba(0, 0, 0, 0.05)'
-                  : 'rgba(255, 255, 255, 0.08)',
-            }"
+            data-testid="hud-resting-dot"
+            class="inline-block h-[6px] w-[6px] shrink-0 rounded-full"
+            :class="hasActiveVital ? 'hud-status-dot-pulse' : ''"
+            :style="{ backgroundColor: resolveRingLevelHex(overallLevel, 'dark') }"
+          />
+          <span
+            data-testid="hud-notch-left-wing"
+            class="truncate text-[11px] font-medium leading-none tracking-tight text-[#f5f5f7]/92"
           >
-            {{ compactRightChip.text }}
+            {{ restingPillText }}
           </span>
-        </button>
+        </span>
 
-        <!-- Expanded 470px HoverPanel -->
-        <div
-          v-if="isNotchExpanded"
-          data-testid="hud-notch-panel"
-          class="hud-panel-body flex flex-col gap-2.5 pb-3.5 pt-1"
+        <!-- Right: compact mini vital arcs -->
+        <span
+          data-testid="hud-notch-right-wing"
+          class="flex shrink-0 items-center gap-[3px]"
+          aria-hidden="true"
         >
-          <!-- 1. Tongji IAM Account Header -->
+          <svg
+            v-for="ring in restingMiniRings"
+            :key="ring.id"
+            data-testid="hud-mini-vital-arc"
+            :data-ring-id="ring.id"
+            :data-level="ring.level"
+            width="13"
+            height="13"
+            viewBox="0 0 13 13"
+            class="block shrink-0"
+          >
+            <circle
+              cx="6.5"
+              cy="6.5"
+              :r="MINI_ARC_RADIUS"
+              fill="none"
+              stroke="rgba(255, 255, 255, 0.16)"
+              stroke-width="1.6"
+            />
+            <circle
+              cx="6.5"
+              cy="6.5"
+              :r="MINI_ARC_RADIUS"
+              fill="none"
+              :stroke="resolveRingLevelHex(ring.level, 'dark')"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              :stroke-dasharray="MINI_ARC_CIRCUMFERENCE.toFixed(2)"
+              :stroke-dashoffset="miniArcDashoffset(ring)"
+              :stroke-opacity="miniArcOpacity(ring)"
+              transform="rotate(-90 6.5 6.5)"
+              class="hud-mini-arc__progress"
+            />
+          </svg>
+        </span>
+      </button>
+
+      <!-- Invisible 6px hover bridge + Expanded 420px HoverPanel -->
+      <div
+        v-if="isNotchExpanded"
+        data-testid="hud-hover-bridge"
+        class="pt-[6px]"
+        @mouseenter="handleHoverEnter"
+        @mouseleave="handleHoverLeave"
+      >
+        <section
+          data-testid="hud-notch-panel"
+          aria-label="同济校园悬浮详情面板"
+          class="hud-hover-panel flex w-[420px] max-h-[462px] flex-col gap-2.5 rounded-[16px] px-3.5 py-3"
+        >
+          <!-- 1. Compact Identity & Mode Header -->
           <div
             data-testid="hud-iam-header"
-            class="flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 hud-card"
+            class="flex items-center justify-between gap-2"
           >
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5">
@@ -1294,18 +1266,18 @@ onUnmounted(() => {
                 />
                 <span
                   data-testid="hud-iam-title"
-                  class="truncate text-[12px] font-semibold hud-ink"
+                  class="truncate text-[12.5px] font-semibold leading-tight hud-ink"
                 >
                   {{ iamHeaderTitle }}
                 </span>
               </div>
-              <div class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+              <div class="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                 <span
                   v-for="site in iamSiteBadges"
                   :key="site.key"
                   :data-testid="`hud-site-dot-${site.key}`"
                   :title="`${site.label}: ${site.statusText}`"
-                  class="inline-flex items-center gap-1 text-[10px] hud-dim"
+                  class="inline-flex items-center gap-1 text-[10px] leading-tight hud-dim"
                 >
                   <span
                     class="inline-block h-1.5 w-1.5 rounded-full"
@@ -1318,179 +1290,249 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <button
-              type="button"
-              data-testid="hud-header-auth-btn"
-              class="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer"
-              :class="
-                props.snapshot.appAuthenticated
-                  ? 'hud-pill-ok'
-                  : 'hud-pill-neutral'
-              "
-              @click="emit('open-auth')"
-            >
-              统一认证
-            </button>
+            <div class="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                data-testid="hud-pill-shape-switch"
+                :title="activePillShape === 'notch' ? '切换为悬浮灵动岛圆角' : '切换为贴顶刘海形态'"
+                class="hud-compact-btn inline-flex h-[24px] items-center rounded-[6px] px-2 text-[10.5px] font-medium cursor-pointer"
+                @click="togglePillShape"
+              >
+                {{ activePillShape === "notch" ? "灵动岛" : "刘海" }}
+              </button>
+              <button
+                type="button"
+                data-testid="hud-mode-switch"
+                title="切换至侧边圆环停靠模式"
+                class="hud-compact-btn inline-flex h-[24px] items-center gap-1 rounded-[6px] px-2 text-[10.5px] font-medium cursor-pointer"
+                @click="toggleNotchOrEdgeMode"
+              >
+                <PanelLeft class="h-3 w-3" />
+                <span>侧边环</span>
+              </button>
+              <button
+                type="button"
+                data-testid="hud-header-auth-btn"
+                class="inline-flex h-[24px] items-center rounded-[6px] px-2 text-[10.5px] font-semibold transition-colors cursor-pointer"
+                :class="
+                  props.snapshot.appAuthenticated
+                    ? 'hud-pill-ok'
+                    : 'hud-pill-neutral'
+                "
+                @click="emit('open-auth')"
+              >
+                认证
+              </button>
+            </div>
           </div>
 
-          <!-- 2. 5 Campus Progress & Countdown Rows -->
+          <!-- 2. 5 Vital Rings Strip Across Top -->
           <div
-            data-testid="hud-campus-rows"
-            class="flex flex-col gap-1.5 rounded-xl px-2.5 py-2 hud-card"
+            data-testid="hud-vital-rings-strip"
+            class="hud-settings-card px-1.5 py-2"
           >
-            <button
-              v-for="ring in props.snapshot.vitalRings"
-              :key="ring.id"
-              type="button"
-              data-testid="hud-campus-row"
-              :data-ring-id="ring.id"
-              :data-level="ring.level"
-              class="hud-row-btn flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1 text-left transition-colors cursor-pointer"
-              @click="emit('open-route', resolveRingRoute(ring.id))"
-            >
-              <!-- Icon + dot + shortLabel -->
-              <span class="flex w-[64px] shrink-0 items-center gap-1.5">
-                <span
-                  class="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
-                  :style="{
-                    backgroundColor: resolveRingLevelHex(ring.level, resolvedTheme),
-                  }"
-                />
-                <Calendar
-                  v-if="ring.id === 'jw_schedule'"
-                  class="h-3.5 w-3.5 shrink-0 hud-dim"
-                />
-                <BookOpen
-                  v-else-if="ring.id === 'canvas_homework'"
-                  class="h-3.5 w-3.5 shrink-0 hud-dim"
-                />
-                <Library
-                  v-else-if="ring.id === 'library_space'"
-                  class="h-3.5 w-3.5 shrink-0 hud-dim"
-                />
-                <CreditCard
-                  v-else-if="ring.id === 'campus_card'"
-                  class="h-3.5 w-3.5 shrink-0 hud-dim"
-                />
-                <Bus v-else class="h-3.5 w-3.5 shrink-0 hud-dim" />
-                <span class="truncate text-[11px] font-medium hud-ink">
-                  {{ ring.shortLabel }}
-                </span>
-              </span>
+            <div class="grid grid-cols-5 items-start gap-0.5">
+              <HudVitalRing
+                v-for="ring in props.snapshot.vitalRings"
+                :key="ring.id"
+                :label="ring.label"
+                :short-label="ring.shortLabel"
+                :figure="ring.figure"
+                :percent="ring.percent"
+                :level="ring.level"
+                :detail="ring.detail"
+                size="sm"
+                :theme="resolvedTheme"
+                @peek="handleStripRingPeek"
+                @leave="handleStripRingLeave"
+                @select="emit('open-route', resolveRingRoute(ring.id))"
+              >
+                <template #icon>
+                  <Calendar
+                    v-if="ring.id === 'jw_schedule'"
+                    class="h-3.5 w-3.5"
+                    :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
+                  />
+                  <BookOpen
+                    v-else-if="ring.id === 'canvas_homework'"
+                    class="h-3.5 w-3.5"
+                    :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
+                  />
+                  <Library
+                    v-else-if="ring.id === 'library_space'"
+                    class="h-3.5 w-3.5"
+                    :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
+                  />
+                  <CreditCard
+                    v-else-if="ring.id === 'campus_card'"
+                    class="h-3.5 w-3.5"
+                    :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
+                  />
+                  <Bus
+                    v-else
+                    class="h-3.5 w-3.5"
+                    :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
+                  />
+                </template>
+              </HudVitalRing>
+            </div>
 
-              <!-- 4px Progress Bar + Detail -->
-              <span class="min-w-0 flex-1">
-                <span class="block h-1 w-full overflow-hidden rounded-full hud-track">
+            <div
+              v-if="peekedRingDetail !== null"
+              data-testid="hud-ring-strip-caption"
+              class="mt-1.5 flex items-center justify-between gap-2 border-t border-[var(--island-hairline)] px-2 pt-1.5 text-[10.5px]"
+            >
+              <span class="truncate font-medium hud-ink">{{ peekedRingDetail.label }}</span>
+              <span class="truncate hud-dim">
+                {{ peekedRingDetail.detail || peekedRingDetail.figure }}
+              </span>
+            </div>
+          </div>
+
+          <!-- 3. Middle Scrollable Inset-Hairline Alert & Schedule Rows -->
+          <div
+            class="hud-bare-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto"
+          >
+            <!-- Active Alert .hud-settings-card -->
+            <div
+              v-if="currentAlert !== null"
+              data-testid="hud-alert-card"
+              :data-alert-kind="currentAlert.kind"
+              class="hud-settings-card shrink-0"
+            >
+              <div class="hud-settings-row flex-col items-stretch gap-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex min-w-0 items-center gap-1.5">
+                    <span
+                      data-testid="hud-alert-badge"
+                      class="inline-flex shrink-0 items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[10px] font-semibold leading-none"
+                      :style="resolveSeverityBadgeStyle(currentAlert.severity)"
+                    >
+                      <AlertTriangle class="h-2.5 w-2.5" />
+                      <span>{{ currentAlert.badge }}</span>
+                    </span>
+                    <span class="truncate text-[12px] font-semibold leading-tight hud-ink">
+                      {{ currentAlert.title }}
+                    </span>
+                  </div>
+
+                  <div
+                    v-if="orderedAlerts.length > 1"
+                    class="flex shrink-0 items-center gap-0.5 text-[10px] hud-dim"
+                  >
+                    <button
+                      type="button"
+                      aria-label="上一条提醒"
+                      class="rounded p-0.5 hover:bg-white/10 cursor-pointer"
+                      @click="stepAlert(-1)"
+                    >
+                      <ChevronLeft class="h-3 w-3" />
+                    </button>
+                    <span class="hud-tabular">
+                      {{ activeAlertIndex + 1 }}/{{ orderedAlerts.length }}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="下一条提醒"
+                      class="rounded p-0.5 hover:bg-white/10 cursor-pointer"
+                      @click="stepAlert(1)"
+                    >
+                      <ChevronRight class="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+
+                <p class="line-clamp-2 text-[11px] leading-[15px] hud-dim">
+                  {{ currentAlert.summary }}
+                </p>
+
+                <div
+                  v-if="currentAlert.commandPreview.length > 0"
+                  data-testid="hud-alert-command"
+                  class="flex items-center gap-1.5 rounded-[6px] px-2 py-1 font-mono text-[10.5px] hud-cmd-box"
+                >
+                  <Terminal class="h-3 w-3 shrink-0 hud-dim" />
+                  <code class="truncate">{{ currentAlert.commandPreview }}</code>
+                </div>
+              </div>
+
+              <div class="hud-settings-row flex items-center justify-between gap-2 py-2">
+                <button
+                  type="button"
+                  data-testid="hud-alert-secondary"
+                  class="inline-flex h-[24px] items-center gap-1 rounded-[6px] px-2.5 text-[11px] font-medium transition-colors hud-btn-secondary cursor-pointer"
+                  @click="handleAlertSecondary(currentAlert)"
+                >
+                  <ExternalLink class="h-3 w-3" />
+                  <span>{{ currentAlert.secondaryActionLabel || "查看官方源" }}</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="hud-alert-primary"
+                  class="inline-flex h-[24px] items-center gap-1 rounded-[6px] bg-[#3ddc84] px-3 text-[11px] font-semibold text-[#090a0b] transition-opacity hover:opacity-90 cursor-pointer"
+                  @click="handleAlertPrimary(currentAlert)"
+                >
+                  <span>{{ currentAlert.primaryActionLabel }}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Schedule & Campus Vitals Inset-Hairline .hud-settings-card -->
+            <div
+              data-testid="hud-campus-rows"
+              class="hud-settings-card shrink-0"
+            >
+              <button
+                v-for="ring in props.snapshot.vitalRings"
+                :key="ring.id"
+                type="button"
+                data-testid="hud-campus-row"
+                :data-ring-id="ring.id"
+                :data-level="ring.level"
+                class="hud-settings-row hud-row-btn w-full text-left transition-colors cursor-pointer"
+                @click="emit('open-route', resolveRingRoute(ring.id))"
+              >
+                <span class="flex min-w-0 flex-1 items-center gap-2">
                   <span
-                    class="block h-full rounded-full transition-all duration-300"
+                    class="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
                     :style="{
-                      width: resolveRingBarWidth(ring),
                       backgroundColor: resolveRingLevelHex(ring.level, resolvedTheme),
                     }"
                   />
+                  <span class="shrink-0 text-[12px] font-medium leading-tight hud-ink">
+                    {{ ring.shortLabel }}
+                  </span>
+                  <span class="min-w-0 flex-1 truncate text-[11px] leading-tight hud-dim">
+                    {{ ring.detail || ring.label }}
+                  </span>
                 </span>
-                <span class="mt-0.5 block truncate text-[10px] leading-tight hud-dim">
-                  {{ ring.detail || ring.label }}
+
+                <span class="flex shrink-0 items-center gap-2">
+                  <span class="block h-[3px] w-[42px] overflow-hidden rounded-full hud-track">
+                    <span
+                      class="block h-full rounded-full transition-all duration-300"
+                      :style="{
+                        width: resolveRingBarWidth(ring),
+                        backgroundColor: resolveRingLevelHex(ring.level, resolvedTheme),
+                      }"
+                    />
+                  </span>
+                  <span
+                    class="hud-tabular w-[52px] text-right text-[11.5px] font-semibold leading-none"
+                    :style="{ color: resolveRingLevelTextColor(ring.level, resolvedTheme) }"
+                  >
+                    {{ ring.figure }}
+                  </span>
                 </span>
-              </span>
-
-              <!-- Right-aligned tabular figure -->
-              <span
-                class="hud-tabular w-[58px] shrink-0 text-right text-[11.5px] font-semibold"
-                :style="{ color: resolveRingLevelColor(ring.level, resolvedTheme) }"
-              >
-                {{ ring.figure }}
-              </span>
-            </button>
-          </div>
-
-          <!-- 3. Inline Alert / Action Card (PermissionColor #3ddc84 primary CTA) -->
-          <div
-            v-if="currentAlert !== null"
-            data-testid="hud-alert-card"
-            :data-alert-kind="currentAlert.kind"
-            class="flex flex-col gap-1.5 rounded-xl px-2.5 py-2 hud-alert-card"
-          >
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex min-w-0 items-center gap-1.5">
-                <span
-                  data-testid="hud-alert-badge"
-                  class="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
-                  :style="resolveSeverityBadgeStyle(currentAlert.severity)"
-                >
-                  <AlertTriangle class="h-2.5 w-2.5" />
-                  <span>{{ currentAlert.badge }}</span>
-                </span>
-                <span class="truncate text-[11.5px] font-semibold hud-ink">
-                  {{ currentAlert.title }}
-                </span>
-              </div>
-
-              <div
-                v-if="orderedAlerts.length > 1"
-                class="flex shrink-0 items-center gap-0.5 text-[10px] hud-dim"
-              >
-                <button
-                  type="button"
-                  aria-label="上一条提醒"
-                  class="rounded p-0.5 hover:bg-white/10 cursor-pointer"
-                  @click="stepAlert(-1)"
-                >
-                  <ChevronLeft class="h-3 w-3" />
-                </button>
-                <span class="hud-tabular">
-                  {{ activeAlertIndex + 1 }}/{{ orderedAlerts.length }}
-                </span>
-                <button
-                  type="button"
-                  aria-label="下一条提醒"
-                  class="rounded p-0.5 hover:bg-white/10 cursor-pointer"
-                  @click="stepAlert(1)"
-                >
-                  <ChevronRight class="h-3 w-3" />
-                </button>
-              </div>
-            </div>
-
-            <p class="line-clamp-2 text-[10.5px] leading-snug hud-dim">
-              {{ currentAlert.summary }}
-            </p>
-
-            <div
-              v-if="currentAlert.commandPreview.length > 0"
-              data-testid="hud-alert-command"
-              class="flex items-center gap-1.5 rounded-lg px-2 py-1 font-mono text-[10.5px] hud-cmd-box"
-            >
-              <Terminal class="h-3 w-3 shrink-0 hud-dim" />
-              <code class="truncate">{{ currentAlert.commandPreview }}</code>
-            </div>
-
-            <div class="mt-0.5 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                data-testid="hud-alert-secondary"
-                class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors hud-btn-secondary cursor-pointer"
-                @click="handleAlertSecondary(currentAlert)"
-              >
-                <ExternalLink class="h-3 w-3" />
-                <span>{{ currentAlert.secondaryActionLabel || "查看官方源" }}</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="hud-alert-primary"
-                class="inline-flex items-center gap-1 rounded-lg bg-[#3ddc84] px-3 py-1 text-[11px] font-semibold text-[#090a0b] shadow-xs transition-opacity hover:opacity-92 cursor-pointer"
-                @click="handleAlertPrimary(currentAlert)"
-              >
-                <span>{{ currentAlert.primaryActionLabel }}</span>
               </button>
             </div>
           </div>
 
-          <!-- 4. Inline Mini Quick-Ask Bar -->
+          <!-- 4. Inline Mini Quick-Ask Input -->
           <form
             data-testid="hud-quick-ask-form"
-            class="flex items-center gap-1.5 rounded-xl px-2 py-1.5 hud-input-bar"
+            class="flex h-[32px] shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 hud-input-bar"
             @submit.prevent="handleQuickAskSubmit('来自同济悬浮 HUD 快捷提问')"
           >
             <input
@@ -1508,60 +1550,58 @@ onUnmounted(() => {
               data-testid="hud-quick-ask-submit"
               aria-label="发送快捷提问"
               :disabled="quickAskDraft.trim().length === 0"
-              class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#0a84ff] text-white transition-opacity disabled:opacity-40 cursor-pointer disabled:cursor-default"
+              class="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[#0a84ff] text-white transition-opacity disabled:opacity-40 cursor-pointer disabled:cursor-default"
             >
               <Send class="h-3 w-3" />
             </button>
           </form>
 
-          <!-- 5. Panel Footer -->
+          <!-- 5. Compact Bottom Action Bar -->
           <div
             data-testid="hud-panel-footer"
-            class="flex items-center justify-between gap-1.5 pt-0.5"
+            class="grid shrink-0 grid-cols-4 gap-1.5 border-t border-[var(--island-hairline)] pt-2"
           >
             <button
               type="button"
-              data-testid="hud-mode-switch"
-              class="hud-footer-pill inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[10.5px] font-medium cursor-pointer"
-              @click="toggleNotchOrEdgeMode"
+              data-testid="hud-footer-workbench"
+              class="hud-action-btn inline-flex h-[28px] items-center justify-center gap-1 rounded-[7px] px-2 text-[11px] font-medium whitespace-nowrap cursor-pointer"
+              @click="emit('open-route', '/workbench')"
             >
-              <PanelLeft class="h-3 w-3" />
-              <span>切换刘海 / 侧边环</span>
+              <Compass class="h-3.5 w-3.5 shrink-0" />
+              <span>打开工作台</span>
             </button>
 
-            <div class="flex items-center gap-1">
-              <button
-                type="button"
-                data-testid="hud-footer-stats"
-                class="hud-footer-pill inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[10.5px] font-medium cursor-pointer"
-                @click="emit('open-route', '/stats')"
-              >
-                <BarChart3 class="h-3 w-3" />
-                <span>校园统计</span>
-              </button>
+            <button
+              type="button"
+              data-testid="hud-footer-quick-ask"
+              class="hud-action-btn inline-flex h-[28px] items-center justify-center gap-1 rounded-[7px] px-2 text-[11px] font-medium whitespace-nowrap cursor-pointer"
+              @click="handleFooterQuickAsk"
+            >
+              <MessageSquare class="h-3.5 w-3.5 shrink-0" />
+              <span>快速提问</span>
+            </button>
 
-              <button
-                type="button"
-                data-testid="hud-footer-workbench"
-                class="hud-footer-pill inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[10.5px] font-medium cursor-pointer"
-                @click="emit('open-route', '/workbench')"
-              >
-                <Compass class="h-3 w-3" />
-                <span>打开工作台</span>
-              </button>
+            <button
+              type="button"
+              data-testid="hud-footer-auth"
+              class="hud-action-btn inline-flex h-[28px] items-center justify-center gap-1 rounded-[7px] px-2 text-[11px] font-medium whitespace-nowrap cursor-pointer"
+              @click="emit('open-auth')"
+            >
+              <ShieldCheck class="h-3.5 w-3.5 shrink-0" />
+              <span>同济认证</span>
+            </button>
 
-              <button
-                type="button"
-                data-testid="hud-footer-auth"
-                class="hud-footer-pill inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[10.5px] font-medium cursor-pointer"
-                @click="emit('open-auth')"
-              >
-                <ShieldCheck class="h-3 w-3" />
-                <span>统一认证</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              data-testid="hud-footer-stats"
+              class="hud-action-btn inline-flex h-[28px] items-center justify-center gap-1 rounded-[7px] px-2 text-[11px] font-medium whitespace-nowrap cursor-pointer"
+              @click="emit('open-route', '/stats')"
+            >
+              <BarChart3 class="h-3.5 w-3.5 shrink-0" />
+              <span>统计</span>
+            </button>
           </div>
-        </div>
+        </section>
       </div>
     </div>
 
@@ -1576,7 +1616,7 @@ onUnmounted(() => {
       <!-- Floating Translucent Vertical Ring Pill (3px off screen edge) -->
       <div
         data-testid="hud-edge-pill"
-        class="hud-edge-pill flex flex-col items-center gap-1 rounded-[26px] px-1.5 py-2"
+        class="hud-edge-pill flex flex-col items-center gap-1 rounded-[24px] px-1.5 py-2"
       >
         <div
           v-for="ring in props.snapshot.vitalRings"
@@ -1596,7 +1636,35 @@ onUnmounted(() => {
             @peek="(payload) => handleEdgeRingPeek(ring.id, payload)"
             @leave="handleEdgeRingLeave(ring.id)"
             @select="handleEdgeRingSelect(ring.id)"
-          />
+          >
+            <template #icon>
+              <Calendar
+                v-if="ring.id === 'jw_schedule'"
+                class="h-3.5 w-3.5"
+                :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
+              />
+              <BookOpen
+                v-else-if="ring.id === 'canvas_homework'"
+                class="h-3.5 w-3.5"
+                :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
+              />
+              <Library
+                v-else-if="ring.id === 'library_space'"
+                class="h-3.5 w-3.5"
+                :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
+              />
+              <CreditCard
+                v-else-if="ring.id === 'campus_card'"
+                class="h-3.5 w-3.5"
+                :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
+              />
+              <Bus
+                v-else
+                class="h-3.5 w-3.5"
+                :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
+              />
+            </template>
+          </HudVitalRing>
 
           <!-- Hover 1-Line Peek Bubble beside the hovered ring -->
           <div
@@ -1613,7 +1681,7 @@ onUnmounted(() => {
             <span class="font-semibold hud-ink">{{ ring.label }}</span>
             <span
               class="hud-tabular font-semibold"
-              :style="{ color: resolveRingLevelColor(ring.level, resolvedTheme) }"
+              :style="{ color: resolveRingLevelTextColor(ring.level, resolvedTheme) }"
             >
               {{ ring.figure }}
             </span>
@@ -1656,7 +1724,7 @@ onUnmounted(() => {
         class="hud-edge-detail flex w-[348px] flex-col gap-2.5 rounded-[22px] p-3.5"
       >
         <div class="flex items-start justify-between gap-2">
-          <div class="flex items-center gap-2.5 min-w-0">
+          <div class="flex min-w-0 items-center gap-2.5">
             <HudVitalRing
               :label="selectedEdgeRing.label"
               :short-label="selectedEdgeRing.shortLabel"
@@ -1698,26 +1766,28 @@ onUnmounted(() => {
         <!-- Inline Alert inside Detached Card (if present) -->
         <div
           v-if="currentAlert !== null"
-          class="flex flex-col gap-1.5 rounded-xl px-2.5 py-2 hud-alert-card"
+          class="hud-settings-card"
         >
-          <div class="flex items-center gap-1.5">
-            <span
-              class="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
-              :style="resolveSeverityBadgeStyle(currentAlert.severity)"
-            >
-              {{ currentAlert.badge }}
-            </span>
-            <span class="truncate text-[11px] font-semibold hud-ink">
-              {{ currentAlert.title }}
-            </span>
+          <div class="hud-settings-row flex-col items-stretch gap-1">
+            <div class="flex items-center gap-1.5">
+              <span
+                class="inline-flex shrink-0 items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[10px] font-semibold"
+                :style="resolveSeverityBadgeStyle(currentAlert.severity)"
+              >
+                {{ currentAlert.badge }}
+              </span>
+              <span class="truncate text-[11px] font-semibold hud-ink">
+                {{ currentAlert.title }}
+              </span>
+            </div>
+            <p class="line-clamp-2 text-[10.5px] hud-dim">
+              {{ currentAlert.summary }}
+            </p>
           </div>
-          <p class="line-clamp-2 text-[10.5px] hud-dim">
-            {{ currentAlert.summary }}
-          </p>
-          <div class="flex items-center justify-between gap-2 pt-0.5">
+          <div class="hud-settings-row flex items-center justify-between gap-2 py-1.5">
             <button
               type="button"
-              class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium hud-btn-secondary cursor-pointer"
+              class="inline-flex h-[24px] items-center gap-1 rounded-[6px] px-2 text-[10.5px] font-medium hud-btn-secondary cursor-pointer"
               @click="handleAlertSecondary(currentAlert)"
             >
               <ExternalLink class="h-3 w-3" />
@@ -1725,7 +1795,7 @@ onUnmounted(() => {
             </button>
             <button
               type="button"
-              class="inline-flex items-center gap-1 rounded-lg bg-[#3ddc84] px-2.5 py-1 text-[10.5px] font-semibold text-[#090a0b] cursor-pointer"
+              class="inline-flex h-[24px] items-center gap-1 rounded-[6px] bg-[#3ddc84] px-2.5 text-[10.5px] font-semibold text-[#090a0b] cursor-pointer"
               @click="handleAlertPrimary(currentAlert)"
             >
               <span>{{ currentAlert.primaryActionLabel }}</span>
@@ -1736,13 +1806,13 @@ onUnmounted(() => {
         <!-- Matching Campus Pulse Items -->
         <div
           v-if="matchingEdgePulseItems.length > 0"
-          class="flex flex-col gap-1 rounded-xl px-2.5 py-2 hud-card"
+          class="hud-settings-card"
         >
           <button
             v-for="item in matchingEdgePulseItems"
             :key="item.id"
             type="button"
-            class="hud-row-btn flex items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-left cursor-pointer"
+            class="hud-settings-row hud-row-btn w-full justify-between text-left cursor-pointer"
             @click="emit('open-quick-ask', item.askPrompt, `来自侧边环 · ${selectedEdgeRing.label}`)"
           >
             <span class="min-w-0">
@@ -1756,7 +1826,7 @@ onUnmounted(() => {
             <span
               v-if="item.statusBadge"
               class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-              :style="{ color: resolveRingLevelColor(item.level, resolvedTheme) }"
+              :style="{ color: resolveRingLevelTextColor(item.level, resolvedTheme) }"
             >
               {{ item.statusBadge }}
             </span>
@@ -1765,7 +1835,7 @@ onUnmounted(() => {
 
         <!-- Inline Quick Ask inside Detached Card -->
         <form
-          class="flex items-center gap-1.5 rounded-xl px-2 py-1.5 hud-input-bar"
+          class="flex h-[30px] items-center gap-1.5 rounded-[10px] px-2.5 hud-input-bar"
           @submit.prevent="
             handleQuickAskSubmit(`来自侧边环 · ${selectedEdgeRing.label}`)
           "
@@ -1783,17 +1853,17 @@ onUnmounted(() => {
             type="submit"
             aria-label="发送快捷提问"
             :disabled="quickAskDraft.trim().length === 0"
-            class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#0a84ff] text-white disabled:opacity-40 cursor-pointer"
+            class="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[#0a84ff] text-white disabled:opacity-40 cursor-pointer"
           >
             <Send class="h-3 w-3" />
           </button>
         </form>
 
         <!-- Detached Card Footer -->
-        <div class="flex items-center justify-between gap-1.5">
+        <div class="flex items-center justify-between gap-1.5 border-t border-[var(--island-hairline)] pt-2">
           <button
             type="button"
-            class="hud-footer-pill inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10.5px] font-medium cursor-pointer"
+            class="hud-compact-btn inline-flex h-[24px] items-center gap-1 rounded-[6px] px-2 text-[10.5px] font-medium cursor-pointer"
             @click="switchSurfaceMode('notch')"
           >
             <LayoutGrid class="h-3 w-3" />
@@ -1802,24 +1872,24 @@ onUnmounted(() => {
           <div class="flex items-center gap-1">
             <button
               type="button"
-              class="hud-footer-pill inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10.5px] font-medium cursor-pointer"
+              class="hud-compact-btn inline-flex h-[24px] items-center rounded-[6px] px-2 text-[10.5px] font-medium cursor-pointer"
               @click="emit('open-route', '/stats')"
             >
-              <span>校园统计</span>
+              <span>统计</span>
             </button>
             <button
               type="button"
-              class="hud-footer-pill inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10.5px] font-medium cursor-pointer"
+              class="hud-compact-btn inline-flex h-[24px] items-center rounded-[6px] px-2 text-[10.5px] font-medium cursor-pointer"
               @click="emit('open-route', '/workbench')"
             >
               <span>打开工作台</span>
             </button>
             <button
               type="button"
-              class="hud-footer-pill inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10.5px] font-medium cursor-pointer"
+              class="hud-compact-btn inline-flex h-[24px] items-center rounded-[6px] px-2 text-[10.5px] font-medium cursor-pointer"
               @click="emit('open-auth')"
             >
-              <span>统一认证</span>
+              <span>同济认证</span>
             </button>
           </div>
         </div>
@@ -1830,67 +1900,98 @@ onUnmounted(() => {
 
 <style scoped>
 .hud-island-shell {
-  --island-housing: #000000;
-  --island-panel: var(--hud-sidebar, #1f1f1f);
-  --island-card: var(--hud-card, rgba(255, 255, 255, 0.05));
-  --island-card-hover: var(--hud-card-hover, rgba(255, 255, 255, 0.1));
-  --island-hairline: var(--hud-border, rgba(255, 255, 255, 0.14));
-  --island-input: var(--hud-input, #161618);
+  --island-panel-bg: rgba(22, 22, 24, 0.96);
+  --island-card: rgba(255, 255, 255, 0.05);
+  --island-card-hover: rgba(255, 255, 255, 0.09);
+  --island-hairline: rgba(255, 255, 255, 0.1);
+  --island-border: rgba(255, 255, 255, 0.12);
+  --island-input: rgba(255, 255, 255, 0.06);
   --island-ink: var(--hud-ink, #f5f5f7);
   --island-dim: var(--hud-dim, #98989d);
   --island-muted: var(--hud-muted, #6e6e73);
-  --island-dock-bg: rgba(18, 18, 20, 0.86);
+  --island-dock-bg: rgba(22, 22, 24, 0.94);
   --island-cmd-bg: rgba(0, 0, 0, 0.42);
   --island-track: rgba(255, 255, 255, 0.14);
+  --island-panel-shadow: 0 24px 56px rgba(0, 0, 0, 0.55);
 }
 
 .hud-island-shell[data-hud-theme="light"] {
-  --island-housing: #f5f5f7;
-  --island-panel: #ffffff;
-  --island-card: rgba(0, 0, 0, 0.04);
-  --island-card-hover: rgba(0, 0, 0, 0.08);
-  --island-hairline: rgba(0, 0, 0, 0.12);
+  --island-panel-bg: rgba(248, 248, 250, 0.96);
+  --island-card: rgba(255, 255, 255, 0.85);
+  --island-card-hover: rgba(0, 0, 0, 0.05);
+  --island-hairline: rgba(0, 0, 0, 0.09);
+  --island-border: rgba(0, 0, 0, 0.1);
   --island-input: #ffffff;
   --island-ink: #1d1d1f;
   --island-dim: #6e6e73;
   --island-muted: #8e8e93;
-  --island-dock-bg: rgba(250, 250, 252, 0.9);
-  --island-cmd-bg: rgba(0, 0, 0, 0.06);
+  --island-dock-bg: rgba(248, 248, 250, 0.94);
+  --island-cmd-bg: rgba(0, 0, 0, 0.05);
   --island-track: rgba(0, 0, 0, 0.1);
+  --island-panel-shadow: 0 24px 56px rgba(16, 24, 40, 0.18);
 }
 
-.hud-notch-wrapper {
-  transition:
-    width 0.4s cubic-bezier(0.2, 0.8, 0.2, 1),
-    height 0.4s cubic-bezier(0.2, 0.8, 0.2, 1),
-    transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+.hud-resting-pill {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
 }
 
-.hud-island-housing-path {
-  fill: var(--island-housing);
-  transition: fill 0.3s ease;
+.hud-resting-pill:hover {
+  border-color: rgba(255, 255, 255, 0.2);
 }
 
-.hud-island-rim-stroke-idle {
-  opacity: 0.42;
-  transition: opacity 0.3s ease;
+.hud-hover-panel {
+  background: var(--island-panel-bg);
+  border: 1px solid var(--island-border);
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: var(--island-panel-shadow);
+  animation: hud-panel-reveal 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.hud-island-rim-stroke-active {
-  opacity: 0.92;
-  transition: opacity 0.3s ease;
+.hud-settings-card {
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--island-card);
+  border: 1px solid var(--island-hairline);
 }
 
-.hud-island-rim-breathe {
-  animation: hud-island-glow-breathe 2.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+.hud-settings-card > * {
+  position: relative;
+}
+
+.hud-settings-card > * + *::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 1px;
+  background: var(--island-hairline);
+  pointer-events: none;
+}
+
+.hud-settings-row {
+  padding: 7px 12px;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-bare-scroll {
+  scrollbar-width: none;
+}
+
+.hud-bare-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.hud-mini-arc__progress {
+  transition: stroke-dashoffset 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .hud-status-dot-pulse {
-  animation: hud-island-dot-pulse 2.4s ease-in-out infinite;
-}
-
-.hud-panel-body {
-  animation: hud-panel-reveal 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: hud-island-dot-pulse 2.6s ease-in-out infinite;
 }
 
 .hud-ink {
@@ -1907,16 +2008,7 @@ onUnmounted(() => {
 
 .hud-tabular {
   font-variant-numeric: tabular-nums;
-}
-
-.hud-card {
-  background: var(--island-card);
-  border: 1px solid var(--island-hairline);
-}
-
-.hud-alert-card {
-  background: var(--island-panel);
-  border: 1px solid var(--island-hairline);
+  font-feature-settings: "tnum" 1;
 }
 
 .hud-cmd-box {
@@ -1936,7 +2028,7 @@ onUnmounted(() => {
 .hud-input-bar {
   background: var(--island-input);
   border: 1px solid var(--island-hairline);
-  transition: border-color 0.25s ease;
+  transition: border-color 0.2s ease;
 }
 
 .hud-input-bar:focus-within {
@@ -1944,25 +2036,39 @@ onUnmounted(() => {
 }
 
 .hud-pill-ok {
-  background: rgba(61, 220, 132, 0.18);
+  background: rgba(61, 220, 132, 0.16);
   color: #3ddc84;
-  border: 1px solid rgba(61, 220, 132, 0.35);
+  border: 1px solid rgba(61, 220, 132, 0.32);
 }
 
 .hud-island-shell[data-hud-theme="light"] .hud-pill-ok {
   background: rgba(31, 157, 76, 0.14);
-  color: #1f9d4c;
-  border-color: rgba(31, 157, 76, 0.32);
+  color: #1e7e34;
+  border-color: rgba(31, 157, 76, 0.3);
 }
 
 .hud-pill-neutral {
-  background: var(--island-card-hover);
+  background: var(--island-card);
   color: var(--island-ink);
   border: 1px solid var(--island-hairline);
 }
 
 .hud-pill-neutral:hover {
   border-color: #0a84ff;
+}
+
+.hud-compact-btn {
+  background: var(--island-card);
+  color: var(--island-dim);
+  border: 1px solid var(--island-hairline);
+  transition:
+    color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.hud-compact-btn:hover {
+  background: var(--island-card-hover);
+  color: var(--island-ink);
 }
 
 .hud-btn-secondary {
@@ -1975,45 +2081,46 @@ onUnmounted(() => {
   background: var(--island-card-hover);
 }
 
-.hud-footer-pill {
+.hud-action-btn {
   background: var(--island-card);
   color: var(--island-dim);
   border: 1px solid var(--island-hairline);
   transition:
-    color 0.2s ease,
-    background-color 0.2s ease;
+    color 0.16s ease,
+    background-color 0.16s ease,
+    border-color 0.16s ease;
 }
 
-.hud-footer-pill:hover {
+.hud-action-btn:hover {
   background: var(--island-card-hover);
   color: var(--island-ink);
 }
 
 .hud-edge-pill {
   background: var(--island-dock-bg);
-  border: 1px solid var(--island-hairline);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
-  transition: all 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  border: 1px solid var(--island-border);
+  backdrop-filter: blur(20px) saturate(1.3);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+  transition: all 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .hud-edge-peek {
   background: var(--island-dock-bg);
-  border: 1px solid var(--island-hairline);
+  border: 1px solid var(--island-border);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
-  animation: hud-panel-reveal 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+  animation: hud-panel-reveal 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .hud-edge-detail {
-  background: var(--island-panel);
-  border: 1px solid var(--island-hairline);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42);
-  animation: hud-panel-reveal 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  background: var(--island-panel-bg);
+  border: 1px solid var(--island-border);
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: var(--island-panel-shadow);
+  animation: hud-panel-reveal 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .hud-hairline-top {
@@ -2023,8 +2130,8 @@ onUnmounted(() => {
 .hud-icon-btn {
   color: var(--island-dim);
   transition:
-    color 0.2s ease,
-    background-color 0.2s ease;
+    color 0.16s ease,
+    background-color 0.16s ease;
 }
 
 .hud-icon-btn:hover {
@@ -2032,25 +2139,15 @@ onUnmounted(() => {
   background: var(--island-card-hover);
 }
 
-@keyframes hud-island-glow-breathe {
-  0%,
-  100% {
-    opacity: 0.35;
-  }
-  50% {
-    opacity: 0.92;
-  }
-}
-
 @keyframes hud-island-dot-pulse {
   0%,
   100% {
-    opacity: 0.65;
+    opacity: 0.58;
     transform: scale(0.92);
   }
   50% {
     opacity: 1;
-    transform: scale(1.1);
+    transform: scale(1.08);
   }
 }
 
@@ -2062,6 +2159,15 @@ onUnmounted(() => {
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-status-dot-pulse,
+  .hud-hover-panel,
+  .hud-edge-peek,
+  .hud-edge-detail {
+    animation: none;
   }
 }
 </style>

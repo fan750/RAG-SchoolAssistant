@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import QuartzCore
 import WebKit
 
 // MARK: - Constants & Shared Types
@@ -68,15 +69,20 @@ enum HudSurfaceMode: String, CaseIterable {
 // MARK: - NotchGeometry
 
 struct NotchGeometry {
-    static let notchCompactSize = NSSize(width: 380, height: 44)
-    static let notchMinSize = NSSize(width: 220, height: 34)
-    static let notchMaxSize = NSSize(width: 490, height: 480)
+    static let notchCompactSize = NSSize(width: 280, height: 38)
+    static let notchExpandedSize = NSSize(width: 448, height: 520)
+    static let notchMinSize = NSSize(width: 220, height: 32)
+    static let notchMaxSize = NSSize(width: 448, height: 520)
 
     static let edgeCompactSize = NSSize(width: 76, height: 360)
     static let edgeMinSize = NSSize(width: 64, height: 180)
     static let edgeMaxSize = NSSize(width: 460, height: 440)
 
     static let edgeLift: CGFloat = 3.0
+
+    static func notchSize(expanded: Bool) -> NSSize {
+        expanded ? notchExpandedSize : notchCompactSize
+    }
 
     static func defaultSize(for mode: HudSurfaceMode) -> NSSize {
         switch mode {
@@ -156,7 +162,7 @@ struct NotchGeometry {
         requestedSize: NSSize,
         on screen: NSScreen?
     ) -> NSRect {
-        if let targetScreen = screen ?? NSScreen.main ?? NSScreen.screens.first {
+        if let targetScreen = screen ?? NSScreen.screens.first ?? NSScreen.main {
             return frame(
                 for: mode,
                 requestedSize: requestedSize,
@@ -187,10 +193,25 @@ struct NotchGeometry {
             visibleFrame: mbpVisible,
             topSafeInset: 38
         )
-        guard notchCompact.width == 380,
-            notchCompact.height == 44,
+        guard notchCompact.width == 280,
+            notchCompact.height == 38,
             notchCompact.midX == mbpScreen.midX,
             notchCompact.maxY == mbpScreen.maxY
+        else {
+            return false
+        }
+
+        let notchExpanded = frame(
+            for: .notch,
+            requestedSize: notchSize(expanded: true),
+            screenFrame: mbpScreen,
+            visibleFrame: mbpVisible,
+            topSafeInset: 38
+        )
+        guard notchExpanded.width == 448,
+            notchExpanded.height == 520,
+            notchExpanded.midX == mbpScreen.midX,
+            notchExpanded.maxY == mbpScreen.maxY
         else {
             return false
         }
@@ -202,8 +223,8 @@ struct NotchGeometry {
             visibleFrame: mbpVisible,
             topSafeInset: 38
         )
-        guard notchClamped.width == 490,
-            notchClamped.height == 480,
+        guard notchClamped.width == 448,
+            notchClamped.height == 520,
             notchClamped.midX == mbpScreen.midX,
             notchClamped.maxY == mbpScreen.maxY
         else {
@@ -212,12 +233,12 @@ struct NotchGeometry {
 
         let notchFloor = frame(
             for: .notch,
-            requestedSize: NSSize(width: 380, height: 34),
+            requestedSize: NSSize(width: 280, height: 32),
             screenFrame: mbpScreen,
             visibleFrame: mbpVisible,
             topSafeInset: 38
         )
-        guard notchFloor.width == 380,
+        guard notchFloor.width == 280,
             notchFloor.height == 38,
             notchFloor.midX == mbpScreen.midX,
             notchFloor.maxY == mbpScreen.maxY
@@ -342,9 +363,25 @@ final class TongjiOverlayPanel: NSPanel {
         let targetFrame = NotchGeometry.frame(
             for: mode,
             requestedSize: size,
-            on: NSScreen.main
+            on: NSScreen.screens.first ?? NSScreen.main
         )
-        setFrame(targetFrame, display: true, animate: animated)
+        guard !frame.equalTo(targetFrame) else {
+            return
+        }
+        if animated {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.22
+                context.timingFunction = CAMediaTimingFunction(
+                    controlPoints: 0.2,
+                    0.8,
+                    0.2,
+                    1.0
+                )
+                self.animator().setFrame(targetFrame, display: true)
+            }
+        } else {
+            setFrame(targetFrame, display: true, animate: false)
+        }
     }
 
     func setKeyboardFocus(enabled: Bool) {
@@ -696,6 +733,7 @@ final class LocalEngineManager: @unchecked Sendable {
 
 protocol HudBridgeDelegate: AnyObject {
     func handleResize(width: CGFloat, height: CGFloat, mode: HudSurfaceMode?)
+    func handleHudHoverChanged(expanded: Bool)
     func handleSetKeyboardFocus(enabled: Bool)
     func handleOpenRoute(path: String)
     func handleOpenExternal(urlString: String)
@@ -735,6 +773,11 @@ final class HudScriptBridge: NSObject, WKScriptMessageHandler {
                     height: CGFloat(height),
                     mode: mode
                 )
+            }
+
+        case "hudHoverChanged":
+            if let expanded = payload["expanded"] as? Bool {
+                delegate?.handleHudHoverChanged(expanded: expanded)
             }
 
         case "setKeyboardFocus":
@@ -785,6 +828,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     private let engine = LocalEngineManager()
     private var hudMode: HudSurfaceMode = .notch
     private var hudSize: NSSize = NotchGeometry.notchCompactSize
+    private var isHudExpanded = false
     private var isHudVisible = true
     private var engineReady = false
     private var workbenchLoaded = false
@@ -911,7 +955,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         let initialFrame = NotchGeometry.frame(
             for: hudMode,
             requestedSize: hudSize,
-            on: NSScreen.main
+            on: NSScreen.screens.first ?? NSScreen.main
         )
         let panel = TongjiOverlayPanel(contentRect: initialFrame)
 
@@ -1193,7 +1237,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         else {
             return
         }
-        let script = "window.dispatchEvent(new CustomEvent('tongji-hud:quick-ask', { detail: \(jsonLiteral) }));"
+        let script = "window.dispatchEvent(new CustomEvent('tongji-hud:open-quick-ask', { detail: \(jsonLiteral) }));"
         workbenchWebView?.evaluateJavaScript(script, completionHandler: nil)
     }
 
@@ -1215,8 +1259,21 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
             hudMode = mode
             hudModeMenuItem?.toolTip = "当前形态：\(mode.displayLabel)"
         }
+        if hudMode == .notch {
+            isHudExpanded = width > NotchGeometry.notchCompactSize.width
+                || height > NotchGeometry.notchCompactSize.height
+        }
         hudSize = NSSize(width: width, height: height)
         overlayPanel?.applyLayout(mode: hudMode, size: hudSize, animated: true)
+    }
+
+    func handleHudHoverChanged(expanded: Bool) {
+        isHudExpanded = expanded
+        guard hudMode == .notch else {
+            return
+        }
+        hudSize = NotchGeometry.notchSize(expanded: expanded)
+        overlayPanel?.applyLayout(mode: .notch, size: hudSize, animated: true)
     }
 
     func handleSetKeyboardFocus(enabled: Bool) {
@@ -1262,6 +1319,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     func handleSetMode(mode: HudSurfaceMode) {
         hudMode = mode
+        isHudExpanded = false
         hudSize = NotchGeometry.defaultSize(for: mode)
         hudModeMenuItem?.toolTip = "当前形态：\(mode.displayLabel)"
         overlayPanel?.applyLayout(mode: hudMode, size: hudSize, animated: true)
