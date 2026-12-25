@@ -24,12 +24,25 @@ def build_engine(database_url: str) -> Engine:
     )
 
     if database_url.startswith("sqlite"):
+        use_wal = ":memory:" not in database_url and "mode=memory" not in database_url
 
         @event.listens_for(engine, "connect")
-        def _enable_sqlite_fks(dbapi_connection: Any, _connection_record: Any) -> None:
+        def _configure_sqlite_connection(
+            dbapi_connection: Any,
+            _connection_record: Any,
+        ) -> None:
             cursor = dbapi_connection.cursor()
-            cursor.execute("PRAGMA foreign_keys=ON")
-            cursor.close()
+            try:
+                cursor.execute("PRAGMA foreign_keys=ON")
+                cursor.execute("PRAGMA busy_timeout=5000")
+                if use_wal:
+                    cursor.execute("PRAGMA journal_mode=WAL")
+                cursor.execute("PRAGMA synchronous=NORMAL")
+                cursor.execute("PRAGMA temp_store=MEMORY")
+                cursor.execute("PRAGMA cache_size=-64000")
+                cursor.execute("PRAGMA mmap_size=268435456")
+            finally:
+                cursor.close()
 
     return engine
 

@@ -18,6 +18,7 @@ from app.modules.knowledge.ingest.service import (
     extract_public_structured_fields,
 )
 from app.modules.knowledge.publish.chunker import ChunkBuilder, IndexingError
+from app.modules.knowledge.publish.ram_index import invalidate_ram_hybrid_index
 from app.modules.knowledge.publish.schemas import (
     ChunkPreviewItem,
     EntryVersionDetail,
@@ -299,6 +300,7 @@ def review_version(
         )
         # Per #74 §7.1: rejecting v2 MUST NOT restore old location A (pending_fields stays intact).
         db.commit()
+        invalidate_ram_hybrid_index(db.get_bind())
         return _build_version_detail(db, entry, version)
 
     # Approve path: verify UC-24 low-confidence poster fields are confirmed before indexing
@@ -371,6 +373,7 @@ def review_version(
                 )
             )
             db.commit()
+            invalidate_ram_hybrid_index(db.get_bind())
             return _build_version_detail(db, entry, version)
 
         # Stage complete chunks only for this unpublished version
@@ -424,6 +427,7 @@ def review_version(
     entry.publish_status = "published"
     entry.pending_fields = []
     db.commit()
+    invalidate_ram_hybrid_index(db.get_bind())
 
     return _build_version_detail(db, entry, version)
 
@@ -460,6 +464,7 @@ def retry_version_index(
     except IndexingError:
         version.index_status = "failed"
         db.commit()
+        invalidate_ram_hybrid_index(db.get_bind())
         return _build_version_detail(db, entry, version)
 
     db.execute(delete(DocumentChunk).where(DocumentChunk.version_id == version.id))
@@ -478,6 +483,7 @@ def retry_version_index(
     version.review_status = "pending"
     version.index_status = "indexed"
     db.commit()
+    invalidate_ram_hybrid_index(db.get_bind())
     return _build_version_detail(db, entry, version)
 
 
@@ -504,4 +510,5 @@ def withdraw_entry(
         )
     )
     db.commit()
+    invalidate_ram_hybrid_index(db.get_bind())
     return WithdrawEntryResponse(entry_id=entry.id, publish_status="withdrawn")
