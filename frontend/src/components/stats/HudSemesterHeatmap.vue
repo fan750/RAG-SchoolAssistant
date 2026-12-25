@@ -85,15 +85,26 @@ const WEEKS: readonly number[] = [
   1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
 ] as const;
 
-const SVG_AXIS_WEEKS: readonly number[] = [1, 3, 5, 7, 9, 11, 13, 15, 18] as const;
+const SVG_AXIS_WEEKS: readonly number[] = [1, 4, 7, 10, 13, 16, 18] as const;
 
 const CELL_SIZE = 13;
 const CELL_GAP = 3;
 const CELL_STEP = CELL_SIZE + CELL_GAP;
 const MATRIX_LEFT = 32;
 const MATRIX_TOP = 18;
-const SVG_WIDTH = MATRIX_LEFT + WEEKS.length * CELL_STEP - CELL_GAP + 4;
+const SVG_WIDTH = MATRIX_LEFT + WEEKS.length * CELL_STEP - CELL_GAP + 18;
 const SVG_HEIGHT = MATRIX_TOP + 7 * CELL_STEP - CELL_GAP + 2;
+
+const DEFAULT_BACKEND_SUMMARY_RE =
+  /^第\s*\d+\s*周\s*周[一二三四五六日天]（\d{4}-\d{2}-\d{2}）\s*·\s*\d+\s*门课\s*·\s*\d+\s*项截止\s*·\s*\d+\s*项活动\/公告$/u;
+
+function formatReadoutSummary(cell: HudHeatmapCell): string {
+  const raw = cell.summary.trim();
+  if (raw.length === 0 || DEFAULT_BACKEND_SUMMARY_RE.test(raw)) {
+    return cell.count > 0 ? `当日共 ${cell.count} 项记录` : "当日暂无安排";
+  }
+  return raw;
+}
 
 const minLevel = ref<HudHeatmapLevel>(0);
 const selectedDate = ref<string | null>(null);
@@ -569,7 +580,7 @@ function handleLegendLevelClick(level: HudHeatmapLevel): void {
               data-testid="heatmap-readout-summary"
               class="text-[var(--hud-dim)] truncate max-w-md"
             >
-              {{ activeCell.summary }}
+              {{ formatReadoutSummary(activeCell) }}
             </span>
           </div>
 

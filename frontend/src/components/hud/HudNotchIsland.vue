@@ -732,19 +732,25 @@ const restingPillText = computed<string>(() => {
   const scheduleRing = props.snapshot.vitalRings.find((r) => r.id === "jw_schedule");
 
   if (sw.week !== null && Number.isFinite(sw.week)) {
+    const weekToken = `第${sw.week}周`;
     if (scheduleRing !== undefined && scheduleRing.level !== "idle") {
       const cleanedDetail = scheduleRing.detail
         .replace(/^下一节\s*/u, "")
         .replace(/\s*·\s*/gu, " ")
         .trim();
-      if (cleanedDetail.length > 0 && cleanedDetail.length <= 16) {
-        return `第${sw.week}周 · ${cleanedDetail}`;
+      if (
+        cleanedDetail.length > 0 &&
+        cleanedDetail.length <= 16 &&
+        !cleanedDetail.includes(weekToken)
+      ) {
+        return `${weekToken} · ${cleanedDetail}`;
       }
-      if (scheduleRing.figure.trim().length > 0) {
-        return `第${sw.week}周 · ${scheduleRing.figure}`;
+      const figure = scheduleRing.figure.trim();
+      if (figure.length > 0 && !figure.includes(weekToken)) {
+        return `${weekToken} · ${figure}`;
       }
     }
-    return `第${sw.week}周 · 同济 HUD`;
+    return `${weekToken} · 同济 HUD`;
   }
 
   const trimmed = sw.label.trim();

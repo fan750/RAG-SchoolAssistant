@@ -2040,8 +2040,14 @@ _EVAL_CLEAN_BOOKMARKS: dict[tuple[int, int], _EvalCleanBookmark] = {}
 _EVAL_QUERY_FEATURE_CACHE: dict[str, _CachedQueryFeatures] = {}
 _EVAL_QUERY_EMBEDDING_CACHE: dict[tuple[str, str, int], list[float] | None] = {}
 _EVAL_CASE_META_CACHE: dict[tuple[str, int, int], dict[str, dict[str, Any]]] = {}
+_EVAL_RUN_SUMMARY_CACHE: dict[
+    uuid.UUID,
+    tuple[dict[str, Any], dict[str, float], dict[str, tuple[bool, Any, Any]]],
+] = {}
+_EVAL_STAMP_BY_BIND: dict[int, tuple[tuple[Any, ...], tuple[int, int, int, str]]] = {}
 _EVAL_ENGINE_WRITE_GEN: dict[int, int] = {}
 _EVAL_WATCHED_ENGINE_IDS: set[int] = set()
+_MAX_EVAL_RUN_SUMMARY_CACHE = 256
 
 
 def clear_eval_caches() -> None:
@@ -2054,6 +2060,82 @@ def clear_eval_caches() -> None:
         _EVAL_QUERY_FEATURE_CACHE.clear()
         _EVAL_QUERY_EMBEDDING_CACHE.clear()
         _EVAL_CASE_META_CACHE.clear()
+        _EVAL_RUN_SUMMARY_CACHE.clear()
+        _EVAL_STAMP_BY_BIND.clear()
+
+
+def _query_eval_kb_and_cases_stamp(db: Session, dataset_version: str) -> tuple[Any, ...] | None:
+    """Return a cheap (<0.08ms) SQLite content stamp over KB tables and eval_cases."""
+    conn = db.connection()
+    if conn.dialect.name != "sqlite":
+        return None
+    row = conn.exec_driver_sql(
+        """
+        SELECT
+            (SELECT count(*) FROM knowledge_entries),
+            coalesce(
+                (
+                    SELECT group_concat(
+                        id || ':' || publish_status || ':' || coalesce(current_version_id, '')
+                        || ':' || coalesce(pending_fields, '') || ':' || coalesce(valid_until, ''),
+                        '|'
+                    )
+                    FROM (
+                        SELECT id, publish_status, current_version_id, pending_fields, valid_until
+                        FROM knowledge_entries
+                        ORDER BY id
+                    )
+                ),
+                ''
+            ),
+            (
+                SELECT count(*) FROM entry_versions
+                WHERE review_status = 'approved' AND index_status = 'indexed'
+            ),
+            coalesce(
+                (
+                    SELECT group_concat(
+                        id || ':' || title || ':' || coalesce(structured_fields, ''),
+                        '|'
+                    )
+                    FROM (
+                        SELECT id, title, structured_fields
+                        FROM entry_versions
+                        ORDER BY id
+                    )
+                ),
+                ''
+            ),
+            (SELECT count(*) FROM document_chunks),
+            coalesce(
+                (
+                    SELECT group_concat(id || ':' || chunk_text, '|')
+                    FROM (SELECT id, chunk_text FROM document_chunks ORDER BY id)
+                ),
+                ''
+            ),
+            (SELECT count(*) FROM eval_cases WHERE dataset_version = ?),
+            coalesce(
+                (
+                    SELECT group_concat(
+                        case_key || ':' || question || ':' || coalesce(expected_facts, '')
+                        || ':' || coalesce(expected_unconfirmed, '') || ':' || expect_refusal,
+                        '|'
+                    )
+                    FROM (
+                        SELECT case_key, question, expected_facts, expected_unconfirmed,
+                               expect_refusal
+                        FROM eval_cases
+                        WHERE dataset_version = ?
+                        ORDER BY case_key
+                    )
+                ),
+                ''
+            )
+        """,
+        (dataset_version, dataset_version),
+    ).first()
+    return tuple(row) if row is not None else None
 
 
 def _evict_eval_engine_state(bind_id: int) -> None:
@@ -2072,6 +2154,7 @@ def _evict_eval_engine_state(bind_id: int) -> None:
         stale_bookmarks = [bm_k for bm_k in _EVAL_CLEAN_BOOKMARKS if bm_k[0] == bind_id]
         for bm_k in stale_bookmarks:
             _EVAL_CLEAN_BOOKMARKS.pop(bm_k, None)
+        _EVAL_STAMP_BY_BIND.pop(bind_id, None)
 
 
 def _resolve_engine(db: Session) -> Engine:
@@ -2974,6 +3057,7 @@ def execute_eval_run(
     bookmark_hit = False
     prior_cached_datasets: set[str] = set()
 
+    current_eval_stamp: tuple[Any, ...] | None = None
     if allow_cache and sqlite_state is not None:
         conn_id, dv, write_gen, tc, _ = sqlite_state
         with _EVAL_CACHE_LOCK:
@@ -2994,6 +3078,29 @@ def execute_eval_run(
                     prior_cached_datasets = set(bm.cached_datasets)
                     if dataset_version in bm.cached_datasets:
                         compiled_cases = _EVAL_CASES_CACHE.get((bind_id, dataset_version))
+
+        if corpus is None or compiled_cases is None:
+            current_eval_stamp = _query_eval_kb_and_cases_stamp(db, dataset_version)
+            if current_eval_stamp is not None:
+                with _EVAL_CACHE_LOCK:
+                    stamp_entry = _EVAL_STAMP_BY_BIND.get(bind_id)
+                    if stamp_entry is not None and stamp_entry[0] == current_eval_stamp:
+                        stamped_key = stamp_entry[1]
+                        cached_corpus = _EVAL_CORPUS_CACHE.get(stamped_key)
+                        cached_cases = _EVAL_CASES_CACHE.get((bind_id, dataset_version))
+                        if (
+                            cached_corpus is not None
+                            and cached_cases is not None
+                            and (
+                                cached_corpus.next_expiry_at is None
+                                or now < cached_corpus.next_expiry_at
+                            )
+                        ):
+                            corpus_key = stamped_key
+                            corpus = cached_corpus
+                            compiled_cases = cached_cases
+                            bookmark_hit = True
+                            prior_cached_datasets = {dataset_version}
 
     if compiled_cases is None:
         raw_cases = db.scalars(
@@ -3262,7 +3369,7 @@ def execute_eval_run(
                         cached_datasets=next_datasets,
                     )
 
-    return {
+    summary_dict = {
         "run_id": str(eval_run_id),
         "dataset_version": dataset_version,
         "retrieval_mode": retrieval_mode,
@@ -3275,6 +3382,50 @@ def execute_eval_run(
         "p95_latency_ms": p95_latency_ms,
         "executed_at": executed_at.isoformat(),
     }
+
+    # Precompute immutable per-difficulty pass rates and lightweight per-case
+    # status tuples in memory so compare_eval_runs and /hud/statistics avoid
+    # ORM-reloading 150 newly inserted EvalRunResult rows.
+    diff_buckets: dict[str, list[bool]] = {}
+    case_outcomes: dict[str, tuple[bool, Any, Any]] = {}
+    for row_data in result_rows:
+        detail = row_data["detail_json"]
+        passed_flag = bool(row_data["passed"])
+        case_key_str = str(detail.get("case_key") or row_data["eval_case_id"])
+        case_outcomes[case_key_str] = (
+            passed_flag,
+            detail.get("scene"),
+            detail.get("difficulty"),
+        )
+        diff_label = str(detail.get("difficulty") or "basic")
+        if detail.get("has_evidence_expectation") is False:
+            diff_buckets.setdefault(diff_label, []).append(
+                bool(detail.get("refusal_ok", passed_flag))
+            )
+        else:
+            diff_buckets.setdefault(diff_label, []).append(bool(detail.get("hit", passed_flag)))
+    difficulty_rates = {
+        diff_label: round(sum(1 for ok in flags if ok) / len(flags), 4)
+        for diff_label, flags in sorted(diff_buckets.items())
+        if flags
+    }
+
+    with _EVAL_CACHE_LOCK:
+        if len(_EVAL_RUN_SUMMARY_CACHE) >= _MAX_EVAL_RUN_SUMMARY_CACHE:
+            _EVAL_RUN_SUMMARY_CACHE.clear()
+        _EVAL_RUN_SUMMARY_CACHE[eval_run_id] = (
+            dict(summary_dict),
+            difficulty_rates,
+            case_outcomes,
+        )
+        if allow_cache and current_eval_stamp is not None:
+            _EVAL_STAMP_BY_BIND[bind_id] = (current_eval_stamp, corpus_key)
+        elif allow_cache and sqlite_state is not None:
+            fresh_stamp = _query_eval_kb_and_cases_stamp(db, dataset_version)
+            if fresh_stamp is not None:
+                _EVAL_STAMP_BY_BIND[bind_id] = (fresh_stamp, corpus_key)
+
+    return summary_dict
 
 
 def _summarize_persisted_eval_run(
@@ -3313,6 +3464,36 @@ def _summarize_persisted_eval_run(
     return summary, results
 
 
+def _summarize_persisted_eval_run_fast(
+    db: Session,
+    run: EvalRun,
+) -> tuple[dict[str, Any], dict[str, float], dict[str, tuple[bool, Any, Any]]]:
+    """Return cached immutable (summary, difficulty_pass_rates, case_outcomes)."""
+    with _EVAL_CACHE_LOCK:
+        cached = _EVAL_RUN_SUMMARY_CACHE.get(run.id)
+    if cached is not None:
+        return dict(cached[0]), dict(cached[1]), dict(cached[2])
+    summary, results = _summarize_persisted_eval_run(db, run)
+    diff_rates = _difficulty_pass_rates(results)
+    case_outcomes = {
+        str((r.detail_json or {}).get("case_key") or r.eval_case_id): (
+            bool(r.passed),
+            (r.detail_json or {}).get("scene"),
+            (r.detail_json or {}).get("difficulty"),
+        )
+        for r in results
+    }
+    with _EVAL_CACHE_LOCK:
+        if len(_EVAL_RUN_SUMMARY_CACHE) >= _MAX_EVAL_RUN_SUMMARY_CACHE:
+            _EVAL_RUN_SUMMARY_CACHE.clear()
+        _EVAL_RUN_SUMMARY_CACHE[run.id] = (
+            dict(summary),
+            dict(diff_rates),
+            dict(case_outcomes),
+        )
+    return summary, diff_rates, case_outcomes
+
+
 def list_eval_runs(
     db: Session,
     dataset_version: str | None = None,
@@ -3322,7 +3503,7 @@ def list_eval_runs(
     if dataset_version:
         stmt = stmt.where(EvalRun.dataset_version == dataset_version)
     runs = db.scalars(stmt).all()
-    return [_summarize_persisted_eval_run(db, run)[0] for run in runs]
+    return [_summarize_persisted_eval_run_fast(db, run)[0] for run in runs]
 
 
 def _difficulty_pass_rates(results: list[EvalRunResult]) -> dict[str, float]:
@@ -3412,14 +3593,16 @@ def compare_eval_runs(
         "vector": None,
         "hybrid": None,
     }
-    results_by_mode: dict[str, list[EvalRunResult]] = {}
+    diff_tables: dict[str, dict[str, float]] = {}
+    per_mode_case: dict[str, dict[str, tuple[bool, Any, Any]]] = {}
 
     for run in all_runs:
-        summary, results = _summarize_persisted_eval_run(db, run)
+        summary, diff_rates, case_outcomes = _summarize_persisted_eval_run_fast(db, run)
         mode_key = str(summary["retrieval_mode"])
         if mode_key in latest_by_mode and latest_by_mode[mode_key] is None:
             latest_by_mode[mode_key] = summary
-            results_by_mode[mode_key] = results
+            diff_tables[mode_key] = diff_rates
+            per_mode_case[mode_key] = case_outcomes
         if all(latest_by_mode[m] is not None for m in ("keyword", "vector", "hybrid")):
             break
 
@@ -3442,7 +3625,6 @@ def compare_eval_runs(
         round(hyb["refusal_accuracy"] - vec["refusal_accuracy"], 4) if (hyb and vec) else 0.0
     )
 
-    diff_tables = {m: _difficulty_pass_rates(rows) for m, rows in results_by_mode.items()}
     all_diffs = sorted({d for table in diff_tables.values() for d in table})
     by_difficulty: dict[str, dict[str, float | None]] = {
         diff: {
@@ -3454,32 +3636,23 @@ def compare_eval_runs(
     }
 
     # Build per-case diffs where keyword, vector, and hybrid disagree
-    per_mode_case: dict[str, dict[str, EvalRunResult]] = {
-        m: {str((r.detail_json or {}).get("case_key") or r.eval_case_id): r for r in rows}
-        for m, rows in results_by_mode.items()
-    }
     all_case_keys = sorted({ck for mapping in per_mode_case.values() for ck in mapping})
     case_diffs: list[dict[str, Any]] = []
     for ck in all_case_keys:
         kw_r = per_mode_case.get("keyword", {}).get(ck)
         vec_r = per_mode_case.get("vector", {}).get(ck)
         hyb_r = per_mode_case.get("hybrid", {}).get(ck)
-        outcomes = {r.passed for r in (kw_r, vec_r, hyb_r) if r is not None}
+        outcomes = {r[0] for r in (kw_r, vec_r, hyb_r) if r is not None}
         if len(outcomes) > 1:
-            sample_detail = (
-                (hyb_r.detail_json if hyb_r else None)
-                or (kw_r.detail_json if kw_r else None)
-                or (vec_r.detail_json if vec_r else None)
-                or {}
-            )
+            sample = hyb_r or kw_r or vec_r
             case_diffs.append(
                 {
                     "case_key": ck,
-                    "scene": sample_detail.get("scene"),
-                    "difficulty": sample_detail.get("difficulty"),
-                    "keyword_passed": kw_r.passed if kw_r else None,
-                    "vector_passed": vec_r.passed if vec_r else None,
-                    "hybrid_passed": hyb_r.passed if hyb_r else None,
+                    "scene": sample[1] if sample is not None else None,
+                    "difficulty": sample[2] if sample is not None else None,
+                    "keyword_passed": kw_r[0] if kw_r is not None else None,
+                    "vector_passed": vec_r[0] if vec_r is not None else None,
+                    "hybrid_passed": hyb_r[0] if hyb_r is not None else None,
                 }
             )
 

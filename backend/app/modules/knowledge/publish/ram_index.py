@@ -584,6 +584,7 @@ class _EmbeddingMatrixGroup:
 class IndexSnapshot:
     local_epoch: int
     sqlite_data_version: int | None
+    kb_sql_stamp: tuple[Any, ...] | None
     entries: tuple[IndexedPublishedEntry, ...]
     entries_by_id: dict[uuid.UUID, IndexedPublishedEntry]
     entry_postings: dict[str, tuple[int, ...]]
@@ -648,11 +649,69 @@ def _collect_forbidden_values_from_rows(
     return tuple(forbidden), tuple(confirmed_other)
 
 
+def _query_kb_sql_stamp(conn: Connection) -> tuple[Any, ...] | None:
+    """Return a cheap (<0.08ms) SQLite content stamp scoped strictly to KB tables."""
+    if conn.dialect.name != "sqlite":
+        return None
+    row = conn.exec_driver_sql(
+        """
+        SELECT
+            (SELECT count(*) FROM knowledge_entries),
+            coalesce(
+                (
+                    SELECT group_concat(
+                        id || ':' || publish_status || ':' || coalesce(current_version_id, '')
+                        || ':' || coalesce(pending_fields, '') || ':' || coalesce(valid_until, '')
+                        || ':' || visibility || ':' || scene,
+                        '|'
+                    )
+                    FROM (
+                        SELECT id, publish_status, current_version_id, pending_fields,
+                               valid_until, visibility, scene
+                        FROM knowledge_entries
+                        ORDER BY id
+                    )
+                ),
+                ''
+            ),
+            (
+                SELECT count(*) FROM entry_versions
+                WHERE review_status = 'approved' AND index_status = 'indexed'
+            ),
+            (SELECT count(*) FROM entry_versions WHERE review_status = 'pending'),
+            coalesce(
+                (
+                    SELECT group_concat(
+                        id || ':' || title || ':' || coalesce(structured_fields, ''),
+                        '|'
+                    )
+                    FROM (
+                        SELECT id, title, structured_fields
+                        FROM entry_versions
+                        ORDER BY id
+                    )
+                ),
+                ''
+            ),
+            (SELECT count(*) FROM document_chunks),
+            coalesce(
+                (
+                    SELECT group_concat(id || ':' || chunk_text, '|')
+                    FROM (SELECT id, chunk_text FROM document_chunks ORDER BY id)
+                ),
+                ''
+            )
+        """
+    ).first()
+    return tuple(row) if row is not None else None
+
+
 def _build_snapshot(
     db: Session,
     *,
     local_epoch: int,
     sqlite_data_version: int | None,
+    kb_sql_stamp: tuple[Any, ...] | None = None,
     bypass: bool,
 ) -> IndexSnapshot:
     deleted_set = set(db.deleted) if bypass else set()
@@ -977,6 +1036,7 @@ def _build_snapshot(
     return IndexSnapshot(
         local_epoch=local_epoch,
         sqlite_data_version=sqlite_data_version,
+        kb_sql_stamp=kb_sql_stamp,
         entries=tuple(entries_list),
         entries_by_id=entries_by_id,
         entry_postings={tok: tuple(idxs) for tok, idxs in entry_postings_mut.items()},
@@ -1051,6 +1111,7 @@ class RAMHybridIndex:
                 db,
                 local_epoch=-1,
                 sqlite_data_version=None,
+                kb_sql_stamp=None,
                 bypass=True,
             )
 
@@ -1058,19 +1119,24 @@ class RAMHybridIndex:
         slot = self._get_slot(engine)
 
         sqlite_dv: int | None = None
+        current_kb_stamp: tuple[Any, ...] | None = None
         if engine.dialect.name == "sqlite":
             conn = db.connection()
             raw_dv = conn.exec_driver_sql("PRAGMA data_version").scalar()
             sqlite_dv = int(raw_dv) if raw_dv is not None else None
             if sqlite_dv is not None:
                 prev_dv = conn.info.get(_CONN_DATA_VERSION_KEY)
-                if prev_dv is None:
+                if prev_dv is None or prev_dv != sqlite_dv:
                     conn.info[_CONN_DATA_VERSION_KEY] = sqlite_dv
-                    if slot.snapshot is not None:
-                        _bump_local_mutation_epoch()
-                elif prev_dv != sqlite_dv:
-                    conn.info[_CONN_DATA_VERSION_KEY] = sqlite_dv
-                    _bump_local_mutation_epoch()
+                    with slot.lock:
+                        cached_for_stamp = slot.snapshot
+                    if cached_for_stamp is not None:
+                        current_kb_stamp = _query_kb_sql_stamp(conn)
+                        if (
+                            cached_for_stamp.kb_sql_stamp is None
+                            or current_kb_stamp != cached_for_stamp.kb_sql_stamp
+                        ):
+                            _bump_local_mutation_epoch()
 
         epoch_before = _get_local_mutation_epoch()
         with slot.lock:
@@ -1078,10 +1144,14 @@ class RAMHybridIndex:
             if cached is not None and cached.local_epoch == epoch_before:
                 return cached
 
+        if engine.dialect.name == "sqlite" and current_kb_stamp is None:
+            current_kb_stamp = _query_kb_sql_stamp(db.connection())
+
         fresh = _build_snapshot(
             db,
             local_epoch=epoch_before,
             sqlite_data_version=sqlite_dv,
+            kb_sql_stamp=current_kb_stamp,
             bypass=False,
         )
         epoch_after = _get_local_mutation_epoch()

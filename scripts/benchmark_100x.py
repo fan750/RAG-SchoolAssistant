@@ -90,7 +90,7 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
     http_error_308 = http_error_301
 
 
-@dataclass(slots=True)
+@dataclass
 class HttpJsonResponse:
     status: int
     elapsed_ms: float
@@ -99,7 +99,7 @@ class HttpJsonResponse:
     payload: Any
 
 
-@dataclass(slots=True)
+@dataclass
 class SseTurnResult:
     status: int
     content_type: str
@@ -110,7 +110,7 @@ class SseTurnResult:
     error_payload: dict[str, Any] | None
 
 
-@dataclass(slots=True)
+@dataclass
 class RunCheckOutcome:
     ok: bool
     elapsed_ms: float
@@ -118,7 +118,7 @@ class RunCheckOutcome:
     error: str | None = None
 
 
-@dataclass(slots=True)
+@dataclass
 class BenchmarkMetric:
     id: str
     label: str

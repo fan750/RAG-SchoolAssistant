@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   ArrowLeft,
@@ -1091,6 +1091,8 @@ async function sendQuestion(explicitQuestion?: string): Promise<void> {
     ...messagesByConversation.value,
     [convId]: [...prevList, initialMsg],
   };
+  showAllAlerts.value = false;
+  scrollToLatestTurn();
 
   const streamController = new AbortController();
   activeStreamController.value = streamController;
@@ -1122,6 +1124,7 @@ async function sendQuestion(explicitQuestion?: string): Promise<void> {
                 ...prev,
                 streamText: prev.streamText + event.delta,
               }));
+              scrollToLatestTurn();
               break;
             case "turn.completed":
               if (activeStreamController.value === streamController) {
@@ -1132,6 +1135,7 @@ async function sendQuestion(explicitQuestion?: string): Promise<void> {
                 streaming: false,
                 answer: event.answer,
               }));
+              scrollToLatestTurn();
               break;
             case "turn.error":
               if (activeStreamController.value === streamController) {
@@ -1179,6 +1183,30 @@ async function sendQuestion(explicitQuestion?: string): Promise<void> {
       activeStreamController.value = null;
     }
   }
+}
+
+const showAllAlerts = ref(false);
+const streamScrollContainer = ref<HTMLElement | null>(null);
+
+const visibleActiveAlerts = computed<readonly HudActiveAlertItem[]>(() => {
+  const alerts = snapshot.value.activeAlerts;
+  if (alerts.length === 0) return [];
+  if (showAllAlerts.value) return alerts;
+  if (currentMessages.value.length > 0) return [];
+  return alerts.slice(0, 2);
+});
+
+const hiddenAlertCount = computed<number>(() =>
+  Math.max(0, snapshot.value.activeAlerts.length - visibleActiveAlerts.value.length),
+);
+
+function scrollToLatestTurn(): void {
+  void nextTick(() => {
+    const el = streamScrollContainer.value;
+    if (el !== null) {
+      el.scrollTop = el.scrollHeight;
+    }
+  });
 }
 
 async function handleFeedback(answerId: AnswerId, helpful: boolean): Promise<void> {
@@ -1435,12 +1463,44 @@ onUnmounted(() => {
 
       <!-- MODE A: Clean Borderless Assistant Stream -->
       <template v-if="activePanel === 'assistant'">
-        <div class="hud-bare-scroll flex-1 overflow-y-auto px-6 py-5">
+        <div ref="streamScrollContainer" class="hud-bare-scroll flex-1 overflow-y-auto px-6 py-5">
           <div class="mx-auto w-full max-w-[760px] space-y-5">
-            <!-- Genuine Actionable HUD Alerts (Tongji IAM / BR-09 Pending Change) -->
+            <!-- Genuine Actionable HUD Alerts (Compact disclosure when chatting or >1 alert) -->
             <div v-if="snapshot.activeAlerts.length > 0" class="space-y-2.5">
+              <div
+                v-if="hiddenAlertCount > 0 || (showAllAlerts && snapshot.activeAlerts.length > 1)"
+                data-testid="workbench-alerts-summary-bar"
+                class="flex items-center justify-between gap-2 rounded-[8px] border border-[var(--hud-warn,#ffd23f)]/25 bg-[var(--hud-warn,#ffd23f)]/8 px-3 py-1.5 text-[12px]"
+              >
+                <span class="truncate text-[var(--hud-ink,#f5f5f7)]">
+                  <span class="font-medium text-[var(--hud-warn,#ffd23f)]">校务待核实</span>
+                  <span class="mx-1.5 text-[var(--hud-muted,#6e6e73)]">·</span>
+                  <span class="text-[var(--hud-dim,#98989d)]">
+                    {{
+                      currentMessages.length > 0 && !showAllAlerts
+                        ? `共 ${snapshot.activeAlerts.length} 条 BR-09 变更提醒已折叠`
+                        : `其余 ${hiddenAlertCount} 条 BR-09 变更提醒`
+                    }}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  data-testid="toggle-all-alerts-btn"
+                  class="shrink-0 inline-flex items-center gap-1 rounded-[5px] px-2 py-0.5 text-[11.5px] font-medium text-[var(--hud-ink,#f5f5f7)] hover:bg-white/[0.08] transition-colors cursor-pointer"
+                  @click="showAllAlerts = !showAllAlerts"
+                >
+                  <span>{{ showAllAlerts ? "收起提醒" : "展开查看" }}</span>
+                  <ChevronRight
+                    :class="[
+                      'h-3 w-3 transition-transform',
+                      showAllAlerts ? 'rotate-90' : '',
+                    ]"
+                  />
+                </button>
+              </div>
+
               <HudActionStreamCard
-                v-for="alert in snapshot.activeAlerts"
+                v-for="alert in visibleActiveAlerts"
                 :key="alert.id"
                 :badge="alert.badge"
                 :kind="alert.kind"

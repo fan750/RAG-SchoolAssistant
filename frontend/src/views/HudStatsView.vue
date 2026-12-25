@@ -1133,7 +1133,7 @@ onUnmounted(() => {
     data-testid="hud-stats-view"
     class="w-full bg-[var(--hud-bg)] text-[var(--hud-ink)] transition-colors"
   >
-    <div class="max-w-[1180px] mx-auto px-6 py-5 space-y-3.5">
+    <div class="max-w-[1180px] mx-auto px-5 py-3 space-y-2.5">
       <!-- Top macOS Filter Bar: 26px Segmented Module Filter (Left) + 26px Range & Refresh (Right) -->
       <header class="flex flex-wrap items-center justify-between gap-2.5">
         <!-- Module Filter 26px Segmented Control -->
@@ -1253,28 +1253,28 @@ onUnmounted(() => {
             :key="card.kpi.id"
             data-testid="kpi-card"
             :data-kpi-id="card.kpi.id"
-            class="rounded-[10px] border bg-[var(--hud-card)] p-4 flex flex-col justify-between transition-colors"
+            class="rounded-[10px] border bg-[var(--hud-card)] p-3 flex flex-col justify-between transition-colors"
             :style="{
               borderColor: card.focused ? card.stroke : 'var(--hud-border)',
             }"
           >
             <div>
-              <h2 class="text-[12px] leading-[16px] font-normal text-[#98989d] truncate">
+              <h2 class="text-[11.5px] leading-[15px] font-normal text-[#98989d] truncate">
                 {{ card.kpi.label }}
               </h2>
               <p
                 data-testid="kpi-value"
-                class="mt-1 text-[26px] leading-[30px] font-bold tracking-tight text-[var(--hud-ink)] hud-tabular truncate"
+                class="mt-0.5 text-[24px] leading-[28px] font-bold tracking-tight text-[var(--hud-ink)] hud-tabular truncate"
               >
                 {{ card.kpi.value }}
               </p>
-              <p class="mt-1 text-[11.5px] leading-[15px] text-[var(--hud-muted)] truncate">
+              <p class="mt-0.5 text-[11px] leading-[14px] text-[var(--hud-muted)] truncate">
                 {{ card.kpi.subtext }}
               </p>
             </div>
 
             <!-- Crisp 48-Bar Vertical Micro-Histogram Sparkline (height: 24px, 1.5px gaps) -->
-            <div class="mt-3">
+            <div class="mt-2">
               <svg
                 data-testid="kpi-sparkline"
                 :viewBox="`0 0 ${SPARKLINE_VIEWBOX_WIDTH} ${SPARKLINE_HEIGHT}`"
@@ -1335,14 +1335,14 @@ onUnmounted(() => {
         <section
           data-testid="hud-service-health-strip"
           aria-label="校内系统与检索引擎实时状态"
-          class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-4"
+          class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-3"
         >
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <div>
-              <h2 class="text-[14px] leading-[18px] font-semibold tracking-tight text-[var(--hud-ink)]">
+              <h2 class="text-[13px] leading-[17px] font-semibold tracking-tight text-[var(--hud-ink)]">
                 校内系统与检索引擎实时状态
               </h2>
-              <p class="mt-0.5 text-[11.5px] leading-[15px] text-[var(--hud-dim)]">
+              <p class="mt-0.5 text-[11px] leading-[14px] text-[var(--hud-dim)]">
                 同济校内核心站点会话、Hybrid RRF 常驻内存索引与 tongji-cli 本地 SWR 缓存鲜活度
               </p>
             </div>
@@ -1354,13 +1354,13 @@ onUnmounted(() => {
             </span>
           </div>
 
-          <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <div class="mt-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             <article
               v-for="svc in serviceHealthCards"
               :key="svc.id"
               data-testid="service-health-card"
               :data-service-id="svc.id"
-              class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-bg)]/45 p-3 flex flex-col justify-between gap-2"
+              class="rounded-[9px] border border-[var(--hud-border)] bg-[var(--hud-bg)]/45 px-3 py-2 flex flex-col justify-between gap-1.5"
             >
               <div class="flex items-baseline justify-between gap-2">
                 <div class="flex items-center gap-1.5 min-w-0">

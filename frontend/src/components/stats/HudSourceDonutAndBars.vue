@@ -201,8 +201,8 @@ interface BarSegmentRect {
   readonly height: number;
 }
 
-const CHART_HEIGHT = 152;
-const CHART_TOP_PAD = 10;
+const CHART_HEIGHT = 114;
+const CHART_TOP_PAD = 8;
 const CHART_USABLE_HEIGHT = CHART_HEIGHT - CHART_TOP_PAD;
 
 function computeBarSegments(bar: HudDailyBar): readonly BarSegmentRect[] {
@@ -476,19 +476,19 @@ function toggleSourceSelection(sourceId: string): void {
               <!-- Faint dashed horizontal gridlines (rgba(255,255,255,0.06)) -->
               <div
                 data-testid="daily-bars-gridline"
-                class="hud-dashed-gridline pointer-events-none absolute inset-x-0 top-[10px]"
+                class="hud-dashed-gridline pointer-events-none absolute inset-x-0 top-[8px]"
               />
               <div
                 data-testid="daily-bars-gridline"
-                class="hud-dashed-gridline pointer-events-none absolute inset-x-0 top-[81px]"
+                class="hud-dashed-gridline pointer-events-none absolute inset-x-0 top-[61px]"
               />
               <!-- Crisp 1px baseline -->
               <div
-                class="pointer-events-none absolute inset-x-0 top-[152px] h-px bg-[var(--hud-hairline)]"
+                class="pointer-events-none absolute inset-x-0 top-[114px] h-px bg-[var(--hud-hairline)]"
               />
 
               <div
-                class="grid gap-1 items-end"
+                class="grid gap-1 items-end px-2"
                 :style="{
                   gridTemplateColumns: `repeat(${dailyBars.length}, minmax(0, 1fr))`,
                 }"
@@ -499,14 +499,14 @@ function toggleSourceSelection(sourceId: string): void {
                   type="button"
                   data-testid="daily-bar-column"
                   :aria-label="`${bar.label}：课表 ${bar.schedule}，作业 ${bar.homework}，问答 ${bar.ragQa}，生活 ${bar.campusLife}`"
-                  class="group flex flex-col items-center gap-1.5 cursor-pointer focus-visible:outline-none"
+                  class="group relative flex flex-col items-center gap-1.5 cursor-pointer focus-visible:outline-none overflow-visible"
                   @mouseenter="activeBarIndex = idx"
                   @focus="activeBarIndex = idx"
                   @click="activeBarIndex = idx"
                 >
                   <svg
                     :viewBox="`0 0 12 ${CHART_HEIGHT}`"
-                    class="w-full max-w-[12px] h-[152px] overflow-visible transition-opacity"
+                    class="w-full max-w-[12px] h-[114px] overflow-visible transition-opacity"
                     :style="{
                       opacity: activeBarIndex === null || activeBarIndex === idx ? 1 : 0.62,
                     }"
@@ -524,7 +524,7 @@ function toggleSourceSelection(sourceId: string): void {
                     />
                   </svg>
                   <span
-                    class="text-[10px] leading-[13px] hud-tabular truncate max-w-full h-[13px]"
+                    class="text-[10px] leading-[13px] hud-tabular whitespace-nowrap h-[13px]"
                     :class="
                       selectedBar?.label === bar.label
                         ? 'text-[var(--hud-ink)] font-semibold'
@@ -532,8 +532,7 @@ function toggleSourceSelection(sourceId: string): void {
                     "
                   >
                     {{
-                      shouldShowBarAxisLabel(idx, dailyBars.length) ||
-                      selectedBar?.label === bar.label
+                      shouldShowBarAxisLabel(idx, dailyBars.length)
                         ? bar.label
                         : ""
                     }}

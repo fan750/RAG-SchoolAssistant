@@ -36,22 +36,24 @@ function formatTime(iso: string): string {
 
   <div
     v-else-if="envelope?.status === 'login_required'"
-    class="rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50/50 to-white p-6 text-center"
+    class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)]/70 p-5 text-center"
   >
-    <div class="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-100/80 text-[#006FEE]">
-      <Lock class="h-5 w-5" />
+    <div
+      class="mx-auto flex h-10 w-10 items-center justify-center rounded-[10px] border border-[var(--hud-blue)]/30 bg-[var(--hud-blue)]/14 text-[var(--hud-blue)]"
+    >
+      <Lock class="h-4 w-4" />
     </div>
-    <h3 class="mt-3 text-sm font-semibold text-zinc-900">
+    <h3 class="mt-3 text-[13.5px] font-semibold text-[var(--hud-ink)]">
       {{ emptyTitle ?? "连接同济统一身份认证后查看实时校务数据" }}
     </h3>
-    <p class="mx-auto mt-1 max-w-md text-xs text-zinc-500">
+    <p class="mx-auto mt-1 max-w-md text-[12px] leading-[1.55] text-[var(--hud-dim)]">
       {{
         envelope.notice ??
         emptyDescription ??
         "仅通过本地 tongji-cli 只读拉取您的课表、作业、成绩或一卡通信息，不在服务端持久化个人隐私数据。"
       }}
     </p>
-    <div class="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+    <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
       <HButton variant="solid" color="primary" size="sm" @click="auth.openAuthModal()">
         连接同济统一认证
       </HButton>
@@ -59,29 +61,29 @@ function formatTime(iso: string): string {
         :href="envelope.officialPortalUrl"
         target="_blank"
         rel="noopener noreferrer"
-        class="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+        class="inline-flex h-7 items-center gap-1 rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-2.5 text-[12px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-card-hover)]"
       >
         {{ portalLabel ?? "打开官方门户" }}
-        <ExternalLink class="h-3.5 w-3.5" />
+        <ExternalLink class="h-3.5 w-3.5 text-[var(--hud-dim)]" />
       </a>
     </div>
   </div>
 
   <div
     v-else-if="error || envelope?.status === 'unavailable' || envelope?.status === 'unverified'"
-    class="rounded-2xl border border-amber-200/80 bg-amber-50/50 p-5"
+    class="rounded-[10px] border border-[var(--hud-warn)]/30 bg-[var(--hud-warn)]/10 p-4"
   >
     <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="flex items-start gap-3">
-        <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+      <div class="flex items-start gap-2.5">
+        <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-[var(--hud-warn)]" />
         <div class="space-y-1">
           <div class="flex items-center gap-2">
-            <p class="text-sm font-medium text-zinc-900">暂未能同步最新校务数据</p>
+            <p class="text-[13px] font-medium text-[var(--hud-ink)]">暂未能同步最新校务数据</p>
             <HBadge v-if="envelope" color="warning" size="sm">
               {{ formatCampusStatusLabel(envelope.status) }}
             </HBadge>
           </div>
-          <p class="text-xs text-zinc-600">
+          <p class="text-[12px] text-[var(--hud-dim)]">
             {{ envelope?.notice ?? error ?? "校园接口暂不可达，请稍后重试或直接前往官方门户核对。" }}
           </p>
         </div>
@@ -96,10 +98,10 @@ function formatTime(iso: string): string {
           :href="envelope.officialPortalUrl"
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+          class="inline-flex h-7 items-center gap-1 rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-2.5 text-[12px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-card-hover)]"
         >
           官方门户
-          <ExternalLink class="h-3.5 w-3.5" />
+          <ExternalLink class="h-3.5 w-3.5 text-[var(--hud-dim)]" />
         </a>
       </div>
     </div>
@@ -108,24 +110,24 @@ function formatTime(iso: string): string {
   <div v-else class="space-y-3">
     <div
       v-if="envelope?.notice"
-      class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/70 bg-amber-50/60 px-3.5 py-2 text-xs text-amber-900"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--hud-warn)]/30 bg-[var(--hud-warn)]/10 px-3 py-1.5 text-[12px] text-[var(--hud-ink)]"
     >
       <span>{{ envelope.notice }}</span>
-      <span class="text-[11px] text-amber-700/80 tabular-nums">
+      <span class="text-[11px] text-[var(--hud-dim)] hud-tabular">
         更新于 {{ formatTime(envelope.fetchedAt) }}
       </span>
     </div>
     <slot />
     <div
       v-if="envelope"
-      class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-zinc-400"
+      class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[var(--hud-muted)]"
     >
       <span>状态：{{ formatCampusStatusLabel(envelope.status) }} · 更新于 {{ formatTime(envelope.fetchedAt) }}</span>
       <a
         :href="envelope.officialPortalUrl"
         target="_blank"
         rel="noopener noreferrer"
-        class="inline-flex items-center gap-1 text-zinc-500 hover:text-[#006FEE]"
+        class="inline-flex items-center gap-1 text-[var(--hud-dim)] hover:text-[var(--hud-blue)]"
       >
         前往官方原始页面核对
         <ExternalLink class="h-3 w-3" />

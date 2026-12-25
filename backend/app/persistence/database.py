@@ -13,18 +13,23 @@ from app.core.config import Settings, get_settings
 
 def build_engine(database_url: str) -> Engine:
     connect_args: dict[str, Any] = {}
-    if database_url.startswith("sqlite"):
+    engine_kwargs: dict[str, Any] = {}
+    is_sqlite = database_url.startswith("sqlite")
+    use_wal = is_sqlite and ":memory:" not in database_url and "mode=memory" not in database_url
+    if is_sqlite:
         connect_args["check_same_thread"] = False
+    if use_wal:
+        engine_kwargs["pool_use_lifo"] = True
 
     engine = create_engine(
         database_url,
         future=True,
         pool_pre_ping=True,
         connect_args=connect_args,
+        **engine_kwargs,
     )
 
-    if database_url.startswith("sqlite"):
-        use_wal = ":memory:" not in database_url and "mode=memory" not in database_url
+    if is_sqlite:
 
         @event.listens_for(engine, "connect")
         def _configure_sqlite_connection(
