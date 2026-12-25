@@ -1,23 +1,28 @@
 #!/usr/bin/env python3
 """End-to-end 100x acceleration benchmark harness for Tongji Campus HUD API.
 
-Follows `benchmark-checklist` rigorously using Python 3.12 standard library only:
+Follows `benchmark-checklist` rigorously using Python 3.9+ standard library only:
 - Captures host load average and CPU count before timing.
+- Uses persistent HTTP/1.1 Keep-Alive connections (`http.client.HTTPConnection`)
+  for separate student and admin sessions to match real browser and `WKWebView`
+  loopback reuse, with an optional `--no-keepalive` fresh-TCP mode.
 - Authenticates separate student and admin sessions (Mock OAuth callback with
   graceful fallback to POST /api/v1/auth/login if configured).
-- Creates a temporary conversation, performs a warm-up pass, executes `--runs`
-  repeated measurements across all 9 target endpoints plus SSE TTFB & stream
-  completion, verifies real work happened on every run, and deletes the
-  temporary conversation in a `finally` block.
+- Creates temporary conversations (standalone + seeded multi-turn follow-up),
+  performs warm-up passes, executes `--runs` repeated measurements across all
+  12 primary endpoints plus SSE TTFB and SSE completion (14 metrics total),
+  verifies real work happened on every run, and deletes temporary conversations
+  and closes sockets cleanly in a `finally` block.
 - Outputs a Markdown summary table and optional JSON report; exits non-zero if
-  any run fails (`errors > 0`).
+  any run fails (`total_errors > 0`).
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime as dt
-import http.cookiejar
+import http.client
+import http.cookies
 import json
 import math
 import os
@@ -25,9 +30,7 @@ import platform
 import statistics
 import sys
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -36,6 +39,8 @@ from typing import Any
 
 LIBRARY_QUESTION = "同济大学图书馆开放时间是几点？"
 LECTURE_BR09_QUESTION = "周五下午的高等讲堂学术讲座几点开始？地点定了吗？"
+YOURTJ_TOOL_QUESTION = "帮我在 YourTJ 查一下《数据结构》这门课的选课评价"
+FOLLOWUP_LIBRARY_QUESTION = "那周日也是这个开放时间吗？"
 COURSES_EXPLORE_QUERY = (
     "/api/v1/campus-services/courses/explore?q=%E6%95%B0%E6%8D%AE%E7%BB%93%E6%9E%84"
 )
@@ -57,6 +62,7 @@ DEFAULT_ADMIN_CODE = "mock:bench-admin:基准测试管理员:user,organizer,kb_a
 
 # Recorded e82fe01 baseline latencies (milliseconds).
 BASELINES_MS: dict[str, float] = {
+    "public_entries": 4.30,
     "campus_overview": 4021.20,
     "campus_shuttle": 18022.87,
     "campus_sports": 8371.07,
@@ -67,27 +73,19 @@ BASELINES_MS: dict[str, float] = {
     "turn_library_sse_ttfb": 22000.10,
     "turn_library_sse_total": 22000.10,
     "turn_lecture_br09_json": 2203.95,
+    "turn_tool_yourtj_json": 2203.95,
+    "turn_multiturn_followup_json": 2203.95,
     "admin_eval_runs_3mode": 778.07,
 }
 
-
-class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Return 3xx responses directly after HTTPCookieProcessor captures Set-Cookie."""
-
-    def http_error_301(
-        self,
-        req: urllib.request.Request,
-        fp: Any,
-        code: int,
-        msg: str,
-        headers: Any,
-    ) -> Any:
-        return fp
-
-    http_error_302 = http_error_301
-    http_error_303 = http_error_301
-    http_error_307 = http_error_301
-    http_error_308 = http_error_301
+_RECONNECT_ERRORS: tuple[type[Exception], ...] = (
+    http.client.RemoteDisconnected,
+    http.client.BadStatusLine,
+    http.client.CannotSendRequest,
+    http.client.ResponseNotReady,
+    BrokenPipeError,
+    ConnectionResetError,
+)
 
 
 @dataclass
@@ -192,16 +190,135 @@ def _compute_p95(values: list[float]) -> float:
 
 
 class BenchHttpClient:
-    """Minimal stdlib HTTP client with isolated cookie jar and streaming SSE support."""
+    """Stdlib HTTP/1.1 client with Keep-Alive reuse, cookie map, and streaming SSE support."""
 
-    def __init__(self, base_url: str, timeout: float) -> None:
+    def __init__(self, base_url: str, timeout: float, *, keep_alive: bool = True) -> None:
         self.base_url = base_url.rstrip("/")
+        parsed = urllib.parse.urlsplit(self.base_url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            raise ValueError(f"Unsupported base_url {base_url!r}; expected http(s)://host[:port]")
+        self._scheme = parsed.scheme
+        self._host = parsed.hostname
+        self._port = parsed.port or (443 if self._scheme == "https" else 80)
+        self._base_path = parsed.path.rstrip("/")
         self.timeout = timeout
-        self.cookie_jar = http.cookiejar.CookieJar()
-        self.opener = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(self.cookie_jar),
-            _NoRedirectHandler(),
+        self.keep_alive = keep_alive
+        self._cookies: dict[str, str] = {}
+        self._conn: http.client.HTTPConnection | None = None
+        self.connections_opened: int = 0
+        self.requests_sent: int = 0
+        self.reconnects: int = 0
+
+    def close(self) -> None:
+        if self._conn is not None:
+            try:
+                self._conn.close()
+            except Exception:
+                pass
+            self._conn = None
+
+    def _new_connection(self) -> http.client.HTTPConnection:
+        self.connections_opened += 1
+        if self._scheme == "https":
+            return http.client.HTTPSConnection(self._host, self._port, timeout=self.timeout)
+        return http.client.HTTPConnection(self._host, self._port, timeout=self.timeout)
+
+    def _acquire_connection(self) -> tuple[http.client.HTTPConnection, bool]:
+        if self.keep_alive and self._conn is not None:
+            return self._conn, True
+        conn = self._new_connection()
+        if self.keep_alive:
+            self._conn = conn
+        return conn, False
+
+    def _finish_connection(
+        self,
+        conn: http.client.HTTPConnection,
+        resp: http.client.HTTPResponse,
+    ) -> None:
+        conn_hdr = str(resp.headers.get("Connection", "")).lower()
+        should_close = (
+            not self.keep_alive or resp.will_close or "close" in conn_hdr or not resp.isclosed()
         )
+        if should_close:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            if self._conn is conn:
+                self._conn = None
+
+    def _store_cookies(self, resp: http.client.HTTPResponse) -> None:
+        set_cookies = resp.headers.get_all("Set-Cookie") or []
+        for header_val in set_cookies:
+            parsed_any = False
+            jar = http.cookies.SimpleCookie()
+            try:
+                jar.load(header_val)
+                for name, morsel in jar.items():
+                    parsed_any = True
+                    max_age = str(morsel["max-age"]).strip()
+                    if max_age == "0" or morsel.value == "":
+                        self._cookies.pop(name, None)
+                    else:
+                        self._cookies[name] = morsel.value
+            except http.cookies.CookieError:
+                parsed_any = False
+            if not parsed_any:
+                first_pair = header_val.split(";", 1)[0].strip()
+                if "=" in first_pair:
+                    name, value = first_pair.split("=", 1)
+                    name = name.strip()
+                    value = value.strip()
+                    if name:
+                        if value:
+                            self._cookies[name] = value
+                        else:
+                            self._cookies.pop(name, None)
+
+    def _build_headers(self, extra: dict[str, str]) -> dict[str, str]:
+        headers: dict[str, str] = {
+            "Connection": "keep-alive" if self.keep_alive else "close",
+        }
+        if self._cookies:
+            headers["Cookie"] = "; ".join(
+                f"{name}={value}" for name, value in self._cookies.items()
+            )
+        headers.update(extra)
+        return headers
+
+    def _send_with_reconnect(
+        self,
+        method: str,
+        path: str,
+        *,
+        body: bytes | None,
+        headers: dict[str, str],
+    ) -> tuple[http.client.HTTPConnection, http.client.HTTPResponse]:
+        target = f"{self._base_path}{path}"
+        conn, reused = self._acquire_connection()
+        try:
+            self.requests_sent += 1
+            conn.request(method, target, body=body, headers=headers)
+            resp = conn.getresponse()
+            return conn, resp
+        except _RECONNECT_ERRORS:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            if self._conn is conn:
+                self._conn = None
+            if not reused:
+                raise
+            self.reconnects += 1
+            fresh = self._new_connection()
+            if self.keep_alive:
+                self._conn = fresh
+            self.requests_sent += 1
+            fresh.request(method, target, body=body, headers=headers)
+            resp = fresh.getresponse()
+            return fresh, resp
 
     def request_json(
         self,
@@ -211,28 +328,30 @@ class BenchHttpClient:
         body: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
     ) -> HttpJsonResponse:
-        url = f"{self.base_url}{path}"
-        req_headers: dict[str, str] = {"Accept": "application/json"}
+        extra_headers: dict[str, str] = {"Accept": "application/json"}
         if headers:
-            req_headers.update(headers)
+            extra_headers.update(headers)
         raw_data: bytes | None = None
         if body is not None:
             raw_data = json.dumps(body, ensure_ascii=False).encode("utf-8")
-            req_headers.setdefault("Content-Type", "application/json")
+            extra_headers.setdefault("Content-Type", "application/json")
+        req_headers = self._build_headers(extra_headers)
 
-        req = urllib.request.Request(url, data=raw_data, headers=req_headers, method=method)
         t0 = time.perf_counter()
+        conn, resp = self._send_with_reconnect(
+            method,
+            path,
+            body=raw_data,
+            headers=req_headers,
+        )
         try:
-            with self.opener.open(req, timeout=self.timeout) as resp:
-                raw_bytes = resp.read()
-                elapsed_ms = (time.perf_counter() - t0) * 1000.0
-                status = int(resp.status)
-                resp_headers = {k.lower(): v for k, v in resp.headers.items()}
-        except urllib.error.HTTPError as exc:
-            raw_bytes = exc.read()
+            raw_bytes = resp.read()
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
-            status = int(exc.code)
-            resp_headers = {k.lower(): v for k, v in exc.headers.items()}
+            status = int(resp.status)
+            self._store_cookies(resp)
+            resp_headers = {k.lower(): v for k, v in resp.headers.items()}
+        finally:
+            self._finish_connection(conn, resp)
 
         body_text = raw_bytes.decode("utf-8", errors="replace")
         parsed: Any = None
@@ -251,17 +370,13 @@ class BenchHttpClient:
 
     def stream_sse_turn(self, path: str, body: dict[str, Any]) -> SseTurnResult:
         """POST an SSE turn and measure live TTFB to `turn.started` plus full completion."""
-        url = f"{self.base_url}{path}"
         raw_data = json.dumps(body, ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(
-            url,
-            data=raw_data,
-            headers={
+        req_headers = self._build_headers(
+            {
                 "Accept": "text/event-stream",
                 "Content-Type": "application/json",
                 "Cache-Control": "no-cache",
-            },
-            method="POST",
+            }
         )
         t0 = time.perf_counter()
         events: list[tuple[str, Any]] = []
@@ -269,72 +384,81 @@ class BenchHttpClient:
         completed_payload: dict[str, Any] | None = None
         error_payload: dict[str, Any] | None = None
 
+        conn, resp = self._send_with_reconnect(
+            "POST",
+            path,
+            body=raw_data,
+            headers=req_headers,
+        )
         try:
-            with self.opener.open(req, timeout=self.timeout) as resp:
-                status = int(resp.status)
-                content_type = str(resp.headers.get("Content-Type", ""))
-                current_event = "message"
-                data_lines: list[str] = []
-
-                while True:
-                    raw_line = resp.readline()
-                    if not raw_line:
-                        break
-                    line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
-                    if line == "":
-                        if data_lines:
-                            raw_payload = "\n".join(data_lines)
-                            try:
-                                parsed_ev: Any = json.loads(raw_payload)
-                            except json.JSONDecodeError:
-                                parsed_ev = raw_payload
-                            events.append((current_event, parsed_ev))
-                            now_ms = (time.perf_counter() - t0) * 1000.0
-                            if current_event == "turn.started" and ttfb_ms is None:
-                                ttfb_ms = now_ms
-                            elif current_event == "turn.completed" and isinstance(parsed_ev, dict):
-                                completed_payload = parsed_ev
-                            elif current_event == "turn.error" and isinstance(parsed_ev, dict):
-                                error_payload = parsed_ev
-                        current_event = "message"
-                        data_lines = []
-                        continue
-
-                    if line.startswith(":"):
-                        continue
-                    if line.startswith("event:"):
-                        current_event = line[6:].strip()
-                    elif line.startswith("data:"):
-                        data_lines.append(line[5:].lstrip(" "))
-
-                if data_lines:
-                    raw_payload = "\n".join(data_lines)
-                    try:
-                        parsed_ev = json.loads(raw_payload)
-                    except json.JSONDecodeError:
-                        parsed_ev = raw_payload
-                    events.append((current_event, parsed_ev))
-                    now_ms = (time.perf_counter() - t0) * 1000.0
-                    if current_event == "turn.started" and ttfb_ms is None:
-                        ttfb_ms = now_ms
-                    elif current_event == "turn.completed" and isinstance(parsed_ev, dict):
-                        completed_payload = parsed_ev
-                    elif current_event == "turn.error" and isinstance(parsed_ev, dict):
-                        error_payload = parsed_ev
-
+            status = int(resp.status)
+            self._store_cookies(resp)
+            content_type = str(resp.headers.get("Content-Type", ""))
+            if status != 200:
+                body_text = resp.read().decode("utf-8", errors="replace")
                 total_ms = (time.perf_counter() - t0) * 1000.0
-        except urllib.error.HTTPError as exc:
-            body_text = exc.read().decode("utf-8", errors="replace")
+                return SseTurnResult(
+                    status=status,
+                    content_type=content_type,
+                    ttfb_ms=None,
+                    total_ms=total_ms,
+                    events=[],
+                    completed_payload=None,
+                    error_payload={"http_error": body_text[:300]},
+                )
+
+            current_event = "message"
+            data_lines: list[str] = []
+
+            while True:
+                raw_line = resp.readline()
+                if not raw_line:
+                    break
+                line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
+                if line == "":
+                    if data_lines:
+                        raw_payload = "\n".join(data_lines)
+                        try:
+                            parsed_ev: Any = json.loads(raw_payload)
+                        except json.JSONDecodeError:
+                            parsed_ev = raw_payload
+                        events.append((current_event, parsed_ev))
+                        now_ms = (time.perf_counter() - t0) * 1000.0
+                        if current_event == "turn.started" and ttfb_ms is None:
+                            ttfb_ms = now_ms
+                        elif current_event == "turn.completed" and isinstance(parsed_ev, dict):
+                            completed_payload = parsed_ev
+                        elif current_event == "turn.error" and isinstance(parsed_ev, dict):
+                            error_payload = parsed_ev
+                    current_event = "message"
+                    data_lines = []
+                    continue
+
+                if line.startswith(":"):
+                    continue
+                if line.startswith("event:"):
+                    current_event = line[6:].strip()
+                elif line.startswith("data:"):
+                    data_lines.append(line[5:].lstrip(" "))
+
+            if data_lines:
+                raw_payload = "\n".join(data_lines)
+                try:
+                    parsed_ev = json.loads(raw_payload)
+                except json.JSONDecodeError:
+                    parsed_ev = raw_payload
+                events.append((current_event, parsed_ev))
+                now_ms = (time.perf_counter() - t0) * 1000.0
+                if current_event == "turn.started" and ttfb_ms is None:
+                    ttfb_ms = now_ms
+                elif current_event == "turn.completed" and isinstance(parsed_ev, dict):
+                    completed_payload = parsed_ev
+                elif current_event == "turn.error" and isinstance(parsed_ev, dict):
+                    error_payload = parsed_ev
+
             total_ms = (time.perf_counter() - t0) * 1000.0
-            return SseTurnResult(
-                status=int(exc.code),
-                content_type=str(exc.headers.get("Content-Type", "")),
-                ttfb_ms=None,
-                total_ms=total_ms,
-                events=[],
-                completed_payload=None,
-                error_payload={"http_error": body_text[:300]},
-            )
+        finally:
+            self._finish_connection(conn, resp)
 
         return SseTurnResult(
             status=status,
@@ -384,6 +508,49 @@ def authenticate_client(
             f"{role_label} missing required role {required_role!r}; got roles={roles!r}"
         )
     return me_resp.payload
+
+
+def check_public_entries(client: BenchHttpClient) -> RunCheckOutcome:
+    resp = client.request_json("GET", "/api/v1/public/entries")
+    if resp.status != 200:
+        return RunCheckOutcome(False, resp.elapsed_ms, "", f"expected HTTP 200, got {resp.status}")
+    if not isinstance(resp.payload, list) or len(resp.payload) == 0:
+        return RunCheckOutcome(
+            False, resp.elapsed_ms, "", "expected non-empty JSON list of public entry cards"
+        )
+    pending_count = 0
+    for item in resp.payload:
+        if not isinstance(item, dict):
+            return RunCheckOutcome(False, resp.elapsed_ms, "", "non-dict item in public entries")
+        if not str(item.get("entry_id", "")).strip() or not str(item.get("title", "")).strip():
+            return RunCheckOutcome(
+                False, resp.elapsed_ms, "", "public entry card missing entry_id or title"
+            )
+        display_status = item.get("display_status")
+        if display_status not in ("published", "pending_change"):
+            return RunCheckOutcome(
+                False,
+                resp.elapsed_ms,
+                "",
+                f"invalid display_status={display_status!r}",
+            )
+        pending_fields = item.get("pending_fields")
+        if not isinstance(pending_fields, list):
+            return RunCheckOutcome(False, resp.elapsed_ms, "", "pending_fields must be a list")
+        if display_status == "pending_change":
+            pending_count += 1
+            if "location" in pending_fields and item.get("confirmed_location") is not None:
+                return RunCheckOutcome(
+                    False,
+                    resp.elapsed_ms,
+                    "",
+                    "BR-09 VIOLATION: public entry card leaked confirmed_location",
+                )
+    return RunCheckOutcome(
+        True,
+        resp.elapsed_ms,
+        f"200 cards={len(resp.payload)} pending={pending_count}",
+    )
 
 
 def _validate_campus_envelope(
@@ -438,7 +605,7 @@ def check_campus_overview(client: BenchHttpClient, strict_upstream: bool) -> Run
         return RunCheckOutcome(False, resp.elapsed_ms, "", err)
     if not isinstance(data.get("shuttle_hint"), dict) or not data["shuttle_hint"]:
         return RunCheckOutcome(False, resp.elapsed_ms, "", "empty shuttle_hint in overview")
-    populated = sum(1 for k, v in data.items() if v is not None)
+    populated = sum(1 for v in data.values() if v is not None)
     env_status = str(resp.payload["status"])
     return RunCheckOutcome(
         True,
@@ -741,6 +908,86 @@ def check_lecture_br09_turn_json(client: BenchHttpClient, conversation_id: str) 
     )
 
 
+def check_tool_yourtj_turn_json(
+    client: BenchHttpClient,
+    tool_conversation_id: str,
+) -> RunCheckOutcome:
+    resp = client.request_json(
+        "POST",
+        f"/api/v1/conversations/{tool_conversation_id}/turns",
+        body={
+            "question": YOURTJ_TOOL_QUESTION,
+            "stream": False,
+            "use_tongji_cli": True,
+        },
+    )
+    if resp.status != 200 or not isinstance(resp.payload, dict):
+        return RunCheckOutcome(
+            False, resp.elapsed_ms, "", f"HTTP {resp.status}: {resp.body_text[:180]}"
+        )
+    payload = resp.payload
+    facts = payload.get("confirmed_facts")
+    if not isinstance(facts, list) or len(facts) == 0:
+        return RunCheckOutcome(
+            False,
+            resp.elapsed_ms,
+            "",
+            (
+                "empty confirmed_facts for YourTJ tool query "
+                f"(result_type={payload.get('result_type')!r})"
+            ),
+        )
+    has_tool_fact = any(
+        isinstance(f, dict) and str(f.get("fact_key", "")).startswith("tool.") for f in facts
+    )
+    if not has_tool_fact:
+        return RunCheckOutcome(
+            False,
+            resp.elapsed_ms,
+            "",
+            "confirmed_facts missing tool.* fact for YourTJ tool query",
+        )
+    traces = payload.get("tool_traces")
+    if not isinstance(traces, list) or len(traces) == 0:
+        return RunCheckOutcome(
+            False, resp.elapsed_ms, "", "empty tool_traces for YourTJ tool query"
+        )
+    has_yourtj = any(isinstance(t, dict) and t.get("tool_name") == "yourtj_courses" for t in traces)
+    if not has_yourtj:
+        return RunCheckOutcome(
+            False, resp.elapsed_ms, "", "tool_traces missing yourtj_courses execution"
+        )
+    result_type = str(payload.get("result_type", ""))
+    return RunCheckOutcome(
+        True,
+        resp.elapsed_ms,
+        f"200 {result_type} facts={len(facts)} traces={len(traces)}",
+    )
+
+
+def check_multiturn_followup_json(
+    client: BenchHttpClient,
+    followup_conversation_id: str,
+) -> RunCheckOutcome:
+    resp = client.request_json(
+        "POST",
+        f"/api/v1/conversations/{followup_conversation_id}/turns",
+        body={
+            "question": FOLLOWUP_LIBRARY_QUESTION,
+            "stream": False,
+            "use_tongji_cli": False,
+        },
+    )
+    if resp.status != 200:
+        return RunCheckOutcome(
+            False, resp.elapsed_ms, "", f"HTTP {resp.status}: {resp.body_text[:180]}"
+        )
+    ok, err, note = _validate_library_turn_payload(resp.payload)
+    if not ok:
+        return RunCheckOutcome(False, resp.elapsed_ms, "", f"followup: {err}")
+    return RunCheckOutcome(True, resp.elapsed_ms, f"200 followup {note}")
+
+
 def check_admin_eval_runs(admin_client: BenchHttpClient) -> RunCheckOutcome:
     resp = admin_client.request_json(
         "POST",
@@ -808,16 +1055,26 @@ def _format_speedup(val: float | None) -> str:
 
 def render_markdown_report(report: dict[str, Any]) -> str:
     env = report["environment"]
+    transport = report["transport"]
+    primary_count = sum(1 for item in report["benchmarks"] if item["primary"])
     lines: list[str] = [
-        "# Tongji Campus HUD — Wave-6 100x Benchmark Report",
+        "# Tongji Campus HUD Wave-8 100x Benchmark Report",
         "",
         f"- **Target**: `{report['base_url']}`",
         f"- **Measured At**: `{report['generated_at']}`",
         f"- **Config**: warmup={report['warmup_runs']}, timed_runs={report['timed_runs']}, "
-        f"strict_upstream={report['strict_upstream']}",
+        f"keep_alive={report['keep_alive']}, strict_upstream={report['strict_upstream']}",
+        f"- **Transport**: student_conns={transport['student_connections_opened']} "
+        f"(reqs={transport['student_requests_sent']}, "
+        f"reconnects={transport['student_reconnects']}), "
+        f"admin_conns={transport['admin_connections_opened']} "
+        f"(reqs={transport['admin_requests_sent']}, "
+        f"reconnects={transport['admin_reconnects']})",
         f"- **Host**: `{env['platform']}` | CPUs: `{env['cpu_count']}` | "
         f"Load Avg (1/5/15m): `{env['load_avg']}` | Python `{env['python_version']}`",
-        f"- **Cleanup**: temp conversation deleted = `{report['cleanup_deleted_conversation']}`",
+        f"- **Cleanup**: temp conversations deleted = "
+        f"`{report['cleanup_deleted_conversations']}/{report['temp_conversations_created']}` "
+        f"(all_deleted=`{report['cleanup_deleted_conversation']}`)",
         "",
         (
             "| # | Endpoint | Runs | Baseline (ms) | Median (ms) | Min..Max (ms) "
@@ -845,7 +1102,7 @@ def render_markdown_report(report: dict[str, Any]) -> str:
     verdict = "PASS" if report["total_errors"] == 0 else f"FAIL ({report['total_errors']} errors)"
     lines.append(
         f"**Verdict**: `{verdict}` | "
-        f"**Primary 9-Endpoint Geometric Mean Speedup**: `{_format_speedup(geomean)}`"
+        f"**Primary {primary_count}-Endpoint Geometric Mean Speedup**: `{_format_speedup(geomean)}`"
     )
     if report["total_errors"] > 0:
         lines.append("")
@@ -866,144 +1123,209 @@ def _get_load_avg_str() -> str:
         return "unavailable"
 
 
-def run_benchmark(args: argparse.Namespace) -> dict[str, Any]:
-    student_client = BenchHttpClient(args.base_url, timeout=args.timeout)
-    admin_client = BenchHttpClient(args.base_url, timeout=args.timeout)
-
-    # 1. Health gate
-    health = student_client.request_json("GET", "/api/v1/health")
-    if health.status != 200 or not isinstance(health.payload, dict):
-        raise RuntimeError(
-            f"Target server unhealthy at {args.base_url}/api/v1/health: "
-            f"HTTP {health.status} {health.body_text[:180]}"
-        )
-
-    # 2. Authenticate student + admin sessions
-    student_profile = authenticate_client(
-        student_client,
-        role_label="student",
-        mock_code=args.student_code,
-        required_role="user",
-        fallback_username="demo-student",
-        fallback_password="demo-student-password",
-    )
-    admin_profile = authenticate_client(
-        admin_client,
-        role_label="admin",
-        mock_code=args.admin_code,
-        required_role="kb_admin",
-        fallback_username="demo-admin",
-        fallback_password="demo-admin-password",
-    )
-
-    # 3. Create temporary benchmark conversation
-    conv_resp = student_client.request_json("POST", "/api/v1/conversations", body={})
+def _create_temp_conversation(client: BenchHttpClient, label: str) -> str:
+    conv_resp = client.request_json("POST", "/api/v1/conversations", body={})
     if conv_resp.status != 201 or not isinstance(conv_resp.payload, dict):
         raise RuntimeError(
-            f"Failed to create temporary benchmark conversation: "
+            f"Failed to create temporary {label} conversation: "
             f"HTTP {conv_resp.status} {conv_resp.body_text[:180]}"
         )
-    conversation_id = str(conv_resp.payload["id"])
-    cleanup_deleted = False
+    return str(conv_resp.payload["id"])
 
-    metrics: dict[str, BenchmarkMetric] = {
-        "campus_overview": BenchmarkMetric(
-            id="campus_overview",
-            label="GET /campus-services/overview",
-            method="GET",
-            path="/api/v1/campus-services/overview",
-            baseline_ms=BASELINES_MS["campus_overview"],
-        ),
-        "campus_shuttle": BenchmarkMetric(
-            id="campus_shuttle",
-            label="GET /campus-services/life/shuttle",
-            method="GET",
-            path="/api/v1/campus-services/life/shuttle",
-            baseline_ms=BASELINES_MS["campus_shuttle"],
-        ),
-        "campus_sports": BenchmarkMetric(
-            id="campus_sports",
-            label="GET /campus-services/life/sports",
-            method="GET",
-            path="/api/v1/campus-services/life/sports",
-            baseline_ms=BASELINES_MS["campus_sports"],
-        ),
-        "courses_explore": BenchmarkMetric(
-            id="courses_explore",
-            label="GET /campus-services/courses/explore?q=数据结构",
-            method="GET",
-            path=COURSES_EXPLORE_QUERY,
-            baseline_ms=BASELINES_MS["courses_explore"],
-        ),
-        "hud_snapshot": BenchmarkMetric(
-            id="hud_snapshot",
-            label="GET /hud/snapshot",
-            method="GET",
-            path="/api/v1/hud/snapshot",
-            baseline_ms=BASELINES_MS["hud_snapshot"],
-        ),
-        "hud_statistics": BenchmarkMetric(
-            id="hud_statistics",
-            label="GET /hud/statistics?range=semester",
-            method="GET",
-            path="/api/v1/hud/statistics?range=semester",
-            baseline_ms=BASELINES_MS["hud_statistics"],
-        ),
-        "turn_library_json": BenchmarkMetric(
-            id="turn_library_json",
-            label="POST /turns JSON (图书馆开放时间, cli=true)",
-            method="POST",
-            path=f"/api/v1/conversations/{conversation_id}/turns",
-            baseline_ms=BASELINES_MS["turn_library_json"],
-        ),
-        "turn_library_sse_ttfb": BenchmarkMetric(
-            id="turn_library_sse_ttfb",
-            label="POST /turns SSE TTFB (turn.started, cli=true)",
-            method="POST",
-            path=f"/api/v1/conversations/{conversation_id}/turns",
-            baseline_ms=BASELINES_MS["turn_library_sse_ttfb"],
-            primary=False,
-        ),
-        "turn_library_sse_total": BenchmarkMetric(
-            id="turn_library_sse_total",
-            label="POST /turns SSE Total (turn.completed, cli=true)",
-            method="POST",
-            path=f"/api/v1/conversations/{conversation_id}/turns",
-            baseline_ms=BASELINES_MS["turn_library_sse_total"],
-            primary=False,
-        ),
-        "turn_lecture_br09_json": BenchmarkMetric(
-            id="turn_lecture_br09_json",
-            label="POST /turns JSON (高等讲堂 BR-09, cli=false)",
-            method="POST",
-            path=f"/api/v1/conversations/{conversation_id}/turns",
-            baseline_ms=BASELINES_MS["turn_lecture_br09_json"],
-        ),
-        "admin_eval_runs_3mode": BenchmarkMetric(
-            id="admin_eval_runs_3mode",
-            label="POST /admin/eval/runs (50x3=150 evals)",
-            method="POST",
-            path="/api/v1/admin/eval/runs",
-            baseline_ms=BASELINES_MS["admin_eval_runs_3mode"],
-        ),
-    }
 
-    single_runners: list[tuple[str, Callable[[], RunCheckOutcome]]] = [
-        ("campus_overview", lambda: check_campus_overview(student_client, args.strict_upstream)),
-        ("campus_shuttle", lambda: check_campus_shuttle(student_client, args.strict_upstream)),
-        ("campus_sports", lambda: check_campus_sports(student_client, args.strict_upstream)),
-        ("courses_explore", lambda: check_courses_explore(student_client, args.strict_upstream)),
-        ("hud_snapshot", lambda: check_hud_snapshot(student_client)),
-        ("hud_statistics", lambda: check_hud_statistics(student_client)),
-        ("turn_library_json", lambda: check_library_turn_json(student_client, conversation_id)),
-        (
-            "turn_lecture_br09_json",
-            lambda: check_lecture_br09_turn_json(student_client, conversation_id),
-        ),
-        ("admin_eval_runs_3mode", lambda: check_admin_eval_runs(admin_client)),
-    ]
+def run_benchmark(args: argparse.Namespace) -> dict[str, Any]:
+    keep_alive = not bool(args.no_keepalive)
+    student_client = BenchHttpClient(args.base_url, timeout=args.timeout, keep_alive=keep_alive)
+    admin_client = BenchHttpClient(args.base_url, timeout=args.timeout, keep_alive=keep_alive)
+    temp_conversation_ids: list[str] = []
+    deleted_count = 0
 
     try:
+        # 1. Health gate
+        health = student_client.request_json("GET", "/api/v1/health")
+        if health.status != 200 or not isinstance(health.payload, dict):
+            raise RuntimeError(
+                f"Target server unhealthy at {args.base_url}/api/v1/health: "
+                f"HTTP {health.status} {health.body_text[:180]}"
+            )
+
+        # 2. Authenticate student + admin sessions
+        student_profile = authenticate_client(
+            student_client,
+            role_label="student",
+            mock_code=args.student_code,
+            required_role="user",
+            fallback_username="demo-student",
+            fallback_password="demo-student-password",
+        )
+        admin_profile = authenticate_client(
+            admin_client,
+            role_label="admin",
+            mock_code=args.admin_code,
+            required_role="kb_admin",
+            fallback_username="demo-admin",
+            fallback_password="demo-admin-password",
+        )
+
+        # 3. Create temporary standalone, isolated tool, and seeded follow-up conversations
+        conversation_id = _create_temp_conversation(student_client, "primary")
+        temp_conversation_ids.append(conversation_id)
+
+        tool_conversation_id = _create_temp_conversation(student_client, "tool")
+        temp_conversation_ids.append(tool_conversation_id)
+
+        followup_conversation_id = _create_temp_conversation(student_client, "followup")
+        temp_conversation_ids.append(followup_conversation_id)
+
+        seed_resp = student_client.request_json(
+            "POST",
+            f"/api/v1/conversations/{followup_conversation_id}/turns",
+            body={
+                "question": LIBRARY_QUESTION,
+                "stream": False,
+                "use_tongji_cli": False,
+            },
+        )
+        seed_ok, seed_err, _ = _validate_library_turn_payload(seed_resp.payload)
+        if seed_resp.status != 200 or not seed_ok:
+            raise RuntimeError(
+                f"Failed to seed multi-turn follow-up conversation: "
+                f"HTTP {seed_resp.status} err={seed_err}"
+            )
+
+        metrics: dict[str, BenchmarkMetric] = {
+            "public_entries": BenchmarkMetric(
+                id="public_entries",
+                label="GET /public/entries",
+                method="GET",
+                path="/api/v1/public/entries",
+                baseline_ms=BASELINES_MS["public_entries"],
+            ),
+            "campus_overview": BenchmarkMetric(
+                id="campus_overview",
+                label="GET /campus-services/overview",
+                method="GET",
+                path="/api/v1/campus-services/overview",
+                baseline_ms=BASELINES_MS["campus_overview"],
+            ),
+            "campus_shuttle": BenchmarkMetric(
+                id="campus_shuttle",
+                label="GET /campus-services/life/shuttle",
+                method="GET",
+                path="/api/v1/campus-services/life/shuttle",
+                baseline_ms=BASELINES_MS["campus_shuttle"],
+            ),
+            "campus_sports": BenchmarkMetric(
+                id="campus_sports",
+                label="GET /campus-services/life/sports",
+                method="GET",
+                path="/api/v1/campus-services/life/sports",
+                baseline_ms=BASELINES_MS["campus_sports"],
+            ),
+            "courses_explore": BenchmarkMetric(
+                id="courses_explore",
+                label="GET /campus-services/courses/explore?q=数据结构",
+                method="GET",
+                path=COURSES_EXPLORE_QUERY,
+                baseline_ms=BASELINES_MS["courses_explore"],
+            ),
+            "hud_snapshot": BenchmarkMetric(
+                id="hud_snapshot",
+                label="GET /hud/snapshot",
+                method="GET",
+                path="/api/v1/hud/snapshot",
+                baseline_ms=BASELINES_MS["hud_snapshot"],
+            ),
+            "hud_statistics": BenchmarkMetric(
+                id="hud_statistics",
+                label="GET /hud/statistics?range=semester",
+                method="GET",
+                path="/api/v1/hud/statistics?range=semester",
+                baseline_ms=BASELINES_MS["hud_statistics"],
+            ),
+            "turn_library_json": BenchmarkMetric(
+                id="turn_library_json",
+                label="POST /turns JSON (图书馆开放时间, cli=true)",
+                method="POST",
+                path=f"/api/v1/conversations/{conversation_id}/turns",
+                baseline_ms=BASELINES_MS["turn_library_json"],
+            ),
+            "turn_library_sse_ttfb": BenchmarkMetric(
+                id="turn_library_sse_ttfb",
+                label="POST /turns SSE TTFB (turn.started, cli=true)",
+                method="POST",
+                path=f"/api/v1/conversations/{conversation_id}/turns",
+                baseline_ms=BASELINES_MS["turn_library_sse_ttfb"],
+                primary=False,
+            ),
+            "turn_library_sse_total": BenchmarkMetric(
+                id="turn_library_sse_total",
+                label="POST /turns SSE Total (turn.completed, cli=true)",
+                method="POST",
+                path=f"/api/v1/conversations/{conversation_id}/turns",
+                baseline_ms=BASELINES_MS["turn_library_sse_total"],
+                primary=False,
+            ),
+            "turn_lecture_br09_json": BenchmarkMetric(
+                id="turn_lecture_br09_json",
+                label="POST /turns JSON (高等讲堂 BR-09, cli=false)",
+                method="POST",
+                path=f"/api/v1/conversations/{conversation_id}/turns",
+                baseline_ms=BASELINES_MS["turn_lecture_br09_json"],
+            ),
+            "turn_tool_yourtj_json": BenchmarkMetric(
+                id="turn_tool_yourtj_json",
+                label="POST /turns JSON (YourTJ 选课评价, cli=true)",
+                method="POST",
+                path=f"/api/v1/conversations/{tool_conversation_id}/turns",
+                baseline_ms=BASELINES_MS["turn_tool_yourtj_json"],
+            ),
+            "turn_multiturn_followup_json": BenchmarkMetric(
+                id="turn_multiturn_followup_json",
+                label="POST /turns JSON (多轮追问图书馆周日, cli=false)",
+                method="POST",
+                path=f"/api/v1/conversations/{followup_conversation_id}/turns",
+                baseline_ms=BASELINES_MS["turn_multiturn_followup_json"],
+            ),
+            "admin_eval_runs_3mode": BenchmarkMetric(
+                id="admin_eval_runs_3mode",
+                label="POST /admin/eval/runs (50x3=150 evals)",
+                method="POST",
+                path="/api/v1/admin/eval/runs",
+                baseline_ms=BASELINES_MS["admin_eval_runs_3mode"],
+            ),
+        }
+
+        single_runners: list[tuple[str, Callable[[], RunCheckOutcome]]] = [
+            ("public_entries", lambda: check_public_entries(student_client)),
+            (
+                "campus_overview",
+                lambda: check_campus_overview(student_client, args.strict_upstream),
+            ),
+            ("campus_shuttle", lambda: check_campus_shuttle(student_client, args.strict_upstream)),
+            ("campus_sports", lambda: check_campus_sports(student_client, args.strict_upstream)),
+            (
+                "courses_explore",
+                lambda: check_courses_explore(student_client, args.strict_upstream),
+            ),
+            ("hud_snapshot", lambda: check_hud_snapshot(student_client)),
+            ("hud_statistics", lambda: check_hud_statistics(student_client)),
+            ("turn_library_json", lambda: check_library_turn_json(student_client, conversation_id)),
+            (
+                "turn_lecture_br09_json",
+                lambda: check_lecture_br09_turn_json(student_client, conversation_id),
+            ),
+            (
+                "turn_tool_yourtj_json",
+                lambda: check_tool_yourtj_turn_json(student_client, tool_conversation_id),
+            ),
+            (
+                "turn_multiturn_followup_json",
+                lambda: check_multiturn_followup_json(student_client, followup_conversation_id),
+            ),
+            ("admin_eval_runs_3mode", lambda: check_admin_eval_runs(admin_client)),
+        ]
+
         # Warm-up pass(es)
         for _ in range(args.warmup):
             for metric_id, fn in single_runners:
@@ -1023,14 +1345,19 @@ def run_benchmark(args: argparse.Namespace) -> dict[str, Any]:
             metrics["turn_library_sse_ttfb"].record(sse_ttfb_outcome)
             metrics["turn_library_sse_total"].record(sse_total_outcome)
     finally:
-        try:
-            del_resp = student_client.request_json(
-                "DELETE", f"/api/v1/conversations/{conversation_id}"
-            )
-            cleanup_deleted = del_resp.status == 204
-        except Exception:
-            cleanup_deleted = False
+        for cid in temp_conversation_ids:
+            try:
+                del_resp = student_client.request_json("DELETE", f"/api/v1/conversations/{cid}")
+                if del_resp.status == 204:
+                    deleted_count += 1
+            except Exception:
+                pass
+        student_client.close()
+        admin_client.close()
 
+    cleanup_deleted_all = len(temp_conversation_ids) > 0 and deleted_count == len(
+        temp_conversation_ids
+    )
     ordered_items = [m.to_dict() for m in metrics.values()]
     total_errors = sum(int(item["errors"]) for item in ordered_items)
     primary_speedups = [
@@ -1049,7 +1376,17 @@ def run_benchmark(args: argparse.Namespace) -> dict[str, Any]:
         "base_url": args.base_url.rstrip("/"),
         "warmup_runs": args.warmup,
         "timed_runs": args.runs,
+        "keep_alive": keep_alive,
         "strict_upstream": args.strict_upstream,
+        "transport": {
+            "keep_alive": keep_alive,
+            "student_connections_opened": student_client.connections_opened,
+            "student_requests_sent": student_client.requests_sent,
+            "student_reconnects": student_client.reconnects,
+            "admin_connections_opened": admin_client.connections_opened,
+            "admin_requests_sent": admin_client.requests_sent,
+            "admin_reconnects": admin_client.reconnects,
+        },
         "environment": {
             "platform": platform.platform(),
             "python_version": platform.python_version(),
@@ -1060,7 +1397,9 @@ def run_benchmark(args: argparse.Namespace) -> dict[str, Any]:
             "student_display_name": student_profile.get("display_name"),
             "admin_display_name": admin_profile.get("display_name"),
         },
-        "cleanup_deleted_conversation": cleanup_deleted,
+        "temp_conversations_created": len(temp_conversation_ids),
+        "cleanup_deleted_conversations": deleted_count,
+        "cleanup_deleted_conversation": cleanup_deleted_all,
         "total_errors": total_errors,
         "overall_geomean_speedup_x": geomean_speedup,
         "benchmarks": ordered_items,
@@ -1069,7 +1408,7 @@ def run_benchmark(args: argparse.Namespace) -> dict[str, Any]:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run the Tongji Campus HUD Wave-6 100x end-to-end API benchmark."
+        description="Run the Tongji Campus HUD Wave-8 100x end-to-end API benchmark."
     )
     parser.add_argument(
         "--base-url",
@@ -1093,6 +1432,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=float,
         default=45.0,
         help="Per-request HTTP socket timeout in seconds (default: 45.0)",
+    )
+    parser.add_argument(
+        "--no-keepalive",
+        action="store_true",
+        help="Disable HTTP/1.1 Keep-Alive connection reuse and open a fresh TCP socket per request",
     )
     parser.add_argument(
         "--json-out",
