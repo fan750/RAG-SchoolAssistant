@@ -111,24 +111,24 @@ async function handleLogout(): Promise<void> {
     max-width-class="max-w-xl"
     @close="auth.closeAuthModal()"
   >
-    <div class="space-y-5">
+    <div class="space-y-4 text-[var(--hud-ink)]">
       <!-- Current session card -->
-      <div class="rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-4">
+      <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3">
             <div
               :class="[
-                'flex h-10 w-10 items-center justify-center rounded-2xl',
+                'flex h-9 w-9 items-center justify-center rounded-[8px]',
                 auth.isAuthenticated.value
-                  ? 'bg-emerald-100 text-emerald-700'
-                  : 'bg-blue-50 text-[#006FEE]',
+                  ? 'bg-[var(--hud-ok)]/15 text-[var(--hud-ok)]'
+                  : 'bg-[var(--hud-blue)]/15 text-[var(--hud-blue)]',
               ]"
             >
-              <CheckCircle2 v-if="auth.isAuthenticated.value" class="h-5 w-5" />
-              <ShieldCheck v-else class="h-5 w-5" />
+              <CheckCircle2 v-if="auth.isAuthenticated.value" class="h-4.5 w-4.5" />
+              <ShieldCheck v-else class="h-4.5 w-4.5" />
             </div>
             <div>
-              <p class="text-sm font-semibold text-zinc-900">
+              <p class="text-[13.5px] font-semibold text-[var(--hud-ink)]">
                 {{
                   auth.currentUser.value
                     ? auth.currentUser.value.displayName
@@ -146,7 +146,7 @@ async function handleLogout(): Promise<void> {
                     {{ ROLE_LABELS[role] }}
                   </HBadge>
                 </template>
-                <span v-else class="text-xs text-zinc-500">
+                <span v-else class="text-xs text-[var(--hud-dim)]">
                   登录后可查看个人课表、作业、成绩与多轮 AI 问答
                 </span>
               </div>
@@ -166,20 +166,20 @@ async function handleLogout(): Promise<void> {
         </div>
 
         <!-- 4 official site badges -->
-        <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div class="mt-3.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <div
             v-for="row in siteStatusRows"
             :key="row.key"
-            class="flex items-center justify-between rounded-xl border border-zinc-200/70 bg-white px-3 py-2"
+            class="flex items-center justify-between rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-2.5 py-2"
           >
-            <span class="text-xs font-medium text-zinc-700">{{ row.label }}</span>
+            <span class="text-xs font-medium text-[var(--hud-ink)]">{{ row.label }}</span>
             <HBadge :color="badgeColorForSiteState(row.state)" size="sm" dot>
               {{ labelForSiteState(row.state) }}
             </HBadge>
           </div>
         </div>
 
-        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--hud-dim)]">
           <span class="inline-flex items-center gap-1">
             <Terminal class="h-3.5 w-3.5" />
             tongji-cli：{{
@@ -190,7 +190,7 @@ async function handleLogout(): Promise<void> {
             href="https://1.tongji.edu.cn"
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex items-center gap-1 text-blue-600 hover:text-blue-700 hover:underline"
+            class="inline-flex items-center gap-1 text-[var(--hud-blue)] hover:underline"
           >
             前往 1.tongji.edu.cn
             <ExternalLink class="h-3 w-3" />
@@ -202,13 +202,13 @@ async function handleLogout(): Promise<void> {
       <div
         v-if="auth.authError.value"
         role="alert"
-        class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700"
+        class="rounded-[8px] border border-[var(--hud-crit)]/35 bg-[var(--hud-crit)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit)]"
       >
         {{ auth.authError.value }}
       </div>
       <div
         v-if="infoNotice"
-        class="rounded-2xl border border-blue-200/80 bg-blue-50/80 px-4 py-3 text-xs text-blue-800"
+        class="rounded-[8px] border border-[var(--hud-blue)]/35 bg-[var(--hud-blue)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-ink)]"
       >
         {{ infoNotice }}
       </div>
@@ -216,10 +216,10 @@ async function handleLogout(): Promise<void> {
       <!-- Primary Tongji IAM login -->
       <div class="space-y-3">
         <div class="flex items-center justify-between">
-          <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+          <h3 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--hud-muted)]">
             官方同济统一身份认证
           </h3>
-          <span class="text-[11px] text-zinc-400">iam.tongji.edu.cn</span>
+          <span class="font-mono text-[11px] text-[var(--hud-muted)]">iam.tongji.edu.cn</span>
         </div>
 
         <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -228,20 +228,20 @@ async function handleLogout(): Promise<void> {
             :key="opt.id"
             type="button"
             :class="[
-              'rounded-2xl border p-3 text-left transition-all cursor-pointer',
+              'rounded-[8px] border p-3 text-left transition-colors cursor-pointer',
               selectedSite === opt.id
-                ? 'border-[#006FEE] bg-blue-50/50 ring-2 ring-[#006FEE]/15'
-                : 'border-zinc-200 bg-white hover:border-zinc-300',
+                ? 'border-[var(--hud-blue)] bg-[var(--hud-blue)]/12 ring-1 ring-[var(--hud-blue)]/30'
+                : 'border-[var(--hud-border)] bg-[var(--hud-card)] hover:bg-[var(--hud-card-hover)]',
             ]"
             @click="selectedSite = opt.id"
           >
-            <p class="text-xs font-semibold text-zinc-900">{{ opt.label }}</p>
-            <p class="mt-0.5 text-[11px] text-zinc-500">{{ opt.hint }}</p>
+            <p class="text-xs font-semibold text-[var(--hud-ink)]">{{ opt.label }}</p>
+            <p class="mt-0.5 text-[11px] text-[var(--hud-dim)]">{{ opt.hint }}</p>
           </button>
         </div>
 
         <div>
-          <label for="tongji-display-name" class="block text-xs font-medium text-zinc-600">
+          <label for="tongji-display-name" class="block text-xs font-medium text-[var(--hud-dim)]">
             显示昵称（可选，默认使用系统昵称，不存储学号明文）
           </label>
           <input
@@ -250,7 +250,7 @@ async function handleLogout(): Promise<void> {
             type="text"
             maxlength="32"
             placeholder="例如：嘉定同学"
-            class="mt-1.5 w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#006FEE] focus:outline-none focus:ring-2 focus:ring-[#006FEE]/20"
+            class="mt-1.5 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
           />
         </div>
 
@@ -268,15 +268,15 @@ async function handleLogout(): Promise<void> {
       </div>
 
       <!-- Secondary Dev-Mode Mock SSO -->
-      <div class="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/60 p-4">
+      <div class="rounded-[10px] border border-dashed border-[var(--hud-border)] bg-[var(--hud-sidebar)]/70 p-4">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2">
-            <Wrench class="h-4 w-4 text-zinc-500" />
-            <span class="text-xs font-semibold text-zinc-700">开发模式 · Mock SSO 离线调试登录</span>
+            <Wrench class="h-4 w-4 text-[var(--hud-dim)]" />
+            <span class="text-xs font-semibold text-[var(--hud-ink)]">开发模式 · Mock SSO 离线调试登录</span>
           </div>
           <HBadge color="default" size="sm">仅本地开发 / 演示</HBadge>
         </div>
-        <p class="mt-1.5 text-xs text-zinc-500">
+        <p class="mt-1.5 text-xs text-[var(--hud-dim)]">
           无校网或未登录官方浏览器时，可通过本地 Mock 回调建立会话体验 AI 助手与知识审核流程。
         </p>
         <div class="mt-3 flex flex-wrap gap-2">

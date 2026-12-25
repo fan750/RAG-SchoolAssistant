@@ -486,12 +486,12 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="space-y-4">
+  <section class="space-y-4 text-[var(--hud-ink)]">
     <!-- Top Header Strip -->
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <p class="text-xs font-medium text-[#006FEE]">校园问答工作台 · SSE 流式核验引擎</p>
-        <h1 class="mt-0.5 text-xl font-bold tracking-tight text-zinc-900">
+        <p class="text-[11.5px] font-medium text-[var(--hud-blue)]">校园问答工作台 · SSE 流式核验引擎</p>
+        <h1 class="mt-0.5 text-xl font-semibold tracking-tight text-[var(--hud-ink)]">
           同济 AI 校园助手
         </h1>
       </div>
@@ -503,19 +503,19 @@ onUnmounted(() => {
           :aria-checked="useTongjiCli"
           data-testid="toggle-tongji-cli"
           :class="[
-            'inline-flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-medium transition-all cursor-pointer',
+            'inline-flex items-center gap-2 rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer',
             useTongjiCli
-              ? 'border-blue-200 bg-blue-50/80 text-blue-800'
-              : 'border-zinc-200 bg-white text-zinc-600',
+              ? 'border-[var(--hud-blue)]/40 bg-[var(--hud-blue)]/14 text-[var(--hud-ink)]'
+              : 'border-[var(--hud-border)] bg-[var(--hud-card)] text-[var(--hud-dim)]',
           ]"
           @click="useTongjiCli = !useTongjiCli"
         >
-          <Terminal class="h-3.5 w-3.5" />
+          <Terminal class="h-3.5 w-3.5 text-[var(--hud-blue)]" />
           <span>允许助手调用 tongji-cli 实时查课表/作业/校车/评课</span>
           <span
             :class="[
               'inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors',
-              useTongjiCli ? 'bg-[#006FEE]' : 'bg-zinc-300',
+              useTongjiCli ? 'bg-[var(--hud-blue)]' : 'bg-[var(--hud-muted)]/50',
             ]"
           >
             <span
@@ -533,7 +533,7 @@ onUnmounted(() => {
     <div
       v-if="toastMessage"
       role="status"
-      class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800"
+      class="rounded-[10px] border border-[var(--hud-ok)]/35 bg-[var(--hud-ok)]/12 px-4 py-2.5 text-xs font-medium text-[var(--hud-ok)]"
     >
       {{ toastMessage }}
     </div>
@@ -550,7 +550,7 @@ onUnmounted(() => {
 
           <!-- Scene filter chips -->
           <div class="space-y-2">
-            <p class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+            <p class="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hud-muted)]">
               对话场景筛选
             </p>
             <div class="flex flex-wrap gap-1.5">
@@ -568,25 +568,25 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <p v-if="sidebarError" class="text-xs text-rose-600">{{ sidebarError }}</p>
+          <p v-if="sidebarError" class="text-xs text-[var(--hud-crit)]">{{ sidebarError }}</p>
 
           <!-- Conversation History -->
-          <div class="space-y-1.5 border-t border-zinc-100 pt-3">
-            <p class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+          <div class="space-y-1.5 border-t border-[var(--hud-hairline)] pt-3">
+            <p class="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hud-muted)]">
               历史会话
             </p>
-            <p v-if="conversationsLoading" class="py-3 text-xs text-zinc-400">
+            <p v-if="conversationsLoading" class="py-3 text-xs text-[var(--hud-muted)]">
               正在加载会话...
             </p>
             <p
               v-else-if="!auth.isAuthenticated.value"
-              class="rounded-xl bg-zinc-50 p-3 text-xs text-zinc-500"
+              class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3 text-xs text-[var(--hud-dim)]"
             >
               登录后自动隔离保存本人多轮问答历史。
             </p>
             <p
               v-else-if="conversations.length === 0"
-              class="rounded-xl bg-zinc-50 p-3 text-xs text-zinc-500"
+              class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3 text-xs text-[var(--hud-dim)]"
             >
               暂无会话，点击上方「新建对话」或直接提问即可开始。
             </p>
@@ -595,18 +595,18 @@ onUnmounted(() => {
                 v-for="conv in conversations"
                 :key="conv.conversationId"
                 :class="[
-                  'group flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs transition-colors cursor-pointer',
+                  'group flex items-center justify-between gap-2 rounded-[8px] border px-2.5 py-2 text-xs transition-colors cursor-pointer',
                   activeConversationId === conv.conversationId
-                    ? 'bg-blue-50 text-blue-900 font-medium ring-1 ring-blue-200/80'
-                    : 'text-zinc-700 hover:bg-zinc-100/80',
+                    ? 'border-[var(--hud-blue)]/40 bg-[var(--hud-blue)]/14 text-[var(--hud-ink)] font-medium'
+                    : 'border-transparent text-[var(--hud-dim)] hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)]',
                 ]"
                 @click="activeConversationId = conv.conversationId"
               >
                 <div class="min-w-0 flex-1">
-                  <p class="truncate">
+                  <p class="truncate text-[var(--hud-ink)]">
                     对话 {{ conv.conversationId.slice(0, 8) }}
                   </p>
-                  <p class="mt-0.5 text-[10px] text-zinc-400">
+                  <p class="mt-0.5 text-[10px] text-[var(--hud-muted)] hud-tabular">
                     {{
                       conv.sceneFilter ? SCENE_LABELS[conv.sceneFilter] : "全场景"
                     }}
@@ -616,7 +616,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   aria-label="删除会话"
-                  class="rounded-lg p-1 text-zinc-400 opacity-70 hover:bg-rose-50 hover:text-rose-600 hover:opacity-100 cursor-pointer"
+                  class="rounded-[6px] p-1 text-[var(--hud-muted)] opacity-70 hover:bg-[var(--hud-crit)]/15 hover:text-[var(--hud-crit)] hover:opacity-100 cursor-pointer"
                   @click.stop="handleDeleteConversation(conv.conversationId)"
                 >
                   <Trash2 class="h-3.5 w-3.5" />
@@ -633,12 +633,12 @@ onUnmounted(() => {
         <HCard v-if="!auth.isAuthenticated.value" tone="tinted">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3">
-              <div class="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-100 text-[#006FEE]">
-                <ShieldCheck class="h-5 w-5" />
+              <div class="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[var(--hud-blue)]/15 text-[var(--hud-blue)]">
+                <ShieldCheck class="h-4.5 w-4.5" />
               </div>
               <div>
-                <p class="text-sm font-semibold text-zinc-900">请先完成同济统一身份认证</p>
-                <p class="text-xs text-zinc-500">
+                <p class="text-[13.5px] font-semibold text-[var(--hud-ink)]">请先完成同济统一身份认证</p>
+                <p class="text-xs text-[var(--hud-dim)]">
                   登录后可发起多轮追问、实时调用 tongji-cli 查课表/作业，并自动核验原文引用。
                 </p>
               </div>
@@ -650,20 +650,20 @@ onUnmounted(() => {
         </HCard>
 
         <!-- Empty Welcome + Starter Chips -->
-        <HCard v-if="currentMessages.length === 0" class="py-6">
-          <div class="mx-auto max-w-2xl text-center space-y-4">
-            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#006FEE]">
-              <Sparkles class="h-6 w-6" />
+        <HCard v-if="currentMessages.length === 0" class="py-5">
+          <div class="mx-auto max-w-2xl text-center space-y-3.5">
+            <div class="mx-auto flex h-11 w-11 items-center justify-center rounded-[10px] bg-[var(--hud-blue)]/15 text-[var(--hud-blue)]">
+              <Sparkles class="h-5 w-5" />
             </div>
             <div>
-              <h2 class="text-lg font-semibold tracking-tight text-zinc-900">
+              <h2 class="text-base font-semibold tracking-tight text-[var(--hud-ink)]">
                 有依据才作答，不编造时间地点
               </h2>
-              <p class="mt-1 text-xs text-zinc-500 leading-relaxed">
+              <p class="mt-1 text-xs text-[var(--hud-dim)] leading-relaxed">
                 每条校内公告结论均绑定原文片段与定位；遇到待审变更（BR-09）自动提示核实；启用 tongji-cli 后可实时查课表、作业、班车与 YourTJ 评课。
               </p>
             </div>
-            <div class="flex flex-wrap justify-center gap-2 pt-2">
+            <div class="flex flex-wrap justify-center gap-2 pt-1.5">
               <HChip
                 v-for="prompt in quickStarterPrompts"
                 :key="prompt"
@@ -676,7 +676,7 @@ onUnmounted(() => {
         </HCard>
 
         <!-- Message Stream -->
-        <div v-else class="space-y-5">
+        <div v-else class="space-y-4">
           <AssistantMessageCard
             v-for="msg in currentMessages"
             :key="msg.localId"
@@ -695,11 +695,11 @@ onUnmounted(() => {
               rows="2"
               maxlength="2000"
               placeholder="输入校园问题（支持多轮追问），按 Enter 发送、Shift+Enter 换行..."
-              class="w-full resize-none rounded-xl border border-zinc-200 bg-zinc-50/50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#006FEE] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#006FEE]/20"
+              class="w-full resize-none rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3.5 py-2.5 text-[13.5px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
               @keydown="handleComposerKeydown"
             />
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2 text-[11px] text-zinc-400">
+              <div class="flex items-center gap-2 text-[11px] text-[var(--hud-muted)]">
                 <HBadge v-if="activeSceneFilter" color="primary" size="sm">
                   场景：{{ SCENE_LABELS[activeSceneFilter] }}
                 </HBadge>
@@ -742,15 +742,15 @@ onUnmounted(() => {
       subtitle="纠错工单将进入知识管理员审核队列，不会直接绕过审核修改公开知识库（BR-12）。"
       @close="correctionModalOpen = false"
     >
-      <div class="space-y-4">
+      <div class="space-y-4 text-[var(--hud-ink)]">
         <div>
-          <label for="correction-type" class="block text-xs font-medium text-zinc-700">
+          <label for="correction-type" class="block text-xs font-medium text-[var(--hud-dim)]">
             问题类型
           </label>
           <select
             id="correction-type"
             v-model="correctionReportType"
-            class="mt-1.5 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-[#006FEE] focus:outline-none focus:ring-2 focus:ring-[#006FEE]/20"
+            class="mt-1.5 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-[13px] text-[var(--hud-ink)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
           >
             <option v-for="code in CORRECTION_REPORT_TYPES" :key="code" :value="code">
               {{ CORRECTION_REPORT_LABELS[code] }}
@@ -759,7 +759,7 @@ onUnmounted(() => {
         </div>
 
         <div>
-          <label for="correction-desc" class="block text-xs font-medium text-zinc-700">
+          <label for="correction-desc" class="block text-xs font-medium text-[var(--hud-dim)]">
             纠错说明（必填）
           </label>
           <textarea
@@ -768,11 +768,11 @@ onUnmounted(() => {
             rows="4"
             maxlength="1000"
             placeholder="请说明错误字段、正确信息来源或最新通知链接..."
-            class="mt-1.5 w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-900 focus:border-[#006FEE] focus:outline-none focus:ring-2 focus:ring-[#006FEE]/20"
+            class="mt-1.5 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3.5 py-2.5 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
           />
         </div>
 
-        <p v-if="correctionError" role="alert" class="text-xs text-rose-600">
+        <p v-if="correctionError" role="alert" class="text-xs text-[var(--hud-crit)]">
           {{ correctionError }}
         </p>
       </div>
