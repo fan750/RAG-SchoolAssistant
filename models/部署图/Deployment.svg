@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1460 934" width="1460" height="934" role="img" aria-labelledby="title desc">
+<title id="title">校园问答系统单机部署图</title>
+<desc id="desc">浏览器经 Nginx 访问 FastAPI，后端连接数据库和对象存储，并访问校内与模型服务。</desc>
+<!-- Deployment.puml SHA-256 (LF): 638e5df974033929daf57c644eac2ec69a5382bdf24106bcd4c3f2c42d2fcd66 -->
+<defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#415977"/></marker></defs>
+<g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+<rect x="0" y="0" width="1460" height="934" rx="0" fill="#FFFFFF" stroke="none" stroke-width="1.6"/>
+<text x="30" y="49" text-anchor="start" font-size="31" font-weight="700" fill="#142F4A">校园问答系统 · 单机部署图</text>
+<text x="1430" y="45" text-anchor="end" font-size="18" font-weight="600" fill="#405974">第 15 周    /    v0.1 草稿</text>
+<path d="M30 73H1430" fill="none" stroke="#D5E0EC" stroke-width="1.7" stroke-linejoin="round" />
+<path d="M380 121l10 -10h690l-10 10Z" fill="#F6F9FD" stroke="#55728E" stroke-width="1.7" stroke-linejoin="round" />
+<path d="M1070 121l10 -10v746l-10 10Z" fill="#F6F9FD" stroke="#55728E" stroke-width="1.7" stroke-linejoin="round" />
+<rect x="380" y="121" width="690" height="746" rx="0" fill="#F6F9FD" stroke="#55728E" stroke-width="1.6"/>
+<text x="725.0" y="141" text-anchor="middle" font-size="14" font-weight="600" fill="#55728E">«device»</text>
+<text x="725.0" y="169" text-anchor="middle" font-size="21" font-weight="700" fill="#142F4A">答辩主机 · Docker Compose</text>
+<path d="M26 153l10 -10h251l-10 10Z" fill="#EBF3FE" stroke="#275D9E" stroke-width="1.7" stroke-linejoin="round" />
+<path d="M277 153l10 -10v235l-10 10Z" fill="#EBF3FE" stroke="#275D9E" stroke-width="1.7" stroke-linejoin="round" />
+<rect x="26" y="153" width="251" height="235" rx="0" fill="#EBF3FE" stroke="#275D9E" stroke-width="1.6"/>
+<text x="151.5" y="173" text-anchor="middle" font-size="14" font-weight="600" fill="#275D9E">«executionEnvironment»</text>
+<text x="151.5" y="201" text-anchor="middle" font-size="21" font-weight="700" fill="#142F4A">答辩主机 · 本机桌面</text>
+<path d="M38 227l10 -10h217l-10 10Z" fill="#EBF3FE" stroke="#275D9E" stroke-width="1.7" stroke-linejoin="round" />
+<path d="M255 227l10 -10v148l-10 10Z" fill="#EBF3FE" stroke="#275D9E" stroke-width="1.7" stroke-linejoin="round" />
+<rect x="38" y="227" width="217" height="148" rx="0" fill="#EBF3FE" stroke="#275D9E" stroke-width="1.6"/>
+<text x="146.5" y="247" text-anchor="middle" font-size="14" font-weight="600" fill="#275D9E">«executionEnvironment»</text>
+<text x="146.5" y="275" text-anchor="middle" font-size="21" font-weight="700" fill="#142F4A">浏览器</text>
+<rect x="47" y="290" width="199" height="68" rx="4" fill="white" stroke="#BACADB" stroke-width="1.6"/>
+<path d="M59 302h10l6 6v14h-16Z M69 302v6h6" fill="none" stroke="#405974" stroke-width="1.7" stroke-linejoin="round" />
+<text x="154.5" y="316" text-anchor="middle" font-size="18" font-weight="600" fill="#142F4A">Vue 3 应用</text>
+<text x="146.5" y="342" text-anchor="middle" font-size="15" font-weight="400" fill="#405974">DES-09 · 浏览与问答</text>
+<path d="M435 208l10 -10h580l-10 10Z" fill="#EBF3FE" stroke="#275D9E" stroke-width="1.7" stroke-linejoin="round" />
+<path d="M1015 208l10 -10v120l-10 10Z" fill="#EBF3FE" stroke="#275D9E" stroke-width="1.7" stroke-linejoin="round" />
+<rect x="435" y="208" width="580" height="120" rx="0" fill="#EBF3FE" stroke="#275D9E" stroke-width="1.6"/>
+<text x="725.0" y="228" text-anchor="middle" font-size="14" font-weight="600" fill="#275D9E">«executionEnvironment»</text>
+<text x="725.0" y="256" text-anchor="middle" font-size="21" font-weight="700" fill="#142F4A">web · Nginx</text>
+<rect x="453" y="267" width="544" height="44" rx="4" fill="white" stroke="#BACADB" stroke-width="1.6"/>
+<path d="M465 279h10l6 6v14h-16Z M475 279v6h6" fill="none" stroke="#405974" stroke-width="1.7" stroke-linejoin="round" />
+<text x="733.0" y="295" text-anchor="middle" font-size="17" font-weight="400" fill="#142F4A">前端构建产物 dist/    /    DES-09 · 静态资源与反向代理</text>
+<path d="M411 410l10 -10h628l-10 10Z" fill="#E7F6F1" stroke="#106C60" stroke-width="1.7" stroke-linejoin="round" />
+<path d="M1039 410l10 -10v149l-10 10Z" fill="#E7F6F1" stroke="#106C60" stroke-width="1.7" stroke-linejoin="round" />
+<rect x="411" y="410" width="628" height="149" rx="0" fill="#E7F6F1" stroke="#106C60" stroke-width="1.6"/>
+<text x="725.0" y="430" text-anchor="middle" font-size="14" font-weight="600" fill="#106C60">«executionEnvironment»</text>
+<text x="725.0" y="458" text-anchor="middle" font-size="21" font-weight="700" fill="#142F4A">api · FastAPI</text>
+<rect x="425" y="474" width="309" height="68" rx="4" fill="white" stroke="#BACADB" stroke-width="1.6"/>
+<path d="M437 486h10l6 6v14h-16Z M447 486v6h6" fill="none" stroke="#405974" stroke-width="1.7" stroke-linejoin="round" />
+<text x="587.5" y="500" text-anchor="middle" font-size="18" font-weight="600" fill="#142F4A">后端应用 · 单进程</text>
+<text x="579.5" y="526" text-anchor="middle" font-size="15" font-weight="400" fill="#405974">DES-01–08 · 鉴权、采集、审核与问答</text>
+<rect x="745" y="474" width="280" height="68" rx="4" fill="white" stroke="#BACADB" stroke-width="1.6"/>
+<path d="M757 486h10l6 6v14h-16Z M767 486v6h6" fill="none" stroke="#405974" stroke-width="1.7" stroke-linejoin="round" />
+<text x="893.0" y="500" text-anchor="middle" font-size="18" font-weight="600" fill="#142F4A">外部服务适配器</text>
+<text x="885.0" y="526" text-anchor="middle" font-size="15" font-weight="400" fill="#405974">DES-11 · 认证、采集与模型网关</text>
+<path d="M411 644l10 -10h292l-10 10Z" fill="#FFF5E6" stroke="#92571A" stroke-width="1.7" stroke-linejoin="round" />
+<path d="M703 644l10 -10v143l-10 10Z" fill="#FFF5E6" stroke="#92571A" stroke-width="1.7" stroke-linejoin="round" />
+<rect x="411" y="644" width="292" height="143" rx="0" fill="#FFF5E6" stroke="#92571A" stroke-width="1.6"/>
+<text x="557.0" y="664" text-anchor="middle" font-size="14" font-weight="600" fill="#92571A">«executionEnvironment»</text>
+<text x="557.0" y="692" text-anchor="middle" font-size="21" font-weight="700" fill="#142F4A">db · PostgreSQL 16</text>
+<path d="M747 644l10 -10h292l-10 10Z" fill="#FFF5E6" stroke="#92571A" stroke-width="1.7" stroke-linejoin="round" />
+<path d="M1039 644l10 -10v143l-10 10Z" fill="#FFF5E6" stroke="#92571A" stroke-width="1.7" stroke-linejoin="round" />
+<rect x="747" y="644" width="292" height="143" rx="0" fill="#FFF5E6" stroke="#92571A" stroke-width="1.6"/>
+<text x="893.0" y="664" text-anchor="middle" font-size="14" font-weight="600" fill="#92571A">«executionEnvironment»</text>
+<text x="893.0" y="692" text-anchor="middle" font-size="21" font-weight="700" fill="#142F4A">objects · S3 兼容存储</text>
+<rect x="423" y="705" width="268" height="68" rx="4" fill="white" stroke="#BACADB" stroke-width="1.6"/>
+<path d="M435 717h10l6 6v14h-16Z M445 717v6h6" fill="none" stroke="#405974" stroke-width="1.7" stroke-linejoin="round" />
+<text x="565.0" y="731" text-anchor="middle" font-size="18" font-weight="600" fill="#142F4A">业务表与混合索引</text>
+<text x="557.0" y="757" text-anchor="middle" font-size="15" font-weight="400" fill="#405974">DES-10 · pgvector + FTS</text>
+<rect x="759" y="705" width="268" height="68" rx="4" fill="white" stroke="#BACADB" stroke-width="1.6"/>
+<path d="M771 717h10l6 6v14h-16Z M781 717v6h6" fill="none" stroke="#405974" stroke-width="1.7" stroke-linejoin="round" />
+<text x="901.0" y="731" text-anchor="middle" font-size="18" font-weight="600" fill="#142F4A">原文快照桶</text>
+<text x="893.0" y="757" text-anchor="middle" font-size="15" font-weight="400" fill="#405974">DES-10 · HTML、PDF、海报</text>
+<rect x="411" y="826" width="292" height="33" rx="16" fill="#FFF5E6" stroke="#92571A" stroke-width="1.6"/>
+<text x="557" y="848" text-anchor="middle" font-size="17" font-weight="600" fill="#92571A">pgdata · 数据库卷</text>
+<rect x="747" y="826" width="292" height="33" rx="16" fill="#FFF5E6" stroke="#92571A" stroke-width="1.6"/>
+<text x="893" y="848" text-anchor="middle" font-size="17" font-weight="600" fill="#92571A">snapshots · 快照卷</text>
+<path d="M26 505l10 -10h251l-10 10Z" fill="#F6F0FB" stroke="#714988" stroke-width="1.7" stroke-linejoin="round" />
+<path d="M277 505l10 -10v124l-10 10Z" fill="#F6F0FB" stroke="#714988" stroke-width="1.7" stroke-linejoin="round" />
+<rect x="26" y="505" width="251" height="124" rx="0" fill="#F6F0FB" stroke="#714988" stroke-width="1.6"/>
+<text x="151.5" y="525" text-anchor="middle" font-size="14" font-weight="600" fill="#714988">«external»</text>
+<text x="151.5" y="562" text-anchor="middle" font-size="21" font-weight="700" fill="#142F4A">校园统一认证</text>
+<text x="151.5" y="594" text-anchor="middle" font-size="17" font-weight="400" fill="#405974">OAuth2 / CAS</text>
+<path d="M1196 347l10 -10h229l-10 10Z" fill="#F6F0FB" stroke="#714988" stroke-width="1.7" stroke-linejoin="round" />
+<path d="M1425 347l10 -10v124l-10 10Z" fill="#F6F0FB" stroke="#714988" stroke-width="1.7" stroke-linejoin="round" />
+<rect x="1196" y="347" width="229" height="124" rx="0" fill="#F6F0FB" stroke="#714988" stroke-width="1.6"/>
+<text x="1310.5" y="367" text-anchor="middle" font-size="14" font-weight="600" fill="#714988">«external»</text>
+<text x="1310.5" y="404" text-anchor="middle" font-size="21" font-weight="700" fill="#142F4A">校园公开数据源</text>
+<text x="1310.5" y="436" text-anchor="middle" font-size="17" font-weight="400" fill="#405974">新闻网与校历 API</text>
+<path d="M1196 516l10 -10h229l-10 10Z" fill="#F6F0FB" stroke="#714988" stroke-width="1.7" stroke-linejoin="round" />
+<path d="M1425 516l10 -10v124l-10 10Z" fill="#F6F0FB" stroke="#714988" stroke-width="1.7" stroke-linejoin="round" />
+<rect x="1196" y="516" width="229" height="124" rx="0" fill="#F6F0FB" stroke="#714988" stroke-width="1.6"/>
+<text x="1310.5" y="536" text-anchor="middle" font-size="14" font-weight="600" fill="#714988">«external»</text>
+<text x="1310.5" y="573" text-anchor="middle" font-size="21" font-weight="700" fill="#142F4A">模型服务</text>
+<text x="1310.5" y="605" text-anchor="middle" font-size="17" font-weight="400" fill="#405974">LLM、Embedding、OCR</text>
+<path d="M265 264H433" fill="none" stroke="#415977" stroke-width="1.7" stroke-linejoin="round"  marker-end="url(#tip)"/>
+<text x="333" y="226" text-anchor="middle" font-size="14" font-weight="700" fill="#405974">D01</text>
+<text x="333" y="247" text-anchor="middle" font-size="14" font-weight="600" fill="#142F4A">HTTPS 8443</text>
+<path d="M725 328V398" fill="none" stroke="#415977" stroke-width="1.7" stroke-linejoin="round"  marker-end="url(#tip)"/>
+<text x="741" y="370" text-anchor="start" font-size="16" font-weight="600" fill="#405974">D02   HTTP 8000 · REST / SSE</text>
+<path d="M445 559V632" fill="none" stroke="#415977" stroke-width="1.7" stroke-linejoin="round"  marker-end="url(#tip)"/>
+<text x="457" y="604" text-anchor="start" font-size="16" font-weight="600" fill="#405974">D03   PostgreSQL 5432</text>
+<path d="M782 559V632" fill="none" stroke="#415977" stroke-width="1.7" stroke-linejoin="round"  marker-end="url(#tip)"/>
+<text x="794" y="604" text-anchor="start" font-size="16" font-weight="600" fill="#405974">D04   S3 / HTTP 9000</text>
+<path d="M445 787V824" fill="none" stroke="#415977" stroke-width="1.7" stroke-linejoin="round"  marker-end="url(#tip)"/>
+<text x="457" y="812" text-anchor="start" font-size="16" font-weight="600" fill="#405974">D05   卷挂载</text>
+<path d="M782 787V824" fill="none" stroke="#415977" stroke-width="1.7" stroke-linejoin="round"  marker-end="url(#tip)"/>
+<text x="794" y="812" text-anchor="start" font-size="16" font-weight="600" fill="#405974">D06   卷挂载</text>
+<path d="M44 375V493" fill="none" stroke="#415977" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="7 5" marker-end="url(#tip)"/>
+<text x="55" y="449" text-anchor="start" font-size="16" font-weight="600" fill="#405974">D07   HTTPS 443 · 登录跳转</text>
+<path d="M411 537H289" fill="none" stroke="#415977" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="7 5" marker-end="url(#tip)"/>
+<text x="333" y="560" text-anchor="middle" font-size="14" font-weight="700" fill="#405974">D08</text>
+<text x="333" y="581" text-anchor="middle" font-size="14" font-weight="600" fill="#142F4A">HTTPS 443</text>
+<path d="M1049 432H1194" fill="none" stroke="#415977" stroke-width="1.7" stroke-linejoin="round"  marker-end="url(#tip)"/>
+<text x="1129" y="391" text-anchor="middle" font-size="14" font-weight="700" fill="#405974">D09</text>
+<text x="1129" y="412" text-anchor="middle" font-size="14" font-weight="600" fill="#142F4A">HTTPS 443</text>
+<path d="M1049 542H1194" fill="none" stroke="#415977" stroke-width="1.7" stroke-linejoin="round"  marker-end="url(#tip)"/>
+<text x="1129" y="566" text-anchor="middle" font-size="14" font-weight="700" fill="#405974">D10</text>
+<text x="1129" y="587" text-anchor="middle" font-size="14" font-weight="600" fill="#142F4A">HTTPS 443</text>
+<path d="M32 903H84" fill="none" stroke="#415977" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#tip)"/>
+<text x="100" y="909" text-anchor="start" font-size="17" font-weight="400" fill="#405974">调用或挂载方向</text>
+<path d="M313 903H365" fill="none" stroke="#415977" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="7 5" marker-end="url(#tip)"/>
+<text x="381" y="909" text-anchor="start" font-size="17" font-weight="400" fill="#405974">仅真实认证启用</text>
+<text x="1430" y="909" text-anchor="end" font-size="18" font-weight="600" fill="#275D9E">本机演示入口    https://localhost:8443/portal</text>
+</g></svg>

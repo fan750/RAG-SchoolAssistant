@@ -1,0 +1,52 @@
+@startuml
+!pragma layout smetana
+' AI 使用声明：Codex 辅助起草部署图，人工审定人待签字，见部署图配套说明。
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam nodeBackgroundColor #EEF5FF
+skinparam nodeBorderColor #315F93
+skinparam artifactBackgroundColor #FFFFFF
+skinparam ArrowColor #425673
+skinparam nodesep 50
+skinparam ranksep 60
+title 校园问答系统 · 单机部署图
+
+node "答辩主机 · 本机桌面" as Client <<executionEnvironment>> {
+  node "浏览器" as Browser <<executionEnvironment>> {
+    artifact "Vue 3 应用\nDES-09 · 浏览与问答" as App
+  }
+}
+
+node "答辩主机 · Docker Compose" as Host <<device>> {
+  node "web · Nginx" as Web <<executionEnvironment>> {
+    artifact "前端构建产物 dist/\nDES-09 · 静态资源与反向代理" as Dist
+  }
+  node "api · FastAPI" as Api <<executionEnvironment>> {
+    artifact "后端应用 · 单进程\nDES-01–08 · 鉴权、采集、审核与问答" as Backend
+    artifact "外部服务适配器\nDES-11 · 认证、采集与模型网关" as Gateway
+  }
+  node "db · PostgreSQL 16" as Db <<executionEnvironment>> {
+    artifact "业务表与混合索引\nDES-10 · pgvector + FTS" as Schema
+  }
+  node "objects · S3 兼容存储" as Objects <<executionEnvironment>> {
+    artifact "原文快照桶\nDES-10 · HTML、PDF、海报" as Bucket
+  }
+  storage "pgdata · 数据库卷" as PgVolume
+  storage "snapshots · 快照卷" as FileVolume
+}
+
+node "校园统一认证\nOAuth2 / CAS" as Sso <<external>>
+node "校园公开数据源\n新闻网与校历 API" as Campus <<external>>
+node "模型服务\nLLM、Embedding、OCR" as Models <<external>>
+
+Browser --> Web : D01 HTTPS 8443
+Web --> Api : D02 HTTP 8000 · REST / SSE
+Api --> Db : D03 PostgreSQL 5432
+Api --> Objects : D04 S3 / HTTP 9000
+Db --> PgVolume : D05 卷挂载
+Objects --> FileVolume : D06 卷挂载
+Browser ..> Sso : D07 HTTPS 443 · 登录跳转
+Api ..> Sso : D08 HTTPS 443
+Api --> Campus : D09 HTTPS 443
+Api --> Models : D10 HTTPS 443
+@enduml
