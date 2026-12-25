@@ -947,3 +947,57 @@ def test_dorm_locations_ttl_cache_and_gzip_compression(
     assert gz.headers.get("content-encoding") == "gzip"
     assert gz.json()["is_demo_data"] is True
 
+
+def test_dorm_room_label_dedup_and_full_next_course_name(
+    board_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Any,
+) -> None:
+    def handler(cmd: tuple[str, ...], _timeout: float | None) -> CliRunResult:
+        if cmd[:2] == ("dorm", "electricity"):
+            return _ok_result(cmd, {"dorm": {"status": "ok", "items": [{"remaining": "31.5"}]}})
+        if cmd[:2] == ("dorm", "water"):
+            return _ok_result(cmd, {"dorm": {"status": "ok", "items": [{"remaining": "8.0"}]}})
+        return _ok_result(cmd, None, status="unavailable")
+
+    set_runner(StubStudentBoardRunner(handler))
+    resp = board_client.get(
+        "/api/v1/hud/student-board",
+        params={
+            "dorm_campus": "嘉定朋园ISIMS",
+            "dorm_building": "朋园6号楼",
+            "dorm_floor": "4F",
+            "dorm_room": "朋园6号楼416",
+        },
+    )
+    assert resp.status_code == 200
+    assert resp.json()["dorm_balance"]["room_label"] == "嘉定朋园 朋园6号楼416"
+
+    # Full course_name preserved in done_today banner without mid-word truncation
+    weekend_dt = dt.datetime(2026, 4, 11, 10, 0, tzinfo=student_board_mod.SHANGHAI_TZ)
+    long_course = student_board_mod.StudentCourseSlot(
+        id="jw-long-1",
+        course_name="毛泽东思想和中国特色社会主义理论体系概论",
+        short_name="毛泽东思想和",
+        teacher="张老师",
+        room="广楼G405",
+        campus="嘉定",
+        weekday=1,
+        start_section=1,
+        end_section=3,
+        time_range="08:00-10:45",
+    )
+    banner, _ = student_board_mod.compute_current_or_next_class(
+        [long_course], now_shanghai=weekend_dt, authenticated_or_demo=True, syncing=False
+    )
+    assert "毛泽东思想和中国特色社会主义理论体系概论" in banner.time_range
+    assert banner.section_label == "第1-3节"
+
+    # Disk cache helper round-trips dorm catalog cleanly
+    cache_file = tmp_path / "dorm_catalog.json"
+    monkeypatch.setattr(student_board_mod, "_DORM_CATALOG_CACHE_PATH", cache_file)
+    key = student_board_mod._dorm_catalog_key("嘉定朋园ISIMS", "朋园6号楼", "4F")
+    student_board_mod._write_dorm_catalog_disk(key, ["朋园6号楼416", "朋园6号楼417"])
+    assert student_board_mod._read_dorm_catalog_disk(key) == ["朋园6号楼416", "朋园6号楼417"]
+
+

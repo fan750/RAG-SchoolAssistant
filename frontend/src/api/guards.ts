@@ -221,3 +221,69 @@ export function buildRequestInit(
   }
   return base;
 }
+
+export function pickFirstBoolean(
+  obj: Record<string, unknown>,
+  keys: readonly string[],
+): boolean | null {
+  for (const key of keys) {
+    const val = obj[key];
+    if (typeof val === "boolean") {
+      return val;
+    }
+  }
+  return null;
+}
+
+export function parseList<T>(
+  raw: unknown,
+  parseItem: (item: unknown, index: number) => ParseResult<T>,
+  label = "list",
+): ParseResult<readonly T[]> {
+  if (!Array.isArray(raw)) {
+    return { ok: false, reason: `Expected array for ${label}` };
+  }
+  const items: T[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const parsed = parseItem(raw[i], i);
+    if (!parsed.ok) {
+      return parsed;
+    }
+    items.push(parsed.value);
+  }
+  return { ok: true, value: items };
+}
+
+export async function requestJson<T>(
+  url: string,
+  parse: (raw: unknown) => ParseResult<T>,
+  options: FetchOptions & {
+    readonly method?: string;
+    readonly jsonBody?: unknown;
+  } = {},
+): Promise<ParseResult<T>> {
+  const fetcher = options.fetcher ?? fetch;
+  const init =
+    options.jsonBody !== undefined
+      ? buildRequestInit({
+          method: options.method ?? "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(options.jsonBody),
+          signal: options.signal,
+        })
+      : buildRequestInit({
+          method: options.method ?? "GET",
+          signal: options.signal,
+        });
+  const response = await fetcher(url, init);
+  if (!response.ok) {
+    return { ok: false, reason: await readHttpErrorMessage(response) };
+  }
+  let raw: unknown;
+  try {
+    raw = await response.json();
+  } catch {
+    return { ok: false, reason: "接口返回了非 JSON 响应" };
+  }
+  return parse(raw);
+}

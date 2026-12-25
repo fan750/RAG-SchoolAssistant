@@ -412,8 +412,9 @@ describe("TongjiAuthModal & PortalView Cockpit", () => {
 
     const askBtn = wrapper.findAll("button").find((b) => b.text().includes("就此公告问助手"));
     await askBtn?.trigger("click");
-    await flushPromises();
-    expect(router.currentRoute.value.path).toBe("/chat");
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.path).toBe("/chat");
+    });
     expect(String(router.currentRoute.value.query["q"])).toContain("周五人工智能前沿学术讲座");
 
     wrapper.unmount();

@@ -13,6 +13,7 @@ import {
   readBoolean,
   readHttpErrorMessage,
   readOptionalString,
+  requestJson,
 } from "./guards";
 
 export type TongjiLoginSite = "jw" | "canvas" | "all";
@@ -245,105 +246,69 @@ export function parseTongjiLoginProgress(
   };
 }
 
-export async function startTongjiLoginSession(
+async function requestLoginProgress(
+  url: string,
+  options: FetchOptions & { readonly method?: string; readonly jsonBody?: unknown } = {},
+): Promise<ApiResult<TongjiLoginProgress>> {
+  const fetcher = options.fetcher ?? fetch;
+  const init =
+    options.jsonBody !== undefined
+      ? buildRequestInit({
+          method: options.method ?? "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(options.jsonBody),
+          signal: options.signal,
+        })
+      : buildRequestInit({ method: options.method ?? "GET", signal: options.signal });
+  const response = await fetcher(url, init);
+  if (!response.ok) {
+    return { ok: false, reason: await readHttpErrorMessage(response), status: response.status };
+  }
+  return parseTongjiLoginProgress(await response.json(), response.status);
+}
+
+export function startTongjiLoginSession(
   site: TongjiLoginSite = "all",
   displayName?: string,
   options: FetchOptions = {},
 ): Promise<ApiResult<TongjiLoginProgress>> {
-  const fetcher = options.fetcher ?? fetch;
-  const bodyObj: Record<string, unknown> = {
-    site,
-    interactive: true,
-  };
+  const bodyObj: Record<string, unknown> = { site, interactive: true };
   if (displayName !== undefined && displayName.trim().length > 0) {
     bodyObj["display_name"] = displayName.trim();
   }
-  const response = await fetcher(
-    "/api/v1/auth/tongji/login/start",
-    buildRequestInit({
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(bodyObj),
-      signal: options.signal,
-    }),
-  );
-  if (!response.ok) {
-    return {
-      ok: false,
-      reason: await readHttpErrorMessage(response),
-      status: response.status,
-    };
-  }
-  const json: unknown = await response.json();
-  return parseTongjiLoginProgress(json, response.status);
+  return requestLoginProgress("/api/v1/auth/tongji/login/start", {
+    ...options,
+    method: "POST",
+    jsonBody: bodyObj,
+  });
 }
 
-export async function fetchTongjiLoginProgress(
+export function fetchTongjiLoginProgress(
   options: FetchOptions = {},
 ): Promise<ApiResult<TongjiLoginProgress>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
-    "/api/v1/auth/tongji/login/progress",
-    buildRequestInit({ signal: options.signal }),
-  );
-  if (!response.ok) {
-    return {
-      ok: false,
-      reason: await readHttpErrorMessage(response),
-      status: response.status,
-    };
-  }
-  const json: unknown = await response.json();
-  return parseTongjiLoginProgress(json, response.status);
+  return requestLoginProgress("/api/v1/auth/tongji/login/progress", options);
 }
 
-export async function cancelTongjiLoginSession(
+export function cancelTongjiLoginSession(
   options: FetchOptions = {},
 ): Promise<ApiResult<TongjiLoginProgress>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
-    "/api/v1/auth/tongji/login/cancel",
-    buildRequestInit({ method: "POST", signal: options.signal }),
-  );
-  if (!response.ok) {
-    return {
-      ok: false,
-      reason: await readHttpErrorMessage(response),
-      status: response.status,
-    };
-  }
-  const json: unknown = await response.json();
-  return parseTongjiLoginProgress(json, response.status);
+  return requestLoginProgress("/api/v1/auth/tongji/login/cancel", { ...options, method: "POST" });
 }
 
-export async function fetchTongjiAuthStatus(
+export function fetchTongjiAuthStatus(
   options: FetchOptions & {
     readonly probe?: boolean | undefined;
     readonly force?: boolean | undefined;
     readonly autoRestore?: boolean | undefined;
   } = {},
 ): Promise<ParseResult<TongjiAuthStatus>> {
-  const fetcher = options.fetcher ?? fetch;
-  const qs = new URLSearchParams();
-  qs.set("probe", options.probe === true ? "true" : "false");
-  if (options.force === true) {
-    qs.set("force", "true");
-  }
-  if (options.autoRestore === true) {
-    qs.set("auto_restore", "true");
-  }
-  const response = await fetcher(
-    `/api/v1/auth/tongji/status?${qs.toString()}`,
-    buildRequestInit({ signal: options.signal }),
-  );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const json: unknown = await response.json();
-  return parseTongjiAuthStatus(json);
+  const qs = new URLSearchParams({ probe: options.probe === true ? "true" : "false" });
+  if (options.force === true) qs.set("force", "true");
+  if (options.autoRestore === true) qs.set("auto_restore", "true");
+  return requestJson(`/api/v1/auth/tongji/status?${qs.toString()}`, parseTongjiAuthStatus, options);
 }
 
-export async function loginWithTongjiIam(
+export function loginWithTongjiIam(
   payload: {
     readonly site?: TongjiLoginSite | undefined;
     readonly interactive?: boolean | undefined;
@@ -351,7 +316,6 @@ export async function loginWithTongjiIam(
   } = {},
   options: FetchOptions = {},
 ): Promise<ParseResult<TongjiAuthStatus>> {
-  const fetcher = options.fetcher ?? fetch;
   const bodyObj: Record<string, unknown> = {
     site: payload.site ?? "all",
     interactive: payload.interactive ?? true,
@@ -359,20 +323,11 @@ export async function loginWithTongjiIam(
   if (payload.displayName !== undefined && payload.displayName.trim().length > 0) {
     bodyObj["display_name"] = payload.displayName.trim();
   }
-  const response = await fetcher(
-    "/api/v1/auth/tongji/login",
-    buildRequestInit({
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(bodyObj),
-      signal: options.signal,
-    }),
-  );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const json: unknown = await response.json();
-  return parseTongjiAuthStatus(json);
+  return requestJson("/api/v1/auth/tongji/login", parseTongjiAuthStatus, {
+    ...options,
+    method: "POST",
+    jsonBody: bodyObj,
+  });
 }
 
 export async function loginWithMockSso(

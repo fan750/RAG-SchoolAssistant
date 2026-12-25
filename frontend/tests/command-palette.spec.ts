@@ -422,9 +422,10 @@ describe("QuickAskDrawer authentication guard & SSE streaming", () => {
 
     // Clicking "在完整对话页打开" navigates to /chat and closes drawer
     await wrapper.find("[data-testid='quick-ask-full-chat-link']").trigger("click");
-    await flushPromises();
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.path).toBe("/chat");
+    });
     expect(palette.isQuickAskOpen.value).toBe(false);
-    expect(router.currentRoute.value.path).toBe("/chat");
 
     wrapper.unmount();
   });

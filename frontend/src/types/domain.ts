@@ -272,36 +272,6 @@ export interface CampusOverviewData {
   readonly shuttleHint: string;
 }
 
-export interface CourseSlotItem {
-  readonly title: string;
-  readonly weekday: number | null;
-  readonly section: string | null;
-  readonly time: string | null;
-  readonly location: string | null;
-  readonly teacher: string | null;
-  readonly weeks: string | null;
-}
-
-export interface AssignmentItem {
-  readonly id: string;
-  readonly title: string;
-  readonly courseName: string | null;
-  readonly dueAt: string | null;
-  readonly status: string | null;
-  readonly overdue: boolean;
-  readonly url: string | null;
-}
-
-export interface TodayAgendaData {
-  readonly coursesToday: readonly CourseSlotItem[];
-  readonly assignmentsDueToday: readonly AssignmentItem[];
-}
-
-export interface TimetableData {
-  readonly weekLabel: string | null;
-  readonly courses: readonly CourseSlotItem[];
-}
-
 export interface CreditMetricItem {
   readonly label: string;
   readonly value: string;
@@ -352,13 +322,6 @@ export interface LibraryBookItem {
   readonly availability: string | null;
   readonly location: string | null;
   readonly url: string | null;
-}
-
-export interface CampusCardData {
-  readonly balance: string | null;
-  readonly status: string | null;
-  readonly updatedAt: string | null;
-  readonly summaryText: string | null;
 }
 
 export interface CampusNoticeItem {

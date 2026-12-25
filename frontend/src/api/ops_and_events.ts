@@ -1,13 +1,13 @@
 import {
   type FetchOptions,
   type ParseResult,
-  buildRequestInit,
   isRecord,
+  parseList,
   pickFirstNumber,
   pickFirstString,
-  readHttpErrorMessage,
   readOptionalString,
   readStringArray,
+  requestJson,
 } from "./guards";
 
 export const QUALITY_METRIC_PERIODS = ["daily", "weekly"] as const;
@@ -340,28 +340,12 @@ export function parseQualityMetrics(raw: unknown): ParseResult<QualityMetricsSum
     return { ok: false, reason: "QualityMetrics missing required numeric KPI fields" };
   }
 
-  const bySceneRaw = raw["by_scene"] ?? raw["items"] ?? [];
-  if (!Array.isArray(bySceneRaw)) {
-    return { ok: false, reason: "by_scene must be an array" };
-  }
-  const byScene: SceneQualityMetric[] = [];
-  for (const row of bySceneRaw) {
-    const parsed = parseSceneQualityMetric(row);
-    if (!parsed.ok) {
-      return parsed;
-    }
-    byScene.push(parsed.value);
-  }
-
+  const bySceneRes = parseList(raw["by_scene"] ?? raw["items"] ?? [], parseSceneQualityMetric, "by_scene");
+  if (!bySceneRes.ok) return bySceneRes;
   const topUnansweredRes = parseTopUnansweredList(raw["top_unanswered"]);
-  if (!topUnansweredRes.ok) {
-    return topUnansweredRes;
-  }
-
+  if (!topUnansweredRes.ok) return topUnansweredRes;
   const refreshedAt = readOptionalString(raw, "refreshed_at");
-  if (!refreshedAt.ok) {
-    return refreshedAt;
-  }
+  if (!refreshedAt.ok) return refreshedAt;
 
   return {
     ok: true,
@@ -371,7 +355,7 @@ export function parseQualityMetrics(raw: unknown): ParseResult<QualityMetricsSum
       refusalRate,
       citationCoverage,
       helpfulRate,
-      byScene,
+      byScene: bySceneRes.value,
       topUnanswered: topUnansweredRes.value,
       refreshedAt: refreshedAt.value,
     },
@@ -878,18 +862,12 @@ export function parseMyEventSubscription(raw: unknown): ParseResult<MyEventSubsc
     return { ok: false, reason: "MyEventSubscription has invalid status" };
   }
 
-  const notificationsRaw = raw["notifications"] ?? [];
-  if (!Array.isArray(notificationsRaw)) {
-    return { ok: false, reason: "notifications must be an array" };
-  }
-  const notifications: SubscriptionNotificationItem[] = [];
-  for (const item of notificationsRaw) {
-    const parsed = parseSubscriptionNotification(item);
-    if (!parsed.ok) {
-      return parsed;
-    }
-    notifications.push(parsed.value);
-  }
+  const notificationsRes = parseList(
+    raw["notifications"] ?? [],
+    parseSubscriptionNotification,
+    "notifications",
+  );
+  if (!notificationsRes.ok) return notificationsRes;
 
   return {
     ok: true,
@@ -900,7 +878,7 @@ export function parseMyEventSubscription(raw: unknown): ParseResult<MyEventSubsc
       startsAt,
       locationText,
       status: statusRaw,
-      notifications,
+      notifications: notificationsRes.value,
     },
   };
 }
@@ -1062,324 +1040,171 @@ export function parseVenueNavigation(raw: unknown): ParseResult<VenueNavigation>
 // Ops & Eval API functions
 // ---------------------------------------------------------------------------
 
-export async function fetchQualityMetrics(
+export function fetchQualityMetrics(
   period: QualityMetricPeriod,
   options: FetchOptions = {},
 ): Promise<ParseResult<QualityMetricsSummary>> {
-  const fetcher = options.fetcher ?? fetch;
   const encoded = encodeURIComponent(period);
-  const response = await fetcher(
+  return requestJson(
     `/api/v1/admin/metrics/quality?period=${encoded}&period_type=${encoded}`,
-    buildRequestInit({ signal: options.signal }),
+    parseQualityMetrics,
+    options,
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const raw: unknown = await response.json();
-  return parseQualityMetrics(raw);
 }
 
-export async function seedEvalDataset(
+export function seedEvalDataset(
   options: FetchOptions & { readonly datasetVersion?: string | undefined } = {},
 ): Promise<ParseResult<SeedEvalDatasetResult>> {
-  const fetcher = options.fetcher ?? fetch;
-  const init =
+  return requestJson(
+    "/api/v1/admin/eval/datasets/seed",
+    parseSeedEvalDatasetResult,
     options.datasetVersion !== undefined
-      ? buildRequestInit({
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ dataset_version: options.datasetVersion }),
-          signal: options.signal,
-        })
-      : buildRequestInit({
-          method: "POST",
-          signal: options.signal,
-        });
-  const response = await fetcher("/api/v1/admin/eval/datasets/seed", init);
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const raw: unknown = await response.json();
-  return parseSeedEvalDatasetResult(raw);
+      ? { ...options, method: "POST", jsonBody: { dataset_version: options.datasetVersion } }
+      : { ...options, method: "POST" },
+  );
 }
 
-export async function runEvalBenchmark(
+export function runEvalBenchmark(
   modes: readonly EvalRetrievalMode[],
   options: FetchOptions & { readonly datasetVersion?: string | undefined } = {},
 ): Promise<ParseResult<EvalBenchmarkRunResponse>> {
-  const fetcher = options.fetcher ?? fetch;
   const datasetVersion = options.datasetVersion ?? "tongji-eval-v1";
-  const bodyObj: Record<string, unknown> = {
-    dataset_version: datasetVersion,
-    modes: [...modes],
-  };
+  const bodyObj: Record<string, unknown> = { dataset_version: datasetVersion, modes: [...modes] };
   if (modes.length === 1 && modes[0] !== undefined) {
     bodyObj["retrieval_mode"] = modes[0];
   }
-  const response = await fetcher(
+  return requestJson(
     "/api/v1/admin/eval/runs",
-    buildRequestInit({
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(bodyObj),
-      signal: options.signal,
-    }),
+    (raw) => parseEvalBenchmarkRunResponse(raw, datasetVersion),
+    { ...options, method: "POST", jsonBody: bodyObj },
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const raw: unknown = await response.json();
-  return parseEvalBenchmarkRunResponse(raw, datasetVersion);
 }
 
-export async function fetchEvalComparison(
+export function fetchEvalComparison(
   datasetVersion = "tongji-eval-v1",
   options: FetchOptions = {},
 ): Promise<ParseResult<EvalComparisonReport>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
+  return requestJson(
     `/api/v1/admin/eval/runs/compare?dataset_version=${encodeURIComponent(datasetVersion)}`,
-    buildRequestInit({ signal: options.signal }),
+    parseEvalComparison,
+    options,
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const raw: unknown = await response.json();
-  return parseEvalComparison(raw);
 }
 
-export async function fetchModerationTickets(
+export function fetchModerationTickets(
   options: FetchOptions & { readonly status?: ModerationStatus | undefined } = {},
 ): Promise<ParseResult<readonly ModerationTicketItem[]>> {
-  const fetcher = options.fetcher ?? fetch;
-  const query =
-    options.status !== undefined ? `?status=${encodeURIComponent(options.status)}` : "";
-  const response = await fetcher(
+  const query = options.status !== undefined ? `?status=${encodeURIComponent(options.status)}` : "";
+  return requestJson(
     `/api/v1/admin/moderation${query}`,
-    buildRequestInit({ signal: options.signal }),
+    (raw) =>
+      parseList(
+        Array.isArray(raw) ? raw : isRecord(raw) ? raw["items"] : null,
+        parseModerationTicket,
+        "/api/v1/admin/moderation",
+      ),
+    options,
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const raw: unknown = await response.json();
-  const listRaw = Array.isArray(raw)
-    ? raw
-    : isRecord(raw) && Array.isArray(raw["items"])
-      ? raw["items"]
-      : null;
-  if (listRaw === null) {
-    return { ok: false, reason: "Expected array from /api/v1/admin/moderation" };
-  }
-  const tickets: ModerationTicketItem[] = [];
-  for (const item of listRaw) {
-    const parsed = parseModerationTicket(item);
-    if (!parsed.ok) {
-      return parsed;
-    }
-    tickets.push(parsed.value);
-  }
-  return { ok: true, value: tickets };
 }
 
-export async function resolveModerationTicket(
+export function resolveModerationTicket(
   ticketId: string,
   status: ModerationResolutionStatus,
   resolution: string,
   options: FetchOptions = {},
 ): Promise<ParseResult<ModerationTicketItem>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
+  return requestJson(
     `/api/v1/admin/moderation/${encodeURIComponent(ticketId)}`,
-    buildRequestInit({
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        status,
-        resolution: resolution.trim(),
-      }),
-      signal: options.signal,
-    }),
+    parseModerationTicket,
+    { ...options, method: "PATCH", jsonBody: { status, resolution: resolution.trim() } },
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const raw: unknown = await response.json();
-  return parseModerationTicket(raw);
 }
 
-export async function triggerKnowledgeExpirySweep(
+export function triggerKnowledgeExpirySweep(
   options: FetchOptions = {},
 ): Promise<ParseResult<KnowledgeExpirySweepResult>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
-    "/api/v1/admin/entries/run-expiry",
-    buildRequestInit({
-      method: "POST",
-      signal: options.signal,
-    }),
-  );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const raw: unknown = await response.json();
-  return parseKnowledgeExpirySweep(raw);
+  return requestJson("/api/v1/admin/entries/run-expiry", parseKnowledgeExpirySweep, {
+    ...options,
+    method: "POST",
+  });
 }
 
 // ---------------------------------------------------------------------------
 // Events v2 & Venues API functions
 // ---------------------------------------------------------------------------
 
-export async function fetchCampusEvents(
+export function fetchCampusEvents(
   options: FetchOptions = {},
 ): Promise<ParseResult<readonly EventItemSummary[]>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
+  return requestJson(
     "/api/v1/events",
-    buildRequestInit({ signal: options.signal }),
+    (raw) => parseList(raw, parseEventItemSummary, "/api/v1/events"),
+    options,
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const raw: unknown = await response.json();
-  if (!Array.isArray(raw)) {
-    return { ok: false, reason: "Expected array from /api/v1/events" };
-  }
-  const events: EventItemSummary[] = [];
-  for (const item of raw) {
-    const parsed = parseEventItemSummary(item);
-    if (!parsed.ok) {
-      return parsed;
-    }
-    events.push(parsed.value);
-  }
-  return { ok: true, value: events };
 }
 
-export async function fetchMyEventSubscriptions(
+export function fetchMyEventSubscriptions(
   options: FetchOptions = {},
 ): Promise<ParseResult<readonly MyEventSubscriptionItem[]>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
+  return requestJson(
     "/api/v1/events/subscriptions/me",
-    buildRequestInit({ signal: options.signal }),
+    (raw) => parseList(raw, parseMyEventSubscription, "/api/v1/events/subscriptions/me"),
+    options,
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const raw: unknown = await response.json();
-  if (!Array.isArray(raw)) {
-    return { ok: false, reason: "Expected array from /api/v1/events/subscriptions/me" };
-  }
-  const subscriptions: MyEventSubscriptionItem[] = [];
-  for (const item of raw) {
-    const parsed = parseMyEventSubscription(item);
-    if (!parsed.ok) {
-      return parsed;
-    }
-    subscriptions.push(parsed.value);
-  }
-  return { ok: true, value: subscriptions };
 }
 
-export async function subscribeToEvent(
+export function subscribeToEvent(
   eventId: string,
   options: FetchOptions = {},
 ): Promise<ParseResult<EventSubscriptionMutationResult>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
+  return requestJson(
     `/api/v1/events/${encodeURIComponent(eventId)}/subscriptions`,
-    buildRequestInit({
-      method: "POST",
-      signal: options.signal,
-    }),
+    parseEventSubscriptionMutation,
+    { ...options, method: "POST" },
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const raw: unknown = await response.json();
-  return parseEventSubscriptionMutation(raw);
 }
 
-export async function unsubscribeFromEvent(
+export function unsubscribeFromEvent(
   eventId: string,
   options: FetchOptions = {},
 ): Promise<ParseResult<EventSubscriptionMutationResult>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
+  return requestJson(
     `/api/v1/events/${encodeURIComponent(eventId)}/subscriptions`,
-    buildRequestInit({
-      method: "DELETE",
-      signal: options.signal,
-    }),
+    parseEventSubscriptionMutation,
+    { ...options, method: "DELETE" },
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const raw: unknown = await response.json();
-  return parseEventSubscriptionMutation(raw);
 }
 
-export async function updateCampusEvent(
+export function updateCampusEvent(
   eventId: string,
   payload: EventUpdatePayload,
   options: FetchOptions = {},
 ): Promise<ParseResult<UpdatedCampusEventResult>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
+  return requestJson(
     `/api/v1/events/${encodeURIComponent(eventId)}`,
-    buildRequestInit({
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-      signal: options.signal,
-    }),
+    parseUpdatedCampusEvent,
+    { ...options, method: "PUT", jsonBody: payload },
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const raw: unknown = await response.json();
-  return parseUpdatedCampusEvent(raw);
 }
 
-export async function fetchVenues(
+export function fetchVenues(
   options: FetchOptions = {},
 ): Promise<ParseResult<readonly VenueItem[]>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
+  return requestJson(
     "/api/v1/venues",
-    buildRequestInit({ signal: options.signal }),
+    (raw) => parseList(raw, parseVenueItem, "/api/v1/venues"),
+    options,
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const raw: unknown = await response.json();
-  if (!Array.isArray(raw)) {
-    return { ok: false, reason: "Expected array from /api/v1/venues" };
-  }
-  const venues: VenueItem[] = [];
-  for (const item of raw) {
-    const parsed = parseVenueItem(item);
-    if (!parsed.ok) {
-      return parsed;
-    }
-    venues.push(parsed.value);
-  }
-  return { ok: true, value: venues };
 }
 
-export async function fetchVenueNavigation(
+export function fetchVenueNavigation(
   venueId: string,
   options: FetchOptions & { readonly simulateMapOutage?: boolean | undefined } = {},
 ): Promise<ParseResult<VenueNavigation>> {
-  const fetcher = options.fetcher ?? fetch;
   const query = options.simulateMapOutage === true ? "?simulate_map_outage=true" : "";
-  const response = await fetcher(
+  return requestJson(
     `/api/v1/venues/${encodeURIComponent(venueId)}/navigation${query}`,
-    buildRequestInit({ signal: options.signal }),
+    parseVenueNavigation,
+    options,
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const raw: unknown = await response.json();
-  return parseVenueNavigation(raw);
 }

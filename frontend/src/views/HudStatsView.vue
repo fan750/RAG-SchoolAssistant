@@ -2,11 +2,11 @@
 import {
   type FetchOptions,
   type ParseResult,
-  buildRequestInit,
   isRecord,
-  readHttpErrorMessage,
+  parseList,
   readOptionalNumber,
   readRequiredString,
+  requestJson,
 } from "../api/guards";
 import { runEvalBenchmark } from "../api/ops_and_events";
 import {
@@ -410,16 +410,8 @@ function parseEvalComparison(raw: unknown): ParseResult<HudEvalComparison> {
   if (!isHudEvalSource(source)) {
     return { ok: false, reason: "eval_comparison.source is invalid" };
   }
-  const rawModes = raw["modes"];
-  if (!Array.isArray(rawModes)) {
-    return { ok: false, reason: "eval_comparison.modes must be an array" };
-  }
-  const modes: HudEvalModeMetric[] = [];
-  for (let i = 0; i < rawModes.length; i += 1) {
-    const parsed = parseEvalModeMetric(rawModes[i], i);
-    if (!parsed.ok) return parsed;
-    modes.push(parsed.value);
-  }
+  const modes = parseList(raw["modes"], parseEvalModeMetric, "eval_comparison.modes must be an array");
+  if (!modes.ok) return modes;
 
   return {
     ok: true,
@@ -427,7 +419,7 @@ function parseEvalComparison(raw: unknown): ParseResult<HudEvalComparison> {
       datasetVersion: datasetVersion.value,
       totalCases: totalCases.value,
       source,
-      modes,
+      modes: modes.value,
     },
   };
 }
@@ -479,55 +471,21 @@ export function parseHudStatistics(raw: unknown): ParseResult<HudStatisticsData>
   const currentWeek = readNonNegativeInt(raw, "current_week");
   if (!currentWeek.ok) return currentWeek;
 
-  const rawKpis = raw["kpis"];
-  if (!Array.isArray(rawKpis) || rawKpis.length === 0) {
+  const kpis = parseList(raw["kpis"], parseKpiItem, "kpis must be a non-empty array");
+  if (!kpis.ok) return kpis;
+  if (kpis.value.length === 0) {
     return { ok: false, reason: "kpis must be a non-empty array" };
   }
-  const kpis: HudKpiItem[] = [];
-  for (let i = 0; i < rawKpis.length; i += 1) {
-    const parsed = parseKpiItem(rawKpis[i], i);
-    if (!parsed.ok) return parsed;
-    kpis.push(parsed.value);
-  }
-
-  const rawCells = raw["heatmap_cells"];
-  if (!Array.isArray(rawCells)) {
-    return { ok: false, reason: "heatmap_cells must be an array" };
-  }
-  const heatmapCells: HudHeatmapCell[] = [];
-  for (let i = 0; i < rawCells.length; i += 1) {
-    const parsed = parseHeatmapCell(rawCells[i], i);
-    if (!parsed.ok) return parsed;
-    heatmapCells.push(parsed.value);
-  }
-
+  const heatmapCells = parseList(raw["heatmap_cells"], parseHeatmapCell, "heatmap_cells must be an array");
+  if (!heatmapCells.ok) return heatmapCells;
   const heatmapSummary = parseHeatmapSummary(raw["heatmap_summary"]);
   if (!heatmapSummary.ok) return heatmapSummary;
-
-  const rawBars = raw["daily_bars"];
-  if (!Array.isArray(rawBars)) {
-    return { ok: false, reason: "daily_bars must be an array" };
-  }
-  const dailyBars: HudDailyBar[] = [];
-  for (let i = 0; i < rawBars.length; i += 1) {
-    const parsed = parseDailyBar(rawBars[i], i);
-    if (!parsed.ok) return parsed;
-    dailyBars.push(parsed.value);
-  }
-
+  const dailyBars = parseList(raw["daily_bars"], parseDailyBar, "daily_bars must be an array");
+  if (!dailyBars.ok) return dailyBars;
   const evalComparison = parseEvalComparison(raw["eval_comparison"]);
   if (!evalComparison.ok) return evalComparison;
-
-  const rawSources = raw["source_share"];
-  if (!Array.isArray(rawSources)) {
-    return { ok: false, reason: "source_share must be an array" };
-  }
-  const sourceShare: HudSourceShareItem[] = [];
-  for (let i = 0; i < rawSources.length; i += 1) {
-    const parsed = parseSourceShareItem(rawSources[i], i);
-    if (!parsed.ok) return parsed;
-    sourceShare.push(parsed.value);
-  }
+  const sourceShare = parseList(raw["source_share"], parseSourceShareItem, "source_share must be an array");
+  if (!sourceShare.ok) return sourceShare;
 
   return {
     ok: true,
@@ -536,37 +494,27 @@ export function parseHudStatistics(raw: unknown): ParseResult<HudStatisticsData>
       generatedAt: generatedAt.value,
       semesterLabel: semesterLabel.value,
       currentWeek: currentWeek.value,
-      kpis,
-      heatmapCells,
+      kpis: kpis.value,
+      heatmapCells: heatmapCells.value,
       heatmapSummary: heatmapSummary.value,
-      dailyBars,
+      dailyBars: dailyBars.value,
       evalComparison: evalComparison.value,
-      sourceShare,
+      sourceShare: sourceShare.value,
     },
   };
 }
 
-export async function fetchHudStatistics(
+export function fetchHudStatistics(
   options: FetchOptions & {
     readonly range?: HudStatsRange | undefined;
   } = {},
 ): Promise<ParseResult<HudStatisticsData>> {
-  const fetcher = options.fetcher ?? fetch;
   const range: HudStatsRange = options.range ?? "semester";
-  const response = await fetcher(
+  return requestJson(
     `/api/v1/hud/statistics?range=${encodeURIComponent(range)}`,
-    buildRequestInit({ signal: options.signal }),
+    parseHudStatistics,
+    options,
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    return { ok: false, reason: "统计接口返回了非 JSON 响应" };
-  }
-  return parseHudStatistics(payload);
 }
 </script>
 
@@ -576,6 +524,7 @@ import MagpieIcon from "../components/ui/MagpieIcon.vue";
 
 import HudSemesterHeatmap from "../components/stats/HudSemesterHeatmap.vue";
 import HudSourceDonutAndBars from "../components/stats/HudSourceDonutAndBars.vue";
+import { vSlidingPill } from "../composables/useSlidingIndicator";
 
 interface ModuleFilterOption {
   readonly id: HudModuleFilterId;
@@ -877,9 +826,10 @@ onUnmounted(() => {
       <header class="flex flex-wrap items-center justify-between gap-2.5">
         <!-- Module Filter 26px Segmented Control -->
         <div
+          v-sliding-pill="selectedModule"
           role="group"
           aria-label="校园模块筛选"
-          class="hud-segmented inline-flex flex-wrap min-h-[26px] items-center rounded-[7px] p-[2px] gap-[1px]"
+          class="hud-segmented relative inline-flex flex-wrap min-h-[26px] items-center rounded-[7px] p-[2px] gap-[1px]"
         >
           <button
             v-for="chip in MODULE_FILTERS"
@@ -888,7 +838,7 @@ onUnmounted(() => {
             data-testid="module-filter-chip"
             :data-module-id="chip.id"
             :aria-pressed="selectedModule === chip.id"
-            class="hud-seg-btn h-[22px] rounded-[5px] px-2.5 text-[12px] leading-[20px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--hud-blue)]"
+            class="hud-seg-btn relative z-[1] h-[22px] rounded-[5px] px-2.5 text-[12px] leading-[20px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--hud-blue)]"
             @click="selectModuleFilter(chip.id)"
           >
             {{ chip.label }}
@@ -906,10 +856,11 @@ onUnmounted(() => {
           </span>
 
           <div
+            v-sliding-pill="selectedRange"
             data-testid="range-segmented"
             role="tablist"
             aria-label="统计时间范围"
-            class="hud-segmented inline-flex h-[26px] items-center rounded-[7px] p-[2px] gap-[1px] shrink-0"
+            class="hud-segmented relative inline-flex h-[26px] items-center rounded-[7px] p-[2px] gap-[1px] shrink-0"
           >
             <button
               v-for="opt in RANGE_OPTIONS"
@@ -918,7 +869,7 @@ onUnmounted(() => {
               role="tab"
               :data-testid="`range-btn-${opt.value}`"
               :aria-selected="selectedRange === opt.value"
-              class="hud-seg-btn h-[22px] rounded-[5px] px-2.5 text-[12px] leading-[20px] font-medium transition-colors cursor-pointer hud-tabular focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--hud-blue)]"
+              class="hud-seg-btn relative z-[1] h-[22px] rounded-[5px] px-2.5 text-[12px] leading-[20px] font-medium transition-colors cursor-pointer hud-tabular focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--hud-blue)]"
               @click="handleRangeChange(opt.value)"
             >
               {{ opt.label }}
@@ -1090,12 +1041,33 @@ onUnmounted(() => {
   color: var(--hud-ink, #f5f5f7);
 }
 
+.hud-segmented[data-sliding-ready="true"] .hud-seg-btn[aria-selected="true"],
+.hud-segmented[data-sliding-ready="true"] .hud-seg-btn[aria-pressed="true"] {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.hud-segmented > [data-hud-sliding-pill="true"] {
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
 :global([data-theme="light"]) .hud-segmented {
   background-color: rgba(0, 0, 0, 0.07);
 }
 
 :global([data-theme="light"]) .hud-seg-btn[aria-selected="true"],
 :global([data-theme="light"]) .hud-seg-btn[aria-pressed="true"] {
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+:global([data-theme="light"]) .hud-segmented[data-sliding-ready="true"] .hud-seg-btn[aria-selected="true"],
+:global([data-theme="light"]) .hud-segmented[data-sliding-ready="true"] .hud-seg-btn[aria-pressed="true"] {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+:global([data-theme="light"]) .hud-segmented > [data-hud-sliding-pill="true"] {
   background-color: #ffffff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }

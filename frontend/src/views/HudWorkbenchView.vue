@@ -8,7 +8,6 @@ import {
   type CourseExploreItem,
   exploreCampusCourses,
 } from "../api/campus_deep";
-import { isRecord } from "../api/guards";
 import {
   type StudentBoardData,
   type StudentCanvasTodoItem,
@@ -22,6 +21,7 @@ import {
 } from "../api/studentBoard";
 import MagpieIcon from "../components/ui/MagpieIcon.vue";
 import { useAuthStore } from "../composables/useAuthStore";
+import { postNativeHudMessage } from "../composables/useHudTheme";
 import { vSlidingPill } from "../composables/useSlidingIndicator";
 
 type CanvasFilterMode = "all" | "upcoming" | "overdue";
@@ -78,9 +78,26 @@ function buildClientDemoStudentBoard(
     prefs.dormBuilding.length > 0 || prefs.dormRoom.length > 0
       ? [prefs.dormCampus, prefs.dormBuilding, prefs.dormRoom].filter((s) => s.length > 0).join(" ")
       : "嘉定 友园8号楼 422";
-
   const isThisWeek = week === "this";
-  const weekNumber = isThisWeek ? 8 : 9;
+  const demoCourses: readonly [string, string, string, string, string, number, number, number, string, boolean, boolean][] = [
+    ["操作系统原理", "操作系统", "张伟", "博楼 B204", "嘉定", 1, 1, 2, "08:00 - 09:35", false, !isThisWeek],
+    ["软件工程导论", "软件工程", "刘琴", "安楼 A305", "嘉定", 2, 5, 6, "13:30 - 15:05", false, false],
+    ["数据结构与算法", "数据结构", "王磊", "济事楼 430", "嘉定", 3, 3, 4, "10:00 - 11:35", isThisWeek, false],
+    ["计算机网络", "计算机网络", "陈明", "通达馆 103", "嘉定", 3, 7, 8, "15:25 - 17:00", false, isThisWeek],
+    ["人工智能与大模型实践", "大模型实践", "周航", "南楼 211", "四平", 4, 9, 11, "18:30 - 21:05", false, false],
+    ["概率论与数理统计", "概率统计", "林芳", "广楼 G108", "嘉定", 5, 1, 2, "08:00 - 09:35", false, false],
+  ];
+  const demoTodos: readonly [string, string, string, TodoUrgency, string][] = [
+    ["红黑树与跳表性能对比实验报告", "数据结构与算法", "今天 23:59", "critical", "101/assignments/1"],
+    ["进程调度与信号量同步 Lab 2", "操作系统原理", "明天 20:00", "high", "102/assignments/2"],
+    ["需求分析规约与顺序图小组互评", "软件工程导论", "3天后", "medium", "103/assignments/3"],
+    ["贝叶斯估计在线测验 Quiz 3", "概率论与数理统计", "已逾期 1 天", "critical", "104/assignments/4"],
+  ];
+  const demoHot: readonly [string, string, string, number, number, number, string][] = [
+    ["2026 春季学期跨校区选课与嘉定—四平班车避坑指南", "选课攻略", "jiading_walker", 46, 1820, 93, "1024"],
+    ["数据结构与算法期末复习重点与历年实验评分细则汇总", "学习交流", "cs_tongji", 31, 1340, 78, "1025"],
+    ["嘉定友园食堂夜宵窗口上新测评", "校园生活", "foodie_tj", 19, 860, 41, "1026"],
+  ];
 
   return {
     generatedAt: new Date().toISOString(),
@@ -92,237 +109,41 @@ function buildClientDemoStudentBoard(
       sites: { jw: "demo", canvas: "demo", card: "demo", space: "ok" },
     },
     currentOrNextClass: isThisWeek
-      ? {
-          state: "in_progress",
-          courseName: "数据结构与算法",
-          statusLabel: "正在上课",
-          timeRange: "10:00 - 11:35",
-          room: "济事楼 430",
-          sectionLabel: "3-4节",
-          campus: "嘉定",
-          progressPercent: 62,
-        }
-      : {
-          state: "upcoming",
-          courseName: "操作系统原理",
-          statusLabel: "下节 08:00",
-          timeRange: "08:00 - 09:35",
-          room: "博楼 B204",
-          sectionLabel: "1-2节",
-          campus: "嘉定",
-          progressPercent: 0,
-        },
+      ? { state: "in_progress", courseName: "数据结构与算法", statusLabel: "正在上课", timeRange: "10:00 - 11:35", room: "济事楼 430", sectionLabel: "3-4节", campus: "嘉定", progressPercent: 62 }
+      : { state: "upcoming", courseName: "操作系统原理", statusLabel: "下节 08:00", timeRange: "08:00 - 09:35", room: "博楼 B204", sectionLabel: "1-2节", campus: "嘉定", progressPercent: 0 },
     weekTimetable: {
       semesterLabel: "2025-2026学年第二学期",
-      weekNumber,
+      weekNumber: isThisWeek ? 8 : 9,
       weekMode: week,
       todayWeekday: 3,
-      courses: [
-        {
-          id: `demo-${week}-1`,
-          courseName: "操作系统原理",
-          shortName: "操作系统",
-          teacher: "张伟",
-          room: "博楼 B204",
-          campus: "嘉定",
-          weekday: 1,
-          startSection: 1,
-          endSection: 2,
-          timeRange: "08:00 - 09:35",
-          isCurrent: false,
-          isNext: !isThisWeek,
-        },
-        {
-          id: `demo-${week}-2`,
-          courseName: "软件工程导论",
-          shortName: "软件工程",
-          teacher: "刘琴",
-          room: "安楼 A305",
-          campus: "嘉定",
-          weekday: 2,
-          startSection: 5,
-          endSection: 6,
-          timeRange: "13:30 - 15:05",
-          isCurrent: false,
-          isNext: false,
-        },
-        {
-          id: `demo-${week}-3`,
-          courseName: "数据结构与算法",
-          shortName: "数据结构",
-          teacher: "王磊",
-          room: "济事楼 430",
-          campus: "嘉定",
-          weekday: 3,
-          startSection: 3,
-          endSection: 4,
-          timeRange: "10:00 - 11:35",
-          isCurrent: isThisWeek,
-          isNext: false,
-        },
-        {
-          id: `demo-${week}-4`,
-          courseName: "计算机网络",
-          shortName: "计算机网络",
-          teacher: "陈明",
-          room: "通达馆 103",
-          campus: "嘉定",
-          weekday: 3,
-          startSection: 7,
-          endSection: 8,
-          timeRange: "15:25 - 17:00",
-          isCurrent: false,
-          isNext: isThisWeek,
-        },
-        {
-          id: `demo-${week}-5`,
-          courseName: "人工智能与大模型实践",
-          shortName: "大模型实践",
-          teacher: "周航",
-          room: "南楼 211",
-          campus: "四平",
-          weekday: 4,
-          startSection: 9,
-          endSection: 11,
-          timeRange: "18:30 - 21:05",
-          isCurrent: false,
-          isNext: false,
-        },
-        {
-          id: `demo-${week}-6`,
-          courseName: "概率论与数理统计",
-          shortName: "概率统计",
-          teacher: "林芳",
-          room: "广楼 G108",
-          campus: "嘉定",
-          weekday: 5,
-          startSection: 1,
-          endSection: 2,
-          timeRange: "08:00 - 09:35",
-          isCurrent: false,
-          isNext: false,
-        },
-      ],
+      courses: demoCourses.map(([courseName, shortName, teacher, room, campus, weekday, startSection, endSection, timeRange, isCurrent, isNext], idx) => ({
+        id: `demo-${week}-${idx + 1}`, courseName, shortName, teacher, room, campus, weekday, startSection, endSection, timeRange, isCurrent, isNext,
+      })),
     },
     canvasTodos: {
       status: "ok",
-      totalPending: 4,
+      totalPending: demoTodos.length,
       overdueCount: 1,
       officialUrl: "https://canvas.tongji.edu.cn/",
-      items: [
-        {
-          id: "demo-todo-1",
-          title: "红黑树与跳表性能对比实验报告",
-          courseName: "数据结构与算法",
-          dueAt: null,
-          dueLabel: "今天 23:59",
-          urgency: "critical",
-          submitted: false,
-          url: "https://canvas.tongji.edu.cn/courses/101/assignments/1",
-        },
-        {
-          id: "demo-todo-2",
-          title: "进程调度与信号量同步 Lab 2",
-          courseName: "操作系统原理",
-          dueAt: null,
-          dueLabel: "明天 20:00",
-          urgency: "high",
-          submitted: false,
-          url: "https://canvas.tongji.edu.cn/courses/102/assignments/2",
-        },
-        {
-          id: "demo-todo-3",
-          title: "需求分析规约与顺序图小组互评",
-          courseName: "软件工程导论",
-          dueAt: null,
-          dueLabel: "3天后",
-          urgency: "medium",
-          submitted: false,
-          url: "https://canvas.tongji.edu.cn/courses/103/assignments/3",
-        },
-        {
-          id: "demo-todo-4",
-          title: "贝叶斯估计在线测验 Quiz 3",
-          courseName: "概率论与数理统计",
-          dueAt: null,
-          dueLabel: "已逾期 1 天",
-          urgency: "critical",
-          submitted: false,
-          url: "https://canvas.tongji.edu.cn/courses/104/assignments/4",
-        },
-      ],
+      items: demoTodos.map(([title, courseName, dueLabel, urgency, path], idx) => ({
+        id: `demo-todo-${idx + 1}`, title, courseName, dueAt: null, dueLabel, urgency, submitted: false, url: `https://canvas.tongji.edu.cn/courses/${path}`,
+      })),
     },
-    cardBalance: {
-      status: "ok",
-      balanceText: "¥ 86.50",
-      subtitle: "校园一卡通",
-      officialUrl: "https://yikatong.tongji.edu.cn/",
-    },
-    dormBalance: {
-      status: "ok",
-      electricityText: "电 48.2 度",
-      waterText: "水 9.4 吨",
-      roomLabel: customRoom,
-      notice: null,
-    },
+    cardBalance: { status: "ok", balanceText: "¥ 86.50", subtitle: "校园一卡通", officialUrl: "https://yikatong.tongji.edu.cn/" },
+    dormBalance: { status: "ok", electricityText: "电 48.2 度", waterText: "水 9.4 吨", roomLabel: customRoom, notice: null },
     yourtjHot: {
       status: "ok",
       officialUrl: "https://f.yourtj.de/?sort=hot",
-      items: [
-        {
-          id: "demo-hot-1",
-          title: "2026 春季学期跨校区选课与嘉定—四平班车避坑指南",
-          category: "选课攻略",
-          author: "jiading_walker",
-          replyCount: 46,
-          viewCount: 1820,
-          likeCount: 93,
-          url: "https://f.yourtj.de/d/1024",
-        },
-        {
-          id: "demo-hot-2",
-          title: "数据结构与算法期末复习重点与历年实验评分细则汇总",
-          category: "学习交流",
-          author: "cs_tongji",
-          replyCount: 31,
-          viewCount: 1340,
-          likeCount: 78,
-          url: "https://f.yourtj.de/d/1025",
-        },
-        {
-          id: "demo-hot-3",
-          title: "嘉定友园食堂夜宵窗口上新测评",
-          category: "校园生活",
-          author: "foodie_tj",
-          replyCount: 19,
-          viewCount: 860,
-          likeCount: 41,
-          url: "https://f.yourtj.de/d/1026",
-        },
-      ],
+      items: demoHot.map(([title, category, author, replyCount, viewCount, likeCount, topicId], idx) => ({
+        id: `demo-hot-${idx + 1}`, title, category, author, replyCount, viewCount, likeCount, url: `https://f.yourtj.de/d/${topicId}`,
+      })),
     },
   };
 }
 
-function postNativeDesktopMessage(message: Record<string, unknown>): boolean {
-  if (typeof window === "undefined" || !isRecord(window)) {
-    return false;
-  }
-  const webkit = window["webkit"];
-  if (!isRecord(webkit)) return false;
-  const handlers = webkit["messageHandlers"];
-  if (!isRecord(handlers)) return false;
-  const tongjiHud = handlers["tongjiHud"];
-  if (!isRecord(tongjiHud)) return false;
-  const postFn = tongjiHud["postMessage"];
-  if (typeof postFn !== "function") return false;
-  postFn.call(tongjiHud, message);
-  return true;
-}
-
 function handleExternalLinkClick(event: MouseEvent, url: string): void {
   if (url.length === 0) return;
-  if (postNativeDesktopMessage({ action: "openExternal", url })) {
+  if (postNativeHudMessage({ action: "openExternal", url })) {
     event.preventDefault();
   }
 }
@@ -915,7 +736,7 @@ onUnmounted(() => {
         <section
           data-testid="hero-summary-strip"
           aria-label="核心状态"
-          class="grid grid-cols-1 @[480px]:grid-cols-2 @[920px]:grid-cols-4 gap-3"
+          class="grid grid-cols-1 @[480px]:grid-cols-2 @[1020px]:grid-cols-4 gap-3"
         >
           <!-- Card 1: Current / Next Class -->
           <article

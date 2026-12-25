@@ -10,22 +10,12 @@ import {
 import {
   type FetchOptions,
   type ParseResult,
-  buildRequestInit,
   isRecord,
+  pickFirstBoolean,
   pickFirstNumber,
   pickFirstString,
-  readHttpErrorMessage,
+  requestJson,
 } from "./guards";
-
-function pickFirstBoolean(obj: Record<string, unknown>, keys: readonly string[]): boolean | null {
-  for (const key of keys) {
-    const val = obj[key];
-    if (typeof val === "boolean") {
-      return val;
-    }
-  }
-  return null;
-}
 
 export type NextClassState = "in_progress" | "upcoming" | "done_today" | "auth_required";
 export type TodoUrgency = "critical" | "high" | "medium" | "low";
@@ -586,14 +576,8 @@ export async function fetchStudentBoard(
 
   const query = qs.toString();
   const url = query.length > 0 ? `/api/v1/hud/student-board?${query}` : "/api/v1/hud/student-board";
-  const fetcher = options?.fetcher ?? fetch;
   try {
-    const res = await fetcher(url, buildRequestInit({ method: "GET", signal: options?.signal }));
-    if (!res.ok) {
-      return { ok: false, reason: await readHttpErrorMessage(res) };
-    }
-    const raw: unknown = await res.json();
-    return parseStudentBoard(raw);
+    return await requestJson(url, parseStudentBoard, options);
   } catch (err: unknown) {
     return { ok: false, reason: err instanceof Error ? err.message : "网络连接失败" };
   }
@@ -610,32 +594,31 @@ export async function fetchDormLocations(
   const query = qs.toString();
   const url =
     query.length > 0 ? `/api/v1/hud/dorm-locations?${query}` : "/api/v1/hud/dorm-locations";
-  const fetcher = options?.fetcher ?? fetch;
   try {
-    const res = await fetcher(url, buildRequestInit({ method: "GET", signal: options?.signal }));
-    if (!res.ok) {
-      return { ok: false, reason: await readHttpErrorMessage(res) };
-    }
-    const raw: unknown = await res.json();
-    if (!isRecord(raw)) {
-      return { ok: false, reason: "宿舍目录响应格式无效" };
-    }
-    const readStrArray = (key: string): readonly string[] => {
-      const val = raw[key];
-      if (!Array.isArray(val)) return [];
-      return val.filter((item): item is string => typeof item === "string" && item.length > 0);
-    };
-    return {
-      ok: true,
-      value: {
-        status: pickFirstString(raw, ["status"]) ?? "unavailable",
-        campuses: readStrArray("campuses"),
-        buildings: readStrArray("buildings"),
-        floors: readStrArray("floors"),
-        rooms: readStrArray("rooms"),
-        notice: pickFirstString(raw, ["notice"]),
+    return await requestJson(
+      url,
+      (raw) => {
+        if (!isRecord(raw)) {
+          return { ok: false, reason: "宿舍目录响应格式无效" };
+        }
+        const readStrArray = (key: string): readonly string[] =>
+          Array.isArray(raw[key])
+            ? raw[key].filter((item): item is string => typeof item === "string" && item.length > 0)
+            : [];
+        return {
+          ok: true,
+          value: {
+            status: pickFirstString(raw, ["status"]) ?? "unavailable",
+            campuses: readStrArray("campuses"),
+            buildings: readStrArray("buildings"),
+            floors: readStrArray("floors"),
+            rooms: readStrArray("rooms"),
+            notice: pickFirstString(raw, ["notice"]),
+          },
+        };
       },
-    };
+      options,
+    );
   } catch (err: unknown) {
     return { ok: false, reason: err instanceof Error ? err.message : "网络连接失败" };
   }

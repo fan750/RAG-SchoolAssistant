@@ -76,7 +76,16 @@ function badgeColorForSiteState(state: string): BadgeColor {
   return "default";
 }
 
-function labelForSiteState(state: string): string {
+const hasCoreSiteAuthenticated = computed<boolean>(() => {
+  const sites = auth.authStatus.value?.sites;
+  return (
+    auth.isAuthenticated.value ||
+    sites?.jw === "authenticated" ||
+    sites?.canvas === "authenticated"
+  );
+});
+
+function labelForSiteState(state: string, key?: "jw" | "canvas" | "card" | "space"): string {
   switch (state) {
     case "authenticated":
     case "ok":
@@ -89,7 +98,7 @@ function labelForSiteState(state: string): string {
     case "unavailable":
       return "不可用";
     default:
-      return "待检测";
+      return key === "space" && hasCoreSiteAuthenticated.value ? "按需连接" : "待检测";
   }
 }
 
@@ -308,7 +317,7 @@ async function handleLogout(): Promise<void> {
               </p>
             </div>
             <HBadge :color="badgeColorForSiteState(row.state)" size="sm" dot>
-              {{ labelForSiteState(row.state) }}
+              {{ labelForSiteState(row.state, row.key) }}
             </HBadge>
           </div>
         </div>

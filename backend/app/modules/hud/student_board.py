@@ -12,6 +12,7 @@ Design invariants:
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 import os
 import re
@@ -19,6 +20,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import Request
@@ -729,11 +731,9 @@ def compute_current_or_next_class(
                 state="done_today",
                 course_name="今日课程已结束" if todays_indexed else "今日暂无课程",
                 status_label="已完成" if todays_indexed else "今日无课",
-                time_range=f"下节 {wd_label} {next_c.time_range} · {next_c.short_name}",
+                time_range=f"{wd_label} {next_c.time_range} · {next_c.course_name}",
                 room=next_c.room,
-                section_label=(
-                    f"{wd_label} {_section_label(next_c.start_section, next_c.end_section)}"
-                ),
+                section_label=_section_label(next_c.start_section, next_c.end_section),
                 campus=next_c.campus,
                 progress_percent=100 if todays_indexed else 0,
             ),
@@ -748,11 +748,9 @@ def compute_current_or_next_class(
                 state="done_today",
                 course_name="今日课程已结束" if todays_indexed else "今日无课",
                 status_label="已完成" if todays_indexed else "休息日",
-                time_range=f"下周{wd_label} {first_c.time_range} · {first_c.short_name}",
+                time_range=f"下周{wd_label} {first_c.time_range} · {first_c.course_name}",
                 room=first_c.room,
-                section_label=(
-                    f"下周{wd_label} {_section_label(first_c.start_section, first_c.end_section)}"
-                ),
+                section_label=_section_label(first_c.start_section, first_c.end_section),
                 campus=first_c.campus,
                 progress_percent=100 if todays_indexed else 0,
             ),
@@ -783,152 +781,62 @@ def _pick_demo_active_block(now_minutes: int) -> tuple[int, int] | None:
     return None
 
 
+_DEMO_COURSE_BLUEPRINT: tuple[tuple[str, str, str, str, str, str, int, int, int], ...] = (
+    ("demo-os", "操作系统原理", "操作系统", "陈明", "济事楼 417", "嘉定", 1, 1, 2),
+    ("demo-ds", "数据结构与算法", "数据结构", "王建国", "博楼 B204", "嘉定", 1, 5, 6),
+    ("demo-se", "软件工程导论", "软件工程", "李明远", "济人楼 312", "嘉定", 2, 3, 4),
+    ("demo-net", "计算机网络", "计网", "赵晓峰", "安楼 A108", "嘉定", 2, 7, 8),
+    ("demo-math", "高等数学（下）", "高数", "周立", "南楼 201", "四平", 3, 1, 2),
+    ("demo-ai", "人工智能基础", "AI基础", "刘思远", "智信馆 205", "嘉定", 3, 5, 6),
+    ("demo-compiler", "编译原理", "编译原理", "孙志强", "济事楼 302", "嘉定", 4, 3, 4),
+    ("demo-db", "数据库系统原理", "数据库", "林静", "衷和楼 403", "四平", 4, 7, 8),
+    ("demo-eng", "大学英语学术写作", "学术英语", "张薇", "北楼 305", "四平", 5, 1, 2),
+)
+
+_DEMO_TODO_BLUEPRINT: tuple[tuple[str, str, str, int, str, TodoUrgency], ...] = (
+    ("demo-todo-1", "操作系统 Lab 3：页表与缺页中断实验", "操作系统原理", 0, "今天 23:59", "critical"),
+    ("demo-todo-2", "软件工程迭代二需求规格说明书", "软件工程导论", 1, "明天 23:59", "high"),
+    ("demo-todo-3", "计算机网络 TCP 拥塞控制抓包分析", "计算机网络", 3, "3天后", "medium"),
+    ("demo-todo-4", "AI 基础作业四：贝叶斯网络推理", "人工智能基础", 5, "5天后", "low"),
+)
+
+
 def _build_demo_courses(
     now_shanghai: dt.datetime,
     week_mode: TimetableWeekMode,
 ) -> list[StudentCourseSlot]:
     """Generate 9 realistic Tongji Mon-Fri courses anchored to current Asia/Shanghai clock."""
-    # Base blueprint: 9 realistic Tongji courses across Mon(1)..Fri(5).
-    blueprint: list[dict[str, Any]] = [
-        {
-            "id": "demo-os",
-            "course_name": "操作系统原理",
-            "short_name": "操作系统",
-            "teacher": "陈明",
-            "room": "济事楼 417",
-            "campus": "嘉定",
-            "weekday": 1,
-            "start_section": 1,
-            "end_section": 2,
-        },
-        {
-            "id": "demo-ds",
-            "course_name": "数据结构与算法",
-            "short_name": "数据结构",
-            "teacher": "王建国",
-            "room": "博楼 B204",
-            "campus": "嘉定",
-            "weekday": 1,
-            "start_section": 5,
-            "end_section": 6,
-        },
-        {
-            "id": "demo-se",
-            "course_name": "软件工程导论",
-            "short_name": "软件工程",
-            "teacher": "李明远",
-            "room": "济人楼 312",
-            "campus": "嘉定",
-            "weekday": 2,
-            "start_section": 3,
-            "end_section": 4,
-        },
-        {
-            "id": "demo-net",
-            "course_name": "计算机网络",
-            "short_name": "计网",
-            "teacher": "赵晓峰",
-            "room": "安楼 A108",
-            "campus": "嘉定",
-            "weekday": 2,
-            "start_section": 7,
-            "end_section": 8,
-        },
-        {
-            "id": "demo-math",
-            "course_name": "高等数学（下）",
-            "short_name": "高数",
-            "teacher": "周立",
-            "room": "南楼 201",
-            "campus": "四平",
-            "weekday": 3,
-            "start_section": 1,
-            "end_section": 2,
-        },
-        {
-            "id": "demo-ai",
-            "course_name": "人工智能基础",
-            "short_name": "AI基础",
-            "teacher": "刘思远",
-            "room": "智信馆 205",
-            "campus": "嘉定",
-            "weekday": 3,
-            "start_section": 5,
-            "end_section": 6,
-        },
-        {
-            "id": "demo-compiler",
-            "course_name": "编译原理",
-            "short_name": "编译原理",
-            "teacher": "孙志强",
-            "room": "济事楼 302",
-            "campus": "嘉定",
-            "weekday": 4,
-            "start_section": 3,
-            "end_section": 4,
-        },
-        {
-            "id": "demo-db",
-            "course_name": "数据库系统原理",
-            "short_name": "数据库",
-            "teacher": "林静",
-            "room": "衷和楼 403",
-            "campus": "四平",
-            "weekday": 4,
-            "start_section": 7,
-            "end_section": 8,
-        },
-        {
-            "id": "demo-eng",
-            "course_name": "大学英语学术写作",
-            "short_name": "学术英语",
-            "teacher": "张薇",
-            "room": "北楼 305",
-            "campus": "四平",
-            "weekday": 5,
-            "start_section": 1,
-            "end_section": 2,
-        },
-    ]
+    rows: list[list[Any]] = [list(item) for item in _DEMO_COURSE_BLUEPRINT]
 
     today_weekday = now_shanghai.isoweekday()
     now_minutes = now_shanghai.hour * 60 + now_shanghai.minute
     target_block = _pick_demo_active_block(now_minutes)
 
-    # On weekdays before 21:45, anchor one of today's demo courses onto the live/upcoming slot
-    # so State 1 & State 2 always show a live `in_progress` or `upcoming` course immediately.
     if 1 <= today_weekday <= 5 and target_block is not None:
         t_start, t_end = target_block
-        today_entries = [row for row in blueprint if row["weekday"] == today_weekday]
-        already_matches = any(
-            row["start_section"] <= t_end and row["end_section"] >= t_start for row in today_entries
-        )
+        today_entries = [row for row in rows if row[6] == today_weekday]
+        already_matches = any(row[7] <= t_end and row[8] >= t_start for row in today_entries)
         if not already_matches and today_entries:
-            # Pick the entry closest in time to target_block so we never overlap another slot.
-            chosen = min(
-                today_entries,
-                key=lambda row: abs(int(row["start_section"]) - t_start),
-            )
-            chosen["start_section"] = t_start
-            chosen["end_section"] = t_end
+            chosen = min(today_entries, key=lambda row: abs(int(row[7]) - t_start))
+            chosen[7], chosen[8] = t_start, t_end
 
     suffix = "-next" if week_mode == "next" else ""
     courses = [
         StudentCourseSlot(
-            id=f"{row['id']}{suffix}",
-            course_name=str(row["course_name"]),
-            short_name=str(row["short_name"]),
-            teacher=str(row["teacher"]),
-            room=str(row["room"]),
-            campus=str(row["campus"]),
-            weekday=int(row["weekday"]),
-            start_section=int(row["start_section"]),
-            end_section=int(row["end_section"]),
-            time_range=_section_time_range(int(row["start_section"]), int(row["end_section"])),
+            id=f"{cid}{suffix}",
+            course_name=name,
+            short_name=short_name,
+            teacher=teacher,
+            room=room,
+            campus=campus,
+            weekday=wd,
+            start_section=start_s,
+            end_section=end_s,
+            time_range=_section_time_range(start_s, end_s),
             is_current=False,
             is_next=False,
         )
-        for row in blueprint
+        for cid, name, short_name, teacher, room, campus, wd, start_s, end_s in rows
     ]
     courses.sort(key=lambda c: (c.weekday, c.start_section, c.end_section))
     return courses
@@ -936,56 +844,20 @@ def _build_demo_courses(
 
 def _build_demo_canvas_todos(now_shanghai: dt.datetime) -> StudentCanvasTodos:
     today = now_shanghai.date()
-
-    def _iso_due(days_offset: int) -> str:
-        due_dt = dt.datetime.combine(
-            today + dt.timedelta(days=days_offset),
-            dt.time(23, 59, 0),
-            tzinfo=SHANGHAI_TZ,
-        )
-        return due_dt.isoformat()
-
     items = [
         StudentCanvasTodoItem(
-            id="demo-todo-1",
-            title="操作系统 Lab 3：页表与缺页中断实验",
-            course_name="操作系统原理",
-            due_at=_iso_due(0),
-            due_label="今天 23:59",
-            urgency="critical",
+            id=tid,
+            title=title,
+            course_name=course_name,
+            due_at=dt.datetime.combine(
+                today + dt.timedelta(days=offset), dt.time(23, 59, 0), tzinfo=SHANGHAI_TZ
+            ).isoformat(),
+            due_label=due_label,
+            urgency=urgency,
             submitted=False,
             url=CANVAS_PORTAL_URL,
-        ),
-        StudentCanvasTodoItem(
-            id="demo-todo-2",
-            title="软件工程迭代二需求规格说明书",
-            course_name="软件工程导论",
-            due_at=_iso_due(1),
-            due_label="明天 23:59",
-            urgency="high",
-            submitted=False,
-            url=CANVAS_PORTAL_URL,
-        ),
-        StudentCanvasTodoItem(
-            id="demo-todo-3",
-            title="计算机网络 TCP 拥塞控制抓包分析",
-            course_name="计算机网络",
-            due_at=_iso_due(3),
-            due_label="3天后",
-            urgency="medium",
-            submitted=False,
-            url=CANVAS_PORTAL_URL,
-        ),
-        StudentCanvasTodoItem(
-            id="demo-todo-4",
-            title="AI 基础作业四：贝叶斯网络推理",
-            course_name="人工智能基础",
-            due_at=_iso_due(5),
-            due_label="5天后",
-            urgency="low",
-            submitted=False,
-            url=CANVAS_PORTAL_URL,
-        ),
+        )
+        for tid, title, course_name, offset, due_label, urgency in _DEMO_TODO_BLUEPRINT
     ]
     return StudentCanvasTodos(
         status="ok",
@@ -1556,8 +1428,9 @@ def _fetch_dorm_balance(
             notice="前往设置绑定寝室查水电",
         )
 
-    short_campus = c.removesuffix("校区") or c
-    room_label = f"{short_campus} {b} {r}"
+    short_campus = re.sub(r"(?:校区|ISIMS)$", "", c, flags=re.IGNORECASE).strip() or c
+    room_part = r if r.startswith(b) else f"{b} {r}"
+    room_label = f"{short_campus} {room_part}"
     if not runner.is_installed():
         return StudentDormBalance(
             status="unavailable",
@@ -1628,6 +1501,46 @@ def _dedupe_non_empty(values: list[str]) -> list[str]:
     return ordered
 
 
+_DORM_CATALOG_CACHE_PATH = (
+    Path.home() / "Library" / "Application Support" / "TongjiHUD" / "dorm_locations_cache.json"
+)
+
+
+def _dorm_catalog_key(c: str | None, b: str | None, f: str | None) -> str:
+    return "\x1f".join((c or "", b or "", f or ""))
+
+
+def _read_dorm_catalog_disk(key: str) -> list[str]:
+    try:
+        if not _DORM_CATALOG_CACHE_PATH.is_file():
+            return []
+        raw = json.loads(_DORM_CATALOG_CACHE_PATH.read_text(encoding="utf-8"))
+        vals = raw.get(key) if isinstance(raw, dict) else None
+        if isinstance(vals, list):
+            return _dedupe_non_empty([str(v) for v in vals if isinstance(v, str)])
+    except Exception:
+        logger.debug("dorm catalog disk read failed", exc_info=True)
+    return []
+
+
+def _write_dorm_catalog_disk(key: str, values: list[str]) -> None:
+    if not values:
+        return
+    try:
+        data: dict[str, list[str]] = {}
+        if _DORM_CATALOG_CACHE_PATH.is_file():
+            loaded = json.loads(_DORM_CATALOG_CACHE_PATH.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                data = {str(k): v for k, v in loaded.items() if isinstance(v, list)}
+        data[key] = values
+        _DORM_CATALOG_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _DORM_CATALOG_CACHE_PATH.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    except Exception:
+        logger.debug("dorm catalog disk write failed", exc_info=True)
+
+
 def fetch_dorm_locations(
     *,
     campus: str | None = None,
@@ -1635,7 +1548,7 @@ def fetch_dorm_locations(
     floor: str | None = None,
     runner: TongjiCliRunner | None = None,
 ) -> DormLocationsResponse:
-    """Fetch TTL-cached Tongji dorm campuses/buildings/floors/rooms with graceful offline fallback."""
+    """Fetch TTL-cached Tongji dorm campuses/buildings/floors/rooms with disk + offline fallback."""
     cli = runner or get_runner()
     c = (campus or "").strip() or None
     b = (building or "").strip() or None
@@ -1694,67 +1607,64 @@ def fetch_dorm_locations(
     items = _extract_items(res.payload if res else None, "dorm")
     cli_ok = res is not None and res.status in ("ok", "partial")
     clean_notice = _clean_dorm_notice(res.notice if res else None)
+    live_disk = is_live_cli_runner(cli)
+    disk_key = _dorm_catalog_key(c, b, f)
+
+    def _resolve_level(
+        keys: tuple[str, ...],
+        fallback_msg: str,
+        build_ok: Any,
+        fallback_campuses: list[str] | None = None,
+    ) -> DormLocationsResponse:
+        vals = _dedupe_non_empty([_first_non_empty_str(i, keys) for i in items])
+        if cli_ok and vals:
+            if live_disk:
+                _write_dorm_catalog_disk(disk_key, vals)
+            return build_ok(vals, None)
+        if live_disk:
+            disk_vals = _read_dorm_catalog_disk(disk_key)
+            if disk_vals:
+                return build_ok(disk_vals, "已使用本地缓存宿舍目录（连校园网或 VPN 后可刷新）")
+        return DormLocationsResponse(
+            status="fallback",
+            campuses=fallback_campuses if fallback_campuses is not None else list(DEFAULT_TONGJI_CAMPUSES),
+            buildings=[],
+            floors=[],
+            rooms=[],
+            notice=clean_notice or fallback_msg,
+        )
 
     if c is None:
-        vals = _dedupe_non_empty([_first_non_empty_str(i, ("campus", "name")) for i in items])
-        result = (
-            DormLocationsResponse(status="ok", campuses=vals, buildings=[], floors=[], rooms=[])
-            if cli_ok and vals
-            else DormLocationsResponse(
-                status="fallback",
-                campuses=list(DEFAULT_TONGJI_CAMPUSES),
-                buildings=[],
-                floors=[],
-                rooms=[],
-                notice=clean_notice
-                or "校内宿舍目录暂不可达（仅限同济校园网或校内 VPN），已提供同济四大校区",
-            )
+        result = _resolve_level(
+            ("campus", "name"),
+            "校内宿舍目录暂不可达（仅限同济校园网或校内 VPN），已提供同济四大校区",
+            lambda vals, note: DormLocationsResponse(
+                status="ok", campuses=vals, buildings=[], floors=[], rooms=[], notice=note
+            ),
         )
     elif b is None:
-        vals = _dedupe_non_empty(
-            [_first_non_empty_str(i, ("dorm_building", "building", "name")) for i in items]
-        )
-        result = (
-            DormLocationsResponse(status="ok", campuses=[c], buildings=vals, floors=[], rooms=[])
-            if cli_ok and vals
-            else DormLocationsResponse(
-                status="fallback",
-                campuses=list(DEFAULT_TONGJI_CAMPUSES),
-                buildings=[],
-                floors=[],
-                rooms=[],
-                notice=clean_notice or "校内楼栋目录暂不可达（仅限同济校园网或校内 VPN）",
-            )
+        result = _resolve_level(
+            ("dorm_building", "building", "name"),
+            "校内楼栋目录暂不可达（仅限同济校园网或校内 VPN）",
+            lambda vals, note: DormLocationsResponse(
+                status="ok", campuses=[c], buildings=vals, floors=[], rooms=[], notice=note
+            ),
         )
     elif f is None:
-        vals = _dedupe_non_empty([_first_non_empty_str(i, ("floor", "name")) for i in items])
-        result = (
-            DormLocationsResponse(status="ok", campuses=[c], buildings=[b], floors=vals, rooms=[])
-            if cli_ok and vals
-            else DormLocationsResponse(
-                status="fallback",
-                campuses=list(DEFAULT_TONGJI_CAMPUSES),
-                buildings=[],
-                floors=[],
-                rooms=[],
-                notice=clean_notice or "校内楼层目录暂不可达（仅限同济校园网或校内 VPN）",
-            )
+        result = _resolve_level(
+            ("floor", "name"),
+            "校内楼层目录暂不可达（仅限同济校园网或校内 VPN）",
+            lambda vals, note: DormLocationsResponse(
+                status="ok", campuses=[c], buildings=[b], floors=vals, rooms=[], notice=note
+            ),
         )
     else:
-        vals = _dedupe_non_empty(
-            [_first_non_empty_str(i, ("dorm_room", "room", "name")) for i in items]
-        )
-        result = (
-            DormLocationsResponse(status="ok", campuses=[c], buildings=[b], floors=[f], rooms=vals)
-            if cli_ok and vals
-            else DormLocationsResponse(
-                status="fallback",
-                campuses=list(DEFAULT_TONGJI_CAMPUSES),
-                buildings=[],
-                floors=[],
-                rooms=[],
-                notice=clean_notice or "校内房号目录暂不可达（仅限同济校园网或校内 VPN）",
-            )
+        result = _resolve_level(
+            ("dorm_room", "room", "name"),
+            "校内房号目录暂不可达（仅限同济校园网或校内 VPN）",
+            lambda vals, note: DormLocationsResponse(
+                status="ok", campuses=[c], buildings=[b], floors=[f], rooms=vals, notice=note
+            ),
         )
 
     ttl = (

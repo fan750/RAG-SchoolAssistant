@@ -190,7 +190,16 @@ function badgeColorForSiteState(state: string): BadgeColor {
   return "default";
 }
 
-function labelForSiteState(state: string): string {
+const hasCoreSiteAuthenticated = computed<boolean>(() => {
+  const sites = auth.authStatus.value?.sites;
+  return (
+    auth.isAuthenticated.value ||
+    sites?.jw === "authenticated" ||
+    sites?.canvas === "authenticated"
+  );
+});
+
+function labelForSiteState(state: string, key?: "jw" | "canvas" | "card" | "space"): string {
   switch (state) {
     case "authenticated":
     case "ok":
@@ -203,7 +212,7 @@ function labelForSiteState(state: string): string {
     case "unavailable":
       return "不可用";
     default:
-      return "待检测";
+      return key === "space" && hasCoreSiteAuthenticated.value ? "按需连接" : "待检测";
   }
 }
 
@@ -235,7 +244,7 @@ async function loadDormLocations(
   campus?: string,
   building?: string,
   floor?: string,
-): Promise<void> {
+): Promise<boolean> {
   const trimmedCampus = campus?.trim() || undefined;
   const trimmedBuilding = building?.trim() || undefined;
   const trimmedFloor = floor?.trim() || undefined;
@@ -265,7 +274,7 @@ async function loadDormLocations(
             : {};
     const res = await fetchDormLocations(params, { signal: controller.signal });
     if (!res.ok || seq !== dormLoadSeq) {
-      return;
+      return false;
     }
     if (level === "campus" && res.value.campuses.length > 0) {
       availableCampuses.value = res.value.campuses;
@@ -280,6 +289,7 @@ async function loadDormLocations(
       availableRooms.value = res.value.rooms;
     }
     dormLocationsNotice.value = res.value.notice;
+    return res.value.status === "ok";
   } finally {
     if (seq === dormLoadSeq) {
       loadingDormLevel.value = null;
@@ -288,15 +298,18 @@ async function loadDormLocations(
 }
 
 async function hydrateDormDropdowns(): Promise<void> {
-  await loadDormLocations();
+  const campusOk = await loadDormLocations();
+  if (!campusOk) {
+    return;
+  }
   const c = dormCampus.value.trim();
   const b = dormBuilding.value.trim();
   const f = dormFloor.value.trim();
   if (c.length > 0) {
-    await loadDormLocations(c);
-    if (b.length > 0) {
-      await loadDormLocations(c, b);
-      if (f.length > 0) {
+    const buildingOk = await loadDormLocations(c);
+    if (buildingOk && b.length > 0) {
+      const floorOk = await loadDormLocations(c, b);
+      if (floorOk && f.length > 0) {
         await loadDormLocations(c, b, f);
       }
     }
@@ -689,7 +702,7 @@ onUnmounted(() => {
             >
               <span class="font-medium text-foreground">{{ svc.label }}</span>
               <HBadge :color="badgeColorForSiteState(svc.state)" size="sm" dot>
-                {{ labelForSiteState(svc.state) }}
+                {{ labelForSiteState(svc.state, svc.key) }}
               </HBadge>
             </div>
           </div>
@@ -957,9 +970,17 @@ onUnmounted(() => {
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <p v-if="dormLocationsNotice" class="text-[11.5px] text-muted">
-              {{ dormLocationsNotice }}
-            </p>
+            <div v-if="dormLocationsNotice" class="flex flex-wrap items-center gap-2 text-[11.5px] text-muted">
+              <span>{{ dormLocationsNotice }}</span>
+              <button
+                v-if="!manualDormInput && availableBuildings.length === 0"
+                type="button"
+                class="font-medium text-accent-soft-foreground hover:underline cursor-pointer"
+                @click="manualDormInput = true"
+              >
+                改用手动输入
+              </button>
+            </div>
             <span v-else />
             <div class="flex items-center gap-2">
               <HButton

@@ -13,11 +13,13 @@ import {
   type ParseResult,
   buildRequestInit,
   isRecord,
+  parseList,
   pickFirstNumber,
   pickFirstString,
   readHttpErrorMessage,
   readOptionalString,
   readStringArray,
+  requestJson,
 } from "./guards";
 
 export interface ImportTaskResult {
@@ -193,48 +195,29 @@ export function parseImportTaskResult(raw: unknown): ParseResult<ImportTaskResul
   };
 }
 
-export async function fetchPendingReviews(
+export function fetchPendingReviews(
   options: FetchOptions = {},
 ): Promise<ParseResult<readonly AdminVersionDetail[]>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
+  return requestJson(
     "/api/v1/admin/reviews/pending",
-    buildRequestInit({ signal: options.signal }),
+    (raw) => parseList(raw, parseAdminVersionDetail, "/api/v1/admin/reviews/pending"),
+    options,
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const json: unknown = await response.json();
-  if (!Array.isArray(json)) {
-    return { ok: false, reason: "Expected array from /api/v1/admin/reviews/pending" };
-  }
-  const items: AdminVersionDetail[] = [];
-  for (const row of json) {
-    const parsed = parseAdminVersionDetail(row);
-    if (!parsed.ok) return parsed;
-    items.push(parsed.value);
-  }
-  return { ok: true, value: items };
 }
 
-export async function fetchEntryVersionDetail(
+export function fetchEntryVersionDetail(
   entryId: EntryId,
   versionId: VersionId,
   options: FetchOptions = {},
 ): Promise<ParseResult<AdminVersionDetail>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
+  return requestJson(
     `/api/v1/admin/entries/${encodeURIComponent(entryId)}/versions/${encodeURIComponent(versionId)}`,
-    buildRequestInit({ signal: options.signal }),
+    parseAdminVersionDetail,
+    options,
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const json: unknown = await response.json();
-  return parseAdminVersionDetail(json);
 }
 
-export async function reviewEntryVersion(
+export function reviewEntryVersion(
   entryId: EntryId,
   versionId: VersionId,
   payload: {
@@ -244,50 +227,30 @@ export async function reviewEntryVersion(
   },
   options: FetchOptions = {},
 ): Promise<ParseResult<AdminVersionDetail>> {
-  const fetcher = options.fetcher ?? fetch;
-  const bodyObj: Record<string, unknown> = {
-    decision: payload.decision,
-  };
+  const bodyObj: Record<string, unknown> = { decision: payload.decision };
   if (payload.comment !== undefined && payload.comment.trim().length > 0) {
     bodyObj["comment"] = payload.comment.trim();
   }
   if (payload.confirmedFields !== undefined && Object.keys(payload.confirmedFields).length > 0) {
     bodyObj["confirmed_fields"] = payload.confirmedFields;
   }
-  const response = await fetcher(
+  return requestJson(
     `/api/v1/admin/entries/${encodeURIComponent(entryId)}/versions/${encodeURIComponent(versionId)}/review`,
-    buildRequestInit({
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(bodyObj),
-      signal: options.signal,
-    }),
+    parseAdminVersionDetail,
+    { ...options, method: "POST", jsonBody: bodyObj },
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const json: unknown = await response.json();
-  return parseAdminVersionDetail(json);
 }
 
-export async function retryVersionIndex(
+export function retryVersionIndex(
   entryId: EntryId,
   versionId: VersionId,
   options: FetchOptions = {},
 ): Promise<ParseResult<AdminVersionDetail>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
+  return requestJson(
     `/api/v1/admin/entries/${encodeURIComponent(entryId)}/versions/${encodeURIComponent(versionId)}/retry-index`,
-    buildRequestInit({
-      method: "POST",
-      signal: options.signal,
-    }),
+    parseAdminVersionDetail,
+    { ...options, method: "POST" },
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const json: unknown = await response.json();
-  return parseAdminVersionDetail(json);
 }
 
 export async function withdrawEntry(
@@ -297,46 +260,32 @@ export async function withdrawEntry(
   const fetcher = options.fetcher ?? fetch;
   const response = await fetcher(
     `/api/v1/admin/entries/${encodeURIComponent(entryId)}/withdraw`,
-    buildRequestInit({
-      method: "POST",
-      signal: options.signal,
-    }),
+    buildRequestInit({ method: "POST", signal: options.signal }),
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  return { ok: true, value: null };
+  return response.ok
+    ? { ok: true, value: null }
+    : { ok: false, reason: await readHttpErrorMessage(response) };
 }
 
-export async function submitAdminImport(
+export function submitAdminImport(
   items: readonly AdminImportItemPayload[],
   options: FetchOptions = {},
 ): Promise<ParseResult<readonly ImportTaskResult[]>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
+  return requestJson(
     "/api/v1/admin/imports",
-    buildRequestInit({
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items }),
-      signal: options.signal,
-    }),
+    (json) => {
+      const listRaw = Array.isArray(json)
+        ? json
+        : isRecord(json) && Array.isArray(json["items"])
+          ? json["items"]
+          : [];
+      const results: ImportTaskResult[] = [];
+      for (const row of listRaw) {
+        const parsed = parseImportTaskResult(row);
+        if (parsed.ok) results.push(parsed.value);
+      }
+      return { ok: true, value: results };
+    },
+    { ...options, method: "POST", jsonBody: { items } },
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const json: unknown = await response.json();
-  const listRaw = Array.isArray(json)
-    ? json
-    : isRecord(json) && Array.isArray(json["items"])
-      ? json["items"]
-      : [];
-  const results: ImportTaskResult[] = [];
-  for (const row of listRaw) {
-    const parsed = parseImportTaskResult(row);
-    if (parsed.ok) {
-      results.push(parsed.value);
-    }
-  }
-  return { ok: true, value: results };
 }

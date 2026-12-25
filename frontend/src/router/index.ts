@@ -1,25 +1,21 @@
 import { createMemoryHistory, createRouter, createWebHistory, type Router } from "vue-router";
 
-import AdminView from "../views/AdminView.vue";
-import ChatView from "../views/ChatView.vue";
-import HudOverlayView from "../views/HudOverlayView.vue";
-import HudStatsView from "../views/HudStatsView.vue";
-import HudWorkbenchView from "../views/HudWorkbenchView.vue";
-import OrganizerView from "../views/OrganizerView.vue";
-import PortalView from "../views/PortalView.vue";
-import SettingsView from "../views/SettingsView.vue";
-
 export const routes = [
   { path: "/", redirect: "/workbench" },
-  { path: "/workbench", name: "workbench", component: HudWorkbenchView },
-  { path: "/stats", name: "stats", component: HudStatsView },
-  { path: "/hud", name: "hud", component: HudOverlayView, meta: { chromeless: true } },
+  { path: "/workbench", name: "workbench", component: () => import("../views/HudWorkbenchView.vue") },
+  { path: "/stats", name: "stats", component: () => import("../views/HudStatsView.vue") },
+  {
+    path: "/hud",
+    name: "hud",
+    component: () => import("../views/HudOverlayView.vue"),
+    meta: { chromeless: true },
+  },
   { path: "/hud-overlay", redirect: "/hud" },
-  { path: "/portal", name: "portal", component: PortalView },
-  { path: "/chat", name: "chat", component: ChatView },
-  { path: "/organizer", name: "organizer", component: OrganizerView },
-  { path: "/admin", name: "admin", component: AdminView },
-  { path: "/settings", name: "settings", component: SettingsView },
+  { path: "/portal", name: "portal", component: () => import("../views/PortalView.vue") },
+  { path: "/chat", name: "chat", component: () => import("../views/ChatView.vue") },
+  { path: "/organizer", name: "organizer", component: () => import("../views/OrganizerView.vue") },
+  { path: "/admin", name: "admin", component: () => import("../views/AdminView.vue") },
+  { path: "/settings", name: "settings", component: () => import("../views/SettingsView.vue") },
 ];
 
 export function buildRouter(useMemoryHistory = false): Router {

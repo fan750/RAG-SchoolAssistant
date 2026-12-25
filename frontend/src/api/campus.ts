@@ -1,12 +1,9 @@
 import {
   type AcademicsData,
-  type AssignmentItem,
   type CalendarWeekSummary,
-  type CampusCardData,
   type CampusNoticeItem,
   type CampusOverviewData,
   type CampusServiceEnvelope,
-  type CourseSlotItem,
   type CreditMetricItem,
   type GradeItem,
   type JwExamItem,
@@ -21,8 +18,6 @@ import {
   type LibrarySeatArea,
   type LibrarySeatsData,
   type ServiceGuideItem,
-  type TimetableData,
-  type TodayAgendaData,
   type YourTjCourseItem,
   type YourTjWikiItem,
   isCampusServiceStatus,
@@ -95,133 +90,6 @@ function unwrapArray(raw: unknown, candidateKeys: readonly string[]): readonly u
   return [];
 }
 
-function parseWeekday(value: unknown): number | null {
-  if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 7) {
-    return value;
-  }
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    const numeric = Number(trimmed);
-    if (Number.isInteger(numeric) && numeric >= 1 && numeric <= 7) {
-      return numeric;
-    }
-    const dayMap: Readonly<Record<string, number>> = {
-      周一: 1,
-      星期一: 1,
-      Mon: 1,
-      Monday: 1,
-      周二: 2,
-      星期二: 2,
-      Tue: 2,
-      Tuesday: 2,
-      周三: 3,
-      星期三: 3,
-      Wed: 3,
-      Wednesday: 3,
-      周四: 4,
-      星期四: 4,
-      Thu: 4,
-      Thursday: 4,
-      周五: 5,
-      星期五: 5,
-      Fri: 5,
-      Friday: 5,
-      周六: 6,
-      星期六: 6,
-      Sat: 6,
-      Saturday: 6,
-      周日: 7,
-      周天: 7,
-      星期日: 7,
-      星期天: 7,
-      Sun: 7,
-      Sunday: 7,
-    };
-    const exact = dayMap[trimmed];
-    if (exact !== undefined) {
-      return exact;
-    }
-    for (const [token, dayNum] of Object.entries(dayMap)) {
-      if (trimmed.includes(token)) {
-        return dayNum;
-      }
-    }
-  }
-  return null;
-}
-
-function parseCourseSlot(raw: unknown): CourseSlotItem | null {
-  if (typeof raw === "string" && raw.trim().length > 0) {
-    return {
-      title: raw.trim(),
-      weekday: null,
-      section: null,
-      time: null,
-      location: null,
-      teacher: null,
-      weeks: null,
-    };
-  }
-  if (!isRecord(raw)) {
-    return null;
-  }
-  const title = pickFirstString(raw, [
-    "course_name",
-    "courseName",
-    "course",
-    "title",
-    "name",
-    "subject",
-  ]);
-  if (title === null) {
-    return null;
-  }
-  const weekday =
-    parseWeekday(raw["weekday"] ?? raw["day_of_week"] ?? raw["day"] ?? raw["day_label"]) ?? null;
-  const section = pickFirstString(raw, ["section", "sections", "period", "slot", "jieci"]);
-  const startTime = pickFirstString(raw, ["start_time", "start"]);
-  const endTime = pickFirstString(raw, ["end_time", "end"]);
-  const explicitTime = pickFirstString(raw, ["time", "time_range", "schedule_time"]);
-  const time =
-    explicitTime ??
-    (startTime !== null && endTime !== null ? `${startTime} - ${endTime}` : startTime ?? section);
-  const location = pickFirstString(raw, ["location", "room", "classroom", "place", "address"]);
-  const teacher = pickFirstString(raw, ["teacher", "instructor", "lecturer", "teachers"]);
-  const weeks = pickFirstString(raw, ["weeks", "week_range", "week_text"]);
-
-  return { title, weekday, section, time, location, teacher, weeks };
-}
-
-function parseAssignment(raw: unknown, index: number, defaultOverdue: boolean): AssignmentItem | null {
-  if (typeof raw === "string" && raw.trim().length > 0) {
-    return {
-      id: `assignment-${index}`,
-      title: raw.trim(),
-      courseName: null,
-      dueAt: null,
-      status: null,
-      overdue: defaultOverdue,
-      url: null,
-    };
-  }
-  if (!isRecord(raw)) {
-    return null;
-  }
-  const title = pickFirstString(raw, ["title", "name", "assignment_name", "task"]);
-  if (title === null) {
-    return null;
-  }
-  const id = pickFirstString(raw, ["id", "assignment_id"]) ?? `assignment-${index}`;
-  const courseName = pickFirstString(raw, ["course_name", "courseName", "course", "context_name"]);
-  const dueAt = pickFirstString(raw, ["due_at", "due", "deadline", "scheduled", "due_date"]);
-  const status = pickFirstString(raw, ["submission_status", "status", "workflow_state", "state"]);
-  const overdueRaw = raw["overdue"];
-  const overdue = typeof overdueRaw === "boolean" ? overdueRaw : defaultOverdue;
-  const url = pickFirstString(raw, ["html_url", "url", "link"]);
-
-  return { id, title, courseName, dueAt, status, overdue, url };
-}
-
 function parseCalendarWeek(raw: unknown): CalendarWeekSummary {
   if (typeof raw === "string" && raw.trim().length > 0) {
     return { semester: null, week: null, label: raw.trim(), dateRange: null };
@@ -255,68 +123,6 @@ export function parseCampusOverviewData(raw: unknown): CampusOverviewData | null
     clinicGuide: summarizeUnknownText(raw["clinic_guide"], "校医院门诊及急诊指南"),
     shuttleHint: summarizeUnknownText(raw["shuttle_hint"], "四平 ↔ 嘉定班车与地铁短驳"),
   };
-}
-
-export function parseTodayAgendaData(raw: unknown): TodayAgendaData | null {
-  if (!isRecord(raw)) {
-    return null;
-  }
-  const coursesRaw = unwrapArray(raw["courses_today"] ?? raw["courses"], ["items", "courses", "list"]);
-  const assignmentsRaw = unwrapArray(raw["assignments_due_today"] ?? raw["assignments"], [
-    "items",
-    "assignments",
-    "list",
-  ]);
-  const coursesToday: CourseSlotItem[] = [];
-  for (const item of coursesRaw) {
-    const parsed = parseCourseSlot(item);
-    if (parsed !== null) {
-      coursesToday.push(parsed);
-    }
-  }
-  const assignmentsDueToday: AssignmentItem[] = [];
-  assignmentsRaw.forEach((item, index) => {
-    const parsed = parseAssignment(item, index, false);
-    if (parsed !== null) {
-      assignmentsDueToday.push(parsed);
-    }
-  });
-  return { coursesToday, assignmentsDueToday };
-}
-
-export function parseTimetableData(raw: unknown): TimetableData | null {
-  const courses: CourseSlotItem[] = [];
-  let weekLabel: string | null = null;
-  if (isRecord(raw)) {
-    weekLabel = pickFirstString(raw, ["week_label", "week", "term", "semester"]);
-    const days = raw["days"];
-    if (Array.isArray(days)) {
-      for (const dayEntry of days) {
-        if (!isRecord(dayEntry)) continue;
-        const dayNum = parseWeekday(dayEntry["weekday"] ?? dayEntry["day"] ?? dayEntry["label"]);
-        const dayCourses = unwrapArray(dayEntry["courses"] ?? dayEntry["items"], ["items", "courses"]);
-        for (const item of dayCourses) {
-          const parsed = parseCourseSlot(item);
-          if (parsed !== null) {
-            courses.push({
-              ...parsed,
-              weekday: parsed.weekday ?? dayNum,
-            });
-          }
-        }
-      }
-    }
-  }
-  if (courses.length === 0) {
-    const flat = unwrapArray(raw, ["courses", "items", "timetable", "entries", "data"]);
-    for (const item of flat) {
-      const parsed = parseCourseSlot(item);
-      if (parsed !== null) {
-        courses.push(parsed);
-      }
-    }
-  }
-  return { weekLabel, courses };
 }
 
 export function parseAcademicsData(raw: unknown): AcademicsData | null {
@@ -371,21 +177,6 @@ export function parseAcademicsData(raw: unknown): AcademicsData | null {
   }
 
   return { gpa, earnedCredits, creditMetrics, grades };
-}
-
-export function parseAssignmentsData(
-  raw: unknown,
-  defaultOverdue: boolean,
-): readonly AssignmentItem[] {
-  const itemsRaw = unwrapArray(raw, ["assignments", "items", "list", "data"]);
-  const items: AssignmentItem[] = [];
-  itemsRaw.forEach((item, index) => {
-    const parsed = parseAssignment(item, index, defaultOverdue);
-    if (parsed !== null) {
-      items.push(parsed);
-    }
-  });
-  return items;
 }
 
 export function parseLibrarySeatsData(raw: unknown): LibrarySeatsData | null {
@@ -467,26 +258,6 @@ export function parseLibraryBooksData(raw: unknown): readonly LibraryBookItem[] 
     });
   }
   return books;
-}
-
-export function parseCampusCardData(raw: unknown): CampusCardData | null {
-  if (typeof raw === "string" || typeof raw === "number") {
-    return {
-      balance: String(raw),
-      status: null,
-      updatedAt: null,
-      summaryText: null,
-    };
-  }
-  if (!isRecord(raw)) {
-    return null;
-  }
-  const inner = isRecord(raw["data"]) ? raw["data"] : raw;
-  const balance = pickFirstString(inner, ["balance", "amount", "card_balance", "remaining", "money"]);
-  const status = pickFirstString(inner, ["card_status", "status", "state"]);
-  const updatedAt = pickFirstString(inner, ["updated_at", "timestamp", "time"]);
-  const summaryText = pickFirstString(inner, ["summary", "detail", "message"]);
-  return { balance, status, updatedAt, summaryText };
 }
 
 export function parseCampusNoticesData(raw: unknown): readonly CampusNoticeItem[] {
@@ -596,38 +367,10 @@ export function fetchCampusOverview(
   return fetchEnvelope("/api/v1/campus-services/overview", parseCampusOverviewData, options);
 }
 
-export function fetchCampusToday(
-  options: FetchOptions = {},
-): Promise<ParseResult<CampusServiceEnvelope<TodayAgendaData>>> {
-  return fetchEnvelope("/api/v1/campus-services/today", parseTodayAgendaData, options);
-}
-
-export function fetchCampusTimetable(
-  week: "this" | "next",
-  options: FetchOptions = {},
-): Promise<ParseResult<CampusServiceEnvelope<TimetableData>>> {
-  return fetchEnvelope(
-    `/api/v1/campus-services/timetable?week=${encodeURIComponent(week)}`,
-    parseTimetableData,
-    options,
-  );
-}
-
 export function fetchCampusAcademics(
   options: FetchOptions = {},
 ): Promise<ParseResult<CampusServiceEnvelope<AcademicsData>>> {
   return fetchEnvelope("/api/v1/campus-services/academics", parseAcademicsData, options);
-}
-
-export function fetchCampusAssignments(
-  scope: "upcoming" | "overdue",
-  options: FetchOptions = {},
-): Promise<ParseResult<CampusServiceEnvelope<readonly AssignmentItem[]>>> {
-  return fetchEnvelope(
-    `/api/v1/campus-services/assignments?scope=${encodeURIComponent(scope)}`,
-    (raw) => parseAssignmentsData(raw, scope === "overdue"),
-    options,
-  );
 }
 
 export function fetchLibrarySeats(
@@ -645,12 +388,6 @@ export function searchLibraryBooks(
     parseLibraryBooksData,
     options,
   );
-}
-
-export function fetchCampusCard(
-  options: FetchOptions = {},
-): Promise<ParseResult<CampusServiceEnvelope<CampusCardData>>> {
-  return fetchEnvelope("/api/v1/campus-services/card", parseCampusCardData, options);
 }
 
 export function parseJwNoticesData(raw: unknown): readonly JwNoticeItem[] {
@@ -881,17 +618,6 @@ export function searchServiceGuides(
   return fetchEnvelope(
     `/api/v1/campus-services/service-guides?keyword=${encodeURIComponent(keyword)}`,
     parseServiceGuidesData,
-    options,
-  );
-}
-
-export function searchYourTjCourses(
-  keyword: string,
-  options: FetchOptions = {},
-): Promise<ParseResult<CampusServiceEnvelope<readonly YourTjCourseItem[]>>> {
-  return fetchEnvelope(
-    `/api/v1/campus-services/yourtj/courses?keyword=${encodeURIComponent(keyword)}`,
-    parseYourTjCoursesData,
     options,
   );
 }

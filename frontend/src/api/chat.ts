@@ -25,12 +25,14 @@ import {
   type ParseResult,
   buildRequestInit,
   isRecord,
+  parseList,
   pickFirstNumber,
   pickFirstString,
   readBoolean,
   readHttpErrorMessage,
   readOptionalString,
   readStringArray,
+  requestJson,
 } from "./guards";
 
 export function parseConversationSummary(raw: unknown): ParseResult<ConversationSummary> {
@@ -368,72 +370,38 @@ export function parseSseEvent(eventName: string, dataText: string): TurnStreamEv
   }
 }
 
-export async function listConversations(
+export function listConversations(
   options: FetchOptions & { readonly scene?: SceneCode | undefined } = {},
 ): Promise<ParseResult<readonly ConversationSummary[]>> {
-  const fetcher = options.fetcher ?? fetch;
   const query = options.scene !== undefined ? `?scene=${encodeURIComponent(options.scene)}` : "";
-  const response = await fetcher(
+  return requestJson(
     `/api/v1/conversations${query}`,
-    buildRequestInit({ signal: options.signal }),
+    (json) => parseList(json, parseConversationSummary, "Expected array from /api/v1/conversations"),
+    options,
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const json: unknown = await response.json();
-  if (!Array.isArray(json)) {
-    return { ok: false, reason: "Expected array from /api/v1/conversations" };
-  }
-  const items: ConversationSummary[] = [];
-  for (const row of json) {
-    const parsed = parseConversationSummary(row);
-    if (!parsed.ok) return parsed;
-    items.push(parsed.value);
-  }
-  return { ok: true, value: items };
 }
 
-export async function createConversation(
+export function createConversation(
   sceneFilter: SceneCode | null,
   options: FetchOptions = {},
 ): Promise<ParseResult<ConversationSummary>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
+  return requestJson(
     "/api/v1/conversations",
-    buildRequestInit({
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scene_filter: sceneFilter }),
-      signal: options.signal,
-    }),
+    parseConversationSummary,
+    { ...options, method: "POST", jsonBody: { scene_filter: sceneFilter } },
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const json: unknown = await response.json();
-  return parseConversationSummary(json);
 }
 
-export async function updateConversationScene(
+export function updateConversationScene(
   conversationId: ConversationId,
   sceneFilter: SceneCode | null,
   options: FetchOptions = {},
 ): Promise<ParseResult<ConversationSummary>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
+  return requestJson(
     `/api/v1/conversations/${encodeURIComponent(conversationId)}`,
-    buildRequestInit({
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scene_filter: sceneFilter }),
-      signal: options.signal,
-    }),
+    parseConversationSummary,
+    { ...options, method: "PATCH", jsonBody: { scene_filter: sceneFilter } },
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const json: unknown = await response.json();
-  return parseConversationSummary(json);
 }
 
 export async function deleteConversation(
@@ -602,18 +570,19 @@ export async function listConversationTurns(
   return { ok: true, value: items };
 }
 
-export async function submitAnswerFeedback(
-  answerId: AnswerId,
-  helpful: boolean,
+async function postVoidJson(
+  url: string,
+  method: "POST" | "PUT",
+  body: Record<string, unknown>,
   options: FetchOptions = {},
 ): Promise<ParseResult<null>> {
   const fetcher = options.fetcher ?? fetch;
   const response = await fetcher(
-    `/api/v1/answers/${encodeURIComponent(answerId)}/feedback`,
+    url,
     buildRequestInit({
-      method: "PUT",
+      method,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ helpful }),
+      body: JSON.stringify(body),
       signal: options.signal,
     }),
   );
@@ -623,7 +592,20 @@ export async function submitAnswerFeedback(
   return { ok: true, value: null };
 }
 
-export async function submitAnswerCorrection(
+export function submitAnswerFeedback(
+  answerId: AnswerId,
+  helpful: boolean,
+  options: FetchOptions = {},
+): Promise<ParseResult<null>> {
+  return postVoidJson(
+    `/api/v1/answers/${encodeURIComponent(answerId)}/feedback`,
+    "PUT",
+    { helpful },
+    options,
+  );
+}
+
+export function submitAnswerCorrection(
   answerId: AnswerId,
   payload: {
     readonly reportType: CorrectionReportType;
@@ -631,46 +613,24 @@ export async function submitAnswerCorrection(
   },
   options: FetchOptions = {},
 ): Promise<ParseResult<null>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
+  return postVoidJson(
     `/api/v1/answers/${encodeURIComponent(answerId)}/corrections`,
-    buildRequestInit({
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        report_type: payload.reportType,
-        description: payload.description,
-      }),
-      signal: options.signal,
-    }),
+    "POST",
+    { report_type: payload.reportType, description: payload.description },
+    options,
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  return { ok: true, value: null };
 }
 
-export async function submitConsultationTicket(
+export function submitConsultationTicket(
   turnId: TurnId,
   questionSummary: string,
   options: FetchOptions = {},
 ): Promise<ParseResult<null>> {
-  const fetcher = options.fetcher ?? fetch;
   const text = questionSummary.trim() || "请求人工核实校园信息";
-  const response = await fetcher(
+  return postVoidJson(
     `/api/v1/turns/${encodeURIComponent(turnId)}/consultations`,
-    buildRequestInit({
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        question_summary: text,
-        note: text,
-      }),
-      signal: options.signal,
-    }),
+    "POST",
+    { question_summary: text, note: text },
+    options,
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  return { ok: true, value: null };
 }

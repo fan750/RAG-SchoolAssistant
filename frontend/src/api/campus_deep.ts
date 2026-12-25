@@ -4,6 +4,7 @@ import {
   type ParseResult,
   buildRequestInit,
   isRecord,
+  parseList,
   pickFirstNumber,
   pickFirstString,
   readHttpErrorMessage,
@@ -529,31 +530,11 @@ function parseWeekDigestDay(raw: unknown, index: number): ParseResult<WeekDigest
     return warningRes;
   }
 
-  const coursesRaw = raw["courses"];
-  if (coursesRaw !== undefined && coursesRaw !== null && !Array.isArray(coursesRaw)) {
-    return { ok: false, reason: 'Day field "courses" must be an array' };
-  }
-  const courses: WeekDigestCourse[] = [];
-  for (const entry of coursesRaw ?? []) {
-    const parsed = parseWeekDigestCourse(entry);
-    if (!parsed.ok) {
-      return parsed;
-    }
-    courses.push(parsed.value);
-  }
+  const courses = parseList(raw["courses"] ?? [], parseWeekDigestCourse, 'Day field "courses" must be an array');
+  if (!courses.ok) return courses;
 
-  const deadlinesRaw = raw["deadlines"];
-  if (deadlinesRaw !== undefined && deadlinesRaw !== null && !Array.isArray(deadlinesRaw)) {
-    return { ok: false, reason: 'Day field "deadlines" must be an array' };
-  }
-  const deadlines: WeekDigestDeadline[] = [];
-  for (const entry of deadlinesRaw ?? []) {
-    const parsed = parseWeekDigestDeadline(entry);
-    if (!parsed.ok) {
-      return parsed;
-    }
-    deadlines.push(parsed.value);
-  }
+  const deadlines = parseList(raw["deadlines"] ?? [], parseWeekDigestDeadline, 'Day field "deadlines" must be an array');
+  if (!deadlines.ok) return deadlines;
 
   const freeBlocksRes = parseFreeBlocks(raw["free_blocks"]);
   if (!freeBlocksRes.ok) {
@@ -566,8 +547,8 @@ function parseWeekDigestDay(raw: unknown, index: number): ParseResult<WeekDigest
       date: dateRes.value,
       weekday,
       weekdayLabel: labelRes.value ?? WEEKDAY_LABELS[weekday] ?? `周${weekday}`,
-      courses,
-      deadlines,
+      courses: courses.value,
+      deadlines: deadlines.value,
       freeBlocks: freeBlocksRes.value,
       crossCampusWarning: warningRes.value,
     },
@@ -578,61 +559,37 @@ export function parseWeekDigestData(raw: unknown): ParseResult<WeekDigestData> {
   if (!isRecord(raw)) {
     return { ok: false, reason: "WeekDigestData payload must be an object" };
   }
-  const daysRaw = raw["days"];
-  if (!Array.isArray(daysRaw)) {
-    return { ok: false, reason: 'Field "days" must be an array' };
-  }
-  const days: WeekDigestDay[] = [];
-  for (let i = 0; i < daysRaw.length; i += 1) {
-    const parsedDay = parseWeekDigestDay(daysRaw[i], i);
-    if (!parsedDay.ok) {
-      return parsedDay;
-    }
-    days.push(parsedDay.value);
-  }
+  const days = parseList(raw["days"], parseWeekDigestDay, 'Field "days" must be an array');
+  if (!days.ok) return days;
 
-  const urgentRaw = raw["urgent_deadlines"];
-  if (urgentRaw !== undefined && urgentRaw !== null && !Array.isArray(urgentRaw)) {
-    return { ok: false, reason: 'Field "urgent_deadlines" must be an array' };
-  }
-  const urgentDeadlines: WeekDigestDeadline[] = [];
-  for (const item of urgentRaw ?? []) {
-    const parsed = parseWeekDigestDeadline(item);
-    if (!parsed.ok) {
-      return parsed;
-    }
-    urgentDeadlines.push(parsed.value);
-  }
+  const urgentDeadlines = parseList(
+    raw["urgent_deadlines"] ?? [],
+    parseWeekDigestDeadline,
+    'Field "urgent_deadlines" must be an array',
+  );
+  if (!urgentDeadlines.ok) return urgentDeadlines;
 
   const totalCoursesRes = readOptionalNumber(raw, "total_courses");
-  if (!totalCoursesRes.ok) {
-    return totalCoursesRes;
-  }
+  if (!totalCoursesRes.ok) return totalCoursesRes;
   const totalDeadlinesRes = readOptionalNumber(raw, "total_deadlines");
-  if (!totalDeadlinesRes.ok) {
-    return totalDeadlinesRes;
-  }
+  if (!totalDeadlinesRes.ok) return totalDeadlinesRes;
   const warningsRes = parseWarningStrings(raw["cross_campus_warnings"], "cross_campus_warnings");
-  if (!warningsRes.ok) {
-    return warningsRes;
-  }
+  if (!warningsRes.ok) return warningsRes;
   const weekLabelRes = readOptionalString(raw, "week_label");
-  if (!weekLabelRes.ok) {
-    return weekLabelRes;
-  }
+  if (!weekLabelRes.ok) return weekLabelRes;
 
-  const computedCourses = days.reduce((sum, day) => sum + day.courses.length, 0);
+  const computedCourses = days.value.reduce((sum, day) => sum + day.courses.length, 0);
   const computedDeadlines = Math.max(
-    urgentDeadlines.length,
-    days.reduce((sum, day) => sum + day.deadlines.length, 0),
+    urgentDeadlines.value.length,
+    days.value.reduce((sum, day) => sum + day.deadlines.length, 0),
   );
 
   return {
     ok: true,
     value: {
       weekLabel: weekLabelRes.value ?? pickFirstString(raw, ["semester", "week"]),
-      days,
-      urgentDeadlines,
+      days: days.value,
+      urgentDeadlines: urgentDeadlines.value,
       totalCourses: totalCoursesRes.value ?? computedCourses,
       totalDeadlines: totalDeadlinesRes.value ?? computedDeadlines,
       crossCampusWarnings: warningsRes.value,
@@ -751,46 +708,21 @@ export function parseCourseExploreData(raw: unknown): ParseResult<CourseExploreD
     return { ok: false, reason: "CourseExploreData payload must be an object" };
   }
   const queryRes = readOptionalString(raw, "query");
-  if (!queryRes.ok) {
-    return queryRes;
-  }
+  if (!queryRes.ok) return queryRes;
   const noticeRes = readOptionalString(raw, "community_notice");
-  if (!noticeRes.ok) {
-    return noticeRes;
-  }
-  const coursesRaw = raw["courses"];
-  if (!Array.isArray(coursesRaw)) {
-    return { ok: false, reason: 'Field "courses" must be an array' };
-  }
-  const courses: CourseExploreItem[] = [];
-  for (let i = 0; i < coursesRaw.length; i += 1) {
-    const parsed = parseCourseExploreItem(coursesRaw[i], i);
-    if (!parsed.ok) {
-      return parsed;
-    }
-    courses.push(parsed.value);
-  }
-
-  const pkRaw = raw["pk_sections"];
-  if (pkRaw !== undefined && pkRaw !== null && !Array.isArray(pkRaw)) {
-    return { ok: false, reason: 'Field "pk_sections" must be an array' };
-  }
-  const pkSections: CoursePkSection[] = [];
-  for (let i = 0; i < (pkRaw ?? []).length; i += 1) {
-    const parsed = parseCoursePkSection(pkRaw?.[i], i);
-    if (!parsed.ok) {
-      return parsed;
-    }
-    pkSections.push(parsed.value);
-  }
+  if (!noticeRes.ok) return noticeRes;
+  const courses = parseList(raw["courses"], parseCourseExploreItem, 'Field "courses" must be an array');
+  if (!courses.ok) return courses;
+  const pkSections = parseList(raw["pk_sections"] ?? [], parseCoursePkSection, 'Field "pk_sections" must be an array');
+  if (!pkSections.ok) return pkSections;
 
   return {
     ok: true,
     value: {
       query: queryRes.value ?? "",
       communityNotice: noticeRes.value ?? DEFAULT_YOURTJ_COMMUNITY_NOTICE,
-      courses,
-      pkSections,
+      courses: courses.value,
+      pkSections: pkSections.value,
     },
   };
 }
@@ -902,47 +834,21 @@ export function parseCampusShuttleData(raw: unknown): ParseResult<CampusShuttleD
   if (!isRecord(raw)) {
     return { ok: false, reason: "CampusShuttleData payload must be an object" };
   }
-  const hasKnownKey =
-    "next_buses" in raw || "shuttle_lines" in raw || "degraded_notice" in raw;
-  if (!hasKnownKey) {
+  if (!("next_buses" in raw || "shuttle_lines" in raw || "degraded_notice" in raw)) {
     return { ok: false, reason: "CampusShuttleData missing shuttle fields" };
   }
   const degradedRes = readOptionalString(raw, "degraded_notice");
-  if (!degradedRes.ok) {
-    return degradedRes;
-  }
-
-  const nextRaw = raw["next_buses"];
-  if (nextRaw !== undefined && nextRaw !== null && !Array.isArray(nextRaw)) {
-    return { ok: false, reason: 'Field "next_buses" must be an array' };
-  }
-  const nextBuses: ShuttleNextBus[] = [];
-  for (let i = 0; i < (nextRaw ?? []).length; i += 1) {
-    const parsed = parseShuttleNextBus(nextRaw?.[i], i);
-    if (!parsed.ok) {
-      return parsed;
-    }
-    nextBuses.push(parsed.value);
-  }
-
-  const linesRaw = raw["shuttle_lines"];
-  if (linesRaw !== undefined && linesRaw !== null && !Array.isArray(linesRaw)) {
-    return { ok: false, reason: 'Field "shuttle_lines" must be an array' };
-  }
-  const shuttleLines: ShuttleLine[] = [];
-  for (let i = 0; i < (linesRaw ?? []).length; i += 1) {
-    const parsed = parseShuttleLine(linesRaw?.[i], i);
-    if (!parsed.ok) {
-      return parsed;
-    }
-    shuttleLines.push(parsed.value);
-  }
+  if (!degradedRes.ok) return degradedRes;
+  const nextBuses = parseList(raw["next_buses"] ?? [], parseShuttleNextBus, 'Field "next_buses" must be an array');
+  if (!nextBuses.ok) return nextBuses;
+  const shuttleLines = parseList(raw["shuttle_lines"] ?? [], parseShuttleLine, 'Field "shuttle_lines" must be an array');
+  if (!shuttleLines.ok) return shuttleLines;
 
   return {
     ok: true,
     value: {
-      nextBuses,
-      shuttleLines,
+      nextBuses: nextBuses.value,
+      shuttleLines: shuttleLines.value,
       degradedNotice: degradedRes.value,
     },
   };
@@ -1042,42 +948,18 @@ export function parseCampusRoomsData(raw: unknown): ParseResult<CampusRoomsData>
     return { ok: false, reason: 'CampusRoomsData must include "buildings" or "rooms"' };
   }
   const queryRes = readOptionalString(raw, "query");
-  if (!queryRes.ok) {
-    return queryRes;
-  }
-
-  const buildingsRaw = raw["buildings"];
-  if (buildingsRaw !== undefined && buildingsRaw !== null && !Array.isArray(buildingsRaw)) {
-    return { ok: false, reason: 'Field "buildings" must be an array' };
-  }
-  const buildings: CampusBuilding[] = [];
-  for (let i = 0; i < (buildingsRaw ?? []).length; i += 1) {
-    const parsed = parseCampusBuilding(buildingsRaw?.[i], i);
-    if (!parsed.ok) {
-      return parsed;
-    }
-    buildings.push(parsed.value);
-  }
-
-  const roomsRaw = raw["rooms"];
-  if (roomsRaw !== undefined && roomsRaw !== null && !Array.isArray(roomsRaw)) {
-    return { ok: false, reason: 'Field "rooms" must be an array' };
-  }
-  const rooms: CampusRoom[] = [];
-  for (let i = 0; i < (roomsRaw ?? []).length; i += 1) {
-    const parsed = parseCampusRoom(roomsRaw?.[i], i);
-    if (!parsed.ok) {
-      return parsed;
-    }
-    rooms.push(parsed.value);
-  }
+  if (!queryRes.ok) return queryRes;
+  const buildings = parseList(raw["buildings"] ?? [], parseCampusBuilding, 'Field "buildings" must be an array');
+  if (!buildings.ok) return buildings;
+  const rooms = parseList(raw["rooms"] ?? [], parseCampusRoom, 'Field "rooms" must be an array');
+  if (!rooms.ok) return rooms;
 
   return {
     ok: true,
     value: {
       query: queryRes.value ?? "",
-      buildings,
-      rooms,
+      buildings: buildings.value,
+      rooms: rooms.value,
     },
   };
 }
@@ -1130,26 +1012,14 @@ export function parseCampusSportsData(raw: unknown): ParseResult<CampusSportsDat
     return { ok: false, reason: "CampusSportsData payload must be an object" };
   }
   const semesterRes = readOptionalString(raw, "semester_label");
-  if (!semesterRes.ok) {
-    return semesterRes;
-  }
-  const venuesRaw = raw["venues"];
-  if (!Array.isArray(venuesRaw)) {
-    return { ok: false, reason: 'Field "venues" must be an array' };
-  }
-  const venues: SportsVenueItem[] = [];
-  for (let i = 0; i < venuesRaw.length; i += 1) {
-    const parsed = parseSportsVenueItem(venuesRaw[i], i);
-    if (!parsed.ok) {
-      return parsed;
-    }
-    venues.push(parsed.value);
-  }
+  if (!semesterRes.ok) return semesterRes;
+  const venues = parseList(raw["venues"], parseSportsVenueItem, 'Field "venues" must be an array');
+  if (!venues.ok) return venues;
   return {
     ok: true,
     value: {
       semesterLabel: semesterRes.value,
-      venues,
+      venues: venues.value,
     },
   };
 }

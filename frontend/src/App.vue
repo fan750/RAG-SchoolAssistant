@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { fetchCampusOverview } from "./api/campus";
 import { isRecord } from "./api/guards";
 import { useStudentPrefs } from "./api/studentBoard";
 import CommandPalette from "./components/CommandPalette.vue";
-import HudNotchIsland, {
-  type HudSurfaceMode,
-} from "./components/hud/HudNotchIsland.vue";
+import type { HudSurfaceMode } from "./components/hud/HudNotchIsland.vue";
 import QuickAskDrawer from "./components/QuickAskDrawer.vue";
 import TongjiAuthModal from "./components/TongjiAuthModal.vue";
 import MagpieIcon from "./components/ui/MagpieIcon.vue";
+
+const HudNotchIsland = defineAsyncComponent(
+  () => import("./components/hud/HudNotchIsland.vue"),
+);
 import { useAuthStore } from "./composables/useAuthStore";
 import { useCommandPalette } from "./composables/useCommandPalette";
 import {
