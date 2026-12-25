@@ -16,15 +16,42 @@
     }
   ],
   "tags": [
-    { "name": "DES-01 Auth", "description": "账号登录、会话、固定角色与审计日志" },
-    { "name": "DES-02 Knowledge Ingest", "description": "公开网页定时抓取与文档批量导入" },
-    { "name": "DES-03 Knowledge Publish", "description": "待审版本审核、索引重试与下架" },
-    { "name": "DES-04 Public Portal", "description": "访客免登录校园信息列表与校历" },
-    { "name": "DES-05 QA Orchestrator", "description": "问答会话、多轮追问、引用校验与 SSE 流式回答" },
-    { "name": "DES-06 Feedback & Support", "description": "答案反馈、信息纠错与拒答转人工咨询" },
-    { "name": "DES-07 Events", "description": "活动发布、赛程场地导航与订阅提醒" },
-    { "name": "DES-08 Ops & Eval", "description": "质量看板、版本化评测集与敏感复核" },
-    { "name": "DES-12 Campus Adapter (Future)", "description": "后续增量只读校园服务适配器预留接口" }
+    {
+      "name": "DES-01 Auth",
+      "description": "账号登录、会话、固定角色与审计日志"
+    },
+    {
+      "name": "DES-02 Knowledge Ingest",
+      "description": "公开网页定时抓取与文档批量导入"
+    },
+    {
+      "name": "DES-03 Knowledge Publish",
+      "description": "待审版本审核、索引重试与下架"
+    },
+    {
+      "name": "DES-04 Public Portal",
+      "description": "访客免登录校园信息列表与校历"
+    },
+    {
+      "name": "DES-05 QA Orchestrator",
+      "description": "问答会话、多轮追问、引用校验与 SSE 流式回答"
+    },
+    {
+      "name": "DES-06 Feedback & Support",
+      "description": "答案反馈、信息纠错与拒答转人工咨询"
+    },
+    {
+      "name": "DES-07 Events",
+      "description": "活动发布、赛程场地导航与订阅提醒"
+    },
+    {
+      "name": "DES-08 Ops & Eval",
+      "description": "质量看板、版本化评测集与敏感复核"
+    },
+    {
+      "name": "DES-12 Campus Adapter (Future)",
+      "description": "后续增量只读校园服务适配器预留接口"
+    }
   ],
   "components": {
     "securitySchemes": {
@@ -39,138 +66,337 @@
       "PageParam": {
         "name": "page",
         "in": "query",
-        "schema": { "type": "integer", "minimum": 1, "default": 1 }
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        }
       },
       "PageSizeParam": {
         "name": "page_size",
         "in": "query",
-        "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        }
       }
     },
     "responses": {
       "BadRequest": {
         "description": "请求参数不合法或业务规则拒绝（如创建自定义角色 AC-03c）",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
       },
       "Unauthorized": {
         "description": "未登录或会话过期，前端跳转校园登录并保留原路径或原问题",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
       },
       "Forbidden": {
         "description": "角色权限不足或操作非本人拥有的活动资源（BR-08 / BR-10）",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
       },
       "NotFound": {
         "description": "资源不存在，或访问非本人问答会话以防枚举（BR-08 / AC-04b）",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
       },
       "Conflict": {
         "description": "状态冲突，例如重复内容导入或版本状态已变更",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
       },
       "UnprocessableEntity": {
         "description": "语义校验失败，例如有效期早于开始时间（AC-05c）或纠错说明为空（BR-12）",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "上游大模型调用超时，或拒答所需有效求助渠道配置缺失且严禁伪造链接",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
       }
     },
     "schemas": {
       "RoleCode": {
         "type": "string",
-        "enum": ["visitor", "user", "organizer", "kb_admin", "sys_admin"],
+        "enum": [
+          "visitor",
+          "user",
+          "organizer",
+          "kb_admin",
+          "sys_admin"
+        ],
         "description": "SRS §2.2 固定的五类角色编码"
       },
       "SceneCode": {
         "type": "string",
-        "enum": ["lecture", "competition", "venue", "daily", "guide", "notice"]
+        "enum": [
+          "lecture",
+          "competition",
+          "venue",
+          "daily",
+          "guide",
+          "notice"
+        ]
       },
       "ErrorResponse": {
         "type": "object",
-        "required": ["code", "message", "request_id"],
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
         "properties": {
-          "code": { "type": "string" },
-          "message": { "type": "string" },
-          "detail": { "type": ["object", "null"] },
-          "request_id": { "type": "string" }
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "detail": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "request_id": {
+            "type": "string"
+          }
         }
       },
       "UserProfile": {
         "type": "object",
-        "required": ["user_id", "display_name", "roles"],
+        "required": [
+          "user_id",
+          "display_name",
+          "roles"
+        ],
         "properties": {
-          "user_id": { "type": "string", "format": "uuid" },
-          "display_name": { "type": "string" },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": "string"
+          },
           "roles": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/RoleCode" }
+            "items": {
+              "$ref": "#/components/schemas/RoleCode"
+            }
           }
         }
       },
       "UpdateUserRolesRequest": {
         "type": "object",
-        "required": ["roles"],
+        "required": [
+          "roles"
+        ],
         "properties": {
           "roles": {
             "type": "array",
             "minItems": 1,
-            "items": { "$ref": "#/components/schemas/RoleCode" }
+            "items": {
+              "$ref": "#/components/schemas/RoleCode"
+            }
           }
         }
       },
       "AuditLogItem": {
         "type": "object",
-        "required": ["id", "actor_user_id", "target_type", "target_id", "action", "summary", "created_at"],
+        "required": [
+          "id",
+          "actor_user_id",
+          "target_type",
+          "target_id",
+          "action",
+          "summary",
+          "created_at"
+        ],
         "properties": {
-          "id": { "type": "string", "format": "uuid" },
-          "actor_user_id": { "type": "string", "format": "uuid" },
-          "target_type": { "type": "string" },
-          "target_id": { "type": "string" },
-          "action": { "type": "string" },
-          "summary": { "type": "object" },
-          "created_at": { "type": "string", "format": "date-time" }
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor_user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_type": {
+            "type": "string"
+          },
+          "target_id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "object"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "CrawlSourceCreate": {
         "type": "object",
-        "required": ["name", "list_url", "interval_minutes", "request_delay_ms"],
+        "required": [
+          "name",
+          "list_url",
+          "interval_minutes",
+          "request_delay_ms"
+        ],
         "properties": {
-          "name": { "type": "string" },
-          "list_url": { "type": "string", "format": "uri" },
-          "interval_minutes": { "type": "integer", "minimum": 15 },
-          "request_delay_ms": { "type": "integer", "minimum": 1000, "description": "C-4 抓取间隔不低于 1000 毫秒" }
+          "name": {
+            "type": "string"
+          },
+          "list_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "interval_minutes": {
+            "type": "integer",
+            "minimum": 15
+          },
+          "request_delay_ms": {
+            "type": "integer",
+            "minimum": 1000,
+            "description": "C-4 抓取间隔不低于 1000 毫秒"
+          }
         }
       },
       "CrawlSourceItem": {
         "allOf": [
-          { "$ref": "#/components/schemas/CrawlSourceCreate" },
+          {
+            "$ref": "#/components/schemas/CrawlSourceCreate"
+          },
           {
             "type": "object",
-            "required": ["id", "consecutive_failures"],
+            "required": [
+              "id",
+              "consecutive_failures"
+            ],
             "properties": {
-              "id": { "type": "string", "format": "uuid" },
-              "last_succeeded_at": { "type": ["string", "null"], "format": "date-time" },
-              "consecutive_failures": { "type": "integer", "minimum": 0 }
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "last_succeeded_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "consecutive_failures": {
+                "type": "integer",
+                "minimum": 0
+              }
             }
           }
         ]
       },
       "ImportTaskItem": {
         "type": "object",
-        "required": ["id", "file_name", "content_hash", "status"],
+        "required": [
+          "id",
+          "file_name",
+          "content_hash",
+          "status"
+        ],
         "properties": {
-          "id": { "type": "string", "format": "uuid" },
-          "file_name": { "type": "string" },
-          "content_hash": { "type": "string" },
-          "status": { "type": "string", "enum": ["pending", "parsed", "duplicate", "needs_manual", "failed"] },
-          "version_id": { "type": ["string", "null"], "format": "uuid" },
-          "failure_reason": { "type": ["string", "null"] }
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "parsed",
+              "duplicate",
+              "needs_manual",
+              "failed"
+            ]
+          },
+          "version_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "failure_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         }
       },
       "VersionReviewRequest": {
         "type": "object",
-        "required": ["decision"],
+        "required": [
+          "decision"
+        ],
         "properties": {
-          "decision": { "type": "string", "enum": ["approve", "reject"] },
-          "comment": { "type": "string" },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject"
+            ]
+          },
+          "comment": {
+            "type": "string"
+          },
           "confirmed_fields": {
             "type": "object",
             "description": "管理员人工确认或补录的海报/公告结构化字段（UC-24）"
@@ -179,102 +405,332 @@
       },
       "EntryVersionDetail": {
         "type": "object",
-        "required": ["version_id", "entry_id", "version_no", "title", "review_status", "index_status", "source_url"],
+        "required": [
+          "version_id",
+          "entry_id",
+          "version_no",
+          "title",
+          "review_status",
+          "index_status",
+          "source_url"
+        ],
         "properties": {
-          "version_id": { "type": "string", "format": "uuid" },
-          "entry_id": { "type": "string", "format": "uuid" },
-          "version_no": { "type": "integer" },
-          "title": { "type": "string" },
-          "publisher_unit": { "type": ["string", "null"] },
-          "review_status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
-          "index_status": { "type": "string", "enum": ["pending", "indexed", "failed"] },
-          "source_url": { "type": "string", "format": "uri" },
-          "structured_fields": { "type": "object" },
-          "low_confidence_fields": { "type": "array", "items": { "type": "string" } },
-          "snapshot_uris": { "type": "array", "items": { "type": "string" } }
+          "version_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entry_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version_no": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "publisher_unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "review_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ]
+          },
+          "index_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "indexed",
+              "failed"
+            ]
+          },
+          "source_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "structured_fields": {
+            "type": "object"
+          },
+          "low_confidence_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "snapshot_uris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source_published_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "原公告标注的发布时间，缺失时为 null，禁止用抓取时间替代"
+          },
+          "chunk_previews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChunkPreviewItem"
+            },
+            "description": "待审或已发布版本的切片预览列表"
+          },
+          "diff_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersionDiffSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "与当前生效版本的结构化差异摘要"
+          }
         }
       },
       "PublicEntryCard": {
         "type": "object",
-        "required": ["entry_id", "title", "scene", "display_status", "pending_fields", "source_url"],
+        "required": [
+          "entry_id",
+          "title",
+          "scene",
+          "display_status",
+          "pending_fields",
+          "source_url"
+        ],
         "properties": {
-          "entry_id": { "type": "string", "format": "uuid" },
-          "title": { "type": "string" },
-          "scene": { "$ref": "#/components/schemas/SceneCode" },
+          "entry_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "scene": {
+            "$ref": "#/components/schemas/SceneCode"
+          },
           "display_status": {
             "type": "string",
-            "enum": ["published", "pending_change"],
+            "enum": [
+              "published",
+              "pending_change"
+            ],
             "description": "公开列表仅包含已发布条目，改址待审投影为 pending_change（BR-09）"
           },
-          "confirmed_time": { "type": ["string", "null"] },
+          "confirmed_time": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "confirmed_location": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "当 location 在 pending_fields 中时必须为 null，不返回旧地点或未审新地点"
           },
-          "pending_fields": { "type": "array", "items": { "type": "string" } },
-          "pending_notice": {
-            "type": ["string", "null"],
-            "examples": ["公告有更新，地点待核实"]
+          "pending_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
-          "source_url": { "type": "string", "format": "uri" },
-          "published_at": { "type": ["string", "null"], "format": "date-time" },
-          "valid_until": { "type": ["string", "null"], "format": "date-time" }
+          "pending_notice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "examples": [
+              "公告有更新，地点待核实"
+            ]
+          },
+          "source_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "published_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
         }
       },
       "CalendarDayItem": {
         "type": "object",
-        "required": ["date", "day_type", "source"],
+        "required": [
+          "date",
+          "day_type",
+          "source"
+        ],
         "properties": {
-          "date": { "type": "string", "format": "date" },
-          "day_type": { "type": "string", "enum": ["workday", "weekend", "holiday", "adjusted_workday"] },
-          "term_week": { "type": ["integer", "null"] },
-          "source": { "type": "string" }
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "day_type": {
+            "type": "string",
+            "enum": [
+              "workday",
+              "weekend",
+              "holiday",
+              "adjusted_workday"
+            ]
+          },
+          "term_week": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string"
+          }
         }
       },
       "ConversationCreateRequest": {
         "type": "object",
         "properties": {
-          "scene_filter": { "type": ["string", "null"] }
+          "scene_filter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         }
       },
       "ConversationSummary": {
         "type": "object",
-        "required": ["conversation_id", "created_at"],
+        "required": [
+          "conversation_id",
+          "created_at"
+        ],
         "properties": {
-          "conversation_id": { "type": "string", "format": "uuid" },
-          "scene_filter": { "type": ["string", "null"] },
-          "created_at": { "type": "string", "format": "date-time" },
-          "turn_count": { "type": "integer", "minimum": 0 }
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scene_filter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "turn_count": {
+            "type": "integer",
+            "minimum": 0
+          }
         }
       },
       "TurnCreateRequest": {
         "type": "object",
-        "required": ["question"],
+        "required": [
+          "question"
+        ],
         "properties": {
-          "question": { "type": "string", "minLength": 1, "maxLength": 2000 },
-          "stream": { "type": "boolean", "default": true }
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "stream": {
+            "type": "boolean",
+            "default": true
+          }
         }
       },
       "CitationItem": {
         "type": "object",
-        "required": ["fact_key", "chunk_id", "source_title", "excerpt", "source_url", "source_locator", "source_status"],
+        "required": [
+          "fact_key",
+          "chunk_id",
+          "source_title",
+          "excerpt",
+          "source_url",
+          "source_locator",
+          "source_status"
+        ],
         "properties": {
-          "fact_key": { "type": "string" },
-          "chunk_id": { "type": "string", "format": "uuid" },
+          "fact_key": {
+            "type": "string"
+          },
+          "chunk_id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "version_id": {
             "type": "string",
             "format": "uuid",
             "readOnly": true,
             "description": "由 chunk_id 关联派生的只读版本号（3NF / C02）"
           },
-          "source_title": { "type": "string" },
-          "publisher_unit": { "type": ["string", "null"] },
-          "published_at": { "type": ["string", "null"], "format": "date-time" },
-          "valid_until": { "type": ["string", "null"], "format": "date-time" },
-          "excerpt": { "type": "string", "maxLength": 200, "description": "AC-13a 原文片段不超过 200 字" },
-          "source_url": { "type": "string", "format": "uri" },
-          "source_locator": { "type": "string" },
-          "source_status": { "type": "string", "enum": ["published", "pending_change", "expired", "withdrawn"] }
+          "source_title": {
+            "type": "string"
+          },
+          "publisher_unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "published_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "excerpt": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "AC-13a 原文片段不超过 200 字"
+          },
+          "source_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "source_locator": {
+            "type": "string"
+          },
+          "source_status": {
+            "type": "string",
+            "enum": [
+              "published",
+              "pending_change",
+              "expired",
+              "withdrawn"
+            ]
+          }
         }
       },
       "TurnAnswerResponse": {
@@ -290,160 +746,402 @@
           "repair_count"
         ],
         "properties": {
-          "turn_id": { "type": "string", "format": "uuid" },
-          "answer_id": { "type": "string", "format": "uuid" },
+          "turn_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "answer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "result_type": {
             "type": "string",
-            "enum": ["complete", "partial_missing", "partial_pending_change", "pending_only", "refused"],
+            "enum": [
+              "complete",
+              "partial_missing",
+              "partial_pending_change",
+              "pending_only",
+              "refused"
+            ],
             "description": "与问答轮次状态图五类互斥终态一一对应（BR-07）"
           },
           "confirmed_facts": {
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["fact_key", "statement"],
+              "required": [
+                "fact_key",
+                "statement"
+              ],
               "properties": {
-                "fact_key": { "type": "string" },
-                "statement": { "type": "string" },
-                "table_payload": { "type": ["object", "null"] }
+                "fact_key": {
+                  "type": "string"
+                },
+                "statement": {
+                  "type": "string"
+                },
+                "table_payload": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                }
               }
             }
           },
           "unconfirmed_items": {
             "type": "array",
-            "items": { "type": "string" }
+            "items": {
+              "type": "string"
+            }
           },
           "pending_notices": {
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["field", "notice", "source_url"],
+              "required": [
+                "field",
+                "notice",
+                "source_url"
+              ],
               "properties": {
-                "field": { "type": "string" },
-                "notice": { "type": "string" },
-                "source_url": { "type": "string", "format": "uri" }
+                "field": {
+                  "type": "string"
+                },
+                "notice": {
+                  "type": "string"
+                },
+                "source_url": {
+                  "type": "string",
+                  "format": "uri"
+                }
               }
             }
           },
           "expired_notices": {
             "type": "array",
-            "items": { "type": "string" }
+            "items": {
+              "type": "string"
+            }
           },
           "citations": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/CitationItem" }
+            "items": {
+              "$ref": "#/components/schemas/CitationItem"
+            }
           },
-          "help_entry_url": { "type": ["string", "null"], "format": "uri" },
-          "pii_sanitized_warning": { "type": "boolean" },
-          "repair_count": { "type": "integer", "minimum": 0, "maximum": 1 },
+          "help_entry_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "pii_sanitized_warning": {
+            "type": "boolean"
+          },
+          "repair_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1
+          },
           "timing_ms": {
             "type": "object",
             "properties": {
-              "app_processing_ms": { "type": "integer", "minimum": 0 },
-              "llm_wait_ms": { "type": "integer", "minimum": 0 },
-              "end_to_end_ms": { "type": "integer", "minimum": 0 }
+              "app_processing_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "llm_wait_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "end_to_end_ms": {
+                "type": "integer",
+                "minimum": 0
+              }
             }
           }
         }
       },
       "FeedbackUpsertRequest": {
         "type": "object",
-        "required": ["helpful"],
+        "required": [
+          "helpful"
+        ],
         "properties": {
-          "helpful": { "type": "boolean" }
+          "helpful": {
+            "type": "boolean"
+          }
         }
       },
       "CorrectionCreateRequest": {
         "type": "object",
-        "required": ["report_type", "description"],
+        "required": [
+          "report_type",
+          "description"
+        ],
         "properties": {
-          "report_type": { "type": "string", "enum": ["time_error", "location_error", "expired", "missing_citation", "other"] },
-          "description": { "type": "string", "minLength": 1, "maxLength": 1000 },
-          "entry_ids": { "type": "array", "items": { "type": "string", "format": "uuid" } }
+          "report_type": {
+            "type": "string",
+            "enum": [
+              "time_error",
+              "location_error",
+              "expired",
+              "missing_citation",
+              "other"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "entry_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         }
       },
       "CorrectionHandleRequest": {
         "type": "object",
-        "required": ["status", "resolution"],
+        "required": [
+          "status",
+          "resolution"
+        ],
         "properties": {
-          "status": { "type": "string", "enum": ["accepted", "rejected"] },
-          "resolution": { "type": "string", "minLength": 1 }
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "rejected"
+            ]
+          },
+          "resolution": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       },
       "ConsultationCreateRequest": {
         "type": "object",
-        "required": ["note"],
+        "required": [
+          "note"
+        ],
         "properties": {
-          "note": { "type": "string", "minLength": 1, "maxLength": 1000 }
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
         }
       },
       "ConsultationReplyRequest": {
         "type": "object",
-        "required": ["reply_text"],
+        "required": [
+          "reply_text"
+        ],
         "properties": {
-          "reply_text": { "type": "string", "minLength": 1, "maxLength": 2000 }
+          "reply_text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
         }
       },
       "EventUpsertRequest": {
         "type": "object",
-        "required": ["title", "event_type", "starts_at", "valid_until", "location_text", "body_markdown"],
+        "required": [
+          "title",
+          "event_type",
+          "starts_at",
+          "valid_until",
+          "location_text",
+          "body_markdown"
+        ],
         "properties": {
-          "title": { "type": "string", "minLength": 1, "maxLength": 255 },
-          "event_type": { "type": "string", "enum": ["lecture", "competition", "other"] },
-          "starts_at": { "type": "string", "format": "date-time" },
-          "valid_until": { "type": "string", "format": "date-time", "description": "AC-05c 必须大于等于 starts_at" },
-          "venue_id": { "type": ["string", "null"], "format": "uuid" },
-          "location_text": { "type": "string", "minLength": 1 },
-          "registration_url": { "type": ["string", "null"], "format": "uri" },
-          "body_markdown": { "type": "string", "minLength": 1 }
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "lecture",
+              "competition",
+              "other"
+            ]
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valid_until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "AC-05c 必须大于等于 starts_at"
+          },
+          "venue_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "location_text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "registration_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "body_markdown": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       },
       "EventDetail": {
         "allOf": [
-          { "$ref": "#/components/schemas/EventUpsertRequest" },
+          {
+            "$ref": "#/components/schemas/EventUpsertRequest"
+          },
           {
             "type": "object",
-            "required": ["event_id", "knowledge_entry_id", "organizer_user_id", "index_status"],
+            "required": [
+              "event_id",
+              "knowledge_entry_id",
+              "organizer_user_id",
+              "index_status"
+            ],
             "properties": {
-              "event_id": { "type": "string", "format": "uuid" },
-              "knowledge_entry_id": { "type": "string", "format": "uuid" },
-              "organizer_user_id": { "type": "string", "format": "uuid" },
-              "index_status": { "type": "string", "enum": ["pending", "indexed", "failed"] }
+              "event_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "knowledge_entry_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "organizer_user_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "index_status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "indexed",
+                  "failed"
+                ]
+              }
             }
           }
         ]
       },
       "VenueNavigationResponse": {
         "type": "object",
-        "required": ["venue_id", "name", "campus", "address", "degraded"],
+        "required": [
+          "venue_id",
+          "name",
+          "campus",
+          "address",
+          "degraded"
+        ],
         "properties": {
-          "venue_id": { "type": "string", "format": "uuid" },
-          "name": { "type": "string" },
-          "campus": { "type": "string" },
-          "address": { "type": "string" },
-          "map_url": { "type": ["string", "null"], "format": "uri" },
-          "degraded": { "type": "boolean", "description": "无坐标或地图服务不可用时为 true 并回退文本地址（AC-18b/c）" }
+          "venue_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "campus": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "map_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "degraded": {
+            "type": "boolean",
+            "description": "无坐标或地图服务不可用时为 true 并回退文本地址（AC-18b/c）"
+          }
         }
       },
       "QualityMetricsResponse": {
         "type": "object",
-        "required": ["period_type", "items", "refreshed_at"],
+        "required": [
+          "period_type",
+          "items",
+          "refreshed_at"
+        ],
         "properties": {
-          "period_type": { "type": "string", "enum": ["daily", "weekly"] },
-          "scene": { "type": ["string", "null"] },
-          "refreshed_at": { "type": "string", "format": "date-time" },
+          "period_type": {
+            "type": "string",
+            "enum": [
+              "daily",
+              "weekly"
+            ]
+          },
+          "scene": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refreshed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
           "items": {
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["period_date", "question_count", "refusal_rate", "citation_coverage", "helpful_rate"],
+              "required": [
+                "period_date",
+                "question_count",
+                "refusal_rate",
+                "citation_coverage",
+                "helpful_rate"
+              ],
               "properties": {
-                "period_date": { "type": "string", "format": "date" },
-                "question_count": { "type": "integer" },
-                "refusal_rate": { "type": "number" },
-                "citation_coverage": { "type": "number" },
-                "helpful_rate": { "type": "number" },
-                "top_unanswered": { "type": "array", "items": { "type": "string" } }
+                "period_date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "question_count": {
+                  "type": "integer"
+                },
+                "refusal_rate": {
+                  "type": "number"
+                },
+                "citation_coverage": {
+                  "type": "number"
+                },
+                "helpful_rate": {
+                  "type": "number"
+                },
+                "top_unanswered": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
               }
             }
           }
@@ -451,21 +1149,48 @@
       },
       "EvalDatasetCreateRequest": {
         "type": "object",
-        "required": ["dataset_version", "cases"],
+        "required": [
+          "dataset_version",
+          "cases"
+        ],
         "properties": {
-          "dataset_version": { "type": "string" },
+          "dataset_version": {
+            "type": "string"
+          },
           "cases": {
             "type": "array",
             "minItems": 1,
             "items": {
               "type": "object",
-              "required": ["case_key", "question", "expected_facts", "expected_unconfirmed", "expect_refusal"],
+              "required": [
+                "case_key",
+                "question",
+                "expected_facts",
+                "expected_unconfirmed",
+                "expect_refusal"
+              ],
               "properties": {
-                "case_key": { "type": "string" },
-                "question": { "type": "string" },
-                "expected_facts": { "type": "array", "items": { "type": "string" } },
-                "expected_unconfirmed": { "type": "array", "items": { "type": "string" } },
-                "expect_refusal": { "type": "boolean" }
+                "case_key": {
+                  "type": "string"
+                },
+                "question": {
+                  "type": "string"
+                },
+                "expected_facts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "expected_unconfirmed": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "expect_refusal": {
+                  "type": "boolean"
+                }
               }
             }
           }
@@ -473,29 +1198,200 @@
       },
       "EvalRunCreateRequest": {
         "type": "object",
-        "required": ["dataset_version"],
+        "required": [
+          "dataset_version"
+        ],
         "properties": {
-          "dataset_version": { "type": "string" },
-          "retrieval_mode": { "type": "string", "enum": ["hybrid", "keyword_only", "vector_only"], "default": "hybrid" }
+          "dataset_version": {
+            "type": "string"
+          },
+          "retrieval_mode": {
+            "type": "string",
+            "enum": [
+              "hybrid",
+              "keyword_only",
+              "vector_only"
+            ],
+            "default": "hybrid"
+          }
         }
       },
       "ModerationHandleRequest": {
         "type": "object",
-        "required": ["status", "resolution"],
+        "required": [
+          "status",
+          "resolution"
+        ],
         "properties": {
-          "status": { "type": "string", "enum": ["approved_release", "confirmed_block"] },
-          "resolution": { "type": "string", "minLength": 1 }
+          "status": {
+            "type": "string",
+            "enum": [
+              "approved_release",
+              "confirmed_block"
+            ]
+          },
+          "resolution": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       },
       "CampusServiceEnvelope": {
         "type": "object",
-        "required": ["status", "fetched_at", "official_portal_url"],
+        "required": [
+          "status",
+          "fetched_at",
+          "official_portal_url"
+        ],
         "properties": {
-          "status": { "type": "string", "enum": ["ok", "partial", "unverified", "login_required", "unavailable"] },
-          "fetched_at": { "type": "string", "format": "date-time" },
-          "official_portal_url": { "type": "string", "format": "uri" },
-          "data": { "type": ["object", "array", "null"] },
-          "notice": { "type": ["string", "null"] }
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "partial",
+              "unverified",
+              "login_required",
+              "unavailable"
+            ]
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "official_portal_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "data": {
+            "type": [
+              "object",
+              "array",
+              "null"
+            ]
+          },
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "HealthStatusResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "app_version",
+          "database"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ]
+          },
+          "app_version": {
+            "type": "string"
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ]
+          }
+        }
+      },
+      "ChunkPreviewItem": {
+        "type": "object",
+        "required": [
+          "chunk_index",
+          "chunk_text"
+        ],
+        "properties": {
+          "chunk_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "chunk_text": {
+            "type": "string"
+          },
+          "locator": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "table_payload": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        }
+      },
+      "VersionDiffSummary": {
+        "type": "object",
+        "required": [
+          "changed_fields"
+        ],
+        "properties": {
+          "current_version_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "changed_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "added_chunks_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "removed_chunks_count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "TurnErrorEvent": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "properties": {
+          "turn_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "UPSTREAM_MODEL_TIMEOUT",
+              "HELP_CHANNEL_UNAVAILABLE",
+              "VERSION_SWITCH_CONFLICT",
+              "MODERATION_INTERCEPTED",
+              "SESSION_CANCELLED"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          }
         }
       }
     }
@@ -503,94 +1399,196 @@
   "paths": {
     "/api/v1/auth/login": {
       "get": {
-        "tags": ["DES-01 Auth"],
+        "tags": [
+          "DES-01 Auth"
+        ],
         "operationId": "authLoginRedirect",
         "summary": "发起校园统一身份认证或 Mock OAuth2 登录跳转（UC-01）",
         "parameters": [
-          { "name": "redirect_path", "in": "query", "schema": { "type": "string" } }
+          {
+            "name": "redirect_path",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "302": { "description": "重定向至认证中心，并保存原访问路径" }
+          "302": {
+            "description": "重定向至认证中心，并保存原访问路径"
+          }
         }
       }
     },
     "/api/v1/auth/callback": {
       "get": {
-        "tags": ["DES-01 Auth"],
+        "tags": [
+          "DES-01 Auth"
+        ],
         "operationId": "authOAuthCallback",
         "summary": "处理统一身份认证回调并建立应用会话（UC-01）",
         "parameters": [
-          { "name": "code", "in": "query", "schema": { "type": "string" } },
-          { "name": "state", "in": "query", "schema": { "type": "string" } },
-          { "name": "error", "in": "query", "schema": { "type": "string" } }
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "302": { "description": "认证成功写 HttpOnly Cookie 并回跳 redirect_path" },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "302": {
+            "description": "认证成功写 HttpOnly Cookie 并回跳 redirect_path"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/v1/auth/logout": {
       "post": {
-        "tags": ["DES-01 Auth"],
+        "tags": [
+          "DES-01 Auth"
+        ],
         "operationId": "authLogout",
         "summary": "吊销当前应用会话（UC-01）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "responses": {
-          "204": { "description": "已吊销会话并清理 Cookie" },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "204": {
+            "description": "已吊销会话并清理 Cookie"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/v1/auth/me": {
       "get": {
-        "tags": ["DES-01 Auth"],
+        "tags": [
+          "DES-01 Auth"
+        ],
         "operationId": "authGetCurrentUser",
         "summary": "获取当前登录用户内部 ID 与角色列表（UC-01）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "当前用户信息（不含学工号明文）",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserProfile" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/v1/admin/users/{user_id}/roles": {
       "put": {
-        "tags": ["DES-01 Auth"],
+        "tags": [
+          "DES-01 Auth"
+        ],
         "operationId": "adminUpdateUserRoles",
         "summary": "系统管理员分配固定角色并写审计日志（UC-03）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "user_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UpdateUserRolesRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRolesRequest"
+              }
+            }
+          }
         },
         "responses": {
           "200": {
             "description": "角色更新成功并立即生效",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserProfile" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/v1/admin/audit-logs": {
       "get": {
-        "tags": ["DES-01 Auth"],
+        "tags": [
+          "DES-01 Auth"
+        ],
         "operationId": "adminListAuditLogs",
         "summary": "系统管理员查询脱敏审计日志（UC-03 / UC-04 / UNF-04）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "$ref": "#/components/parameters/PageParam" },
-          { "$ref": "#/components/parameters/PageSizeParam" }
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/PageSizeParam"
+          }
         ],
         "responses": {
           "200": {
@@ -599,87 +1597,190 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["items", "total"],
+                  "required": [
+                    "items",
+                    "total"
+                  ],
                   "properties": {
-                    "items": { "type": "array", "items": { "$ref": "#/components/schemas/AuditLogItem" } },
-                    "total": { "type": "integer" }
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AuditLogItem"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
                   }
                 }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
         }
       }
     },
     "/api/v1/admin/sources": {
       "get": {
-        "tags": ["DES-02 Knowledge Ingest"],
+        "tags": [
+          "DES-02 Knowledge Ingest"
+        ],
         "operationId": "adminListCrawlSources",
         "summary": "查看公开网页抓取来源配置（UC-23）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "来源列表",
-            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/CrawlSourceItem" } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CrawlSourceItem"
+                  }
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
         }
       },
       "post": {
-        "tags": ["DES-02 Knowledge Ingest"],
+        "tags": [
+          "DES-02 Knowledge Ingest"
+        ],
         "operationId": "adminCreateCrawlSource",
         "summary": "新增公开网页抓取来源配置（UC-23 / C-4）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CrawlSourceCreate" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrawlSourceCreate"
+              }
+            }
+          }
         },
         "responses": {
           "201": {
             "description": "来源创建成功",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CrawlSourceItem" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrawlSourceItem"
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "422": { "$ref": "#/components/responses/UnprocessableEntity" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
         }
       }
     },
     "/api/v1/admin/sources/{source_id}": {
       "patch": {
-        "tags": ["DES-02 Knowledge Ingest"],
+        "tags": [
+          "DES-02 Knowledge Ingest"
+        ],
         "operationId": "adminUpdateCrawlSource",
         "summary": "调整公开来源采集周期与限速间隔（UC-23）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "source_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CrawlSourceCreate" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrawlSourceCreate"
+              }
+            }
+          }
         },
         "responses": {
           "200": {
             "description": "更新后的来源配置",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CrawlSourceItem" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrawlSourceItem"
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/v1/admin/sources/{source_id}/sync": {
       "post": {
-        "tags": ["DES-02 Knowledge Ingest"],
+        "tags": [
+          "DES-02 Knowledge Ingest"
+        ],
         "operationId": "adminTriggerCrawlSync",
         "summary": "手动触发一次公开网页增量抓取与海报抽取（UC-23 / UC-24）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "source_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "responses": {
           "202": {
@@ -688,37 +1789,71 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["crawl_run_id", "status"],
+                  "required": [
+                    "crawl_run_id",
+                    "status"
+                  ],
                   "properties": {
-                    "crawl_run_id": { "type": "string", "format": "uuid" },
-                    "status": { "type": "string", "enum": ["processing"] }
+                    "crawl_run_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "processing"
+                      ]
+                    }
                   }
                 }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/v1/admin/imports": {
       "post": {
-        "tags": ["DES-02 Knowledge Ingest"],
+        "tags": [
+          "DES-02 Knowledge Ingest"
+        ],
         "operationId": "adminUploadImportBatch",
         "summary": "管理员手动批量上传 PDF/Word/HTML/Markdown 兜底入库（UC-07 / UC-08）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
                 "type": "object",
-                "required": ["files", "scene"],
+                "required": [
+                  "files",
+                  "scene"
+                ],
                 "properties": {
-                  "files": { "type": "array", "items": { "type": "string", "format": "binary" } },
-                  "scene": { "$ref": "#/components/schemas/SceneCode" }
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  },
+                  "scene": {
+                    "$ref": "#/components/schemas/SceneCode"
+                  }
                 }
               }
             }
@@ -727,733 +1862,1697 @@
         "responses": {
           "202": {
             "description": "逐文件返回导入任务状态，单文件不支持不阻塞其余文件（AC-07b）",
-            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ImportTaskItem" } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ImportTaskItem"
+                  }
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
         }
       }
     },
     "/api/v1/admin/imports/{import_id}": {
       "get": {
-        "tags": ["DES-02 Knowledge Ingest"],
+        "tags": [
+          "DES-02 Knowledge Ingest"
+        ],
         "operationId": "adminGetImportTask",
         "summary": "查询单个文档导入任务解析状态（UC-07 / UC-08）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "import_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "导入任务详情",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ImportTaskItem" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportTaskItem"
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/v1/admin/reviews/pending": {
       "get": {
-        "tags": ["DES-03 Knowledge Publish"],
+        "tags": [
+          "DES-03 Knowledge Publish"
+        ],
         "operationId": "adminListPendingReviews",
         "summary": "获取待审核的首次采集、改址新版与海报抽取队列（UC-09 / UC-24）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "$ref": "#/components/parameters/PageParam" },
-          { "$ref": "#/components/parameters/PageSizeParam" }
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/PageSizeParam"
+          }
         ],
         "responses": {
           "200": {
             "description": "待审版本列表",
-            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/EntryVersionDetail" } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EntryVersionDetail"
+                  }
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
         }
       }
     },
     "/api/v1/admin/entries/{entry_id}/versions/{version_id}": {
       "get": {
-        "tags": ["DES-03 Knowledge Publish"],
+        "tags": [
+          "DES-03 Knowledge Publish"
+        ],
         "operationId": "adminGetEntryVersionDiff",
         "summary": "查看待审版本详情、原文快照、低置信字段及与当前版差异（UC-09 / UC-24）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "entry_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "name": "version_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "版本详情与差异视图",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EntryVersionDetail" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryVersionDetail"
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/v1/admin/entries/{entry_id}/versions/{version_id}/review": {
       "post": {
-        "tags": ["DES-03 Knowledge Publish"],
+        "tags": [
+          "DES-03 Knowledge Publish"
+        ],
         "operationId": "adminReviewEntryVersion",
         "summary": "审核待审版本：通过时先建索引再原子切换 current_version_id（UC-09 / BR-05）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "entry_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "name": "version_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VersionReviewRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionReviewRequest"
+              }
+            }
+          }
         },
         "responses": {
           "200": {
             "description": "审核结果及最新索引与发布状态",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EntryVersionDetail" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryVersionDetail"
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "409": { "$ref": "#/components/responses/Conflict" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
         }
       }
     },
     "/api/v1/admin/entries/{entry_id}/versions/{version_id}/retry-index": {
       "post": {
-        "tags": ["DES-03 Knowledge Publish"],
+        "tags": [
+          "DES-03 Knowledge Publish"
+        ],
         "operationId": "adminRetryVersionIndex",
         "summary": "对向量化或索引失败的版本执行重试（UC-05 / UC-09 / BR-05）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "entry_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "name": "version_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "重试后的版本索引状态",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EntryVersionDetail" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryVersionDetail"
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/v1/admin/entries/{entry_id}/withdraw": {
       "post": {
-        "tags": ["DES-03 Knowledge Publish"],
+        "tags": [
+          "DES-03 Knowledge Publish"
+        ],
         "operationId": "adminWithdrawEntry",
         "summary": "手动下架知识条目，立即退出默认检索并保留归档记录（UC-10 / AC-10c）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "entry_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "responses": {
-          "200": { "description": "已标记为 withdrawn 并移出默认检索" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "200": {
+            "description": "已标记为 withdrawn 并移出默认检索"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/v1/public/entries": {
       "get": {
-        "tags": ["DES-04 Public Portal"],
+        "tags": [
+          "DES-04 Public Portal"
+        ],
         "operationId": "publicListEntries",
         "summary": "访客免登录浏览近期公开讲座与公告，改址待审自动隐去新旧地点（UC-02 / BR-09）",
         "parameters": [
-          { "name": "scene", "in": "query", "schema": { "$ref": "#/components/schemas/SceneCode" } },
-          { "$ref": "#/components/parameters/PageParam" },
-          { "$ref": "#/components/parameters/PageSizeParam" }
+          {
+            "name": "scene",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SceneCode"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/PageSizeParam"
+          }
         ],
         "responses": {
           "200": {
             "description": "公开已发布且未过期的条目卡片列表",
-            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/PublicEntryCard" } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicEntryCard"
+                  }
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/public/entries/{entry_id}": {
       "get": {
-        "tags": ["DES-04 Public Portal"],
+        "tags": [
+          "DES-04 Public Portal"
+        ],
         "operationId": "publicGetEntry",
         "summary": "访客查看单条公开校园信息详情与原公告链接（UC-02）",
         "parameters": [
-          { "name": "entry_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "公开条目投影详情",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PublicEntryCard" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicEntryCard"
+                }
+              }
+            }
           },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/v1/public/calendar": {
       "get": {
-        "tags": ["DES-04 Public Portal"],
+        "tags": [
+          "DES-04 Public Portal"
+        ],
         "operationId": "publicGetSchoolCalendar",
         "summary": "查询同济官方免登录校历日期类型缓存（ADR-004）",
         "parameters": [
-          { "name": "from_date", "in": "query", "required": true, "schema": { "type": "string", "format": "date" } },
-          { "name": "end_date", "in": "query", "required": true, "schema": { "type": "string", "format": "date" } }
+          {
+            "name": "from_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "日期类型列表",
-            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/CalendarDayItem" } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarDayItem"
+                  }
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/conversations": {
       "get": {
-        "tags": ["DES-05 QA Orchestrator"],
+        "tags": [
+          "DES-05 QA Orchestrator"
+        ],
         "operationId": "listMyConversations",
         "summary": "查看本人未删除的问答会话历史，按时间倒序且可按场景筛选（UC-04）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "scene", "in": "query", "schema": { "$ref": "#/components/schemas/SceneCode" } },
-          { "$ref": "#/components/parameters/PageParam" },
-          { "$ref": "#/components/parameters/PageSizeParam" }
+          {
+            "name": "scene",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SceneCode"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/PageSizeParam"
+          }
         ],
         "responses": {
           "200": {
             "description": "本人会话列表",
-            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ConversationSummary" } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConversationSummary"
+                  }
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       },
       "post": {
-        "tags": ["DES-05 QA Orchestrator"],
+        "tags": [
+          "DES-05 QA Orchestrator"
+        ],
         "operationId": "createConversation",
         "summary": "开启新对话并清空历史上下文与场景筛选（UC-12 / UC-14）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "requestBody": {
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConversationCreateRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationCreateRequest"
+              }
+            }
+          }
         },
         "responses": {
           "201": {
             "description": "新建的会话摘要",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConversationSummary" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationSummary"
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/v1/conversations/{conversation_id}": {
       "get": {
-        "tags": ["DES-05 QA Orchestrator"],
+        "tags": [
+          "DES-05 QA Orchestrator"
+        ],
         "operationId": "getMyConversation",
         "summary": "读取本人会话及轮次详情，请求他人会话固定返回 404（UC-04 / BR-08）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "conversation_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "会话详情与历史轮次",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConversationSummary" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationSummary"
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       },
       "patch": {
-        "tags": ["DES-05 QA Orchestrator"],
+        "tags": [
+          "DES-05 QA Orchestrator"
+        ],
         "operationId": "updateConversationSceneFilter",
         "summary": "设置或清除当前会话的场景筛选（UC-14）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "conversation_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConversationCreateRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationCreateRequest"
+              }
+            }
+          }
         },
         "responses": {
           "200": {
             "description": "更新后的会话摘要",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConversationSummary" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationSummary"
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       },
       "delete": {
-        "tags": ["DES-05 QA Orchestrator"],
+        "tags": [
+          "DES-05 QA Orchestrator"
+        ],
         "operationId": "deleteMyConversation",
         "summary": "软删除本人会话并写审计日志（UC-04 / AC-04c）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "conversation_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "responses": {
-          "204": { "description": "已标记删除并留痕" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "204": {
+            "description": "已标记删除并留痕"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/v1/conversations/{conversation_id}/turns": {
       "post": {
-        "tags": ["DES-05 QA Orchestrator"],
+        "tags": [
+          "DES-05 QA Orchestrator"
+        ],
         "operationId": "createConversationTurn",
         "summary": "发起自然语言提问与多轮追问，返回五类互斥结果及引用（UC-11 / UC-12 / UC-13 / UNF-01 / UNF-02）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "conversation_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TurnCreateRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurnCreateRequest"
+              }
+            }
+          }
         },
         "responses": {
           "200": {
             "description": "同步 JSON 结果或 SSE 流式事件流（当请求 stream=true 且 Accept: text/event-stream 时）",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/TurnAnswerResponse" } },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurnAnswerResponse"
+                }
+              },
               "text/event-stream": {
                 "schema": {
                   "type": "string",
-                  "description": "事件类型依次为 turn.started、evidence.retrieved、answer.delta、turn.completed（载荷同 TurnAnswerResponse）或 turn.error"
+                  "description": "事件类型依次为 turn.started、evidence.retrieved、answer.delta、turn.completed 载荷同 TurnAnswerResponse 或 turn.error 载荷同 TurnErrorEvent"
                 }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "422": { "$ref": "#/components/responses/UnprocessableEntity" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
         }
       }
     },
     "/api/v1/answers/{answer_id}/feedback": {
       "put": {
-        "tags": ["DES-06 Feedback & Support"],
+        "tags": [
+          "DES-06 Feedback & Support"
+        ],
         "operationId": "upsertAnswerFeedback",
         "summary": "提交或修改答案有用性反馈，同用户同回答幂等覆盖（UC-16）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "answer_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "answer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FeedbackUpsertRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackUpsertRequest"
+              }
+            }
+          }
         },
         "responses": {
-          "200": { "description": "反馈已保存并计入统计口径" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "200": {
+            "description": "反馈已保存并计入统计口径"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/v1/answers/{answer_id}/corrections": {
       "post": {
-        "tags": ["DES-06 Feedback & Support"],
+        "tags": [
+          "DES-06 Feedback & Support"
+        ],
         "operationId": "createCorrectionReport",
         "summary": "针对可访问回答提交非空信息纠错单（UC-06 / BR-12）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "answer_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "answer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CorrectionCreateRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectionCreateRequest"
+              }
+            }
+          }
         },
         "responses": {
-          "201": { "description": "纠错单已创建，初始状态 pending" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "422": { "$ref": "#/components/responses/UnprocessableEntity" }
+          "201": {
+            "description": "纠错单已创建，初始状态 pending"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
         }
       }
     },
     "/api/v1/admin/corrections": {
       "get": {
-        "tags": ["DES-06 Feedback & Support"],
+        "tags": [
+          "DES-06 Feedback & Support"
+        ],
         "operationId": "adminListCorrectionReports",
         "summary": "知识库管理员查看纠错队列（UC-06 / Q-6）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "responses": {
-          "200": { "description": "纠错单列表" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" }
+          "200": {
+            "description": "纠错单列表"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
         }
       }
     },
     "/api/v1/admin/corrections/{correction_id}": {
       "patch": {
-        "tags": ["DES-06 Feedback & Support"],
+        "tags": [
+          "DES-06 Feedback & Support"
+        ],
         "operationId": "adminHandleCorrectionReport",
         "summary": "管理员记录纠错采纳或驳回结论，不自动发布知识版本（UC-06 / BR-12）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "correction_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "correction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CorrectionHandleRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectionHandleRequest"
+              }
+            }
+          }
         },
         "responses": {
-          "200": { "description": "纠错单状态已更新" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "200": {
+            "description": "纠错单状态已更新"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/v1/turns/{turn_id}/consultations": {
       "post": {
-        "tags": ["DES-06 Feedback & Support"],
+        "tags": [
+          "DES-06 Feedback & Support"
+        ],
         "operationId": "createConsultationTicket",
         "summary": "未命中拒答后提交人工咨询工单并附相近条目（UC-15）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "turn_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "turn_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConsultationCreateRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsultationCreateRequest"
+              }
+            }
+          }
         },
         "responses": {
-          "201": { "description": "咨询工单创建成功" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "201": {
+            "description": "咨询工单创建成功"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/v1/consultations": {
       "get": {
-        "tags": ["DES-06 Feedback & Support"],
+        "tags": [
+          "DES-06 Feedback & Support"
+        ],
         "operationId": "listMyConsultations",
         "summary": "查看本人提交的咨询工单及人工回复（UC-15 / AC-15c）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "responses": {
-          "200": { "description": "本人咨询工单列表" },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "200": {
+            "description": "本人咨询工单列表"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/v1/admin/consultations/{ticket_id}": {
       "patch": {
-        "tags": ["DES-06 Feedback & Support"],
+        "tags": [
+          "DES-06 Feedback & Support"
+        ],
         "operationId": "adminReplyConsultationTicket",
         "summary": "管理员回复咨询工单（UC-15）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "ticket_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConsultationReplyRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsultationReplyRequest"
+              }
+            }
+          }
         },
         "responses": {
-          "200": { "description": "工单回复已保存并对提交人可见" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "200": {
+            "description": "工单回复已保存并对提交人可见"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/v1/events": {
       "get": {
-        "tags": ["DES-07 Events"],
+        "tags": [
+          "DES-07 Events"
+        ],
         "operationId": "listEvents",
         "summary": "查询已发布的活动、讲座与赛程信息（UC-02 / UC-17）",
         "parameters": [
-          { "name": "event_type", "in": "query", "schema": { "type": "string", "enum": ["lecture", "competition", "other"] } },
-          { "$ref": "#/components/parameters/PageParam" },
-          { "$ref": "#/components/parameters/PageSizeParam" }
+          {
+            "name": "event_type",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "lecture",
+                "competition",
+                "other"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/PageSizeParam"
+          }
         ],
         "responses": {
           "200": {
             "description": "活动与赛程列表（含外部报名入口链接）",
-            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/EventDetail" } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventDetail"
+                  }
+                }
+              }
+            }
           }
         }
       },
       "post": {
-        "tags": ["DES-07 Events"],
+        "tags": [
+          "DES-07 Events"
+        ],
         "operationId": "createEvent",
         "summary": "活动组织者直接发布活动并同步有效期到知识条目（UC-05 / BR-10）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventUpsertRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventUpsertRequest"
+              }
+            }
+          }
         },
         "responses": {
           "201": {
             "description": "活动已直接发布并返回索引状态",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventDetail" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventDetail"
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "422": { "$ref": "#/components/responses/UnprocessableEntity" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
         }
       }
     },
     "/api/v1/events/{event_id}": {
       "get": {
-        "tags": ["DES-07 Events"],
+        "tags": [
+          "DES-07 Events"
+        ],
         "operationId": "getEventDetail",
         "summary": "查看活动详情、场地与外部报名链接（UC-17 / UC-18）",
         "parameters": [
-          { "name": "event_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "活动详情",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventDetail" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventDetail"
+                }
+              }
+            }
           },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       },
       "put": {
-        "tags": ["DES-07 Events"],
+        "tags": [
+          "DES-07 Events"
+        ],
         "operationId": "updateEvent",
         "summary": "组织者修改本人活动并同步知识条目有效期，修改他人活动返回 403（UC-05 / BR-10）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "event_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventUpsertRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventUpsertRequest"
+              }
+            }
+          }
         },
         "responses": {
           "200": {
             "description": "更新后的活动详情",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventDetail" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventDetail"
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "422": { "$ref": "#/components/responses/UnprocessableEntity" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
         }
       }
     },
     "/api/v1/venues/{venue_id}/navigation": {
       "get": {
-        "tags": ["DES-07 Events"],
+        "tags": [
+          "DES-07 Events"
+        ],
         "operationId": "getVenueNavigation",
         "summary": "获取场地地图导航链接，无坐标或地图不可用时降级返回文本地址（UC-18 / D-3）",
         "parameters": [
-          { "name": "venue_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "venue_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "地图链接或降级地址信息",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VenueNavigationResponse" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VenueNavigationResponse"
+                }
+              }
+            }
           },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/v1/events/{event_id}/subscriptions": {
       "post": {
-        "tags": ["DES-07 Events"],
+        "tags": [
+          "DES-07 Events"
+        ],
         "operationId": "subscribeEvent",
         "summary": "登录用户订阅活动更新与提前一天提醒（UC-19）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "event_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "responses": {
-          "201": { "description": "订阅成功" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "409": { "$ref": "#/components/responses/Conflict" }
+          "201": {
+            "description": "订阅成功"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
         }
       },
       "delete": {
-        "tags": ["DES-07 Events"],
+        "tags": [
+          "DES-07 Events"
+        ],
         "operationId": "unsubscribeEvent",
         "summary": "取消活动订阅（UC-19 / AC-19b）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "event_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "responses": {
-          "204": { "description": "已取消订阅" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "204": {
+            "description": "已取消订阅"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/v1/admin/metrics/quality": {
       "get": {
-        "tags": ["DES-08 Ops & Eval"],
+        "tags": [
+          "DES-08 Ops & Eval"
+        ],
         "operationId": "adminGetQualityMetrics",
         "summary": "查询按日/周与场景汇总的问答质量看板指标（UC-20）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "period_type", "in": "query", "schema": { "type": "string", "enum": ["daily", "weekly"], "default": "daily" } },
-          { "name": "scene", "in": "query", "schema": { "$ref": "#/components/schemas/SceneCode" } }
+          {
+            "name": "period_type",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "daily",
+                "weekly"
+              ],
+              "default": "daily"
+            }
+          },
+          {
+            "name": "scene",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SceneCode"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "质量看板统计结果",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QualityMetricsResponse" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityMetricsResponse"
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
         }
       }
     },
     "/api/v1/admin/eval/datasets": {
       "get": {
-        "tags": ["DES-08 Ops & Eval"],
+        "tags": [
+          "DES-08 Ops & Eval"
+        ],
         "operationId": "adminListEvalDatasets",
         "summary": "列出版本化评测集清单（UC-21）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "responses": {
-          "200": { "description": "评测集版本列表" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" }
+          "200": {
+            "description": "评测集版本列表"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
         }
       },
       "post": {
-        "tags": ["DES-08 Ops & Eval"],
+        "tags": [
+          "DES-08 Ops & Eval"
+        ],
         "operationId": "adminCreateEvalDatasetVersion",
         "summary": "新增不可变评测集版本，不覆盖历史运行题目（UC-21 / AC-21a）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EvalDatasetCreateRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalDatasetCreateRequest"
+              }
+            }
+          }
         },
         "responses": {
-          "201": { "description": "新评测集版本已创建" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "409": { "$ref": "#/components/responses/Conflict" }
+          "201": {
+            "description": "新评测集版本已创建"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
         }
       }
     },
     "/api/v1/admin/eval/runs": {
       "post": {
-        "tags": ["DES-08 Ops & Eval"],
+        "tags": [
+          "DES-08 Ops & Eval"
+        ],
         "operationId": "adminStartEvalRun",
         "summary": "基于指定评测集版本启动离线评测，支持检索模式对照（UC-21 / ADR-003）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EvalRunCreateRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalRunCreateRequest"
+              }
+            }
+          }
         },
         "responses": {
-          "202": { "description": "已创建离线评测任务" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" }
+          "202": {
+            "description": "已创建离线评测任务"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
         }
       }
     },
     "/api/v1/admin/eval/runs/compare": {
       "get": {
-        "tags": ["DES-08 Ops & Eval"],
+        "tags": [
+          "DES-08 Ops & Eval"
+        ],
         "operationId": "adminCompareEvalRuns",
         "summary": "对比两次离线评测运行的命中率、引用准确率与拒答准确率（UC-21 / AC-21c）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "baseline_run_id", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "name": "candidate_run_id", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "baseline_run_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "candidate_run_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "responses": {
-          "200": { "description": "两次运行的指标与逐题差异" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "200": {
+            "description": "两次运行的指标与逐题差异"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/v1/admin/moderation": {
       "get": {
-        "tags": ["DES-08 Ops & Eval"],
+        "tags": [
+          "DES-08 Ops & Eval"
+        ],
         "operationId": "adminListModerationTickets",
         "summary": "查看被敏感内容规则拦截的复核队列（UC-22）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "responses": {
-          "200": { "description": "敏感复核队列" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" }
+          "200": {
+            "description": "敏感复核队列"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
         }
       }
     },
     "/api/v1/admin/moderation/{moderation_id}": {
       "patch": {
-        "tags": ["DES-08 Ops & Eval"],
+        "tags": [
+          "DES-08 Ops & Eval"
+        ],
         "operationId": "adminHandleModerationTicket",
         "summary": "管理员人工处理敏感复核单并保留记录（UC-22 / AC-22c）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "moderation_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "moderation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModerationHandleRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerationHandleRequest"
+              }
+            }
+          }
         },
         "responses": {
-          "200": { "description": "敏感复核结论已记录" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "200": {
+            "description": "敏感复核结论已记录"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/v1/campus-services/connections": {
       "get": {
-        "tags": ["DES-12 Campus Adapter (Future)"],
+        "tags": [
+          "DES-12 Campus Adapter (Future)"
+        ],
         "x-increment": "future",
         "operationId": "futureGetCampusServiceConnections",
         "summary": "[后续增量预留] 查询当前用户教务与图书馆只读服务连接状态（Issue #12）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "按服务返回连接与会话状态",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CampusServiceEnvelope" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampusServiceEnvelope"
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/v1/campus-services/timetable": {
       "get": {
-        "tags": ["DES-12 Campus Adapter (Future)"],
+        "tags": [
+          "DES-12 Campus Adapter (Future)"
+        ],
         "x-increment": "future",
         "operationId": "futureQueryMyTimetable",
         "summary": "[后续增量预留] 经 tongji-cli 只读子进程查询本人课表，不写入共享库或日志（Issue #12 / Q-8）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "week", "in": "query", "schema": { "type": "string", "default": "this" } }
+          {
+            "name": "week",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "this"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "只读课表结果，携带 fetched_at 与官方入口",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CampusServiceEnvelope" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampusServiceEnvelope"
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/v1/campus-services/library/seats": {
       "get": {
-        "tags": ["DES-12 Campus Adapter (Future)"],
+        "tags": [
+          "DES-12 Campus Adapter (Future)"
+        ],
         "x-increment": "future",
         "operationId": "futureQueryLibrarySeats",
         "summary": "[后续增量预留] 查询按馆汇总的图书馆可预约余座，待馆方授权确认（Issue #12 / Q-9）",
-        "security": [{ "cookieAuth": [] }],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "按馆汇总余座、采样时间与官方预约入口",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CampusServiceEnvelope" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampusServiceEnvelope"
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "DES-10 Persistence"
+        ],
+        "operationId": "systemHealthCheck",
+        "summary": "容器与持续集成运行健康探针",
+        "responses": {
+          "200": {
+            "description": "服务与数据库连通状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatusResponse"
+                }
+              }
+            }
+          }
         }
       }
     }

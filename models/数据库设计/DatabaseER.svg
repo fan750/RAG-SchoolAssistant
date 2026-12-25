@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- source: DatabaseER.puml sha256: 0b7a43afc04b550246c0dc5a682aa21239f637c9ee13fb93585e3ce04ac841cc -->
-<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="2855" viewBox="0 0 2400 2855" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif">
-  <rect x="0" y="0" width="2400" height="2855" fill="#F8FAFC"/>
+<!-- source: DatabaseER.puml sha256: 08bd70760746890ff9c1a1572acee211f758eb26e47b85ebff4d0707165c91f8 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="2876" viewBox="0 0 2400 2876" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif">
+  <rect x="0" y="0" width="2400" height="2876" fill="#F8FAFC"/>
   <text x="36" y="52" font-size="30" font-weight="700" fill="#0F172A">同济校园信息与问答系统 · 数据库逻辑 ER 图（v0.1 草稿 · PostgreSQL 16）</text>
   <text x="36" y="82" font-size="15" fill="#475569">图源：models/数据库设计/DatabaseER.puml · 28 个分析类映射到 32 张三范式表 · 外键与基数关系 41 条 · * 表示 NOT NULL</text>
   <rect x="36" y="112" width="2328" height="287" rx="12" fill="#F3EFF9" stroke="#7355A2" stroke-width="2"/>
@@ -52,7 +52,7 @@
   <text x="1913.2" y="310.0" font-size="12" fill="#475569">* action : VARCHAR(32)</text>
   <text x="1913.2" y="331.0" font-size="12" fill="#475569">* summary_json : JSONB</text>
   <text x="1913.2" y="352.0" font-size="12" fill="#475569">* created_at : TIMESTAMPTZ</text>
-  <rect x="36" y="423" width="2328" height="575" rx="12" fill="#EAF6F1" stroke="#16816A" stroke-width="2"/>
+  <rect x="36" y="423" width="2328" height="596" rx="12" fill="#EAF6F1" stroke="#16816A" stroke-width="2"/>
   <rect x="54" y="437" width="36" height="28" rx="6" fill="#16816A"/>
   <text x="72" y="456" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">02</text>
   <text x="102" y="457" font-size="19" font-weight="700" fill="#0F172A">知识采集与发布 DES-02 / DES-03</text>
@@ -109,7 +109,7 @@
   <text x="1913.2" y="642.0" font-size="12" fill="#0F172A">current_version_id : UUID &lt;&lt;FK&gt;&gt;</text>
   <text x="1913.2" y="663.0" font-size="12" fill="#475569">* pending_fields : JSONB</text>
   <text x="1913.2" y="684.0" font-size="12" fill="#475569">valid_until : TIMESTAMPTZ</text>
-  <rect x="58.0" y="729.0" width="440.8" height="247" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="58.0" y="729.0" width="440.8" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
   <rect x="58.0" y="729.0" width="440.8" height="34" rx="8" fill="#16816A"/>
   <rect x="58.0" y="753.0" width="440.8" height="10" fill="#16816A"/>
   <text x="70.0" y="752.0" font-size="14.5" font-weight="700" fill="#FFFFFF">entry_versions</text>
@@ -119,10 +119,11 @@
   <text x="70.0" y="846.0" font-size="12" fill="#475569">* content_fingerprint : CHAR(64)</text>
   <text x="70.0" y="867.0" font-size="12" fill="#475569">* title : VARCHAR(255)</text>
   <text x="70.0" y="888.0" font-size="12" fill="#475569">publisher_unit : VARCHAR(128)</text>
-  <text x="70.0" y="909.0" font-size="12" fill="#475569">* review_status : VARCHAR(24)</text>
-  <text x="70.0" y="930.0" font-size="12" fill="#475569">* index_status : VARCHAR(24)</text>
-  <text x="70.0" y="951.0" font-size="12" fill="#475569">* structured_fields : JSONB</text>
-  <rect x="518.8" y="729.0" width="440.8" height="247" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="70.0" y="909.0" font-size="12" fill="#475569">source_published_at : TIMESTAMPTZ</text>
+  <text x="70.0" y="930.0" font-size="12" fill="#475569">* review_status : VARCHAR(24)</text>
+  <text x="70.0" y="951.0" font-size="12" fill="#475569">* index_status : VARCHAR(24)</text>
+  <text x="70.0" y="972.0" font-size="12" fill="#475569">* structured_fields : JSONB</text>
+  <rect x="518.8" y="729.0" width="440.8" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
   <rect x="518.8" y="729.0" width="440.8" height="34" rx="8" fill="#16816A"/>
   <rect x="518.8" y="753.0" width="440.8" height="10" fill="#16816A"/>
   <text x="530.8" y="752.0" font-size="14.5" font-weight="700" fill="#FFFFFF">source_snapshots</text>
@@ -132,7 +133,7 @@
   <text x="530.8" y="846.0" font-size="12" fill="#475569">* media_type : VARCHAR(64)</text>
   <text x="530.8" y="867.0" font-size="12" fill="#475569">* storage_uri : TEXT</text>
   <text x="530.8" y="888.0" font-size="12" fill="#475569">* captured_at : TIMESTAMPTZ</text>
-  <rect x="979.6" y="729.0" width="440.8" height="247" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="979.6" y="729.0" width="440.8" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
   <rect x="979.6" y="729.0" width="440.8" height="34" rx="8" fill="#16816A"/>
   <rect x="979.6" y="753.0" width="440.8" height="10" fill="#16816A"/>
   <text x="991.6" y="752.0" font-size="14.5" font-weight="700" fill="#FFFFFF">poster_extractions</text>
@@ -143,7 +144,7 @@
   <text x="991.6" y="867.0" font-size="12" fill="#475569">* field_confidences : JSONB</text>
   <text x="991.6" y="888.0" font-size="12" fill="#475569">confirmed_fields : JSONB</text>
   <text x="991.6" y="909.0" font-size="12" fill="#475569">* status : VARCHAR(24)</text>
-  <rect x="1440.4" y="729.0" width="440.8" height="247" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="1440.4" y="729.0" width="440.8" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
   <rect x="1440.4" y="729.0" width="440.8" height="34" rx="8" fill="#16816A"/>
   <rect x="1440.4" y="753.0" width="440.8" height="10" fill="#16816A"/>
   <text x="1452.4" y="752.0" font-size="14.5" font-weight="700" fill="#FFFFFF">document_chunks</text>
@@ -155,7 +156,7 @@
   <text x="1452.4" y="888.0" font-size="12" fill="#475569">table_payload : JSONB</text>
   <text x="1452.4" y="909.0" font-size="12" fill="#475569">search_tsv : TSVECTOR</text>
   <text x="1452.4" y="930.0" font-size="12" fill="#475569">embedding : VECTOR(1536)</text>
-  <rect x="1901.2" y="729.0" width="440.8" height="247" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="1901.2" y="729.0" width="440.8" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
   <rect x="1901.2" y="729.0" width="440.8" height="34" rx="8" fill="#16816A"/>
   <rect x="1901.2" y="753.0" width="440.8" height="10" fill="#16816A"/>
   <text x="1913.2" y="752.0" font-size="14.5" font-weight="700" fill="#FFFFFF">review_records</text>
@@ -165,245 +166,245 @@
   <text x="1913.2" y="846.0" font-size="12" fill="#475569">* decision : VARCHAR(16)</text>
   <text x="1913.2" y="867.0" font-size="12" fill="#475569">comment : TEXT</text>
   <text x="1913.2" y="888.0" font-size="12" fill="#475569">* reviewed_at : TIMESTAMPTZ</text>
-  <rect x="36" y="1022" width="2328" height="617" rx="12" fill="#EDF4FD" stroke="#2563A6" stroke-width="2"/>
-  <rect x="54" y="1036" width="36" height="28" rx="6" fill="#2563A6"/>
-  <text x="72" y="1055" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">03</text>
-  <text x="102" y="1056" font-size="19" font-weight="700" fill="#0F172A">智能问答 DES-05 / DES-06</text>
-  <text x="446" y="1055" font-size="14" fill="#334155">7 个分析类 -&gt; 8 张表（answer_citations 仅存 chunk_id 外键以消除传递依赖，满足 3NF）</text>
-  <rect x="58.0" y="1082.0" width="556.0" height="289" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="58.0" y="1082.0" width="556.0" height="34" rx="8" fill="#2563A6"/>
-  <rect x="58.0" y="1106.0" width="556.0" height="10" fill="#2563A6"/>
-  <text x="70.0" y="1105.0" font-size="14.5" font-weight="700" fill="#FFFFFF">qa_conversations</text>
-  <text x="70.0" y="1136.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
-  <text x="70.0" y="1157.0" font-size="12" fill="#0F172A">* owner_user_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="70.0" y="1178.0" font-size="12" fill="#475569">scene_filter : VARCHAR(32)</text>
-  <text x="70.0" y="1199.0" font-size="12" fill="#475569">* created_at : TIMESTAMPTZ</text>
-  <text x="70.0" y="1220.0" font-size="12" fill="#475569">deleted_at : TIMESTAMPTZ</text>
-  <rect x="634.0" y="1082.0" width="556.0" height="289" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="634.0" y="1082.0" width="556.0" height="34" rx="8" fill="#2563A6"/>
-  <rect x="634.0" y="1106.0" width="556.0" height="10" fill="#2563A6"/>
-  <text x="646.0" y="1105.0" font-size="14.5" font-weight="700" fill="#FFFFFF">qa_turns</text>
-  <text x="646.0" y="1136.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
-  <text x="646.0" y="1157.0" font-size="12" fill="#0F172A">* conversation_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="646.0" y="1178.0" font-size="12" fill="#475569">* turn_index : INT</text>
-  <text x="646.0" y="1199.0" font-size="12" fill="#475569">* sanitized_question : TEXT</text>
-  <text x="646.0" y="1220.0" font-size="12" fill="#475569">rewritten_query : TEXT</text>
-  <text x="646.0" y="1241.0" font-size="12" fill="#475569">* verification_status : VARCHAR(24)</text>
-  <text x="646.0" y="1262.0" font-size="12" fill="#475569">* repair_count : SMALLINT</text>
-  <text x="646.0" y="1283.0" font-size="12" fill="#475569">* received_at : TIMESTAMPTZ</text>
-  <text x="646.0" y="1304.0" font-size="12" fill="#475569">llm_called_at : TIMESTAMPTZ</text>
-  <text x="646.0" y="1325.0" font-size="12" fill="#475569">llm_responded_at : TIMESTAMPTZ</text>
-  <text x="646.0" y="1346.0" font-size="12" fill="#475569">completed_at : TIMESTAMPTZ</text>
-  <rect x="1210.0" y="1082.0" width="556.0" height="289" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="1210.0" y="1082.0" width="556.0" height="34" rx="8" fill="#2563A6"/>
-  <rect x="1210.0" y="1106.0" width="556.0" height="10" fill="#2563A6"/>
-  <text x="1222.0" y="1105.0" font-size="14.5" font-weight="700" fill="#FFFFFF">qa_answers</text>
-  <text x="1222.0" y="1136.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
-  <text x="1222.0" y="1157.0" font-size="12" fill="#0F172A">* turn_id : UUID &lt;&lt;UQ,FK&gt;&gt;</text>
-  <text x="1222.0" y="1178.0" font-size="12" fill="#475569">* result_type : VARCHAR(32)</text>
-  <text x="1222.0" y="1199.0" font-size="12" fill="#475569">* confirmed_facts : JSONB</text>
-  <text x="1222.0" y="1220.0" font-size="12" fill="#475569">* unconfirmed_items : JSONB</text>
-  <text x="1222.0" y="1241.0" font-size="12" fill="#475569">* pending_notices : JSONB</text>
-  <text x="1222.0" y="1262.0" font-size="12" fill="#475569">help_entry_url : TEXT</text>
-  <rect x="1786.0" y="1082.0" width="556.0" height="289" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="1786.0" y="1082.0" width="556.0" height="34" rx="8" fill="#2563A6"/>
-  <rect x="1786.0" y="1106.0" width="556.0" height="10" fill="#2563A6"/>
-  <text x="1798.0" y="1105.0" font-size="14.5" font-weight="700" fill="#FFFFFF">answer_citations</text>
-  <text x="1798.0" y="1136.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
-  <text x="1798.0" y="1157.0" font-size="12" fill="#0F172A">* answer_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="1798.0" y="1178.0" font-size="12" fill="#0F172A">* chunk_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="1798.0" y="1199.0" font-size="12" fill="#475569">* fact_key : VARCHAR(64)</text>
-  <text x="1798.0" y="1220.0" font-size="12" fill="#475569">* excerpt : VARCHAR(200)</text>
-  <text x="1798.0" y="1241.0" font-size="12" fill="#475569">* source_locator : VARCHAR(128)</text>
-  <rect x="58.0" y="1391.0" width="556.0" height="226" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="58.0" y="1391.0" width="556.0" height="34" rx="8" fill="#2563A6"/>
-  <rect x="58.0" y="1415.0" width="556.0" height="10" fill="#2563A6"/>
-  <text x="70.0" y="1414.0" font-size="14.5" font-weight="700" fill="#FFFFFF">answer_feedbacks</text>
-  <text x="70.0" y="1445.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
-  <text x="70.0" y="1466.0" font-size="12" fill="#0F172A">* answer_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="70.0" y="1487.0" font-size="12" fill="#0F172A">* user_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="70.0" y="1508.0" font-size="12" fill="#475569">* helpful : BOOLEAN</text>
-  <text x="70.0" y="1529.0" font-size="12" fill="#475569">* updated_at : TIMESTAMPTZ</text>
-  <rect x="634.0" y="1391.0" width="556.0" height="226" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="634.0" y="1391.0" width="556.0" height="34" rx="8" fill="#2563A6"/>
-  <rect x="634.0" y="1415.0" width="556.0" height="10" fill="#2563A6"/>
-  <text x="646.0" y="1414.0" font-size="14.5" font-weight="700" fill="#FFFFFF">correction_reports</text>
-  <text x="646.0" y="1445.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
-  <text x="646.0" y="1466.0" font-size="12" fill="#0F172A">* answer_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="646.0" y="1487.0" font-size="12" fill="#0F172A">* reporter_user_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="646.0" y="1508.0" font-size="12" fill="#475569">* report_type : VARCHAR(32)</text>
-  <text x="646.0" y="1529.0" font-size="12" fill="#475569">* description : TEXT</text>
-  <text x="646.0" y="1550.0" font-size="12" fill="#475569">* status : VARCHAR(24)</text>
-  <text x="646.0" y="1571.0" font-size="12" fill="#0F172A">handler_user_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="646.0" y="1592.0" font-size="12" fill="#475569">resolution : TEXT</text>
-  <rect x="1210.0" y="1391.0" width="556.0" height="226" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="1210.0" y="1391.0" width="556.0" height="34" rx="8" fill="#2563A6"/>
-  <rect x="1210.0" y="1415.0" width="556.0" height="10" fill="#2563A6"/>
-  <text x="1222.0" y="1414.0" font-size="14.5" font-weight="700" fill="#FFFFFF">correction_report_entries</text>
-  <text x="1222.0" y="1445.0" font-size="12" font-weight="600" fill="#0F172A">* correction_id : UUID &lt;&lt;PK,FK&gt;&gt;</text>
-  <text x="1222.0" y="1466.0" font-size="12" font-weight="600" fill="#0F172A">* entry_id : UUID &lt;&lt;PK,FK&gt;&gt;</text>
-  <rect x="1786.0" y="1391.0" width="556.0" height="226" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="1786.0" y="1391.0" width="556.0" height="34" rx="8" fill="#2563A6"/>
-  <rect x="1786.0" y="1415.0" width="556.0" height="10" fill="#2563A6"/>
-  <text x="1798.0" y="1414.0" font-size="14.5" font-weight="700" fill="#FFFFFF">consultation_tickets</text>
-  <text x="1798.0" y="1445.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
-  <text x="1798.0" y="1466.0" font-size="12" fill="#0F172A">* turn_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="1798.0" y="1487.0" font-size="12" fill="#0F172A">* submitter_user_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="1798.0" y="1508.0" font-size="12" fill="#475569">* status : VARCHAR(24)</text>
-  <text x="1798.0" y="1529.0" font-size="12" fill="#475569">related_entry_ids : JSONB</text>
-  <text x="1798.0" y="1550.0" font-size="12" fill="#0F172A">handler_user_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="1798.0" y="1571.0" font-size="12" fill="#475569">reply_text : TEXT</text>
-  <rect x="36" y="1663" width="2328" height="350" rx="12" fill="#FCF3E9" stroke="#B46B27" stroke-width="2"/>
-  <rect x="54" y="1677" width="36" height="28" rx="6" fill="#B46B27"/>
-  <text x="72" y="1696" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">04</text>
-  <text x="102" y="1697" font-size="19" font-weight="700" fill="#0F172A">活动服务 DES-07</text>
-  <text x="446" y="1696" font-size="14" fill="#334155">4 个分析类 -&gt; 4 张表（campus_events 唯一关联 knowledge_entries 并同步有效期）</text>
-  <rect x="58.0" y="1723.0" width="556.0" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="58.0" y="1723.0" width="556.0" height="34" rx="8" fill="#B46B27"/>
-  <rect x="58.0" y="1747.0" width="556.0" height="10" fill="#B46B27"/>
-  <text x="70.0" y="1746.0" font-size="14.5" font-weight="700" fill="#FFFFFF">venues</text>
-  <text x="70.0" y="1777.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
-  <text x="70.0" y="1798.0" font-size="12" fill="#475569">* name : VARCHAR(128)</text>
-  <text x="70.0" y="1819.0" font-size="12" fill="#475569">* campus : VARCHAR(32)</text>
-  <text x="70.0" y="1840.0" font-size="12" fill="#475569">* address : VARCHAR(255)</text>
-  <text x="70.0" y="1861.0" font-size="12" fill="#475569">latitude : NUMERIC(9,6)</text>
-  <text x="70.0" y="1882.0" font-size="12" fill="#475569">longitude : NUMERIC(9,6)</text>
-  <rect x="634.0" y="1723.0" width="556.0" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="634.0" y="1723.0" width="556.0" height="34" rx="8" fill="#B46B27"/>
-  <rect x="634.0" y="1747.0" width="556.0" height="10" fill="#B46B27"/>
-  <text x="646.0" y="1746.0" font-size="14.5" font-weight="700" fill="#FFFFFF">campus_events</text>
-  <text x="646.0" y="1777.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
-  <text x="646.0" y="1798.0" font-size="12" fill="#0F172A">* organizer_user_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="646.0" y="1819.0" font-size="12" fill="#0F172A">venue_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="646.0" y="1840.0" font-size="12" fill="#0F172A">* knowledge_entry_id : UUID &lt;&lt;UQ,FK&gt;&gt;</text>
-  <text x="646.0" y="1861.0" font-size="12" fill="#475569">* title : VARCHAR(255)</text>
-  <text x="646.0" y="1882.0" font-size="12" fill="#475569">* event_type : VARCHAR(32)</text>
-  <text x="646.0" y="1903.0" font-size="12" fill="#475569">* starts_at : TIMESTAMPTZ</text>
-  <text x="646.0" y="1924.0" font-size="12" fill="#475569">* valid_until : TIMESTAMPTZ</text>
-  <text x="646.0" y="1945.0" font-size="12" fill="#475569">* location_text : VARCHAR(255)</text>
-  <text x="646.0" y="1966.0" font-size="12" fill="#475569">registration_url : TEXT</text>
-  <rect x="1210.0" y="1723.0" width="556.0" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="1210.0" y="1723.0" width="556.0" height="34" rx="8" fill="#B46B27"/>
-  <rect x="1210.0" y="1747.0" width="556.0" height="10" fill="#B46B27"/>
-  <text x="1222.0" y="1746.0" font-size="14.5" font-weight="700" fill="#FFFFFF">event_subscriptions</text>
-  <text x="1222.0" y="1777.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
-  <text x="1222.0" y="1798.0" font-size="12" fill="#0F172A">* user_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="1222.0" y="1819.0" font-size="12" fill="#0F172A">* event_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="1222.0" y="1840.0" font-size="12" fill="#475569">* status : VARCHAR(16)</text>
-  <text x="1222.0" y="1861.0" font-size="12" fill="#475569">* created_at : TIMESTAMPTZ</text>
-  <rect x="1786.0" y="1723.0" width="556.0" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="1786.0" y="1723.0" width="556.0" height="34" rx="8" fill="#B46B27"/>
-  <rect x="1786.0" y="1747.0" width="556.0" height="10" fill="#B46B27"/>
-  <text x="1798.0" y="1746.0" font-size="14.5" font-weight="700" fill="#FFFFFF">subscription_notifications</text>
-  <text x="1798.0" y="1777.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
-  <text x="1798.0" y="1798.0" font-size="12" fill="#0F172A">* subscription_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="1798.0" y="1819.0" font-size="12" fill="#475569">* trigger_reason : VARCHAR(16)</text>
-  <text x="1798.0" y="1840.0" font-size="12" fill="#475569">* delivery_status : VARCHAR(16)</text>
-  <text x="1798.0" y="1861.0" font-size="12" fill="#475569">* retry_count : SMALLINT</text>
-  <text x="1798.0" y="1882.0" font-size="12" fill="#475569">sent_at : TIMESTAMPTZ</text>
-  <rect x="36" y="2037" width="2328" height="350" rx="12" fill="#FAEFF4" stroke="#A34D72" stroke-width="2"/>
-  <rect x="54" y="2051" width="36" height="28" rx="6" fill="#A34D72"/>
-  <text x="72" y="2070" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">05</text>
-  <text x="102" y="2071" font-size="19" font-weight="700" fill="#0F172A">运营与评测 DES-08</text>
-  <text x="446" y="2070" font-size="14" fill="#334155">4 个分析类 -&gt; 5 张表（eval_cases 按题集版本不可变；daily_quality_metrics 为派生汇总投影）</text>
-  <rect x="58.0" y="2097.0" width="440.8" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="58.0" y="2097.0" width="440.8" height="34" rx="8" fill="#A34D72"/>
-  <rect x="58.0" y="2121.0" width="440.8" height="10" fill="#A34D72"/>
-  <text x="70.0" y="2120.0" font-size="14.5" font-weight="700" fill="#FFFFFF">daily_quality_metrics</text>
-  <text x="70.0" y="2151.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
-  <text x="70.0" y="2172.0" font-size="12" fill="#475569">* period_type : VARCHAR(16)</text>
-  <text x="70.0" y="2193.0" font-size="12" fill="#475569">* period_date : DATE</text>
-  <text x="70.0" y="2214.0" font-size="12" fill="#475569">* scene : VARCHAR(32)</text>
-  <text x="70.0" y="2235.0" font-size="12" fill="#475569">* question_count : INT</text>
-  <text x="70.0" y="2256.0" font-size="12" fill="#475569">* refusal_rate : NUMERIC(5,4)</text>
-  <text x="70.0" y="2277.0" font-size="12" fill="#475569">* citation_coverage : NUMERIC(5,4)</text>
-  <text x="70.0" y="2298.0" font-size="12" fill="#475569">* helpful_rate : NUMERIC(5,4)</text>
-  <text x="70.0" y="2319.0" font-size="12" fill="#475569">* top_unanswered : JSONB</text>
-  <text x="70.0" y="2340.0" font-size="12" fill="#475569">* refreshed_at : TIMESTAMPTZ</text>
-  <rect x="518.8" y="2097.0" width="440.8" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="518.8" y="2097.0" width="440.8" height="34" rx="8" fill="#A34D72"/>
-  <rect x="518.8" y="2121.0" width="440.8" height="10" fill="#A34D72"/>
-  <text x="530.8" y="2120.0" font-size="14.5" font-weight="700" fill="#FFFFFF">eval_cases</text>
-  <text x="530.8" y="2151.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
-  <text x="530.8" y="2172.0" font-size="12" fill="#475569">* dataset_version : VARCHAR(32)</text>
-  <text x="530.8" y="2193.0" font-size="12" fill="#475569">* case_key : VARCHAR(64)</text>
-  <text x="530.8" y="2214.0" font-size="12" fill="#475569">* question : TEXT</text>
-  <text x="530.8" y="2235.0" font-size="12" fill="#475569">* expected_facts : JSONB</text>
-  <text x="530.8" y="2256.0" font-size="12" fill="#475569">* expected_unconfirmed : JSONB</text>
-  <text x="530.8" y="2277.0" font-size="12" fill="#475569">* expect_refusal : BOOLEAN</text>
-  <rect x="979.6" y="2097.0" width="440.8" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="979.6" y="2097.0" width="440.8" height="34" rx="8" fill="#A34D72"/>
-  <rect x="979.6" y="2121.0" width="440.8" height="10" fill="#A34D72"/>
-  <text x="991.6" y="2120.0" font-size="14.5" font-weight="700" fill="#FFFFFF">eval_runs</text>
-  <text x="991.6" y="2151.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
-  <text x="991.6" y="2172.0" font-size="12" fill="#475569">* dataset_version : VARCHAR(32)</text>
-  <text x="991.6" y="2193.0" font-size="12" fill="#0F172A">* triggered_by_user_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="991.6" y="2214.0" font-size="12" fill="#475569">* hit_rate : NUMERIC(5,4)</text>
-  <text x="991.6" y="2235.0" font-size="12" fill="#475569">* citation_accuracy : NUMERIC(5,4)</text>
-  <text x="991.6" y="2256.0" font-size="12" fill="#475569">* refusal_accuracy : NUMERIC(5,4)</text>
-  <text x="991.6" y="2277.0" font-size="12" fill="#475569">* executed_at : TIMESTAMPTZ</text>
-  <rect x="1440.4" y="2097.0" width="440.8" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="1440.4" y="2097.0" width="440.8" height="34" rx="8" fill="#A34D72"/>
-  <rect x="1440.4" y="2121.0" width="440.8" height="10" fill="#A34D72"/>
-  <text x="1452.4" y="2120.0" font-size="14.5" font-weight="700" fill="#FFFFFF">eval_run_results</text>
-  <text x="1452.4" y="2151.0" font-size="12" font-weight="600" fill="#0F172A">* eval_run_id : UUID &lt;&lt;PK,FK&gt;&gt;</text>
-  <text x="1452.4" y="2172.0" font-size="12" font-weight="600" fill="#0F172A">* eval_case_id : UUID &lt;&lt;PK,FK&gt;&gt;</text>
-  <text x="1452.4" y="2193.0" font-size="12" fill="#0F172A">turn_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="1452.4" y="2214.0" font-size="12" fill="#475569">* passed : BOOLEAN</text>
-  <text x="1452.4" y="2235.0" font-size="12" fill="#475569">* detail_json : JSONB</text>
-  <rect x="1901.2" y="2097.0" width="440.8" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="1901.2" y="2097.0" width="440.8" height="34" rx="8" fill="#A34D72"/>
-  <rect x="1901.2" y="2121.0" width="440.8" height="10" fill="#A34D72"/>
-  <text x="1913.2" y="2120.0" font-size="14.5" font-weight="700" fill="#FFFFFF">moderation_tickets</text>
-  <text x="1913.2" y="2151.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
-  <text x="1913.2" y="2172.0" font-size="12" fill="#0F172A">* turn_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="1913.2" y="2193.0" font-size="12" fill="#475569">* block_reason : VARCHAR(64)</text>
-  <text x="1913.2" y="2214.0" font-size="12" fill="#475569">* restricted_content : TEXT</text>
-  <text x="1913.2" y="2235.0" font-size="12" fill="#475569">* status : VARCHAR(24)</text>
-  <text x="1913.2" y="2256.0" font-size="12" fill="#0F172A">handler_user_id : UUID &lt;&lt;FK&gt;&gt;</text>
-  <text x="1913.2" y="2277.0" font-size="12" fill="#475569">handled_at : TIMESTAMPTZ</text>
-  <text x="1913.2" y="2298.0" font-size="12" fill="#475569">resolution : TEXT</text>
-  <rect x="36" y="2411" width="2328" height="408" rx="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.6"/>
-  <text x="56" y="2443" font-size="17" font-weight="700" fill="#0F172A">外键与基数关系索引（对应 DatabaseER.puml 全部 41 条关系，E22_C01_3NF 标注 3NF 无传递依赖链路）</text>
-  <text x="56.0" y="2469.0" font-size="12.5" fill="#334155">E01: users ||--o{ user_roles</text>
-  <text x="56.0" y="2493.0" font-size="12.5" fill="#334155">E02: roles ||--o{ user_roles</text>
-  <text x="56.0" y="2517.0" font-size="12.5" fill="#334155">E03: users ||--o{ app_sessions</text>
-  <text x="56.0" y="2541.0" font-size="12.5" fill="#334155">E04: users ||--o{ audit_logs</text>
-  <text x="56.0" y="2565.0" font-size="12.5" fill="#334155">E05: crawl_sources ||--o{ crawl_runs</text>
-  <text x="56.0" y="2589.0" font-size="12.5" fill="#334155">E06: crawl_runs ||--o{ crawl_run_versions</text>
-  <text x="56.0" y="2613.0" font-size="12.5" fill="#334155">E07: entry_versions ||--o{ crawl_run_versions</text>
-  <text x="56.0" y="2637.0" font-size="12.5" fill="#334155">E08: users ||--o{ import_tasks</text>
-  <text x="56.0" y="2661.0" font-size="12.5" fill="#334155">E09: entry_versions |o--o{ import_tasks</text>
-  <text x="56.0" y="2685.0" font-size="12.5" fill="#334155">E10: knowledge_entries ||--|{ entry_versions</text>
-  <text x="56.0" y="2709.0" font-size="12.5" fill="#166534">E11_current: knowledge_entries |o--o| entry_versions</text>
-  <text x="56.0" y="2733.0" font-size="12.5" fill="#334155">E12: entry_versions ||--|{ source_snapshots</text>
-  <text x="56.0" y="2757.0" font-size="12.5" fill="#334155">E13: entry_versions ||--o{ poster_extractions</text>
-  <text x="56.0" y="2781.0" font-size="12.5" fill="#334155">E14: source_snapshots ||--o{ poster_extractions</text>
-  <text x="818.7" y="2469.0" font-size="12.5" fill="#334155">E15: entry_versions ||--o{ document_chunks</text>
-  <text x="818.7" y="2493.0" font-size="12.5" fill="#334155">E16: entry_versions ||--o{ review_records</text>
-  <text x="818.7" y="2517.0" font-size="12.5" fill="#334155">E17: users ||--o{ review_records</text>
-  <text x="818.7" y="2541.0" font-size="12.5" fill="#334155">E18: users ||--o{ qa_conversations</text>
-  <text x="818.7" y="2565.0" font-size="12.5" fill="#334155">E19: qa_conversations ||--o{ qa_turns</text>
-  <text x="818.7" y="2589.0" font-size="12.5" fill="#334155">E20: qa_turns ||--o| qa_answers</text>
-  <text x="818.7" y="2613.0" font-size="12.5" fill="#334155">E21: qa_answers ||--o{ answer_citations</text>
-  <text x="818.7" y="2637.0" font-size="12.5" fill="#166534">E22_C01_3NF: document_chunks ||--o{ answer_citations</text>
-  <text x="818.7" y="2661.0" font-size="12.5" fill="#334155">E23: qa_answers ||--o{ answer_feedbacks</text>
-  <text x="818.7" y="2685.0" font-size="12.5" fill="#334155">E24: users ||--o{ answer_feedbacks</text>
-  <text x="818.7" y="2709.0" font-size="12.5" fill="#334155">E25: qa_answers ||--o{ correction_reports</text>
-  <text x="818.7" y="2733.0" font-size="12.5" fill="#334155">E26: users ||--o{ correction_reports</text>
-  <text x="818.7" y="2757.0" font-size="12.5" fill="#334155">E27: correction_reports ||--o{ correction_report_entries</text>
-  <text x="818.7" y="2781.0" font-size="12.5" fill="#334155">E28_C03: knowledge_entries ||--o{ correction_report_entries</text>
-  <text x="1581.3" y="2469.0" font-size="12.5" fill="#334155">E29: qa_turns ||--o{ consultation_tickets</text>
-  <text x="1581.3" y="2493.0" font-size="12.5" fill="#334155">E30: users ||--o{ consultation_tickets</text>
-  <text x="1581.3" y="2517.0" font-size="12.5" fill="#334155">E31_C09: users ||--o{ campus_events</text>
-  <text x="1581.3" y="2541.0" font-size="12.5" fill="#334155">E32: venues |o--o{ campus_events</text>
-  <text x="1581.3" y="2565.0" font-size="12.5" fill="#334155">E33_C04: knowledge_entries ||--o| campus_events</text>
-  <text x="1581.3" y="2589.0" font-size="12.5" fill="#334155">E34: campus_events ||--o{ event_subscriptions</text>
-  <text x="1581.3" y="2613.0" font-size="12.5" fill="#334155">E35_C10: users ||--o{ event_subscriptions</text>
-  <text x="1581.3" y="2637.0" font-size="12.5" fill="#334155">E36: event_subscriptions ||--o{ subscription_notifications</text>
-  <text x="1581.3" y="2661.0" font-size="12.5" fill="#334155">E37: users ||--o{ eval_runs</text>
-  <text x="1581.3" y="2685.0" font-size="12.5" fill="#334155">E38: eval_runs ||--o{ eval_run_results</text>
-  <text x="1581.3" y="2709.0" font-size="12.5" fill="#334155">E39: eval_cases ||--o{ eval_run_results</text>
-  <text x="1581.3" y="2733.0" font-size="12.5" fill="#334155">E40: qa_turns |o--o{ eval_run_results</text>
-  <text x="1581.3" y="2757.0" font-size="12.5" fill="#334155">E41_C07: qa_turns ||--o{ moderation_tickets</text>
+  <rect x="36" y="1043" width="2328" height="617" rx="12" fill="#EDF4FD" stroke="#2563A6" stroke-width="2"/>
+  <rect x="54" y="1057" width="36" height="28" rx="6" fill="#2563A6"/>
+  <text x="72" y="1076" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">03</text>
+  <text x="102" y="1077" font-size="19" font-weight="700" fill="#0F172A">智能问答 DES-05 / DES-06</text>
+  <text x="446" y="1076" font-size="14" fill="#334155">7 个分析类 -&gt; 8 张表（answer_citations 仅存 chunk_id 外键以消除传递依赖，满足 3NF）</text>
+  <rect x="58.0" y="1103.0" width="556.0" height="289" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="58.0" y="1103.0" width="556.0" height="34" rx="8" fill="#2563A6"/>
+  <rect x="58.0" y="1127.0" width="556.0" height="10" fill="#2563A6"/>
+  <text x="70.0" y="1126.0" font-size="14.5" font-weight="700" fill="#FFFFFF">qa_conversations</text>
+  <text x="70.0" y="1157.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
+  <text x="70.0" y="1178.0" font-size="12" fill="#0F172A">* owner_user_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="70.0" y="1199.0" font-size="12" fill="#475569">scene_filter : VARCHAR(32)</text>
+  <text x="70.0" y="1220.0" font-size="12" fill="#475569">* created_at : TIMESTAMPTZ</text>
+  <text x="70.0" y="1241.0" font-size="12" fill="#475569">deleted_at : TIMESTAMPTZ</text>
+  <rect x="634.0" y="1103.0" width="556.0" height="289" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="634.0" y="1103.0" width="556.0" height="34" rx="8" fill="#2563A6"/>
+  <rect x="634.0" y="1127.0" width="556.0" height="10" fill="#2563A6"/>
+  <text x="646.0" y="1126.0" font-size="14.5" font-weight="700" fill="#FFFFFF">qa_turns</text>
+  <text x="646.0" y="1157.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
+  <text x="646.0" y="1178.0" font-size="12" fill="#0F172A">* conversation_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="646.0" y="1199.0" font-size="12" fill="#475569">* turn_index : INT</text>
+  <text x="646.0" y="1220.0" font-size="12" fill="#475569">* sanitized_question : TEXT</text>
+  <text x="646.0" y="1241.0" font-size="12" fill="#475569">rewritten_query : TEXT</text>
+  <text x="646.0" y="1262.0" font-size="12" fill="#475569">* verification_status : VARCHAR(24)</text>
+  <text x="646.0" y="1283.0" font-size="12" fill="#475569">* repair_count : SMALLINT</text>
+  <text x="646.0" y="1304.0" font-size="12" fill="#475569">* received_at : TIMESTAMPTZ</text>
+  <text x="646.0" y="1325.0" font-size="12" fill="#475569">llm_called_at : TIMESTAMPTZ</text>
+  <text x="646.0" y="1346.0" font-size="12" fill="#475569">llm_responded_at : TIMESTAMPTZ</text>
+  <text x="646.0" y="1367.0" font-size="12" fill="#475569">completed_at : TIMESTAMPTZ</text>
+  <rect x="1210.0" y="1103.0" width="556.0" height="289" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="1210.0" y="1103.0" width="556.0" height="34" rx="8" fill="#2563A6"/>
+  <rect x="1210.0" y="1127.0" width="556.0" height="10" fill="#2563A6"/>
+  <text x="1222.0" y="1126.0" font-size="14.5" font-weight="700" fill="#FFFFFF">qa_answers</text>
+  <text x="1222.0" y="1157.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
+  <text x="1222.0" y="1178.0" font-size="12" fill="#0F172A">* turn_id : UUID &lt;&lt;UQ,FK&gt;&gt;</text>
+  <text x="1222.0" y="1199.0" font-size="12" fill="#475569">* result_type : VARCHAR(32)</text>
+  <text x="1222.0" y="1220.0" font-size="12" fill="#475569">* confirmed_facts : JSONB</text>
+  <text x="1222.0" y="1241.0" font-size="12" fill="#475569">* unconfirmed_items : JSONB</text>
+  <text x="1222.0" y="1262.0" font-size="12" fill="#475569">* pending_notices : JSONB</text>
+  <text x="1222.0" y="1283.0" font-size="12" fill="#475569">help_entry_url : TEXT</text>
+  <rect x="1786.0" y="1103.0" width="556.0" height="289" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="1786.0" y="1103.0" width="556.0" height="34" rx="8" fill="#2563A6"/>
+  <rect x="1786.0" y="1127.0" width="556.0" height="10" fill="#2563A6"/>
+  <text x="1798.0" y="1126.0" font-size="14.5" font-weight="700" fill="#FFFFFF">answer_citations</text>
+  <text x="1798.0" y="1157.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
+  <text x="1798.0" y="1178.0" font-size="12" fill="#0F172A">* answer_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="1798.0" y="1199.0" font-size="12" fill="#0F172A">* chunk_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="1798.0" y="1220.0" font-size="12" fill="#475569">* fact_key : VARCHAR(64)</text>
+  <text x="1798.0" y="1241.0" font-size="12" fill="#475569">* excerpt : VARCHAR(200)</text>
+  <text x="1798.0" y="1262.0" font-size="12" fill="#475569">* source_locator : VARCHAR(128)</text>
+  <rect x="58.0" y="1412.0" width="556.0" height="226" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="58.0" y="1412.0" width="556.0" height="34" rx="8" fill="#2563A6"/>
+  <rect x="58.0" y="1436.0" width="556.0" height="10" fill="#2563A6"/>
+  <text x="70.0" y="1435.0" font-size="14.5" font-weight="700" fill="#FFFFFF">answer_feedbacks</text>
+  <text x="70.0" y="1466.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
+  <text x="70.0" y="1487.0" font-size="12" fill="#0F172A">* answer_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="70.0" y="1508.0" font-size="12" fill="#0F172A">* user_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="70.0" y="1529.0" font-size="12" fill="#475569">* helpful : BOOLEAN</text>
+  <text x="70.0" y="1550.0" font-size="12" fill="#475569">* updated_at : TIMESTAMPTZ</text>
+  <rect x="634.0" y="1412.0" width="556.0" height="226" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="634.0" y="1412.0" width="556.0" height="34" rx="8" fill="#2563A6"/>
+  <rect x="634.0" y="1436.0" width="556.0" height="10" fill="#2563A6"/>
+  <text x="646.0" y="1435.0" font-size="14.5" font-weight="700" fill="#FFFFFF">correction_reports</text>
+  <text x="646.0" y="1466.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
+  <text x="646.0" y="1487.0" font-size="12" fill="#0F172A">* answer_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="646.0" y="1508.0" font-size="12" fill="#0F172A">* reporter_user_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="646.0" y="1529.0" font-size="12" fill="#475569">* report_type : VARCHAR(32)</text>
+  <text x="646.0" y="1550.0" font-size="12" fill="#475569">* description : TEXT</text>
+  <text x="646.0" y="1571.0" font-size="12" fill="#475569">* status : VARCHAR(24)</text>
+  <text x="646.0" y="1592.0" font-size="12" fill="#0F172A">handler_user_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="646.0" y="1613.0" font-size="12" fill="#475569">resolution : TEXT</text>
+  <rect x="1210.0" y="1412.0" width="556.0" height="226" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="1210.0" y="1412.0" width="556.0" height="34" rx="8" fill="#2563A6"/>
+  <rect x="1210.0" y="1436.0" width="556.0" height="10" fill="#2563A6"/>
+  <text x="1222.0" y="1435.0" font-size="14.5" font-weight="700" fill="#FFFFFF">correction_report_entries</text>
+  <text x="1222.0" y="1466.0" font-size="12" font-weight="600" fill="#0F172A">* correction_id : UUID &lt;&lt;PK,FK&gt;&gt;</text>
+  <text x="1222.0" y="1487.0" font-size="12" font-weight="600" fill="#0F172A">* entry_id : UUID &lt;&lt;PK,FK&gt;&gt;</text>
+  <rect x="1786.0" y="1412.0" width="556.0" height="226" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="1786.0" y="1412.0" width="556.0" height="34" rx="8" fill="#2563A6"/>
+  <rect x="1786.0" y="1436.0" width="556.0" height="10" fill="#2563A6"/>
+  <text x="1798.0" y="1435.0" font-size="14.5" font-weight="700" fill="#FFFFFF">consultation_tickets</text>
+  <text x="1798.0" y="1466.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
+  <text x="1798.0" y="1487.0" font-size="12" fill="#0F172A">* turn_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="1798.0" y="1508.0" font-size="12" fill="#0F172A">* submitter_user_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="1798.0" y="1529.0" font-size="12" fill="#475569">* status : VARCHAR(24)</text>
+  <text x="1798.0" y="1550.0" font-size="12" fill="#475569">related_entry_ids : JSONB</text>
+  <text x="1798.0" y="1571.0" font-size="12" fill="#0F172A">handler_user_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="1798.0" y="1592.0" font-size="12" fill="#475569">reply_text : TEXT</text>
+  <rect x="36" y="1684" width="2328" height="350" rx="12" fill="#FCF3E9" stroke="#B46B27" stroke-width="2"/>
+  <rect x="54" y="1698" width="36" height="28" rx="6" fill="#B46B27"/>
+  <text x="72" y="1717" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">04</text>
+  <text x="102" y="1718" font-size="19" font-weight="700" fill="#0F172A">活动服务 DES-07</text>
+  <text x="446" y="1717" font-size="14" fill="#334155">4 个分析类 -&gt; 4 张表（campus_events 唯一关联 knowledge_entries 并同步有效期）</text>
+  <rect x="58.0" y="1744.0" width="556.0" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="58.0" y="1744.0" width="556.0" height="34" rx="8" fill="#B46B27"/>
+  <rect x="58.0" y="1768.0" width="556.0" height="10" fill="#B46B27"/>
+  <text x="70.0" y="1767.0" font-size="14.5" font-weight="700" fill="#FFFFFF">venues</text>
+  <text x="70.0" y="1798.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
+  <text x="70.0" y="1819.0" font-size="12" fill="#475569">* name : VARCHAR(128)</text>
+  <text x="70.0" y="1840.0" font-size="12" fill="#475569">* campus : VARCHAR(32)</text>
+  <text x="70.0" y="1861.0" font-size="12" fill="#475569">* address : VARCHAR(255)</text>
+  <text x="70.0" y="1882.0" font-size="12" fill="#475569">latitude : NUMERIC(9,6)</text>
+  <text x="70.0" y="1903.0" font-size="12" fill="#475569">longitude : NUMERIC(9,6)</text>
+  <rect x="634.0" y="1744.0" width="556.0" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="634.0" y="1744.0" width="556.0" height="34" rx="8" fill="#B46B27"/>
+  <rect x="634.0" y="1768.0" width="556.0" height="10" fill="#B46B27"/>
+  <text x="646.0" y="1767.0" font-size="14.5" font-weight="700" fill="#FFFFFF">campus_events</text>
+  <text x="646.0" y="1798.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
+  <text x="646.0" y="1819.0" font-size="12" fill="#0F172A">* organizer_user_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="646.0" y="1840.0" font-size="12" fill="#0F172A">venue_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="646.0" y="1861.0" font-size="12" fill="#0F172A">* knowledge_entry_id : UUID &lt;&lt;UQ,FK&gt;&gt;</text>
+  <text x="646.0" y="1882.0" font-size="12" fill="#475569">* title : VARCHAR(255)</text>
+  <text x="646.0" y="1903.0" font-size="12" fill="#475569">* event_type : VARCHAR(32)</text>
+  <text x="646.0" y="1924.0" font-size="12" fill="#475569">* starts_at : TIMESTAMPTZ</text>
+  <text x="646.0" y="1945.0" font-size="12" fill="#475569">* valid_until : TIMESTAMPTZ</text>
+  <text x="646.0" y="1966.0" font-size="12" fill="#475569">* location_text : VARCHAR(255)</text>
+  <text x="646.0" y="1987.0" font-size="12" fill="#475569">registration_url : TEXT</text>
+  <rect x="1210.0" y="1744.0" width="556.0" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="1210.0" y="1744.0" width="556.0" height="34" rx="8" fill="#B46B27"/>
+  <rect x="1210.0" y="1768.0" width="556.0" height="10" fill="#B46B27"/>
+  <text x="1222.0" y="1767.0" font-size="14.5" font-weight="700" fill="#FFFFFF">event_subscriptions</text>
+  <text x="1222.0" y="1798.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
+  <text x="1222.0" y="1819.0" font-size="12" fill="#0F172A">* user_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="1222.0" y="1840.0" font-size="12" fill="#0F172A">* event_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="1222.0" y="1861.0" font-size="12" fill="#475569">* status : VARCHAR(16)</text>
+  <text x="1222.0" y="1882.0" font-size="12" fill="#475569">* created_at : TIMESTAMPTZ</text>
+  <rect x="1786.0" y="1744.0" width="556.0" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="1786.0" y="1744.0" width="556.0" height="34" rx="8" fill="#B46B27"/>
+  <rect x="1786.0" y="1768.0" width="556.0" height="10" fill="#B46B27"/>
+  <text x="1798.0" y="1767.0" font-size="14.5" font-weight="700" fill="#FFFFFF">subscription_notifications</text>
+  <text x="1798.0" y="1798.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
+  <text x="1798.0" y="1819.0" font-size="12" fill="#0F172A">* subscription_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="1798.0" y="1840.0" font-size="12" fill="#475569">* trigger_reason : VARCHAR(16)</text>
+  <text x="1798.0" y="1861.0" font-size="12" fill="#475569">* delivery_status : VARCHAR(16)</text>
+  <text x="1798.0" y="1882.0" font-size="12" fill="#475569">* retry_count : SMALLINT</text>
+  <text x="1798.0" y="1903.0" font-size="12" fill="#475569">sent_at : TIMESTAMPTZ</text>
+  <rect x="36" y="2058" width="2328" height="350" rx="12" fill="#FAEFF4" stroke="#A34D72" stroke-width="2"/>
+  <rect x="54" y="2072" width="36" height="28" rx="6" fill="#A34D72"/>
+  <text x="72" y="2091" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">05</text>
+  <text x="102" y="2092" font-size="19" font-weight="700" fill="#0F172A">运营与评测 DES-08</text>
+  <text x="446" y="2091" font-size="14" fill="#334155">4 个分析类 -&gt; 5 张表（eval_cases 按题集版本不可变；daily_quality_metrics 为派生汇总投影）</text>
+  <rect x="58.0" y="2118.0" width="440.8" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="58.0" y="2118.0" width="440.8" height="34" rx="8" fill="#A34D72"/>
+  <rect x="58.0" y="2142.0" width="440.8" height="10" fill="#A34D72"/>
+  <text x="70.0" y="2141.0" font-size="14.5" font-weight="700" fill="#FFFFFF">daily_quality_metrics</text>
+  <text x="70.0" y="2172.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
+  <text x="70.0" y="2193.0" font-size="12" fill="#475569">* period_type : VARCHAR(16)</text>
+  <text x="70.0" y="2214.0" font-size="12" fill="#475569">* period_date : DATE</text>
+  <text x="70.0" y="2235.0" font-size="12" fill="#475569">* scene : VARCHAR(32)</text>
+  <text x="70.0" y="2256.0" font-size="12" fill="#475569">* question_count : INT</text>
+  <text x="70.0" y="2277.0" font-size="12" fill="#475569">* refusal_rate : NUMERIC(5,4)</text>
+  <text x="70.0" y="2298.0" font-size="12" fill="#475569">* citation_coverage : NUMERIC(5,4)</text>
+  <text x="70.0" y="2319.0" font-size="12" fill="#475569">* helpful_rate : NUMERIC(5,4)</text>
+  <text x="70.0" y="2340.0" font-size="12" fill="#475569">* top_unanswered : JSONB</text>
+  <text x="70.0" y="2361.0" font-size="12" fill="#475569">* refreshed_at : TIMESTAMPTZ</text>
+  <rect x="518.8" y="2118.0" width="440.8" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="518.8" y="2118.0" width="440.8" height="34" rx="8" fill="#A34D72"/>
+  <rect x="518.8" y="2142.0" width="440.8" height="10" fill="#A34D72"/>
+  <text x="530.8" y="2141.0" font-size="14.5" font-weight="700" fill="#FFFFFF">eval_cases</text>
+  <text x="530.8" y="2172.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
+  <text x="530.8" y="2193.0" font-size="12" fill="#475569">* dataset_version : VARCHAR(32)</text>
+  <text x="530.8" y="2214.0" font-size="12" fill="#475569">* case_key : VARCHAR(64)</text>
+  <text x="530.8" y="2235.0" font-size="12" fill="#475569">* question : TEXT</text>
+  <text x="530.8" y="2256.0" font-size="12" fill="#475569">* expected_facts : JSONB</text>
+  <text x="530.8" y="2277.0" font-size="12" fill="#475569">* expected_unconfirmed : JSONB</text>
+  <text x="530.8" y="2298.0" font-size="12" fill="#475569">* expect_refusal : BOOLEAN</text>
+  <rect x="979.6" y="2118.0" width="440.8" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="979.6" y="2118.0" width="440.8" height="34" rx="8" fill="#A34D72"/>
+  <rect x="979.6" y="2142.0" width="440.8" height="10" fill="#A34D72"/>
+  <text x="991.6" y="2141.0" font-size="14.5" font-weight="700" fill="#FFFFFF">eval_runs</text>
+  <text x="991.6" y="2172.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
+  <text x="991.6" y="2193.0" font-size="12" fill="#475569">* dataset_version : VARCHAR(32)</text>
+  <text x="991.6" y="2214.0" font-size="12" fill="#0F172A">* triggered_by_user_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="991.6" y="2235.0" font-size="12" fill="#475569">* hit_rate : NUMERIC(5,4)</text>
+  <text x="991.6" y="2256.0" font-size="12" fill="#475569">* citation_accuracy : NUMERIC(5,4)</text>
+  <text x="991.6" y="2277.0" font-size="12" fill="#475569">* refusal_accuracy : NUMERIC(5,4)</text>
+  <text x="991.6" y="2298.0" font-size="12" fill="#475569">* executed_at : TIMESTAMPTZ</text>
+  <rect x="1440.4" y="2118.0" width="440.8" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="1440.4" y="2118.0" width="440.8" height="34" rx="8" fill="#A34D72"/>
+  <rect x="1440.4" y="2142.0" width="440.8" height="10" fill="#A34D72"/>
+  <text x="1452.4" y="2141.0" font-size="14.5" font-weight="700" fill="#FFFFFF">eval_run_results</text>
+  <text x="1452.4" y="2172.0" font-size="12" font-weight="600" fill="#0F172A">* eval_run_id : UUID &lt;&lt;PK,FK&gt;&gt;</text>
+  <text x="1452.4" y="2193.0" font-size="12" font-weight="600" fill="#0F172A">* eval_case_id : UUID &lt;&lt;PK,FK&gt;&gt;</text>
+  <text x="1452.4" y="2214.0" font-size="12" fill="#0F172A">turn_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="1452.4" y="2235.0" font-size="12" fill="#475569">* passed : BOOLEAN</text>
+  <text x="1452.4" y="2256.0" font-size="12" fill="#475569">* detail_json : JSONB</text>
+  <rect x="1901.2" y="2118.0" width="440.8" height="268" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="1901.2" y="2118.0" width="440.8" height="34" rx="8" fill="#A34D72"/>
+  <rect x="1901.2" y="2142.0" width="440.8" height="10" fill="#A34D72"/>
+  <text x="1913.2" y="2141.0" font-size="14.5" font-weight="700" fill="#FFFFFF">moderation_tickets</text>
+  <text x="1913.2" y="2172.0" font-size="12" font-weight="600" fill="#0F172A">* id : UUID &lt;&lt;PK&gt;&gt;</text>
+  <text x="1913.2" y="2193.0" font-size="12" fill="#0F172A">* turn_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="1913.2" y="2214.0" font-size="12" fill="#475569">* block_reason : VARCHAR(64)</text>
+  <text x="1913.2" y="2235.0" font-size="12" fill="#475569">* restricted_content : TEXT</text>
+  <text x="1913.2" y="2256.0" font-size="12" fill="#475569">* status : VARCHAR(24)</text>
+  <text x="1913.2" y="2277.0" font-size="12" fill="#0F172A">handler_user_id : UUID &lt;&lt;FK&gt;&gt;</text>
+  <text x="1913.2" y="2298.0" font-size="12" fill="#475569">handled_at : TIMESTAMPTZ</text>
+  <text x="1913.2" y="2319.0" font-size="12" fill="#475569">resolution : TEXT</text>
+  <rect x="36" y="2432" width="2328" height="408" rx="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.6"/>
+  <text x="56" y="2464" font-size="17" font-weight="700" fill="#0F172A">外键与基数关系索引（对应 DatabaseER.puml 全部 41 条关系，E22_C01_3NF 标注 3NF 无传递依赖链路）</text>
+  <text x="56.0" y="2490.0" font-size="12.5" fill="#334155">E01: users ||--o{ user_roles</text>
+  <text x="56.0" y="2514.0" font-size="12.5" fill="#334155">E02: roles ||--o{ user_roles</text>
+  <text x="56.0" y="2538.0" font-size="12.5" fill="#334155">E03: users ||--o{ app_sessions</text>
+  <text x="56.0" y="2562.0" font-size="12.5" fill="#334155">E04: users ||--o{ audit_logs</text>
+  <text x="56.0" y="2586.0" font-size="12.5" fill="#334155">E05: crawl_sources ||--o{ crawl_runs</text>
+  <text x="56.0" y="2610.0" font-size="12.5" fill="#334155">E06: crawl_runs ||--o{ crawl_run_versions</text>
+  <text x="56.0" y="2634.0" font-size="12.5" fill="#334155">E07: entry_versions ||--o{ crawl_run_versions</text>
+  <text x="56.0" y="2658.0" font-size="12.5" fill="#334155">E08: users ||--o{ import_tasks</text>
+  <text x="56.0" y="2682.0" font-size="12.5" fill="#334155">E09: entry_versions |o--o{ import_tasks</text>
+  <text x="56.0" y="2706.0" font-size="12.5" fill="#334155">E10: knowledge_entries ||--|{ entry_versions</text>
+  <text x="56.0" y="2730.0" font-size="12.5" fill="#166534">E11_current: knowledge_entries |o--o| entry_versions</text>
+  <text x="56.0" y="2754.0" font-size="12.5" fill="#334155">E12: entry_versions ||--|{ source_snapshots</text>
+  <text x="56.0" y="2778.0" font-size="12.5" fill="#334155">E13: entry_versions ||--o{ poster_extractions</text>
+  <text x="56.0" y="2802.0" font-size="12.5" fill="#334155">E14: source_snapshots ||--o{ poster_extractions</text>
+  <text x="818.7" y="2490.0" font-size="12.5" fill="#334155">E15: entry_versions ||--o{ document_chunks</text>
+  <text x="818.7" y="2514.0" font-size="12.5" fill="#334155">E16: entry_versions ||--o{ review_records</text>
+  <text x="818.7" y="2538.0" font-size="12.5" fill="#334155">E17: users ||--o{ review_records</text>
+  <text x="818.7" y="2562.0" font-size="12.5" fill="#334155">E18: users ||--o{ qa_conversations</text>
+  <text x="818.7" y="2586.0" font-size="12.5" fill="#334155">E19: qa_conversations ||--o{ qa_turns</text>
+  <text x="818.7" y="2610.0" font-size="12.5" fill="#334155">E20: qa_turns ||--o| qa_answers</text>
+  <text x="818.7" y="2634.0" font-size="12.5" fill="#334155">E21: qa_answers ||--o{ answer_citations</text>
+  <text x="818.7" y="2658.0" font-size="12.5" fill="#166534">E22_C01_3NF: document_chunks ||--o{ answer_citations</text>
+  <text x="818.7" y="2682.0" font-size="12.5" fill="#334155">E23: qa_answers ||--o{ answer_feedbacks</text>
+  <text x="818.7" y="2706.0" font-size="12.5" fill="#334155">E24: users ||--o{ answer_feedbacks</text>
+  <text x="818.7" y="2730.0" font-size="12.5" fill="#334155">E25: qa_answers ||--o{ correction_reports</text>
+  <text x="818.7" y="2754.0" font-size="12.5" fill="#334155">E26: users ||--o{ correction_reports</text>
+  <text x="818.7" y="2778.0" font-size="12.5" fill="#334155">E27: correction_reports ||--o{ correction_report_entries</text>
+  <text x="818.7" y="2802.0" font-size="12.5" fill="#334155">E28_C03: knowledge_entries ||--o{ correction_report_entries</text>
+  <text x="1581.3" y="2490.0" font-size="12.5" fill="#334155">E29: qa_turns ||--o{ consultation_tickets</text>
+  <text x="1581.3" y="2514.0" font-size="12.5" fill="#334155">E30: users ||--o{ consultation_tickets</text>
+  <text x="1581.3" y="2538.0" font-size="12.5" fill="#334155">E31_C09: users ||--o{ campus_events</text>
+  <text x="1581.3" y="2562.0" font-size="12.5" fill="#334155">E32: venues |o--o{ campus_events</text>
+  <text x="1581.3" y="2586.0" font-size="12.5" fill="#334155">E33_C04: knowledge_entries ||--o| campus_events</text>
+  <text x="1581.3" y="2610.0" font-size="12.5" fill="#334155">E34: campus_events ||--o{ event_subscriptions</text>
+  <text x="1581.3" y="2634.0" font-size="12.5" fill="#334155">E35_C10: users ||--o{ event_subscriptions</text>
+  <text x="1581.3" y="2658.0" font-size="12.5" fill="#334155">E36: event_subscriptions ||--o{ subscription_notifications</text>
+  <text x="1581.3" y="2682.0" font-size="12.5" fill="#334155">E37: users ||--o{ eval_runs</text>
+  <text x="1581.3" y="2706.0" font-size="12.5" fill="#334155">E38: eval_runs ||--o{ eval_run_results</text>
+  <text x="1581.3" y="2730.0" font-size="12.5" fill="#334155">E39: eval_cases ||--o{ eval_run_results</text>
+  <text x="1581.3" y="2754.0" font-size="12.5" fill="#334155">E40: qa_turns |o--o{ eval_run_results</text>
+  <text x="1581.3" y="2778.0" font-size="12.5" fill="#334155">E41_C07: qa_turns ||--o{ moderation_tickets</text>
 </svg>
