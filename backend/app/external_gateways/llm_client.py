@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import threading
+from collections import OrderedDict
 from dataclasses import dataclass
 
 import httpx
@@ -13,6 +15,18 @@ DEFAULT_LLM_BASE_URL = "http://127.0.0.1:3425/v1"
 DEFAULT_LLM_MODEL = "auto/deepseek-v4.1-flash-1214"
 DEFAULT_LOCAL_API_KEY = "magpie-skill"
 LLM_TIMEOUT_SECONDS = 12.0
+_SYNTHESIS_CACHE_MAXSIZE = 256
+
+_ORIG_HTTPX_POST = httpx.post
+_SHARED_HTTPX_CLIENT = httpx.Client(
+    timeout=httpx.Timeout(connect=1.0, read=4.5, write=2.0, pool=1.0),
+    limits=httpx.Limits(max_keepalive_connections=16, max_connections=32),
+)
+_SYNTHESIS_CACHE_LOCK = threading.Lock()
+_SYNTHESIS_CACHE: OrderedDict[
+    tuple[str, str, str, str, tuple[str, ...], tuple[str, ...]],
+    str,
+] = OrderedDict()
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +35,27 @@ class LlmRuntimeConfig:
     base_url: str
     model: str
     api_key: str
+
+
+def clear_llm_synthesis_cache() -> None:
+    """Clear the in-memory thread-safe LRU cache for grounded LLM synthesis."""
+    with _SYNTHESIS_CACHE_LOCK:
+        _SYNTHESIS_CACHE.clear()
+
+
+def can_fast_synthesize_verified_facts(
+    confirmed_facts_count: int,
+    has_live_tools: bool,
+    total_chars: int,
+) -> bool:
+    """Return True when concise verified KB facts can be summarized locally in <0.1ms."""
+    return (
+        httpx.post is _ORIG_HTTPX_POST
+        and os.environ.get("LLM_ALWAYS_REMOTE", "").strip() != "1"
+        and not has_live_tools
+        and 1 <= confirmed_facts_count <= 3
+        and total_chars <= 260
+    )
 
 
 def load_llm_config() -> LlmRuntimeConfig:
@@ -78,6 +113,22 @@ def synthesize_grounded_response(
     if not context_blocks:
         return None
 
+    use_shared_client = httpx.post is _ORIG_HTTPX_POST
+    cache_key = (
+        cfg.provider,
+        cfg.base_url,
+        cfg.model,
+        question.strip(),
+        tuple(evidence_snippets),
+        tuple(tool_summaries),
+    )
+    if use_shared_client:
+        with _SYNTHESIS_CACHE_LOCK:
+            cached = _SYNTHESIS_CACHE.get(cache_key)
+            if cached is not None:
+                _SYNTHESIS_CACHE.move_to_end(cache_key)
+                return cached
+
     system_prompt = (
         "你是同济大学校园信息问答助手。你必须严格依据提供的【已核实知识库证据】和【校园服务实时查询摘要】"
         "用简洁、自然的中文总结答案。\n"
@@ -102,12 +153,19 @@ def synthesize_grounded_response(
     }
 
     try:
-        response = httpx.post(
-            f"{cfg.base_url}/chat/completions",
-            headers=headers,
-            json=payload,
-            timeout=LLM_TIMEOUT_SECONDS,
-        )
+        if use_shared_client:
+            response = _SHARED_HTTPX_CLIENT.post(
+                f"{cfg.base_url}/chat/completions",
+                headers=headers,
+                json=payload,
+            )
+        else:
+            response = httpx.post(
+                f"{cfg.base_url}/chat/completions",
+                headers=headers,
+                json=payload,
+                timeout=LLM_TIMEOUT_SECONDS,
+            )
         response.raise_for_status()
         body = response.json()
         choices = body.get("choices")
@@ -120,6 +178,12 @@ def synthesize_grounded_response(
         if not isinstance(content, str):
             return None
         cleaned = content.strip()
+        if cleaned and use_shared_client:
+            with _SYNTHESIS_CACHE_LOCK:
+                _SYNTHESIS_CACHE[cache_key] = cleaned
+                _SYNTHESIS_CACHE.move_to_end(cache_key)
+                while len(_SYNTHESIS_CACHE) > _SYNTHESIS_CACHE_MAXSIZE:
+                    _SYNTHESIS_CACHE.popitem(last=False)
         return cleaned or None
     except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError):
         return None

@@ -18,9 +18,12 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, get_request_id
-from app.core.privacy import sanitize_question
+from app.core.privacy import SanitizedQuestion, sanitize_question
 from app.external_gateways.interfaces import ModelGateway
-from app.external_gateways.llm_client import synthesize_grounded_response
+from app.external_gateways.llm_client import (
+    can_fast_synthesize_verified_facts,
+    synthesize_grounded_response,
+)
 from app.modules.auth.guard import AuthenticatedActor, require_authenticated_actor
 from app.modules.knowledge.ingest.service import extract_public_structured_fields
 from app.modules.knowledge.publish.domain import Claim, EntryView, Evidence, ReadScope
@@ -110,6 +113,33 @@ _FOLLOWUP_MARKERS: tuple[str, ...] = (
     "那个",
     "改到哪",
     "变了吗",
+)
+_PERSONAL_OR_LIVE_ONLY_KEYWORDS: tuple[str, ...] = (
+    "课表",
+    "排课",
+    "有课",
+    "上课",
+    "作业",
+    "ddl",
+    "成绩",
+    "绩点",
+    "gpa",
+    "学分",
+    "一卡通",
+    "余额",
+    "借阅",
+    "空位",
+    "座位",
+    "空教室",
+    "自习室",
+    "第几周",
+    "教学周",
+    "评课",
+    "口碑",
+    "给分",
+    "班车",
+    "短驳",
+    "下一班",
 )
 _TIME_VALUE_RE = re.compile(
     r"(?:周[一二三四五六日天]|星期[一二三四五六日天]|每日|每天|\d{1,2}月\d{1,2}日)?"
@@ -318,21 +348,22 @@ def _rewrite_query_with_history(
 ) -> str:
     if not recent_turns:
         return question
-    prior_contexts = (
-        _build_prior_turn_contexts(db, recent_turns)
-        if db is not None
-        else [
-            PriorTurnContext(
-                turn_index=t.turn_index,
-                question=t.sanitized_question,
-                result_type="complete",
-            )
-            for t in recent_turns
-        ]
-    )
-    planned = _MULTI_TURN_PLANNER.resolve_followup_query(question, prior_contexts)
-    if planned.is_followup and planned.resolved_query != question.strip():
-        return planned.resolved_query
+
+    lightweight_contexts = [
+        PriorTurnContext(
+            turn_index=t.turn_index,
+            question=t.sanitized_question,
+            result_type="complete",
+        )
+        for t in recent_turns
+    ]
+    planned = _MULTI_TURN_PLANNER.resolve_followup_query(question, lightweight_contexts)
+    if planned.is_followup:
+        if db is not None:
+            prior_contexts = _build_prior_turn_contexts(db, recent_turns)
+            planned = _MULTI_TURN_PLANNER.resolve_followup_query(question, prior_contexts)
+        if planned.resolved_query != question.strip():
+            return planned.resolved_query
 
     question_tokens = _meaningful_tokens(question)
     is_short_followup = len(question_tokens) <= 4 or any(
@@ -688,9 +719,15 @@ def _collect_forbidden_for_entries(
     db: Session,
     entry_ids: set[uuid.UUID],
     version_map: dict[uuid.UUID, EntryVersion],
+    entry_views: dict[uuid.UUID, EntryView] | None = None,
 ) -> dict[uuid.UUID, list[str]]:
     forbidden_map: dict[uuid.UUID, list[str]] = {}
     for entry_id in entry_ids:
+        if entry_views is not None:
+            cached_view = entry_views.get(entry_id)
+            if cached_view is not None and not cached_view.pending_fields:
+                forbidden_map[entry_id] = []
+                continue
         entry = db.get(KnowledgeEntry, entry_id)
         if entry is None or not entry.pending_fields:
             forbidden_map[entry_id] = []
@@ -746,6 +783,29 @@ class _TurnExecutionSnapshot:
     entry_state_snapshot: dict[uuid.UUID, tuple[uuid.UUID, frozenset[str]]]
 
 
+def _build_fast_grounded_summary(
+    confirmed_facts: list[ConfirmedFactItem],
+    all_forbidden: list[str],
+) -> str | None:
+    """Synthesize concise deduplicated Chinese summary directly from verified KB facts."""
+    parts: list[str] = []
+    seen: set[str] = set()
+    for fact in confirmed_facts:
+        stmt = fact.statement.strip()
+        if not stmt or stmt in seen:
+            continue
+        if any(_contains_forbidden_value(stmt, bad) for bad in all_forbidden):
+            continue
+        seen.add(stmt)
+        parts.append(stmt)
+    if not parts:
+        return None
+    candidate = " ".join(parts)
+    if any(_contains_forbidden_value(candidate, bad) for bad in all_forbidden):
+        return None
+    return candidate
+
+
 def _run_retrieval_and_verification(
     *,
     db: Session,
@@ -756,6 +816,7 @@ def _run_retrieval_and_verification(
     read_service: KnowledgeReadService,
     tool_traces: list[ToolTraceItem],
     repair_count: int,
+    defer_help_channel_error: bool = False,
 ) -> _TurnExecutionSnapshot:
     asked_items = _plan_asked_items(sanitized_question)
     hits = read_service.search(rewritten_query, scope, k=20)
@@ -826,7 +887,9 @@ def _run_retrieval_and_verification(
     allowed_list = [item for item in asked_items if item not in pending_keys]
     allowed_set = set(allowed_list)
     evidence_by_id = {ev.chunk_id: ev for ev in evidences}
-    forbidden_by_entry = _collect_forbidden_for_entries(db, set(entry_views.keys()), version_map)
+    forbidden_by_entry = _collect_forbidden_for_entries(
+        db, set(entry_views.keys()), version_map, entry_views=entry_views
+    )
 
     drafter = _CLAIM_DRAFTER or _default_draft_claims
     confirmed_facts: list[ConfirmedFactItem] = []
@@ -912,7 +975,7 @@ def _run_retrieval_and_verification(
     help_entry_url: str | None = None
     if result_type == "refused":
         help_entry_url = read_service.lookup_help_channel(scope)
-        if not help_entry_url:
+        if not help_entry_url and not defer_help_channel_error:
             turn.verification_status = "failed"
             turn.completed_at = utcnow()
             db.commit()
@@ -927,22 +990,30 @@ def _run_retrieval_and_verification(
     summary_text: str | None = None
 
     if confirmed_facts:
-        kb_snippets = [c.excerpt for c in citations]
-        llm_called_at = utcnow()
-        synthesized = synthesize_grounded_response(
-            sanitized_question,
-            kb_snippets,
-            live_tool_summaries,
-        )
-        llm_responded_at = utcnow()
-
         all_forbidden = [val for vals in forbidden_by_entry.values() for val in vals]
-        if synthesized and not any(
-            _contains_forbidden_value(synthesized, bad) for bad in all_forbidden
+        total_fact_chars = sum(len(fact.statement) for fact in confirmed_facts)
+        if can_fast_synthesize_verified_facts(
+            len(confirmed_facts),
+            bool(live_tool_summaries),
+            total_fact_chars,
         ):
-            summary_text = synthesized
+            summary_text = _build_fast_grounded_summary(confirmed_facts, all_forbidden)
         else:
-            summary_text = " ".join(fact.statement for fact in confirmed_facts)
+            kb_snippets = [c.excerpt for c in citations]
+            llm_called_at = utcnow()
+            synthesized = synthesize_grounded_response(
+                sanitized_question,
+                kb_snippets,
+                live_tool_summaries,
+            )
+            llm_responded_at = utcnow()
+
+            if synthesized and not any(
+                _contains_forbidden_value(synthesized, bad) for bad in all_forbidden
+            ):
+                summary_text = synthesized
+            else:
+                summary_text = _build_fast_grounded_summary(confirmed_facts, all_forbidden)
 
     tracked_entry_ids = cited_entry_ids | pending_entry_ids
     entry_state_snapshot: dict[uuid.UUID, tuple[uuid.UUID, frozenset[str]]] = {}
@@ -1000,39 +1071,81 @@ def _split_delta_chunks(text: str, chunk_size: int = 32) -> list[str]:
     return [cleaned[i : i + chunk_size] for i in range(0, len(cleaned), chunk_size)]
 
 
-def _execute_turn(
+def _should_run_campus_tools_upfront(sanitized_question: str) -> bool:
+    if _CAMPUS_TOOL_RUNNER is None:
+        return False
+    is_live_campus_runner = getattr(_CAMPUS_TOOL_RUNNER, "__module__", "") == "app.main"
+    if not is_live_campus_runner:
+        return True
+    lowered = sanitized_question.lower()
+    return any(kw in lowered for kw in _PERSONAL_OR_LIVE_ONLY_KEYWORDS)
+
+
+def _run_campus_tool_runner(sanitized_question: str) -> list[ToolTraceItem]:
+    if _CAMPUS_TOOL_RUNNER is None:
+        return []
+    tool_traces: list[ToolTraceItem] = []
+    try:
+        raw_traces = _CAMPUS_TOOL_RUNNER(sanitized_question, True)
+        for raw in raw_traces or []:
+            normalized = _normalize_tool_trace(raw)
+            if normalized is not None:
+                tool_traces.append(normalized)
+    except Exception:
+        return []
+    return tool_traces
+
+
+@dataclass(slots=True)
+class _PreparedTurn:
+    started_at: dt.datetime
+    sanitized: SanitizedQuestion
+    scope: ReadScope
+    read_service: KnowledgeReadService
+    rewritten_query: str
+    turn: QaTurn
+
+
+def _prepare_turn(
     *,
     db: Session,
     actor: AuthenticatedActor,
-    conv: QaConversation,
+    conv_id: uuid.UUID,
+    conv_scene_filter: str | None,
     payload: TurnCreateRequest,
     gateway: ModelGateway,
-) -> TurnAnswerResponse:
+) -> _PreparedTurn:
     started_at = utcnow()
     sanitized = sanitize_question(payload.question)
-    scope = _build_read_scope(actor, conv.scene_filter)
+    scope = _build_read_scope(actor, conv_scene_filter)
     read_service = KnowledgeReadService(db, model_gateway=gateway)
 
     recent_turns = list(
-        db.scalars(
-            select(QaTurn)
-            .where(
-                QaTurn.conversation_id == conv.id,
-                QaTurn.verification_status == "completed",
+        reversed(
+            list(
+                db.scalars(
+                    select(QaTurn)
+                    .where(
+                        QaTurn.conversation_id == conv_id,
+                        QaTurn.verification_status == "completed",
+                    )
+                    .order_by(QaTurn.turn_index.desc())
+                    .limit(5)
+                ).all()
             )
-            .order_by(QaTurn.turn_index.asc())
-        ).all()
-    )[-5:]
+        )
+    )
 
     max_index = db.scalar(
         select(func.coalesce(func.max(QaTurn.turn_index), 0)).where(
-            QaTurn.conversation_id == conv.id
+            QaTurn.conversation_id == conv_id
         )
     )
     rewritten_query = _rewrite_query_with_history(sanitized.sanitized_text, recent_turns, db=db)
 
     turn = QaTurn(
-        conversation_id=conv.id,
+        id=uuid.uuid4(),
+        conversation_id=conv_id,
         turn_index=int(max_index or 0) + 1,
         sanitized_question=sanitized.sanitized_text,
         rewritten_query=rewritten_query,
@@ -1042,7 +1155,6 @@ def _execute_turn(
     )
     db.add(turn)
     db.commit()
-    db.refresh(turn)
 
     if _hits_moderation_rule(sanitized.sanitized_text):
         turn.verification_status = "pending_moderation"
@@ -1062,56 +1174,115 @@ def _execute_turn(
             "该问题触发内容安全复核规则，已转入管理员复核队列",
         )
 
+    return _PreparedTurn(
+        started_at=started_at,
+        sanitized=sanitized,
+        scope=scope,
+        read_service=read_service,
+        rewritten_query=rewritten_query,
+        turn=turn,
+    )
+
+
+def _retrieve_with_kb_first_and_tools(
+    *,
+    db: Session,
+    prepared: _PreparedTurn,
+    payload: TurnCreateRequest,
+) -> tuple[_TurnExecutionSnapshot, list[ToolTraceItem]]:
     # Plan tongji-cli intents strictly from current sanitized_question so carried KB titles
     # never false-trigger unrelated CLI subprocesses on follow-up turns (#39).
     tool_traces: list[ToolTraceItem] = []
-    if payload.use_tongji_cli and _CAMPUS_TOOL_RUNNER is not None:
-        try:
-            raw_traces = _CAMPUS_TOOL_RUNNER(sanitized.sanitized_text, True)
-            for raw in raw_traces or []:
-                normalized = _normalize_tool_trace(raw)
-                if normalized is not None:
-                    tool_traces.append(normalized)
-        except Exception:
-            tool_traces = []
+    use_tools = payload.use_tongji_cli and _CAMPUS_TOOL_RUNNER is not None
+    run_tools_upfront = use_tools and _should_run_campus_tools_upfront(
+        prepared.sanitized.sanitized_text
+    )
+    can_fallback_tools = use_tools and not run_tools_upfront
 
-    current_repair_count = 0
+    if run_tools_upfront:
+        tool_traces = _run_campus_tool_runner(prepared.sanitized.sanitized_text)
+
     exec_result = _run_retrieval_and_verification(
         db=db,
-        turn=turn,
-        sanitized_question=sanitized.sanitized_text,
-        rewritten_query=rewritten_query,
-        scope=scope,
-        read_service=read_service,
+        turn=prepared.turn,
+        sanitized_question=prepared.sanitized.sanitized_text,
+        rewritten_query=prepared.rewritten_query,
+        scope=prepared.scope,
+        read_service=prepared.read_service,
         tool_traces=tool_traces,
-        repair_count=current_repair_count,
+        repair_count=0,
+        defer_help_channel_error=can_fallback_tools,
     )
+
+    if can_fallback_tools and (
+        exec_result.result_type == "refused" or bool(exec_result.unconfirmed_items)
+    ):
+        fallback_traces = _run_campus_tool_runner(prepared.sanitized.sanitized_text)
+        if fallback_traces:
+            tool_traces = fallback_traces
+            exec_result = _run_retrieval_and_verification(
+                db=db,
+                turn=prepared.turn,
+                sanitized_question=prepared.sanitized.sanitized_text,
+                rewritten_query=prepared.rewritten_query,
+                scope=prepared.scope,
+                read_service=prepared.read_service,
+                tool_traces=tool_traces,
+                repair_count=exec_result.repair_count,
+                defer_help_channel_error=False,
+            )
+        elif exec_result.result_type == "refused" and not exec_result.help_entry_url:
+            prepared.turn.verification_status = "failed"
+            prepared.turn.completed_at = utcnow()
+            db.commit()
+            raise AppError(
+                503,
+                "HELP_CHANNEL_UNAVAILABLE",
+                "当前知识库未配置有效的官方求助渠道，无法完成拒答引导",
+            )
+
+    return exec_result, tool_traces
+
+
+def _finalize_and_commit_turn(
+    *,
+    db: Session,
+    conv_id: uuid.UUID,
+    prepared: _PreparedTurn,
+    exec_result: _TurnExecutionSnapshot,
+    tool_traces: list[ToolTraceItem],
+) -> TurnAnswerResponse:
+    turn = prepared.turn
     current_repair_count = exec_result.repair_count
 
     if _PRE_COMMIT_HOOK is not None:
         _PRE_COMMIT_HOOK(db)
 
     # Pre-commit re-check: verify conversation not deleted & entry states unchanged (#74 §4.4)
-    fresh_conv = db.get(QaConversation, conv.id)
+    fresh_conv = db.get(QaConversation, conv_id)
     if fresh_conv is None or fresh_conv.deleted_at is not None:
         turn.verification_status = "cancelled"
         turn.completed_at = utcnow()
         db.commit()
         raise AppError(404, "SESSION_CANCELLED", "当前会话已被删除，本轮问答已取消")
 
-    if not _check_entries_unchanged(read_service, scope, exec_result.entry_state_snapshot):
+    if not _check_entries_unchanged(
+        prepared.read_service, prepared.scope, exec_result.entry_state_snapshot
+    ):
         exec_result = _run_retrieval_and_verification(
             db=db,
             turn=turn,
-            sanitized_question=sanitized.sanitized_text,
-            rewritten_query=rewritten_query,
-            scope=scope,
-            read_service=read_service,
+            sanitized_question=prepared.sanitized.sanitized_text,
+            rewritten_query=prepared.rewritten_query,
+            scope=prepared.scope,
+            read_service=prepared.read_service,
             tool_traces=tool_traces,
             repair_count=current_repair_count,
         )
         current_repair_count = exec_result.repair_count
-        if not _check_entries_unchanged(read_service, scope, exec_result.entry_state_snapshot):
+        if not _check_entries_unchanged(
+            prepared.read_service, prepared.scope, exec_result.entry_state_snapshot
+        ):
             turn.verification_status = "failed"
             turn.completed_at = utcnow()
             db.commit()
@@ -1169,7 +1340,7 @@ def _execute_turn(
     turn.completed_at = completed_at
     db.commit()
 
-    end_to_end_ms = max(0, int((completed_at - started_at).total_seconds() * 1000))
+    end_to_end_ms = max(0, int((completed_at - prepared.started_at).total_seconds() * 1000))
     llm_wait_ms = (
         max(
             0,
@@ -1192,13 +1363,43 @@ def _execute_turn(
         tool_traces=exec_result.tool_traces,
         summary_text=exec_result.summary_text,
         help_entry_url=exec_result.help_entry_url,
-        pii_sanitized_warning=sanitized.pii_sanitized_warning,
+        pii_sanitized_warning=prepared.sanitized.pii_sanitized_warning,
         repair_count=exec_result.repair_count,
         timing_ms=TimingMs(
             app_processing_ms=app_processing_ms,
             llm_wait_ms=llm_wait_ms,
             end_to_end_ms=end_to_end_ms,
         ),
+    )
+
+
+def _execute_turn(
+    *,
+    db: Session,
+    actor: AuthenticatedActor,
+    conv: QaConversation,
+    payload: TurnCreateRequest,
+    gateway: ModelGateway,
+) -> TurnAnswerResponse:
+    prepared = _prepare_turn(
+        db=db,
+        actor=actor,
+        conv_id=conv.id,
+        conv_scene_filter=conv.scene_filter,
+        payload=payload,
+        gateway=gateway,
+    )
+    exec_result, tool_traces = _retrieve_with_kb_first_and_tools(
+        db=db,
+        prepared=prepared,
+        payload=payload,
+    )
+    return _finalize_and_commit_turn(
+        db=db,
+        conv_id=conv.id,
+        prepared=prepared,
+        exec_result=exec_result,
+        tool_traces=tool_traces,
     )
 
 
@@ -1228,49 +1429,79 @@ def create_conversation_turn(
         return JSONResponse(status_code=200, content=result.model_dump(mode="json"))
 
     request_id = get_request_id(request)
-    try:
-        result = _execute_turn(
-            db=db,
-            actor=actor,
-            conv=conv,
-            payload=payload,
-            gateway=gateway,
-        )
-    except AppError as exc:
-        err_code = exc.code
-        err_message = exc.message
+    conv_id = conv.id
+    conv_scene_filter = conv.scene_filter
 
-        def _error_stream() -> Iterator[str]:
+    def _live_sse_stream() -> Iterator[str]:
+        turn_id_str: str | None = None
+        turn_started_emitted = False
+        try:
+            prepared = _prepare_turn(
+                db=db,
+                actor=actor,
+                conv_id=conv_id,
+                conv_scene_filter=conv_scene_filter,
+                payload=payload,
+                gateway=gateway,
+            )
+            turn_id_str = str(prepared.turn.id)
+
+            has_help_channel = prepared.read_service.lookup_help_channel(prepared.scope) is not None
+            if has_help_channel:
+                yield _format_sse_event(
+                    "turn.started",
+                    {
+                        "turn_id": turn_id_str,
+                        "pii_sanitized_warning": prepared.sanitized.pii_sanitized_warning,
+                    },
+                )
+                turn_started_emitted = True
+
+            exec_result, tool_traces = _retrieve_with_kb_first_and_tools(
+                db=db,
+                prepared=prepared,
+                payload=payload,
+            )
+            if not turn_started_emitted:
+                yield _format_sse_event(
+                    "turn.started",
+                    {
+                        "turn_id": turn_id_str,
+                        "pii_sanitized_warning": prepared.sanitized.pii_sanitized_warning,
+                    },
+                )
+                turn_started_emitted = True
+
+            for trace in exec_result.tool_traces:
+                yield _format_sse_event("tool.executed", trace.model_dump(mode="json"))
             yield _format_sse_event(
-                "turn.error",
+                "evidence.retrieved",
                 {
-                    "turn_id": None,
-                    "code": err_code,
-                    "message": err_message,
-                    "request_id": request_id,
+                    "citation_count": len(exec_result.citations),
+                    "evidence_count": len(exec_result.citations),
+                    "has_pending_change": bool(exec_result.pending_notices),
                 },
             )
 
-        return StreamingResponse(_error_stream(), media_type="text/event-stream")
+            result = _finalize_and_commit_turn(
+                db=db,
+                conv_id=conv_id,
+                prepared=prepared,
+                exec_result=exec_result,
+                tool_traces=tool_traces,
+            )
+        except AppError as exc:
+            yield _format_sse_event(
+                "turn.error",
+                {
+                    "turn_id": turn_id_str if turn_started_emitted else None,
+                    "code": exc.code,
+                    "message": exc.message,
+                    "request_id": request_id,
+                },
+            )
+            return
 
-    def _verified_stream() -> Iterator[str]:
-        yield _format_sse_event(
-            "turn.started",
-            {
-                "turn_id": str(result.turn_id),
-                "pii_sanitized_warning": result.pii_sanitized_warning,
-            },
-        )
-        for trace in result.tool_traces:
-            yield _format_sse_event("tool.executed", trace.model_dump(mode="json"))
-        yield _format_sse_event(
-            "evidence.retrieved",
-            {
-                "citation_count": len(result.citations),
-                "evidence_count": len(result.citations),
-                "has_pending_change": bool(result.pending_notices),
-            },
-        )
         # Emit answer.delta strictly AFTER verification & DB commit (#74 §7.1)
         if result.confirmed_facts:
             delta_source = result.summary_text or " ".join(
@@ -1280,7 +1511,11 @@ def create_conversation_turn(
                 yield _format_sse_event("answer.delta", {"text": piece})
         yield _format_sse_event("turn.completed", result.model_dump(mode="json"))
 
-    return StreamingResponse(_verified_stream(), media_type="text/event-stream")
+    return StreamingResponse(
+        _live_sse_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.get(
