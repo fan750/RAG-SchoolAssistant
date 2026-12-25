@@ -91,19 +91,19 @@ const EVAL_MODE_META: Readonly<Record<EvalRetrievalMode, EvalModeMeta>> = {
   keyword: {
     label: "Keyword 关键词",
     shortLabel: "Keyword",
-    barClass: "bg-zinc-500",
+    barClass: "bg-[var(--hud-dim)]",
     badgeColor: "default",
   },
   vector: {
     label: "Vector 向量语义",
     shortLabel: "Vector",
-    barClass: "bg-violet-500",
+    barClass: "bg-[var(--hud-purple,#b699eb)]",
     badgeColor: "secondary",
   },
   hybrid: {
     label: "Hybrid RRF 融合",
     shortLabel: "Hybrid",
-    barClass: "bg-[#006FEE]",
+    barClass: "bg-[var(--hud-blue,#0a84ff)]",
     badgeColor: "primary",
   },
 };
@@ -416,20 +416,20 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="space-y-6" data-testid="ops-quality-eval-panel">
+  <div class="space-y-5" data-testid="ops-quality-eval-panel">
     <!-- Section 1: Quality Metrics Dashboard + UC-10 Expiry Sweep -->
     <HCard>
       <template #header>
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2.5">
             <span
-              class="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-[#006FEE]"
+              class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[var(--hud-blue,#0a84ff)]/15 text-[var(--hud-blue,#0a84ff)]"
             >
               <Activity class="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
-              <h2 class="text-sm font-semibold text-zinc-900">问答质量看板</h2>
-              <p class="text-xs text-zinc-500">
+              <h2 class="text-[13px] font-semibold text-[var(--hud-ink)]">问答质量看板</h2>
+              <p class="text-[11px] text-[var(--hud-dim)]">
                 实时聚合问答轮次、引用覆盖、用户有用率与高频未答问题，支持一键触发过期条目巡检。
               </p>
             </div>
@@ -479,14 +479,14 @@ onUnmounted(() => {
         </div>
       </template>
 
-      <div class="space-y-5">
+      <div class="space-y-4">
         <div
           v-if="expiryResult"
           role="status"
           data-testid="expiry-sweep-result"
-          class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-xs text-emerald-900"
+          class="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--hud-ok,#3ddc84)]/30 bg-[var(--hud-ok,#3ddc84)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-ink)]"
         >
-          <span class="font-medium">
+          <span class="font-medium hud-tabular">
             已完成过期巡检：扫描 {{ expiryResult.scannedCount }} 条已发布知识，标记
             {{ expiryResult.expiredCount }} 条为已过期。
           </span>
@@ -496,7 +496,7 @@ onUnmounted(() => {
         <div
           v-if="expiryError"
           role="alert"
-          class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700"
+          class="rounded-[10px] border border-[var(--hud-crit,#ff453a)]/35 bg-[var(--hud-crit,#ff453a)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit,#ff453a)]"
         >
           {{ expiryError }}
         </div>
@@ -504,7 +504,7 @@ onUnmounted(() => {
         <div
           v-if="metricsError"
           role="alert"
-          class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700"
+          class="rounded-[10px] border border-[var(--hud-crit,#ff453a)]/35 bg-[var(--hud-crit,#ff453a)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit,#ff453a)]"
         >
           {{ metricsError }}
         </div>
@@ -513,72 +513,72 @@ onUnmounted(() => {
 
         <template v-else-if="metrics !== null">
           <!-- KPI Grid -->
-          <div class="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-            <div class="rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-4">
-              <p class="text-xs text-zinc-500">总提问数</p>
+          <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5">
+              <p class="text-xs text-[var(--hud-dim)]">总提问数</p>
               <p
-                class="mt-1.5 text-2xl font-bold tracking-tight text-zinc-900 tabular-nums"
+                class="mt-1.5 text-2xl font-bold tracking-tight text-[var(--hud-ink)] hud-tabular"
                 data-testid="kpi-total-questions"
               >
                 {{ metrics.totalQuestions }}
               </p>
-              <p class="mt-1 text-[11px] text-zinc-400">
+              <p class="mt-1 text-[11px] text-[var(--hud-muted)]">
                 统计口径：{{ metrics.periodType === "daily" ? "近 24 小时" : "近 7 日" }}
               </p>
             </div>
 
-            <div class="rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-4">
+            <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5">
               <div class="flex items-center justify-between">
-                <p class="text-xs text-zinc-500">拒答率</p>
+                <p class="text-xs text-[var(--hud-dim)]">拒答率</p>
                 <HBadge color="warning" size="sm">边界保护</HBadge>
               </div>
               <p
-                class="mt-1.5 text-2xl font-bold tracking-tight text-amber-700 tabular-nums"
+                class="mt-1.5 text-2xl font-bold tracking-tight text-[var(--hud-warn,#ffd23f)] hud-tabular"
                 data-testid="kpi-refusal-rate"
               >
                 {{ formatPercent(metrics.refusalRate) }}
               </p>
-              <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200/80">
+              <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--hud-border)]">
                 <div
-                  class="h-full rounded-full bg-amber-500 transition-all duration-300"
+                  class="h-full rounded-full bg-[var(--hud-warn,#ffd23f)] transition-all duration-300"
                   :style="{ width: `${toPercentWidth(metrics.refusalRate)}%` }"
                 />
               </div>
             </div>
 
-            <div class="rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-4">
+            <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5">
               <div class="flex items-center justify-between">
-                <p class="text-xs text-zinc-500">引用覆盖率</p>
+                <p class="text-xs text-[var(--hud-dim)]">引用覆盖率</p>
                 <HBadge color="success" size="sm">原文依据</HBadge>
               </div>
               <p
-                class="mt-1.5 text-2xl font-bold tracking-tight text-emerald-700 tabular-nums"
+                class="mt-1.5 text-2xl font-bold tracking-tight text-[var(--hud-ok,#3ddc84)] hud-tabular"
                 data-testid="kpi-citation-coverage"
               >
                 {{ formatPercent(metrics.citationCoverage) }}
               </p>
-              <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200/80">
+              <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--hud-border)]">
                 <div
-                  class="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                  class="h-full rounded-full bg-[var(--hud-ok,#3ddc84)] transition-all duration-300"
                   :style="{ width: `${toPercentWidth(metrics.citationCoverage)}%` }"
                 />
               </div>
             </div>
 
-            <div class="rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-4">
+            <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5">
               <div class="flex items-center justify-between">
-                <p class="text-xs text-zinc-500">有用率</p>
+                <p class="text-xs text-[var(--hud-dim)]">有用率</p>
                 <HBadge color="primary" size="sm">师生反馈</HBadge>
               </div>
               <p
-                class="mt-1.5 text-2xl font-bold tracking-tight text-[#006FEE] tabular-nums"
+                class="mt-1.5 text-2xl font-bold tracking-tight text-[var(--hud-blue,#0a84ff)] hud-tabular"
                 data-testid="kpi-helpful-rate"
               >
                 {{ formatPercent(metrics.helpfulRate) }}
               </p>
-              <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200/80">
+              <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--hud-border)]">
                 <div
-                  class="h-full rounded-full bg-[#006FEE] transition-all duration-300"
+                  class="h-full rounded-full bg-[var(--hud-blue,#0a84ff)] transition-all duration-300"
                   :style="{ width: `${toPercentWidth(metrics.helpfulRate)}%` }"
                 />
               </div>
@@ -586,40 +586,40 @@ onUnmounted(() => {
           </div>
 
           <!-- Scene Breakdown Table & Top Unanswered -->
-          <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            <div class="lg:col-span-7 overflow-hidden rounded-2xl border border-zinc-200/80">
-              <div class="border-b border-zinc-100 bg-zinc-50/80 px-4 py-2.5">
-                <h3 class="text-xs font-semibold text-zinc-800">分场景质量明细</h3>
+          <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div class="lg:col-span-7 overflow-hidden rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-card)]">
+              <div class="border-b border-[var(--hud-hairline)] bg-[var(--hud-sidebar)] px-4 py-2.5">
+                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">分场景质量明细</h3>
               </div>
-              <div v-if="metrics.byScene.length === 0" class="px-4 py-8 text-center text-xs text-zinc-500">
+              <div v-if="metrics.byScene.length === 0" class="px-4 py-8 text-center text-xs text-[var(--hud-dim)]">
                 当前周期内暂无分场景问答统计数据。
               </div>
               <div v-else class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-zinc-100 text-left text-xs">
-                  <thead class="bg-zinc-50/60 text-zinc-500">
+                <table class="min-w-full divide-y divide-[var(--hud-hairline)] text-left text-xs">
+                  <thead class="bg-[var(--hud-sidebar)] text-[var(--hud-dim)]">
                     <tr>
-                      <th scope="col" class="px-4 py-2.5 font-medium">场景</th>
-                      <th scope="col" class="px-3 py-2.5 font-medium text-right">提问数</th>
-                      <th scope="col" class="px-3 py-2.5 font-medium text-right">拒答率</th>
-                      <th scope="col" class="px-3 py-2.5 font-medium text-right">引用覆盖率</th>
-                      <th scope="col" class="px-4 py-2.5 font-medium text-right">有用率</th>
+                      <th scope="col" class="px-4 py-2 font-medium">场景</th>
+                      <th scope="col" class="px-3 py-2 font-medium text-right">提问数</th>
+                      <th scope="col" class="px-3 py-2 font-medium text-right">拒答率</th>
+                      <th scope="col" class="px-3 py-2 font-medium text-right">引用覆盖率</th>
+                      <th scope="col" class="px-4 py-2 font-medium text-right">有用率</th>
                     </tr>
                   </thead>
-                  <tbody class="divide-y divide-zinc-100 bg-white">
-                    <tr v-for="row in metrics.byScene" :key="row.scene" class="hover:bg-zinc-50/60">
-                      <td class="px-4 py-2.5 font-medium text-zinc-900">
+                  <tbody class="divide-y divide-[var(--hud-hairline)] bg-[var(--hud-card)]">
+                    <tr v-for="row in metrics.byScene" :key="row.scene" class="transition-colors hover:bg-[var(--hud-card-hover)]">
+                      <td class="px-4 py-2.5 font-medium text-[var(--hud-ink)]">
                         {{ formatSceneLabel(row.scene) }}
                       </td>
-                      <td class="px-3 py-2.5 text-right tabular-nums text-zinc-700">
+                      <td class="px-3 py-2.5 text-right hud-tabular text-[var(--hud-dim)]">
                         {{ row.questionCount }}
                       </td>
-                      <td class="px-3 py-2.5 text-right tabular-nums text-amber-700">
+                      <td class="px-3 py-2.5 text-right hud-tabular text-[var(--hud-warn,#ffd23f)]">
                         {{ formatPercent(row.refusalRate) }}
                       </td>
-                      <td class="px-3 py-2.5 text-right tabular-nums text-emerald-700">
+                      <td class="px-3 py-2.5 text-right hud-tabular text-[var(--hud-ok,#3ddc84)]">
                         {{ formatPercent(row.citationCoverage) }}
                       </td>
-                      <td class="px-4 py-2.5 text-right tabular-nums text-[#006FEE]">
+                      <td class="px-4 py-2.5 text-right hud-tabular text-[var(--hud-blue,#0a84ff)]">
                         {{ formatPercent(row.helpfulRate) }}
                       </td>
                     </tr>
@@ -628,25 +628,28 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <div class="lg:col-span-5 rounded-2xl border border-zinc-200/80 bg-zinc-50/50 p-4">
+            <div class="lg:col-span-5 rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5">
               <div class="flex items-center justify-between gap-2">
-                <h3 class="text-xs font-semibold text-zinc-800">高频未答 / 拒答问题</h3>
+                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">高频未答 / 拒答问题</h3>
                 <HBadge color="default" size="sm">{{ metrics.topUnanswered.length }} 项</HBadge>
               </div>
               <p
                 v-if="metrics.topUnanswered.length === 0"
-                class="py-8 text-center text-xs text-zinc-500"
+                class="py-8 text-center text-xs text-[var(--hud-dim)]"
               >
                 暂无高频未答记录。
               </p>
-              <ol v-else class="mt-3 space-y-2">
+              <ol
+                v-else
+                class="mt-3 overflow-hidden rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-card)] divide-y divide-[var(--hud-hairline)]"
+              >
                 <li
                   v-for="(item, idx) in metrics.topUnanswered"
                   :key="`${idx}-${item.question}`"
-                  class="flex items-start justify-between gap-2 rounded-xl border border-zinc-200/70 bg-white px-3 py-2 text-xs"
+                  class="flex items-start justify-between gap-2 px-3 py-2 text-xs transition-colors hover:bg-[var(--hud-card-hover)]"
                 >
                   <div class="min-w-0 space-y-1">
-                    <p class="font-medium text-zinc-800 leading-snug">
+                    <p class="font-medium text-[var(--hud-ink)] leading-snug">
                       {{ idx + 1 }}. {{ item.question }}
                     </p>
                     <HBadge v-if="item.scene" color="default" size="sm">
@@ -654,7 +657,7 @@ onUnmounted(() => {
                     </HBadge>
                   </div>
                   <HBadge v-if="item.count !== null" color="warning" size="sm">
-                    {{ item.count }} 次
+                    <span class="hud-tabular">{{ item.count }} 次</span>
                   </HBadge>
                 </li>
               </ol>
@@ -662,7 +665,7 @@ onUnmounted(() => {
           </div>
         </template>
 
-        <p v-else class="py-6 text-center text-xs text-zinc-500">
+        <p v-else class="py-6 text-center text-xs text-[var(--hud-dim)]">
           点击「刷新」加载问答质量指标。
         </p>
       </div>
@@ -674,18 +677,18 @@ onUnmounted(() => {
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2.5">
             <span
-              class="flex h-8 w-8 items-center justify-center rounded-xl bg-violet-50 text-violet-700"
+              class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[var(--hud-purple,#b699eb)]/15 text-[var(--hud-purple,#b699eb)]"
             >
               <BarChart3 class="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
               <div class="flex flex-wrap items-center gap-2">
-                <h2 class="text-sm font-semibold text-zinc-900">
+                <h2 class="text-[13px] font-semibold text-[var(--hud-ink)]">
                   50 题三路检索对比基准 (ADR-003)
                 </h2>
                 <HBadge color="secondary" size="sm">{{ datasetVersion }}</HBadge>
               </div>
-              <p class="text-xs text-zinc-500">
+              <p class="text-[11px] text-[var(--hud-dim)]">
                 对比 Keyword 关键词、Vector 向量语义与 Hybrid RRF 融合在命中率、引用准确率、拒答准确率与 P95 延迟的表现。
               </p>
             </div>
@@ -719,11 +722,11 @@ onUnmounted(() => {
         </div>
       </template>
 
-      <div class="space-y-5">
+      <div class="space-y-4">
         <div
           v-if="evalBanner"
           role="status"
-          class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800"
+          class="rounded-[10px] border border-[var(--hud-ok,#3ddc84)]/30 bg-[var(--hud-ok,#3ddc84)]/12 px-3.5 py-2.5 text-xs font-medium text-[var(--hud-ok,#3ddc84)]"
         >
           {{ evalBanner }}
         </div>
@@ -731,7 +734,7 @@ onUnmounted(() => {
         <div
           v-if="evalError"
           role="alert"
-          class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700"
+          class="rounded-[10px] border border-[var(--hud-crit,#ff453a)]/35 bg-[var(--hud-crit,#ff453a)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit,#ff453a)]"
         >
           {{ evalError }}
         </div>
@@ -740,16 +743,16 @@ onUnmounted(() => {
 
         <div
           v-else-if="orderedEvalRuns.length === 0"
-          class="rounded-2xl border border-dashed border-zinc-300 bg-white/80 px-5 py-8 text-center text-xs text-zinc-500"
+          class="rounded-[10px] border border-dashed border-[var(--hud-border)] bg-[var(--hud-sidebar)] px-5 py-7 text-center text-xs text-[var(--hud-dim)]"
         >
           尚未生成三路对比基准数据。请先点击「初始化 50 题评测集」，再点击「一键运行 Keyword / Vector / Hybrid 对比」。
         </div>
 
         <template v-else-if="comparison !== null">
           <!-- Delta Highlight Strip -->
-          <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200/70 bg-white px-4 py-3">
-            <div class="flex items-center gap-2 text-xs font-semibold text-zinc-800">
-              <TrendingUp class="h-4 w-4 text-[#006FEE]" aria-hidden="true" />
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--hud-blue,#0a84ff)]/30 bg-[var(--hud-blue,#0a84ff)]/8 px-3.5 py-2.5">
+            <div class="flex items-center gap-2 text-xs font-semibold text-[var(--hud-ink)]">
+              <TrendingUp class="h-4 w-4 text-[var(--hud-blue,#0a84ff)]" aria-hidden="true" />
               <span>Hybrid RRF 融合增益亮点</span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -759,7 +762,7 @@ onUnmounted(() => {
                 data-testid="delta-hybrid-vs-keyword"
               >
                 <Sparkles class="h-3 w-3" aria-hidden="true" />
-                vs Keyword 命中率 {{ formatDeltaPercent(comparison.deltas.hybridVsKeywordHitDelta) }}
+                <span class="hud-tabular">vs Keyword 命中率 {{ formatDeltaPercent(comparison.deltas.hybridVsKeywordHitDelta) }}</span>
               </HBadge>
               <HBadge
                 :color="deltaBadgeColor(comparison.deltas.hybridVsVectorHitDelta)"
@@ -767,14 +770,14 @@ onUnmounted(() => {
                 data-testid="delta-hybrid-vs-vector"
               >
                 <Sparkles class="h-3 w-3" aria-hidden="true" />
-                vs Vector 命中率 {{ formatDeltaPercent(comparison.deltas.hybridVsVectorHitDelta) }}
+                <span class="hud-tabular">vs Vector 命中率 {{ formatDeltaPercent(comparison.deltas.hybridVsVectorHitDelta) }}</span>
               </HBadge>
               <HBadge
                 v-if="comparison.deltas.hybridVsKeywordCitationDelta !== null"
                 :color="deltaBadgeColor(comparison.deltas.hybridVsKeywordCitationDelta)"
                 size="sm"
               >
-                引用准确率 {{ formatDeltaPercent(comparison.deltas.hybridVsKeywordCitationDelta) }}
+                <span class="hud-tabular">引用准确率 {{ formatDeltaPercent(comparison.deltas.hybridVsKeywordCitationDelta) }}</span>
               </HBadge>
             </div>
           </div>
@@ -786,23 +789,23 @@ onUnmounted(() => {
               :key="run.retrievalMode"
               :data-testid="`eval-mode-card-${run.retrievalMode}`"
               :class="[
-                'rounded-2xl border bg-white p-3.5 transition-colors',
+                'rounded-[10px] border bg-[var(--hud-sidebar)] p-3.5 transition-colors',
                 run.retrievalMode === 'hybrid'
-                  ? 'border-blue-300 ring-1 ring-blue-200/70'
-                  : 'border-zinc-200/80',
+                  ? 'border-[var(--hud-blue,#0a84ff)]/50 ring-1 ring-[var(--hud-blue,#0a84ff)]/25'
+                  : 'border-[var(--hud-border)]',
               ]"
             >
               <div class="flex items-center justify-between gap-2">
                 <HBadge :color="EVAL_MODE_META[run.retrievalMode].badgeColor" size="sm" dot>
                   {{ EVAL_MODE_META[run.retrievalMode].label }}
                 </HBadge>
-                <span class="text-[11px] text-zinc-500 tabular-nums">
+                <span class="text-[11px] text-[var(--hud-dim)] hud-tabular">
                   通过 {{ run.passedCases }}/{{ run.totalCases || 50 }}
                 </span>
               </div>
               <div class="mt-2.5 flex items-baseline justify-between">
-                <span class="text-xs text-zinc-500">综合命中率</span>
-                <span class="text-lg font-bold text-zinc-900 tabular-nums">
+                <span class="text-xs text-[var(--hud-dim)]">综合命中率</span>
+                <span class="text-lg font-bold text-[var(--hud-ink)] hud-tabular">
                   {{ formatPercent(run.hitRate) }}
                 </span>
               </div>
@@ -810,20 +813,20 @@ onUnmounted(() => {
           </div>
 
           <!-- Side-by-Side Horizontal Metric Bars -->
-          <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div class="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
             <!-- Hit Rate -->
-            <div class="rounded-2xl border border-zinc-200/80 bg-white p-4 space-y-3">
+            <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5 space-y-3">
               <div class="flex items-center justify-between">
-                <h3 class="text-xs font-semibold text-zinc-900">命中率 (hit_rate)</h3>
-                <span class="text-[11px] text-zinc-400">越高越好</span>
+                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">命中率 (hit_rate)</h3>
+                <span class="text-[11px] text-[var(--hud-muted)]">越高越好</span>
               </div>
               <div class="space-y-2.5">
                 <div v-for="run in orderedEvalRuns" :key="`hit-${run.retrievalMode}`" class="space-y-1">
                   <div class="flex items-center justify-between text-xs">
-                    <span class="font-medium text-zinc-700">
+                    <span class="font-medium text-[var(--hud-dim)]">
                       {{ EVAL_MODE_META[run.retrievalMode].label }}
                     </span>
-                    <span class="font-semibold text-zinc-900 tabular-nums">
+                    <span class="font-semibold text-[var(--hud-ink)] hud-tabular">
                       {{ formatPercent(run.hitRate) }}
                     </span>
                   </div>
@@ -833,7 +836,7 @@ onUnmounted(() => {
                     :aria-valuenow="Math.round(toPercentWidth(run.hitRate))"
                     aria-valuemin="0"
                     aria-valuemax="100"
-                    class="h-2.5 w-full overflow-hidden rounded-full bg-zinc-100"
+                    class="h-2 w-full overflow-hidden rounded-full bg-[var(--hud-border)]"
                   >
                     <div
                       :class="[
@@ -848,10 +851,10 @@ onUnmounted(() => {
             </div>
 
             <!-- Citation Accuracy -->
-            <div class="rounded-2xl border border-zinc-200/80 bg-white p-4 space-y-3">
+            <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5 space-y-3">
               <div class="flex items-center justify-between">
-                <h3 class="text-xs font-semibold text-zinc-900">引用准确率 (citation_accuracy)</h3>
-                <span class="text-[11px] text-zinc-400">越高越好</span>
+                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">引用准确率 (citation_accuracy)</h3>
+                <span class="text-[11px] text-[var(--hud-muted)]">越高越好</span>
               </div>
               <div class="space-y-2.5">
                 <div
@@ -860,10 +863,10 @@ onUnmounted(() => {
                   class="space-y-1"
                 >
                   <div class="flex items-center justify-between text-xs">
-                    <span class="font-medium text-zinc-700">
+                    <span class="font-medium text-[var(--hud-dim)]">
                       {{ EVAL_MODE_META[run.retrievalMode].label }}
                     </span>
-                    <span class="font-semibold text-zinc-900 tabular-nums">
+                    <span class="font-semibold text-[var(--hud-ink)] hud-tabular">
                       {{ formatPercent(run.citationAccuracy) }}
                     </span>
                   </div>
@@ -873,7 +876,7 @@ onUnmounted(() => {
                     :aria-valuenow="Math.round(toPercentWidth(run.citationAccuracy))"
                     aria-valuemin="0"
                     aria-valuemax="100"
-                    class="h-2.5 w-full overflow-hidden rounded-full bg-zinc-100"
+                    class="h-2 w-full overflow-hidden rounded-full bg-[var(--hud-border)]"
                   >
                     <div
                       :class="[
@@ -888,10 +891,10 @@ onUnmounted(() => {
             </div>
 
             <!-- Refusal Accuracy -->
-            <div class="rounded-2xl border border-zinc-200/80 bg-white p-4 space-y-3">
+            <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5 space-y-3">
               <div class="flex items-center justify-between">
-                <h3 class="text-xs font-semibold text-zinc-900">拒答准确率 (refusal_accuracy)</h3>
-                <span class="text-[11px] text-zinc-400">越高越好</span>
+                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">拒答准确率 (refusal_accuracy)</h3>
+                <span class="text-[11px] text-[var(--hud-muted)]">越高越好</span>
               </div>
               <div class="space-y-2.5">
                 <div
@@ -900,10 +903,10 @@ onUnmounted(() => {
                   class="space-y-1"
                 >
                   <div class="flex items-center justify-between text-xs">
-                    <span class="font-medium text-zinc-700">
+                    <span class="font-medium text-[var(--hud-dim)]">
                       {{ EVAL_MODE_META[run.retrievalMode].label }}
                     </span>
-                    <span class="font-semibold text-zinc-900 tabular-nums">
+                    <span class="font-semibold text-[var(--hud-ink)] hud-tabular">
                       {{ formatPercent(run.refusalAccuracy) }}
                     </span>
                   </div>
@@ -913,7 +916,7 @@ onUnmounted(() => {
                     :aria-valuenow="Math.round(toPercentWidth(run.refusalAccuracy))"
                     aria-valuemin="0"
                     aria-valuemax="100"
-                    class="h-2.5 w-full overflow-hidden rounded-full bg-zinc-100"
+                    class="h-2 w-full overflow-hidden rounded-full bg-[var(--hud-border)]"
                   >
                     <div
                       :class="[
@@ -928,10 +931,10 @@ onUnmounted(() => {
             </div>
 
             <!-- P95 Latency -->
-            <div class="rounded-2xl border border-zinc-200/80 bg-white p-4 space-y-3">
+            <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5 space-y-3">
               <div class="flex items-center justify-between">
-                <h3 class="text-xs font-semibold text-zinc-900">P95 延迟 (p95_latency_ms)</h3>
-                <span class="text-[11px] text-zinc-400">越低越快</span>
+                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">P95 延迟 (p95_latency_ms)</h3>
+                <span class="text-[11px] text-[var(--hud-muted)]">越低越快</span>
               </div>
               <div class="space-y-2.5">
                 <div
@@ -940,10 +943,10 @@ onUnmounted(() => {
                   class="space-y-1"
                 >
                   <div class="flex items-center justify-between text-xs">
-                    <span class="font-medium text-zinc-700">
+                    <span class="font-medium text-[var(--hud-dim)]">
                       {{ EVAL_MODE_META[run.retrievalMode].label }}
                     </span>
-                    <span class="font-semibold text-zinc-900 tabular-nums">
+                    <span class="font-semibold text-[var(--hud-ink)] hud-tabular">
                       {{ run.p95LatencyMs !== null ? `${run.p95LatencyMs.toFixed(1)} ms` : "--" }}
                     </span>
                   </div>
@@ -953,7 +956,7 @@ onUnmounted(() => {
                     :aria-valuenow="Math.round(run.p95LatencyMs ?? 0)"
                     aria-valuemin="0"
                     :aria-valuemax="Math.round(maxP95LatencyMs)"
-                    class="h-2.5 w-full overflow-hidden rounded-full bg-zinc-100"
+                    class="h-2 w-full overflow-hidden rounded-full bg-[var(--hud-border)]"
                   >
                     <div
                       :class="[
@@ -977,18 +980,18 @@ onUnmounted(() => {
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2.5">
             <span
-              class="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-50 text-rose-600"
+              class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[var(--hud-crit,#ff453a)]/15 text-[var(--hud-crit,#ff453a)]"
             >
               <ShieldAlert class="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
               <div class="flex items-center gap-2">
-                <h2 class="text-sm font-semibold text-zinc-900">敏感内容复核队列</h2>
+                <h2 class="text-[13px] font-semibold text-[var(--hud-ink)]">敏感内容复核队列</h2>
                 <HBadge :color="pendingModerationCount > 0 ? 'warning' : 'success'" size="sm" dot>
                   待复核 {{ pendingModerationCount }} 项
                 </HBadge>
               </div>
-              <p class="text-xs text-zinc-500">
+              <p class="text-[11px] text-[var(--hud-dim)]">
                 审核被敏感规则拦截的问答记录，填写处置说明并执行放行、维持拦截或标记已处置。
               </p>
             </div>
@@ -1011,7 +1014,7 @@ onUnmounted(() => {
         <div
           v-if="moderationBanner"
           role="status"
-          class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800"
+          class="rounded-[10px] border border-[var(--hud-ok,#3ddc84)]/30 bg-[var(--hud-ok,#3ddc84)]/12 px-3.5 py-2.5 text-xs font-medium text-[var(--hud-ok,#3ddc84)]"
         >
           {{ moderationBanner }}
         </div>
@@ -1019,7 +1022,7 @@ onUnmounted(() => {
         <div
           v-if="moderationError"
           role="alert"
-          class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700"
+          class="rounded-[10px] border border-[var(--hud-crit,#ff453a)]/35 bg-[var(--hud-crit,#ff453a)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit,#ff453a)]"
         >
           {{ moderationError }}
         </div>
@@ -1028,7 +1031,7 @@ onUnmounted(() => {
 
         <p
           v-else-if="tickets.length === 0"
-          class="py-8 text-center text-xs text-zinc-500"
+          class="py-8 text-center text-xs text-[var(--hud-dim)]"
         >
           当前暂无敏感内容复核工单。
         </p>
@@ -1038,7 +1041,7 @@ onUnmounted(() => {
             v-for="ticket in tickets"
             :key="ticket.ticketId"
             data-testid="moderation-ticket-row"
-            class="rounded-2xl border border-zinc-200/80 bg-zinc-50/50 p-4 space-y-3"
+            class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5 space-y-3"
           >
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-2">
@@ -1047,21 +1050,21 @@ onUnmounted(() => {
                 </HBadge>
                 <HBadge color="default" size="sm">拦截原因：{{ ticket.blockReason }}</HBadge>
               </div>
-              <span class="text-[11px] text-zinc-400 font-mono">
+              <span class="text-[11px] text-[var(--hud-muted)] font-mono hud-tabular">
                 工单 {{ ticket.ticketId.slice(0, 8) }}
               </span>
             </div>
 
-            <p v-if="ticket.questionPreview" class="text-xs text-zinc-500">
-              关联提问：<span class="text-zinc-700">{{ ticket.questionPreview }}</span>
+            <p v-if="ticket.questionPreview" class="text-xs text-[var(--hud-dim)]">
+              关联提问：<span class="text-[var(--hud-ink)]">{{ ticket.questionPreview }}</span>
             </p>
 
-            <div class="rounded-xl border border-zinc-200/70 bg-white px-3.5 py-2.5 text-xs text-zinc-800 leading-relaxed">
+            <div class="rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] leading-relaxed">
               {{ ticket.restrictedContent }}
             </div>
 
-            <p v-if="ticket.resolution" class="text-xs text-zinc-600">
-              最新处置结论：<span class="font-medium text-zinc-900">{{ ticket.resolution }}</span>
+            <p v-if="ticket.resolution" class="text-xs text-[var(--hud-dim)]">
+              最新处置结论：<span class="font-medium text-[var(--hud-ink)]">{{ ticket.resolution }}</span>
             </p>
 
             <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center">
@@ -1072,7 +1075,7 @@ onUnmounted(() => {
                 type="text"
                 :value="getResolutionDraft(ticket.ticketId)"
                 placeholder="输入复核处置说明（留空将填入标准结论）"
-                class="flex-1 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#006FEE]/40"
+                class="h-7 flex-1 rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue,#0a84ff)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue,#0a84ff)]/25"
                 @input="handleResolutionInput(ticket.ticketId, $event)"
               />
 

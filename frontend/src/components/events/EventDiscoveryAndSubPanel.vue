@@ -498,21 +498,21 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="space-y-5" data-testid="event-discovery-sub-panel">
+  <div class="space-y-4" data-testid="event-discovery-sub-panel">
     <!-- Top Header & Subscription Summary -->
     <HCard tone="tinted">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
           <span
-            class="flex h-9 w-9 items-center justify-center rounded-2xl bg-blue-50 text-[#006FEE]"
+            class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[var(--hud-blue,#0a84ff)]/15 text-[var(--hud-blue,#0a84ff)]"
           >
-            <BellRing class="h-4.5 w-4.5" aria-hidden="true" />
+            <BellRing class="h-4 w-4" aria-hidden="true" />
           </span>
           <div>
             <div class="flex flex-wrap items-center gap-2">
-              <h2 class="text-sm font-semibold text-zinc-900">活动订阅与场馆路线导航</h2>
+              <h2 class="text-[13px] font-semibold text-[var(--hud-ink)]">活动订阅与场馆路线导航</h2>
               <HBadge v-if="authenticated" color="primary" size="sm" dot>
-                已订阅 {{ activeSubscriptions.length }} 场
+                <span class="hud-tabular">已订阅 {{ activeSubscriptions.length }} 场</span>
               </HBadge>
               <HBadge
                 v-if="authenticated && updatedSubscriptionsCount > 0"
@@ -520,10 +520,10 @@ onUnmounted(() => {
                 size="sm"
                 dot
               >
-                {{ updatedSubscriptionsCount }} 条变更提醒
+                <span class="hud-tabular">{{ updatedSubscriptionsCount }} 条变更提醒</span>
               </HBadge>
             </div>
-            <p class="mt-0.5 text-xs text-zinc-500">
+            <p class="mt-0.5 text-[11px] text-[var(--hud-dim)]">
               订阅感兴趣的同济讲座与校园活动，变更即时提醒；点击场馆路线可查看在线地图或 D-3 文本降级指引。
             </p>
           </div>
@@ -556,19 +556,19 @@ onUnmounted(() => {
       <!-- Active Subscriptions Strip -->
       <div
         v-if="authenticated && activeSubscriptions.length > 0"
-        class="mt-4 border-t border-blue-100/80 pt-3.5 space-y-2"
+        class="mt-3.5 border-t border-[var(--hud-hairline)] pt-3 space-y-2"
         data-testid="active-subscriptions-strip"
       >
-        <p class="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+        <p class="text-[11px] font-semibold uppercase tracking-wide text-[var(--hud-muted)]">
           我的活跃订阅
         </p>
         <div class="flex flex-wrap gap-2">
           <div
             v-for="sub in activeSubscriptions"
             :key="sub.subscriptionId"
-            class="inline-flex flex-wrap items-center gap-1.5 rounded-xl border border-blue-200/80 bg-white px-3 py-1.5 text-xs text-zinc-800"
+            class="inline-flex flex-wrap items-center gap-1.5 rounded-[6px] border border-[var(--hud-blue,#0a84ff)]/30 bg-[var(--hud-blue,#0a84ff)]/10 px-2.5 py-1 text-xs text-[var(--hud-ink)]"
           >
-            <Bell class="h-3.5 w-3.5 text-[#006FEE]" aria-hidden="true" />
+            <Bell class="h-3.5 w-3.5 text-[var(--hud-blue,#0a84ff)]" aria-hidden="true" />
             <span class="font-medium">{{ sub.title }}</span>
             <HBadge
               v-if="sub.notifications.some((n) => n.triggerReason === 'event_updated')"
@@ -587,7 +587,7 @@ onUnmounted(() => {
     <div
       v-if="actionBanner"
       role="status"
-      class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800"
+      class="rounded-[10px] border border-[var(--hud-ok,#3ddc84)]/30 bg-[var(--hud-ok,#3ddc84)]/12 px-3.5 py-2.5 text-xs font-medium text-[var(--hud-ok,#3ddc84)]"
     >
       {{ actionBanner }}
     </div>
@@ -595,7 +595,7 @@ onUnmounted(() => {
     <div
       v-if="actionError || eventsError || subscriptionsError"
       role="alert"
-      class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700"
+      class="rounded-[10px] border border-[var(--hud-crit,#ff453a)]/35 bg-[var(--hud-crit,#ff453a)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit,#ff453a)]"
     >
       {{ actionError ?? eventsError ?? subscriptionsError }}
     </div>
@@ -609,10 +609,10 @@ onUnmounted(() => {
       <template #header>
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2">
-            <Compass class="h-4 w-4 text-[#006FEE]" aria-hidden="true" />
-            <h3 class="text-sm font-semibold text-zinc-900">
+            <Compass class="h-4 w-4 text-[var(--hud-blue,#0a84ff)]" aria-hidden="true" />
+            <h3 class="text-[13px] font-semibold text-[var(--hud-ink)]">
               场馆路线导航
-              <span v-if="activeNavigation" class="font-normal text-zinc-500">
+              <span v-if="activeNavigation" class="font-normal text-[var(--hud-dim)]">
                 · {{ activeNavigation.name }}
               </span>
             </h3>
@@ -635,7 +635,7 @@ onUnmounted(() => {
       <div
         v-else-if="navigationError !== null"
         role="alert"
-        class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+        class="rounded-[10px] border border-[var(--hud-warn,#ffd23f)]/30 bg-[var(--hud-warn,#ffd23f)]/10 px-3.5 py-2.5 text-xs text-[var(--hud-warn,#ffd23f)]"
       >
         {{ navigationError }}
       </div>
@@ -659,14 +659,14 @@ onUnmounted(() => {
 
           <span
             v-if="activeNavigation.latitude !== null && activeNavigation.longitude !== null"
-            class="text-[11px] font-mono text-zinc-400"
+            class="text-[11px] font-mono text-[var(--hud-muted)] hud-tabular"
           >
             {{ activeNavigation.latitude.toFixed(4) }}, {{ activeNavigation.longitude.toFixed(4) }}
           </span>
         </div>
 
-        <p class="flex items-center gap-1.5 text-xs text-zinc-700">
-          <MapPin class="h-3.5 w-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+        <p class="flex items-center gap-1.5 text-xs text-[var(--hud-dim)]">
+          <MapPin class="h-3.5 w-3.5 text-[var(--hud-muted)] shrink-0" aria-hidden="true" />
           <span>{{ activeNavigation.address }}</span>
         </p>
 
@@ -674,11 +674,11 @@ onUnmounted(() => {
         <div
           v-if="activeNavigation.mapStatus === 'ok'"
           data-testid="venue-map-ok-box"
-          class="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4 space-y-2.5"
+          class="rounded-[10px] border border-[var(--hud-ok,#3ddc84)]/30 bg-[var(--hud-ok,#3ddc84)]/10 p-3.5 space-y-2.5"
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <p class="flex items-center gap-1.5 text-xs font-medium text-emerald-900">
-              <CheckCircle2 class="h-4 w-4 text-emerald-600" aria-hidden="true" />
+            <p class="flex items-center gap-1.5 text-xs font-medium text-[var(--hud-ok,#3ddc84)]">
+              <CheckCircle2 class="h-4 w-4 text-[var(--hud-ok,#3ddc84)]" aria-hidden="true" />
               坐标定位已就绪，可直接跳转外部地图导航
             </p>
             <a
@@ -686,13 +686,13 @@ onUnmounted(() => {
               target="_blank"
               rel="noopener noreferrer"
               data-testid="venue-map-link"
-              class="inline-flex items-center gap-1 rounded-xl bg-[#006FEE] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#005BC4] transition-colors"
+              class="inline-flex items-center gap-1 rounded-[6px] bg-[var(--hud-blue,#0a84ff)] px-3 py-1.5 text-xs font-medium text-white transition-all hover:brightness-110"
             >
               打开地图导航
               <ExternalLink class="h-3.5 w-3.5" aria-hidden="true" />
             </a>
           </div>
-          <p class="text-xs text-zinc-600 leading-relaxed">
+          <p class="text-xs text-[var(--hud-dim)] leading-relaxed">
             步行文字参考：{{ activeNavigation.fallbackDirections }}
           </p>
           <div v-if="activeNavigationVenueId !== null" class="pt-1">
@@ -712,13 +712,13 @@ onUnmounted(() => {
           v-else
           role="status"
           data-testid="venue-degraded-banner"
-          class="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 space-y-2"
+          class="rounded-[10px] border border-[var(--hud-warn,#ffd23f)]/35 bg-[var(--hud-warn,#ffd23f)]/10 p-3.5 space-y-2"
         >
-          <div class="flex items-center gap-2 text-xs font-semibold text-amber-900">
-            <AlertTriangle class="h-4 w-4 text-amber-600 shrink-0" aria-hidden="true" />
+          <div class="flex items-center gap-2 text-xs font-semibold text-[var(--hud-warn,#ffd23f)]">
+            <AlertTriangle class="h-4 w-4 text-[var(--hud-warn,#ffd23f)] shrink-0" aria-hidden="true" />
             <span>地图服务暂不可用或缺少坐标，已自动降级为文本路线指引 (D-3)</span>
           </div>
-          <p class="text-xs text-amber-950 leading-relaxed">
+          <p class="text-xs text-[var(--hud-ink)] leading-relaxed">
             {{ activeNavigation.fallbackDirections }}
           </p>
         </div>
@@ -731,7 +731,7 @@ onUnmounted(() => {
     </HCard>
 
     <HCard v-else-if="displayEvents.length === 0" tone="subtle">
-      <p class="py-10 text-center text-xs text-zinc-500">当前暂无公开校园活动。</p>
+      <p class="py-8 text-center text-xs text-[var(--hud-dim)]">当前暂无公开校园活动。</p>
     </HCard>
 
     <div v-else class="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -764,21 +764,21 @@ onUnmounted(() => {
               :href="ev.sourceUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-[#006FEE]"
+              class="inline-flex items-center gap-1 text-xs text-[var(--hud-dim)] transition-colors hover:text-[var(--hud-blue,#0a84ff)]"
             >
               原公告 <ExternalLink class="h-3 w-3" aria-hidden="true" />
             </a>
           </div>
 
-          <h3 class="text-sm font-semibold text-zinc-900 leading-snug">{{ ev.title }}</h3>
+          <h3 class="text-[13px] font-semibold text-[var(--hud-ink)] leading-snug">{{ ev.title }}</h3>
 
-          <div class="space-y-1.5 text-xs text-zinc-600">
+          <div class="space-y-1.5 text-xs text-[var(--hud-dim)]">
             <p class="flex items-center gap-1.5">
-              <Calendar class="h-3.5 w-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
-              <span>开始：{{ formatDisplayTime(ev.startsAt) }}</span>
+              <Calendar class="h-3.5 w-3.5 text-[var(--hud-muted)] shrink-0" aria-hidden="true" />
+              <span class="hud-tabular">开始：{{ formatDisplayTime(ev.startsAt) }}</span>
             </p>
             <p class="flex items-center gap-1.5">
-              <MapPin class="h-3.5 w-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+              <MapPin class="h-3.5 w-3.5 text-[var(--hud-muted)] shrink-0" aria-hidden="true" />
               <span>{{ ev.locationText }}</span>
             </p>
           </div>
@@ -787,73 +787,73 @@ onUnmounted(() => {
           <form
             v-if="editingEventId === ev.eventId"
             data-testid="owner-edit-form"
-            class="mt-3 space-y-3 rounded-2xl border border-blue-200/80 bg-blue-50/40 p-3.5"
+            class="mt-3 space-y-3 rounded-[10px] border border-[var(--hud-blue,#0a84ff)]/30 bg-[var(--hud-sidebar)] p-3.5"
             @submit.prevent="submitEditEvent(ev)"
           >
-            <p class="text-xs font-semibold text-zinc-900">编辑活动信息（更新后将通知订阅师生）</p>
+            <p class="text-xs font-semibold text-[var(--hud-ink)]">编辑活动信息（更新后将通知订阅师生）</p>
 
             <div>
-              <label :for="`edit-title-${ev.eventId}`" class="block text-[11px] font-medium text-zinc-700">
+              <label :for="`edit-title-${ev.eventId}`" class="block text-[11px] font-medium text-[var(--hud-dim)]">
                 活动标题
               </label>
               <input
                 :id="`edit-title-${ev.eventId}`"
                 v-model="editTitle"
                 type="text"
-                class="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs"
+                class="mt-1 w-full rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-2.5 py-1.5 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue,#0a84ff)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue,#0a84ff)]/25"
               />
             </div>
 
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div>
-                <label :for="`edit-start-${ev.eventId}`" class="block text-[11px] font-medium text-zinc-700">
+                <label :for="`edit-start-${ev.eventId}`" class="block text-[11px] font-medium text-[var(--hud-dim)]">
                   开始时间
                 </label>
                 <input
                   :id="`edit-start-${ev.eventId}`"
                   v-model="editStartsAt"
                   type="datetime-local"
-                  class="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs"
+                  class="mt-1 w-full rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-2.5 py-1.5 text-xs text-[var(--hud-ink)] hud-tabular focus:border-[var(--hud-blue,#0a84ff)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue,#0a84ff)]/25"
                 />
               </div>
               <div>
-                <label :for="`edit-valid-${ev.eventId}`" class="block text-[11px] font-medium text-zinc-700">
+                <label :for="`edit-valid-${ev.eventId}`" class="block text-[11px] font-medium text-[var(--hud-dim)]">
                   有效期截止
                 </label>
                 <input
                   :id="`edit-valid-${ev.eventId}`"
                   v-model="editValidUntil"
                   type="datetime-local"
-                  class="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs"
+                  class="mt-1 w-full rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-2.5 py-1.5 text-xs text-[var(--hud-ink)] hud-tabular focus:border-[var(--hud-blue,#0a84ff)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue,#0a84ff)]/25"
                 />
               </div>
             </div>
 
             <div>
-              <label :for="`edit-location-${ev.eventId}`" class="block text-[11px] font-medium text-zinc-700">
+              <label :for="`edit-location-${ev.eventId}`" class="block text-[11px] font-medium text-[var(--hud-dim)]">
                 活动地点
               </label>
               <input
                 :id="`edit-location-${ev.eventId}`"
                 v-model="editLocationText"
                 type="text"
-                class="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs"
+                class="mt-1 w-full rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-2.5 py-1.5 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue,#0a84ff)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue,#0a84ff)]/25"
               />
             </div>
 
             <div>
-              <label :for="`edit-body-${ev.eventId}`" class="block text-[11px] font-medium text-zinc-700">
+              <label :for="`edit-body-${ev.eventId}`" class="block text-[11px] font-medium text-[var(--hud-dim)]">
                 变更说明正文
               </label>
               <textarea
                 :id="`edit-body-${ev.eventId}`"
                 v-model="editBodyText"
                 rows="2"
-                class="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs"
+                class="mt-1 w-full rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-2.5 py-1.5 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue,#0a84ff)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue,#0a84ff)]/25"
               />
             </div>
 
-            <p v-if="editError" role="alert" class="text-xs text-rose-600">{{ editError }}</p>
+            <p v-if="editError" role="alert" class="text-xs text-[var(--hud-crit,#ff453a)]">{{ editError }}</p>
 
             <div class="flex items-center justify-end gap-2">
               <HButton variant="ghost" color="default" size="sm" @click="cancelEditEvent">
@@ -927,10 +927,12 @@ onUnmounted(() => {
     <HCard v-if="venues.length > 0" tone="subtle">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 class="text-xs font-semibold text-zinc-900">同济常用场馆快捷路线</h3>
-          <p class="text-[11px] text-zinc-500">直接查看四平路、嘉定等校区场馆定位或文本降级路线。</p>
+          <h3 class="text-xs font-semibold text-[var(--hud-ink)]">同济常用场馆快捷路线</h3>
+          <p class="text-[11px] text-[var(--hud-dim)]">直接查看四平路、嘉定等校区场馆定位或文本降级路线。</p>
         </div>
-        <HBadge color="default" size="sm">{{ venues.length }} 处场馆</HBadge>
+        <HBadge color="default" size="sm">
+          <span class="hud-tabular">{{ venues.length }} 处场馆</span>
+        </HBadge>
       </div>
       <div class="mt-3 flex flex-wrap gap-2">
         <HButton
@@ -942,7 +944,7 @@ onUnmounted(() => {
           :data-testid="`venue-chip-${venue.venueId}`"
           @click="openVenueNavigation(venue.venueId, false)"
         >
-          <MapPin class="h-3.5 w-3.5 text-[#006FEE]" aria-hidden="true" />
+          <MapPin class="h-3.5 w-3.5 text-[var(--hud-blue,#0a84ff)]" aria-hidden="true" />
           {{ venue.campus }} · {{ venue.name }}
         </HButton>
       </div>
