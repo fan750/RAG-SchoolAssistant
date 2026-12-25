@@ -7,17 +7,27 @@ import {
   readOptionalString,
   readStringArray,
 } from "../../api/guards";
-import {
-  type HudAppearance,
-  type VitalRingLevel,
-  resolveRingLevelHex,
-  resolveRingLevelTextColor,
-} from "./HudVitalRing.vue";
+import type {
+  EdgeDockSide,
+  NextClassState,
+  StudentClassBanner,
+  TodoUrgency,
+} from "../../api/studentBoard";
+import type { HudAppearance, VitalRingLevel } from "./HudVitalRing.vue";
 
 export type HudSurfaceMode = "notch" | "edge-left" | "edge-right";
 export type HudPillShape = "notch" | "island";
 
 export const HOVER_CLOSE_GRACE_MS = 180;
+export const STATE1_PILL_WIDTH = 184;
+export const STATE1_PILL_HEIGHT = 48;
+export const STATE2_PANEL_WIDTH = 516;
+export const STATE2_PANEL_HEIGHT = 452;
+
+const NATIVE_COMPACT_WIDTH = 192;
+const NATIVE_COMPACT_HEIGHT = 56;
+const NATIVE_EXPANDED_WIDTH = 528;
+const NATIVE_EXPANDED_HEIGHT = 464;
 
 export type HudAlertSeverity = "warning" | "critical" | "info" | "ok";
 
@@ -143,6 +153,244 @@ export function isHudAppearance(value: unknown): value is HudAppearance {
   return value === "dark" || value === "light";
 }
 
+export function resolveEdgeDockSide(
+  mode: HudSurfaceMode | EdgeDockSide | undefined,
+  fallback: EdgeDockSide = "edge-right",
+): EdgeDockSide {
+  if (mode === "edge-left") {
+    return "edge-left";
+  }
+  if (mode === "edge-right") {
+    return "edge-right";
+  }
+  return fallback;
+}
+
+export function resolveClassStateDotColor(state: NextClassState): string {
+  switch (state) {
+    case "in_progress":
+      return "#3ddc84";
+    case "upcoming":
+      return "#0a84ff";
+    case "done_today":
+      return "#98989d";
+    case "auth_required":
+      return "#ffd23f";
+    default: {
+      const _exhaustive: never = state;
+      return _exhaustive;
+    }
+  }
+}
+
+export function extractStartTimeToken(timeRange: string): string {
+  const trimmed = timeRange.trim();
+  const match = /^(\d{1,2}:\d{2})/u.exec(trimmed);
+  if (match !== null && match[1] !== undefined) {
+    return match[1];
+  }
+  return trimmed;
+}
+
+export function formatState1CourseLine(banner: StudentClassBanner): string {
+  const name = banner.courseName.trim();
+  if (name.length > 0) {
+    return name;
+  }
+  switch (banner.state) {
+    case "in_progress":
+      return "正在上课";
+    case "upcoming":
+      return "下节课";
+    case "done_today":
+      return "今日已无排课";
+    case "auth_required":
+      return "点击登录同济认证";
+    default: {
+      const _exhaustive: never = banner.state;
+      return _exhaustive;
+    }
+  }
+}
+
+export function formatState1DetailLine(banner: StudentClassBanner): string {
+  const room = banner.room.trim();
+  const timeRange = banner.timeRange.trim();
+  const statusLabel = banner.statusLabel.trim();
+
+  switch (banner.state) {
+    case "in_progress": {
+      if (room.length > 0) {
+        return `正在上课 · ${room}`;
+      }
+      if (timeRange.length > 0) {
+        return `正在上课 · ${timeRange}`;
+      }
+      return "正在上课";
+    }
+    case "upcoming": {
+      const startToken = extractStartTimeToken(timeRange);
+      if (startToken.length > 0 && room.length > 0) {
+        return `${startToken} · ${room}`;
+      }
+      if (room.length > 0) {
+        return `下节课 · ${room}`;
+      }
+      if (startToken.length > 0) {
+        return `下节课 · ${startToken}`;
+      }
+      return statusLabel.length > 0 ? statusLabel : "下节课";
+    }
+    case "done_today": {
+      if (timeRange.length > 0) {
+        return timeRange;
+      }
+      return statusLabel.length > 0 ? statusLabel : "今日排课已结束";
+    }
+    case "auth_required": {
+      return timeRange.length > 0 ? timeRange : "同步课表与 Canvas";
+    }
+    default: {
+      const _exhaustive: never = banner.state;
+      return _exhaustive;
+    }
+  }
+}
+
+export function formatState2ClassBanner(banner: StudentClassBanner): string {
+  const course = formatState1CourseLine(banner);
+  const room = banner.room.trim();
+  const startToken = extractStartTimeToken(banner.timeRange);
+
+  switch (banner.state) {
+    case "in_progress":
+      return room.length > 0
+        ? `正在上课：${course} · ${room}`
+        : `正在上课：${course}`;
+    case "upcoming": {
+      const parts = [course];
+      if (startToken.length > 0) {
+        parts.push(startToken);
+      }
+      if (room.length > 0) {
+        parts.push(room);
+      }
+      return `下节课：${parts.join(" · ")}`;
+    }
+    case "done_today":
+      return "今日已无排课";
+    case "auth_required":
+      return "未连接教务与 Canvas";
+    default: {
+      const _exhaustive: never = banner.state;
+      return _exhaustive;
+    }
+  }
+}
+
+function formatWeekdayLabel(weekday: number): string {
+  const names = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"] as const;
+  const idx = Math.max(1, Math.min(7, Math.round(weekday))) - 1;
+  return names[idx] ?? "周一";
+}
+
+function formatWeekdayColumnHeader(weekday: number, compact: boolean): string {
+  const full = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"] as const;
+  const short = ["一", "二", "三", "四", "五", "六", "日"] as const;
+  const idx = Math.max(1, Math.min(7, Math.round(weekday))) - 1;
+  return compact ? (short[idx] ?? "一") : (full[idx] ?? "周一");
+}
+
+function formatCardBalanceText(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed === "--") {
+    return "--";
+  }
+  if (trimmed.startsWith("¥") || trimmed.startsWith("￥")) {
+    return trimmed;
+  }
+  if (/^-?\d+(\.\d+)?$/u.test(trimmed)) {
+    return `¥ ${trimmed}`;
+  }
+  return trimmed;
+}
+
+function formatDormReadout(electricityText: string, waterText: string): string {
+  const rawElec = electricityText.trim();
+  const rawWater = waterText.trim();
+  const elecPart =
+    rawElec.length === 0
+      ? "电 --"
+      : rawElec.startsWith("电")
+        ? rawElec
+        : `电 ${rawElec}`;
+  const waterPart =
+    rawWater.length === 0
+      ? "水 --"
+      : rawWater.startsWith("水")
+        ? rawWater
+        : `水 ${rawWater}`;
+  return `${elecPart} · ${waterPart}`;
+}
+
+function resolveUrgencyBadgeClasses(urgency: TodoUrgency): string {
+  switch (urgency) {
+    case "critical":
+      return "bg-[#ff453a]/18 text-[#ff6961] border border-[#ff453a]/35";
+    case "high":
+      return "bg-[#ffd23f]/16 text-[#ffd23f] border border-[#ffd23f]/35";
+    case "medium":
+      return "bg-[#0a84ff]/16 text-[#64a8ff] border border-[#0a84ff]/30";
+    case "low":
+      return "bg-white/[0.06] text-[#98989d] border border-white/[0.08]";
+    default: {
+      const _exhaustive: never = urgency;
+      return _exhaustive;
+    }
+  }
+}
+
+function postWebkitOverlayDragDirect(): boolean {
+  const win: unknown = typeof window === "undefined" ? null : window;
+  if (!isRecord(win)) {
+    return false;
+  }
+  const webkit = win["webkit"];
+  if (!isRecord(webkit)) {
+    return false;
+  }
+  const handlers = webkit["messageHandlers"];
+  if (!isRecord(handlers)) {
+    return false;
+  }
+  const tongjiHud = handlers["tongjiHud"];
+  if (!isRecord(tongjiHud)) {
+    return false;
+  }
+  const postMessage = tongjiHud["postMessage"];
+  if (typeof postMessage !== "function") {
+    return false;
+  }
+  try {
+    Reflect.apply(postMessage, tongjiHud, [{ action: "startOverlayDrag" }]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function hasWebkitHudBridge(): boolean {
+  const win: unknown = typeof window === "undefined" ? null : window;
+  if (!isRecord(win)) return false;
+  const webkit = win["webkit"];
+  if (!isRecord(webkit)) return false;
+  const handlers = webkit["messageHandlers"];
+  if (!isRecord(handlers)) return false;
+  const tongjiHud = handlers["tongjiHud"];
+  if (!isRecord(tongjiHud)) return false;
+  return typeof tongjiHud["postMessage"] === "function";
+}
+
 function isVitalRingLevel(value: unknown): value is VitalRingLevel {
   return (
     typeof value === "string" &&
@@ -202,25 +450,15 @@ function parseVitalRingItem(raw: unknown): ParseResult<HudVitalRingItem> {
     return { ok: false, reason: `Invalid vital_rings level for ${id.value}` };
   }
   const percent = readOptionalNumber(raw, "percent");
-  if (!percent.ok) {
-    return percent;
-  }
+  if (!percent.ok) return percent;
   const figure = readOptionalString(raw, "figure");
-  if (!figure.ok) {
-    return figure;
-  }
+  if (!figure.ok) return figure;
   const detail = readOptionalString(raw, "detail");
-  if (!detail.ok) {
-    return detail;
-  }
+  if (!detail.ok) return detail;
   const subdetail = readOptionalString(raw, "subdetail");
-  if (!subdetail.ok) {
-    return subdetail;
-  }
+  if (!subdetail.ok) return subdetail;
   const officialUrl = readOptionalString(raw, "official_url");
-  if (!officialUrl.ok) {
-    return officialUrl;
-  }
+  if (!officialUrl.ok) return officialUrl;
   return {
     ok: true,
     value: {
@@ -555,66 +793,74 @@ export function createFallbackHudSnapshot(): HudSnapshotData {
         officialUrl: "https://www.tongji.edu.cn",
       },
     ],
-    activeAlerts: [
-      {
-        id: "offline-reconnect",
-        kind: "offline",
-        severity: "info",
-        badge: "离线待机",
-        title: "暂未连接到本地同济校园 HUD 服务",
-        summary: "请确认本机后端已启动，或打开工作台完成同济统一身份认证。",
-        commandPreview: "tongji auth status --json",
-        primaryActionLabel: "✓ 打开工作台",
-        primaryActionRoute: "/workbench",
-        secondaryActionLabel: "同济一网通办",
-        officialUrl: "https://1.tongji.edu.cn",
-        createdAt: "",
-      },
-    ],
+    activeAlerts: [],
     pulseItems: [],
   };
 }
 </script>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from "vue";
-import {
-  AlertTriangle,
-  BarChart3,
-  BookOpen,
-  Bus,
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
-  Compass,
-  CreditCard,
-  ExternalLink,
-  LayoutGrid,
-  Library,
-  MessageSquare,
-  PanelLeft,
-  PanelRight,
-  Send,
-  ShieldCheck,
-  Terminal,
-  X,
-} from "lucide-vue-next";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { Settings } from "lucide-vue-next";
 
-import HudVitalRing, { type VitalRingPeekPayload } from "./HudVitalRing.vue";
+import { createConversation, streamConversationTurn } from "../../api/chat";
+import {
+  type StudentBoardData,
+  type StudentCanvasTodoItem,
+  type StudentCourseSlot,
+  type YourtjHotItem,
+  createFallbackStudentBoard,
+  fetchStudentBoard,
+  useStudentPrefs,
+} from "../../api/studentBoard";
+import { useAuthStore } from "../../composables/useAuthStore";
+import { type ConversationId, formatOutcomeLabel } from "../../types/domain";
+
+interface TimetablePeriodRow {
+  readonly key: string;
+  readonly label: string;
+  readonly minSection: number;
+  readonly maxSection: number;
+}
+
+interface QuickPromptChip {
+  readonly id: string;
+  readonly label: string;
+  readonly prompt: string;
+}
+
+const TIMETABLE_PERIOD_ROWS: readonly TimetablePeriodRow[] = [
+  { key: "p12", label: "1-2", minSection: 1, maxSection: 2 },
+  { key: "p34", label: "3-4", minSection: 3, maxSection: 4 },
+  { key: "p56", label: "5-6", minSection: 5, maxSection: 6 },
+  { key: "p78", label: "7-8", minSection: 7, maxSection: 8 },
+  { key: "pnight", label: "晚", minSection: 9, maxSection: 12 },
+];
+
+const QUICK_PROMPT_CHIPS: readonly QuickPromptChip[] = [
+  { id: "today-classes", label: "今日课表", prompt: "今天我有哪些课？几点在哪上？" },
+  { id: "upcoming-ddl", label: "近期 DDL", prompt: "近期有哪些 Canvas 待办和截止作业？" },
+  { id: "shuttle-lib", label: "班车/图书馆", prompt: "今天四平与嘉定校区班车和图书馆开放时间？" },
+];
 
 const props = withDefaults(
   defineProps<{
-    readonly snapshot: HudSnapshotData;
+    readonly studentBoard?: StudentBoardData | undefined;
+    readonly snapshot?: HudSnapshotData | undefined;
     readonly mode?: HudSurfaceMode | undefined;
     readonly pillShape?: HudPillShape | undefined;
     readonly theme?: HudAppearance | undefined;
     readonly initialExpanded?: boolean | undefined;
+    readonly delegateNativeBridge?: boolean | undefined;
   }>(),
   {
-    mode: "notch",
+    studentBoard: undefined,
+    snapshot: undefined,
+    mode: undefined,
     pillShape: "notch",
     theme: "dark",
     initialExpanded: false,
+    delegateNativeBridge: false,
   },
 );
 
@@ -625,298 +871,234 @@ const emit = defineEmits<{
   "open-external": [url: string];
   "resize-native": [width: number, height: number, mode: HudSurfaceMode];
   "hover-change": [expanded: boolean];
+  "start-drag": [];
+  "drag-move": [clientY: number, deltaY: number];
   "change-mode": [mode: HudSurfaceMode];
   "change-pill-shape": [shape: HudPillShape];
   "keyboard-focus": [enabled: boolean];
 }>();
 
-const MINI_ARC_RADIUS = 4.8;
-const MINI_ARC_CIRCUMFERENCE = 2 * Math.PI * MINI_ARC_RADIUS;
+const studentPrefs = useStudentPrefs();
+const authStore = useAuthStore();
 
-const activeMode = ref<HudSurfaceMode>(props.mode ?? "notch");
-const activePillShape = ref<HudPillShape>(props.pillShape ?? "notch");
-const resolvedTheme = computed<HudAppearance>(() => props.theme ?? "dark");
+const internalBoard = ref<StudentBoardData>(createFallbackStudentBoard());
+const chatInputRef = ref<HTMLInputElement | null>(null);
 
-const hoveredNotch = ref(false);
-const pinnedNotch = ref(props.initialExpanded === true);
-const inputFocused = ref(false);
-const quickAskDraft = ref("");
-const activeAlertIndex = ref(0);
-const peekedRingDetail = ref<VitalRingPeekPayload | null>(null);
+const isPointerInside = ref<boolean>(false);
+const isHovered = ref<boolean>(false);
+const isManualPinned = ref<boolean>(props.initialExpanded === true);
+const isChatInputFocused = ref<boolean>(false);
+const isChatStreaming = ref<boolean>(false);
+const keyboardFocusActive = ref<boolean>(false);
+const isHoveringDragGrip = ref<boolean>(false);
 
-const hoveredEdgeRingId = ref<string | null>(null);
-const selectedEdgeRingId = ref<string | null>(null);
+const hoveredCourse = ref<StudentCourseSlot | null>(null);
+const chatDraft = ref<string>("");
+const inlineReply = ref<string>("");
+const inlineChatError = ref<string | null>(null);
+const lastAskedQuestion = ref<string>("");
+const inlineConversationId = ref<ConversationId | null>(null);
+
+const browserDragOffsetY = ref<number>(0);
+const isBrowserDragging = ref<boolean>(false);
+let didMoveDuringDrag = false;
+let removeBrowserDragListeners: (() => void) | null = null;
 
 let hoverCloseTimer: ReturnType<typeof setTimeout> | null = null;
+let boardFetchController: AbortController | null = null;
+let chatStreamController: AbortController | null = null;
 
-watch(
-  () => props.mode,
-  (nextMode) => {
-    if (nextMode !== undefined && nextMode !== activeMode.value) {
-      activeMode.value = nextMode;
-      selectedEdgeRingId.value = null;
-      hoveredEdgeRingId.value = null;
+const edgeSide = computed<EdgeDockSide>(() =>
+  resolveEdgeDockSide(props.mode, studentPrefs.prefs.value.edgeSide),
+);
+
+const resolvedTheme = computed<HudAppearance>(() => props.theme ?? "dark");
+
+const board = computed<StudentBoardData>(
+  () => props.studentBoard ?? internalBoard.value,
+);
+
+const isBoardAuthenticated = computed<boolean>(
+  () =>
+    board.value.authState.authenticated ||
+    board.value.authState.tongjiConnected ||
+    authStore.isAuthenticated.value,
+);
+
+const isExpanded = computed<boolean>(
+  () =>
+    isHovered.value ||
+    isManualPinned.value ||
+    isChatInputFocused.value ||
+    isChatStreaming.value,
+);
+
+const classBanner = computed<StudentClassBanner>(() => board.value.currentOrNextClass);
+
+const statusDotHex = computed<string>(() =>
+  resolveClassStateDotColor(classBanner.value.state),
+);
+
+const isStatusPulsing = computed<boolean>(
+  () => classBanner.value.state === "in_progress",
+);
+
+const state1CourseText = computed<string>(() =>
+  formatState1CourseLine(classBanner.value),
+);
+
+const state1DetailText = computed<string>(() =>
+  formatState1DetailLine(classBanner.value),
+);
+
+const state2WeekHeader = computed<string>(() => {
+  const weekNum = board.value.weekTimetable.weekNumber;
+  const weekday = formatWeekdayLabel(board.value.weekTimetable.todayWeekday);
+  return `第 ${weekNum} 周 · ${weekday}`;
+});
+
+const state2ClassPillText = computed<string>(() =>
+  formatState2ClassBanner(classBanner.value),
+);
+
+const state2ClassPillStyle = computed<string>(() => {
+  switch (classBanner.value.state) {
+    case "in_progress":
+      return "bg-[#3ddc84]/16 text-[#3ddc84] border-[#3ddc84]/35";
+    case "upcoming":
+      return "bg-[#0a84ff]/16 text-[#64a8ff] border-[#0a84ff]/35";
+    case "done_today":
+      return "bg-white/[0.06] text-[#98989d] border-white/[0.1]";
+    case "auth_required":
+      return "bg-[#ffd23f]/14 text-[#ffd23f] border-[#ffd23f]/30";
+    default: {
+      const _exhaustive: never = classBanner.value.state;
+      return _exhaustive;
     }
-  },
+  }
+});
+
+const hasWeekendCourses = computed<boolean>(() =>
+  board.value.weekTimetable.courses.some((course) => course.weekday >= 6),
 );
 
-watch(
-  () => props.pillShape,
-  (nextShape) => {
-    if (nextShape !== undefined && nextShape !== activePillShape.value) {
-      activePillShape.value = nextShape;
-    }
-  },
+const visibleWeekdays = computed<readonly number[]>(() =>
+  hasWeekendCourses.value ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5],
 );
 
-const isNotchExpanded = computed<boolean>(
-  () => hoveredNotch.value || pinnedNotch.value || inputFocused.value,
+const timetableHeaderDetail = computed<string>(() => {
+  const hovered = hoveredCourse.value;
+  if (hovered === null) {
+    return "本周排课";
+  }
+  const room = hovered.room.trim();
+  return room.length > 0
+    ? `${hovered.courseName} · ${room}`
+    : hovered.courseName;
+});
+
+const cappedCanvasTodos = computed<readonly StudentCanvasTodoItem[]>(() =>
+  board.value.canvasTodos.items.slice(0, 3),
 );
 
-const orderedAlerts = computed<readonly HudActiveAlertItem[]>(() => {
-  const rank = (alert: HudActiveAlertItem): number => {
-    if (alert.severity === "critical") return 0;
-    if (alert.kind === "pending_change") return 1;
-    if (alert.severity === "warning") return 2;
-    if (alert.kind === "auth_required") return 3;
-    return 4;
+const cappedYourtjHot = computed<readonly YourtjHotItem[]>(() =>
+  board.value.yourtjHot.items.slice(0, 3),
+);
+
+const formattedCardBalance = computed<string>(() =>
+  formatCardBalanceText(board.value.cardBalance.balanceText),
+);
+
+const isDormUnconfigured = computed<boolean>(
+  () => board.value.dormBalance.status === "unconfigured",
+);
+
+const formattedDormBalance = computed<string>(() =>
+  formatDormReadout(
+    board.value.dormBalance.electricityText,
+    board.value.dormBalance.waterText,
+  ),
+);
+
+const showInlineReplyBar = computed<boolean>(
+  () =>
+    isChatStreaming.value ||
+    inlineReply.value.trim().length > 0 ||
+    inlineChatError.value !== null,
+);
+
+const sanitizedInlineReply = computed<string>(() => {
+  if (inlineChatError.value !== null) {
+    return inlineChatError.value;
+  }
+  const cleaned = inlineReply.value.replace(/\s+/gu, " ").trim();
+  if (cleaned.length > 0) {
+    return cleaned;
+  }
+  return "正在检索同济知识库与实时工具...";
+});
+
+const rootTransformStyle = computed<Record<string, string>>(() => {
+  if (browserDragOffsetY.value === 0) {
+    return {};
+  }
+  return {
+    transform: `translate3d(0, ${browserDragOffsetY.value}px, 0)`,
   };
-  return [...props.snapshot.activeAlerts].sort((a, b) => rank(a) - rank(b));
 });
 
-watch(
-  () => orderedAlerts.value.length,
-  (len) => {
-    if (activeAlertIndex.value >= len) {
-      activeAlertIndex.value = 0;
-    }
-  },
-);
-
-const currentAlert = computed<HudActiveAlertItem | null>(() => {
-  const item = orderedAlerts.value[activeAlertIndex.value];
-  return item ?? orderedAlerts.value[0] ?? null;
-});
-
-const hasActiveVital = computed<boolean>(() =>
-  props.snapshot.vitalRings.some((ring) => ring.level !== "idle"),
-);
-
-const overallLevel = computed<VitalRingLevel>(() => {
-  const rings = props.snapshot.vitalRings;
-  if (
-    rings.some((ring) => ring.level === "critical") ||
-    orderedAlerts.value.some((alert) => alert.severity === "critical")
-  ) {
-    return "critical";
-  }
-  if (
-    rings.some((ring) => ring.level === "warning") ||
-    orderedAlerts.value.some(
-      (alert) => alert.severity === "warning" || alert.kind === "pending_change",
-    )
-  ) {
-    return "warning";
-  }
-  if (rings.some((ring) => ring.level === "ok")) {
-    return "ok";
-  }
-  if (rings.some((ring) => ring.level === "info")) {
-    return "info";
-  }
-  return "idle";
-});
-
-const restingPillText = computed<string>(() => {
-  const sw = props.snapshot.semesterWeek;
-  const scheduleRing = props.snapshot.vitalRings.find((r) => r.id === "jw_schedule");
-
-  if (sw.week !== null && Number.isFinite(sw.week)) {
-    const weekToken = `第${sw.week}周`;
-    if (scheduleRing !== undefined && scheduleRing.level !== "idle") {
-      const cleanedDetail = scheduleRing.detail
-        .replace(/^下一节\s*/u, "")
-        .replace(/\s*·\s*/gu, " ")
-        .trim();
-      if (
-        cleanedDetail.length > 0 &&
-        cleanedDetail.length <= 16 &&
-        !cleanedDetail.includes(weekToken)
-      ) {
-        return `${weekToken} · ${cleanedDetail}`;
-      }
-      const figure = scheduleRing.figure.trim();
-      if (figure.length > 0 && !figure.includes(weekToken)) {
-        return `${weekToken} · ${figure}`;
-      }
-    }
-    return `${weekToken} · 同济 HUD`;
-  }
-
-  const trimmed = sw.label.trim();
-  if (trimmed.startsWith("同济")) {
-    return trimmed;
-  }
-  return trimmed.length > 0 ? `同济 HUD · ${trimmed}` : "同济 HUD";
-});
-
-const restingMiniRings = computed<readonly HudVitalRingItem[]>(() =>
-  props.snapshot.vitalRings.slice(0, 5),
-);
-
-function miniArcDashoffset(ring: HudVitalRingItem): string {
-  if (ring.percent !== null && Number.isFinite(ring.percent)) {
-    const clamped = Math.max(0, Math.min(100, ring.percent));
-    const ratio = clamped === 0 ? 0 : Math.max(0.12, clamped / 100);
-    return (MINI_ARC_CIRCUMFERENCE * (1 - ratio)).toFixed(2);
-  }
-  const fallbackRatio = ring.level === "idle" ? 0.25 : 0.72;
-  return (MINI_ARC_CIRCUMFERENCE * (1 - fallbackRatio)).toFixed(2);
+interface TimetableMatrixCell {
+  readonly weekday: number;
+  readonly isToday: boolean;
+  readonly course: StudentCourseSlot | null;
 }
 
-function miniArcOpacity(ring: HudVitalRingItem): number {
-  if (ring.percent === 0) {
-    return 0;
-  }
-  return ring.level === "idle" ? 0.55 : 0.96;
+interface TimetableMatrixRow {
+  readonly period: TimetablePeriodRow;
+  readonly cells: readonly TimetableMatrixCell[];
 }
 
-interface SiteBadgeItem {
-  readonly key: "jw" | "canvas" | "space" | "card";
-  readonly label: string;
-  readonly rawStatus: string;
-  readonly level: VitalRingLevel;
-  readonly statusText: string;
-}
-
-function mapSiteStatus(rawStatus: string): { level: VitalRingLevel; statusText: string } {
-  const normalized = rawStatus.trim().toLowerCase();
-  if (normalized === "authenticated" || normalized === "ok" || normalized === "active") {
-    return { level: "ok", statusText: "已连接" };
-  }
-  if (
-    normalized === "login_required" ||
-    normalized === "expired" ||
-    normalized === "partial" ||
-    normalized === "pending"
-  ) {
-    return { level: "warning", statusText: "待认证" };
-  }
-  if (normalized === "offline" || normalized === "unavailable" || normalized === "error") {
-    return { level: "critical", statusText: "未连接" };
-  }
-  return { level: "idle", statusText: "未知" };
-}
-
-const iamSiteBadges = computed<readonly SiteBadgeItem[]>(() => {
-  const sites = props.snapshot.tongjiIam.sites;
-  const specs: readonly { readonly key: "jw" | "canvas" | "space" | "card"; readonly label: string }[] = [
-    { key: "jw", label: "教务" },
-    { key: "canvas", label: "Canvas" },
-    { key: "space", label: "空间" },
-    { key: "card", label: "一卡通" },
-  ] as const;
-  return specs.map((spec) => {
-    const rawStatus = sites[spec.key];
-    const mapped = mapSiteStatus(rawStatus);
-    return {
-      key: spec.key,
-      label: spec.label,
-      rawStatus,
-      level: mapped.level,
-      statusText: mapped.statusText,
-    };
-  });
+const timetableMatrixRows = computed<readonly TimetableMatrixRow[]>(() => {
+  const today = board.value.weekTimetable.todayWeekday;
+  return TIMETABLE_PERIOD_ROWS.map((period) => ({
+    period,
+    cells: visibleWeekdays.value.map((wd) => ({
+      weekday: wd,
+      isToday: wd === today,
+      course: resolveCellCourse(wd, period),
+    })),
+  }));
 });
 
-const iamHeaderTitle = computed<string>(() => {
-  if (props.snapshot.appAuthenticated && props.snapshot.user !== null) {
-    return props.snapshot.user.displayName;
-  }
-  return "同济统一身份认证 · 未连接";
-});
-
-const hoveredEdgeRing = computed<HudVitalRingItem | null>(() => {
-  if (hoveredEdgeRingId.value === null) {
+function resolveCellCourse(
+  weekday: number,
+  period: TimetablePeriodRow,
+): StudentCourseSlot | null {
+  const matches = board.value.weekTimetable.courses.filter(
+    (slot) =>
+      slot.weekday === weekday &&
+      slot.startSection <= period.maxSection &&
+      slot.endSection >= period.minSection,
+  );
+  if (matches.length === 0) {
     return null;
   }
-  return (
-    props.snapshot.vitalRings.find((r) => r.id === hoveredEdgeRingId.value) ?? null
-  );
-});
+  const current = matches.find((slot) => slot.isCurrent);
+  if (current !== undefined) return current;
+  const next = matches.find((slot) => slot.isNext);
+  if (next !== undefined) return next;
+  return matches[0] ?? null;
+}
 
-const selectedEdgeRing = computed<HudVitalRingItem | null>(() => {
-  if (selectedEdgeRingId.value === null) {
-    return null;
+function resolveCourseCellClasses(slot: StudentCourseSlot): string {
+  if (slot.isCurrent) {
+    return "bg-[#3ddc84]/22 text-[#3ddc84] border border-[#3ddc84]/50 font-semibold";
   }
-  return (
-    props.snapshot.vitalRings.find((r) => r.id === selectedEdgeRingId.value) ?? null
-  );
-});
-
-const matchingEdgePulseItems = computed<readonly HudPulseItem[]>(() => {
-  const selected = selectedEdgeRing.value;
-  if (selected === null) {
-    return [];
+  if (slot.isNext) {
+    return "bg-[#0a84ff]/22 text-[#64a8ff] border border-[#0a84ff]/50 font-semibold";
   }
-  const categoryMap: Readonly<Record<string, readonly HudPulseCategory[]>> = {
-    jw_schedule: ["schedule"],
-    canvas_homework: ["homework"],
-    library_space: ["life", "notice"],
-    campus_card: ["life"],
-    shuttle_notices: ["notice", "life", "community"],
-  };
-  const wanted = categoryMap[selected.id] ?? [];
-  const filtered = props.snapshot.pulseItems.filter((item) =>
-    wanted.includes(item.category),
-  );
-  return (filtered.length > 0 ? filtered : props.snapshot.pulseItems).slice(0, 3);
-});
-
-const nativeFrameTarget = computed<{
-  readonly width: number;
-  readonly height: number;
-  readonly mode: HudSurfaceMode;
-}>(() => {
-  const mode = activeMode.value;
-  if (mode === "notch") {
-    if (!isNotchExpanded.value) {
-      return { width: 280, height: 38, mode };
-    }
-    return { width: 448, height: 520, mode };
-  }
-  if (selectedEdgeRing.value !== null) {
-    return { width: 460, height: 440, mode };
-  }
-  if (hoveredEdgeRing.value !== null) {
-    return { width: 292, height: 372, mode };
-  }
-  return { width: 76, height: 360, mode };
-});
-
-let lastEmittedFrameKey = "";
-
-watch(
-  nativeFrameTarget,
-  (target) => {
-    const key = `${target.width}x${target.height}:${target.mode}`;
-    if (key === lastEmittedFrameKey) {
-      return;
-    }
-    lastEmittedFrameKey = key;
-    emit("resize-native", target.width, target.height, target.mode);
-  },
-  { immediate: true },
-);
-
-watch(isNotchExpanded, (expanded) => {
-  if (activeMode.value === "notch") {
-    emit("hover-change", expanded);
-  }
-  if (!expanded) {
-    peekedRingDetail.value = null;
-  }
-});
+  return "bg-white/[0.08] text-[#f5f5f7] border border-white/[0.09] hover:bg-white/[0.14]";
+}
 
 function clearHoverCloseTimer(): void {
   if (hoverCloseTimer !== null) {
@@ -925,1091 +1107,958 @@ function clearHoverCloseTimer(): void {
   }
 }
 
-function handleHoverEnter(): void {
+function scheduleHoverClose(): void {
   clearHoverCloseTimer();
-  hoveredNotch.value = true;
-}
-
-function handleHoverLeave(): void {
-  clearHoverCloseTimer();
-  if (pinnedNotch.value || inputFocused.value) {
-    return;
-  }
   hoverCloseTimer = setTimeout(() => {
     hoverCloseTimer = null;
-    hoveredNotch.value = false;
+    if (!isPointerInside.value && !isChatInputFocused.value && !isChatStreaming.value) {
+      isHovered.value = false;
+      isManualPinned.value = false;
+      hoveredCourse.value = null;
+    }
   }, HOVER_CLOSE_GRACE_MS);
 }
 
-function handleNotchToggleClick(): void {
+function handlePillMouseEnter(): void {
+  isPointerInside.value = true;
   clearHoverCloseTimer();
-  if (isNotchExpanded.value && pinnedNotch.value) {
-    pinnedNotch.value = false;
-    hoveredNotch.value = false;
-  } else {
-    pinnedNotch.value = true;
-    hoveredNotch.value = true;
+  if (isBrowserDragging.value || isHoveringDragGrip.value) {
+    return;
+  }
+  isHovered.value = true;
+}
+
+function handleGripMouseEnter(): void {
+  isHoveringDragGrip.value = true;
+}
+
+function handleGripMouseLeave(): void {
+  isHoveringDragGrip.value = false;
+}
+
+function handlePanelMouseEnter(): void {
+  isPointerInside.value = true;
+  clearHoverCloseTimer();
+  isHovered.value = true;
+}
+
+function handleSurfaceMouseLeave(): void {
+  isPointerInside.value = false;
+  isHoveringDragGrip.value = false;
+  if (isChatInputFocused.value || isChatStreaming.value) {
+    return;
+  }
+  scheduleHoverClose();
+}
+
+function handlePillClick(): void {
+  if (didMoveDuringDrag) {
+    didMoveDuringDrag = false;
+    return;
+  }
+  clearHoverCloseTimer();
+  isHovered.value = true;
+}
+
+function teardownBrowserDrag(): void {
+  if (removeBrowserDragListeners !== null) {
+    removeBrowserDragListeners();
+    removeBrowserDragListeners = null;
+  }
+  isBrowserDragging.value = false;
+}
+
+function handlePillMouseDown(event: MouseEvent): void {
+  if (event.button !== 0) {
+    return;
+  }
+  didMoveDuringDrag = false;
+  emit("start-drag");
+
+  let handledByNative = props.delegateNativeBridge === true && hasWebkitHudBridge();
+  if (!props.delegateNativeBridge) {
+    handledByNative = postWebkitOverlayDragDirect();
+  }
+
+  if (handledByNative || typeof window === "undefined") {
+    return;
+  }
+
+  teardownBrowserDrag();
+  const originClientY = event.clientY;
+  const startOffsetY = browserDragOffsetY.value;
+
+  const onMouseMove = (moveEvent: MouseEvent): void => {
+    const deltaY = moveEvent.clientY - originClientY;
+    if (!didMoveDuringDrag && Math.abs(deltaY) < 3) {
+      return;
+    }
+    didMoveDuringDrag = true;
+    isBrowserDragging.value = true;
+    clearHoverCloseTimer();
+    isHovered.value = false;
+    const maxOffset =
+      typeof window !== "undefined" && window.innerHeight > 120
+        ? Math.round(window.innerHeight * 0.42)
+        : 320;
+    const clampedOffset = Math.max(
+      -maxOffset,
+      Math.min(maxOffset, Math.round(startOffsetY + deltaY)),
+    );
+    browserDragOffsetY.value = clampedOffset;
+    emit("drag-move", moveEvent.clientY, deltaY);
+  };
+
+  const onMouseUp = (): void => {
+    teardownBrowserDrag();
+  };
+
+  window.addEventListener("mousemove", onMouseMove);
+  window.addEventListener("mouseup", onMouseUp);
+  removeBrowserDragListeners = () => {
+    window.removeEventListener("mousemove", onMouseMove);
+    window.removeEventListener("mouseup", onMouseUp);
+  };
+}
+
+function setNativeKeyboardFocus(enabled: boolean): void {
+  if (keyboardFocusActive.value === enabled) {
+    return;
+  }
+  keyboardFocusActive.value = enabled;
+  emit("keyboard-focus", enabled);
+}
+
+function handleChatInputFocus(): void {
+  clearHoverCloseTimer();
+  isChatInputFocused.value = true;
+  setNativeKeyboardFocus(true);
+}
+
+function handleChatInputBlur(): void {
+  isChatInputFocused.value = false;
+  if (!isPointerInside.value && !isChatStreaming.value) {
+    scheduleHoverClose();
   }
 }
 
 function handleEscapeCollapse(): void {
   clearHoverCloseTimer();
-  pinnedNotch.value = false;
-  hoveredNotch.value = false;
-  selectedEdgeRingId.value = null;
-  hoveredEdgeRingId.value = null;
-  if (inputFocused.value) {
-    inputFocused.value = false;
-    emit("keyboard-focus", false);
+  if (chatStreamController !== null) {
+    chatStreamController.abort();
+    chatStreamController = null;
+  }
+  isChatStreaming.value = false;
+  isChatInputFocused.value = false;
+  isManualPinned.value = false;
+  isHovered.value = false;
+  hoveredCourse.value = null;
+  chatInputRef.value?.blur();
+  setNativeKeyboardFocus(false);
+}
+
+function handleOpenRoute(path: string): void {
+  setNativeKeyboardFocus(false);
+  emit("open-route", path);
+}
+
+function handleOpenAuth(): void {
+  setNativeKeyboardFocus(false);
+  emit("open-auth");
+}
+
+function handleOpenExternal(url: string): void {
+  const trimmed = url.trim();
+  if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
+    emit("open-external", trimmed);
   }
 }
 
-function resolveRingBarWidth(ring: HudVitalRingItem): string {
-  if (ring.percent !== null && Number.isFinite(ring.percent)) {
-    const clamped = Math.max(0, Math.min(100, ring.percent));
-    return `${clamped === 0 ? 0 : Math.max(8, clamped)}%`;
-  }
-  return ring.level === "idle" ? "14%" : "76%";
+function handleCanvasItemClick(item: StudentCanvasTodoItem): void {
+  handleOpenExternal(item.url);
 }
 
-function resolveSeverityBadgeStyle(severity: HudAlertSeverity): {
-  readonly backgroundColor: string;
-  readonly color: string;
-} {
-  const light = resolvedTheme.value === "light";
-  switch (severity) {
-    case "critical":
-      return {
-        backgroundColor: light ? "rgba(255, 59, 48, 0.14)" : "rgba(255, 69, 58, 0.18)",
-        color: light ? "#d70015" : "#ff6961",
-      };
-    case "warning":
-      return {
-        backgroundColor: light ? "rgba(192, 128, 0, 0.14)" : "rgba(255, 210, 63, 0.16)",
-        color: light ? "#946300" : "#ffd23f",
-      };
-    case "info":
-      return {
-        backgroundColor: light ? "rgba(47, 98, 208, 0.14)" : "rgba(130, 170, 255, 0.16)",
-        color: light ? "#2f62d0" : "#82aaff",
-      };
-    case "ok":
-      return {
-        backgroundColor: light ? "rgba(31, 157, 76, 0.14)" : "rgba(61, 220, 132, 0.16)",
-        color: light ? "#1e7e34" : "#3ddc84",
-      };
-    default: {
-      const _exhaustive: never = severity;
-      return _exhaustive;
+function handleYourtjItemClick(item: YourtjHotItem): void {
+  if (item.url.startsWith("https://") || item.url.startsWith("http://")) {
+    handleOpenExternal(item.url);
+    return;
+  }
+  void submitInlineQuestion(`帮我看看 YourTJ 热帖：${item.title}`);
+}
+
+function handleContinueInFullWindow(): void {
+  setNativeKeyboardFocus(false);
+  emit("open-route", "/workbench");
+}
+
+function handlePromptChipClick(chip: QuickPromptChip): void {
+  void submitInlineQuestion(chip.prompt);
+}
+
+async function submitInlineQuestion(overridePrompt?: string): Promise<void> {
+  const question = (overridePrompt ?? chatDraft.value).trim();
+  if (question.length === 0 || isChatStreaming.value) {
+    return;
+  }
+
+  if (!isBoardAuthenticated.value) {
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.setItem(
+          "tongji_hud_pending_ask",
+          JSON.stringify({ question, contextLabel: "来自边栏 HUD 提问" }),
+        );
+      } catch {
+        // Ignore sandboxed storage restrictions cleanly.
+      }
+    }
+    setNativeKeyboardFocus(false);
+    emit("open-route", "/workbench");
+    emit("open-auth");
+    return;
+  }
+
+  lastAskedQuestion.value = question;
+  chatDraft.value = "";
+  inlineChatError.value = null;
+  inlineReply.value = "";
+  isChatStreaming.value = true;
+
+  if (chatStreamController !== null) {
+    chatStreamController.abort();
+  }
+  const controller = new AbortController();
+  chatStreamController = controller;
+
+  try {
+    let activeConvId = inlineConversationId.value;
+    if (activeConvId === null) {
+      const created = await createConversation(null, { signal: controller.signal });
+      if (!created.ok) {
+        if (!controller.signal.aborted) {
+          inlineChatError.value = created.reason;
+        }
+        return;
+      }
+      activeConvId = created.value.conversationId;
+      inlineConversationId.value = activeConvId;
+    }
+
+    const result = await streamConversationTurn(
+      {
+        conversationId: activeConvId,
+        question,
+        useTongjiCli: true,
+        onEvent: (event) => {
+          switch (event.type) {
+            case "turn.started":
+            case "tool.executed":
+            case "evidence.retrieved":
+              return;
+            case "answer.delta":
+              inlineReply.value += event.delta;
+              return;
+            case "turn.completed": {
+              const summary = event.answer.summaryText?.trim() ?? "";
+              if (summary.length > 0) {
+                inlineReply.value = summary;
+              } else if (inlineReply.value.trim().length === 0) {
+                const firstFact =
+                  "confirmedFacts" in event.answer.outcome
+                    ? event.answer.outcome.confirmedFacts[0]?.statement
+                    : undefined;
+                inlineReply.value =
+                  firstFact ?? formatOutcomeLabel(event.answer.outcome);
+              }
+              return;
+            }
+            case "turn.error":
+              inlineChatError.value = event.message;
+              return;
+            default: {
+              const _exhaustive: never = event;
+              return _exhaustive;
+            }
+          }
+        },
+      },
+      { signal: controller.signal },
+    );
+
+    if (!result.ok && !controller.signal.aborted) {
+      inlineChatError.value = result.reason;
+    }
+  } catch (err: unknown) {
+    if (!controller.signal.aborted) {
+      inlineChatError.value = err instanceof Error ? err.message : "助手响应失败";
+    }
+  } finally {
+    if (chatStreamController === controller) {
+      chatStreamController = null;
+    }
+    isChatStreaming.value = false;
+    if (!isPointerInside.value && !isChatInputFocused.value && !isManualPinned.value) {
+      scheduleHoverClose();
     }
   }
 }
 
-function resolveRingRoute(ringId: string): string {
-  switch (ringId) {
-    case "jw_schedule":
-    case "canvas_homework":
-    case "library_space":
-    case "campus_card":
-      return "/workbench";
-    case "shuttle_notices":
-      return "/portal";
-    default:
-      return "/workbench";
-  }
-}
-
-function handleAlertPrimary(alert: HudActiveAlertItem): void {
-  if (alert.kind === "auth_required") {
-    emit("open-auth");
+async function loadInternalStudentBoard(): Promise<void> {
+  if (props.studentBoard !== undefined) {
     return;
   }
-  if (alert.primaryActionRoute.startsWith("/")) {
-    emit("open-route", alert.primaryActionRoute);
-    return;
+  if (boardFetchController !== null) {
+    boardFetchController.abort();
   }
-  if (alert.officialUrl.startsWith("http://") || alert.officialUrl.startsWith("https://")) {
-    emit("open-external", alert.officialUrl);
-    return;
-  }
-  emit("open-route", "/workbench");
-}
+  const controller = new AbortController();
+  boardFetchController = controller;
 
-function handleAlertSecondary(alert: HudActiveAlertItem): void {
-  if (alert.officialUrl.startsWith("http://") || alert.officialUrl.startsWith("https://")) {
-    emit("open-external", alert.officialUrl);
-    return;
-  }
-  emit("open-route", alert.primaryActionRoute.startsWith("/") ? alert.primaryActionRoute : "/portal");
-}
-
-function stepAlert(delta: number): void {
-  const total = orderedAlerts.value.length;
-  if (total <= 1) {
-    return;
-  }
-  activeAlertIndex.value = (activeAlertIndex.value + delta + total) % total;
-}
-
-function handleQuickAskFocus(): void {
-  clearHoverCloseTimer();
-  inputFocused.value = true;
-  emit("keyboard-focus", true);
-}
-
-function handleQuickAskBlur(): void {
-  inputFocused.value = false;
-  emit("keyboard-focus", false);
-}
-
-function handleQuickAskSubmit(contextLabel: string): void {
-  const question = quickAskDraft.value.trim();
-  if (question.length === 0) {
-    return;
-  }
-  emit("open-quick-ask", question, contextLabel);
-  quickAskDraft.value = "";
-  if (inputFocused.value) {
-    inputFocused.value = false;
-    emit("keyboard-focus", false);
+  const p = studentPrefs.prefs.value;
+  const result = await fetchStudentBoard(
+    {
+      demo: p.demoMode,
+      dormCampus: p.dormCampus,
+      dormBuilding: p.dormBuilding,
+      dormFloor: p.dormFloor,
+      dormRoom: p.dormRoom,
+    },
+    { signal: controller.signal },
+  );
+  if (!controller.signal.aborted && result.ok) {
+    internalBoard.value = result.value;
   }
 }
 
-function handleFooterQuickAsk(): void {
-  const question = quickAskDraft.value.trim();
-  emit("open-quick-ask", question, "来自同济悬浮 HUD 快捷提问");
-  if (question.length > 0) {
-    quickAskDraft.value = "";
+watch(
+  isExpanded,
+  (expanded, previousExpanded) => {
+    const width = expanded ? NATIVE_EXPANDED_WIDTH : NATIVE_COMPACT_WIDTH;
+    const height = expanded ? NATIVE_EXPANDED_HEIGHT : NATIVE_COMPACT_HEIGHT;
+    emit("resize-native", width, height, edgeSide.value);
+
+    if (previousExpanded !== undefined && expanded !== previousExpanded) {
+      emit("hover-change", expanded);
+      if (!expanded) {
+        setNativeKeyboardFocus(false);
+      }
+    }
+  },
+  { immediate: true },
+);
+
+watch(
+  () => [
+    props.studentBoard === undefined,
+    studentPrefs.prefs.value.demoMode,
+    studentPrefs.prefs.value.dormCampus,
+    studentPrefs.prefs.value.dormBuilding,
+    studentPrefs.prefs.value.dormFloor,
+    studentPrefs.prefs.value.dormRoom,
+    props.snapshot?.generatedAt,
+  ],
+  ([needsSelfFetch]) => {
+    if (needsSelfFetch) {
+      void loadInternalStudentBoard();
+    }
+  },
+);
+
+onMounted(() => {
+  if (props.studentBoard === undefined) {
+    void loadInternalStudentBoard();
   }
-  if (inputFocused.value) {
-    inputFocused.value = false;
-    emit("keyboard-focus", false);
-  }
-}
-
-function switchSurfaceMode(nextMode: HudSurfaceMode): void {
-  clearHoverCloseTimer();
-  activeMode.value = nextMode;
-  pinnedNotch.value = false;
-  hoveredNotch.value = false;
-  selectedEdgeRingId.value = null;
-  hoveredEdgeRingId.value = null;
-  emit("change-mode", nextMode);
-}
-
-function togglePillShape(): void {
-  const nextShape: HudPillShape = activePillShape.value === "notch" ? "island" : "notch";
-  activePillShape.value = nextShape;
-  emit("change-pill-shape", nextShape);
-}
-
-function toggleNotchOrEdgeMode(): void {
-  if (activeMode.value === "notch") {
-    switchSurfaceMode("edge-left");
-  } else {
-    switchSurfaceMode("notch");
-  }
-}
-
-function flipEdgeSide(): void {
-  if (activeMode.value === "edge-left") {
-    switchSurfaceMode("edge-right");
-  } else {
-    switchSurfaceMode("edge-left");
-  }
-}
-
-function handleStripRingPeek(payload: VitalRingPeekPayload): void {
-  peekedRingDetail.value = payload;
-}
-
-function handleStripRingLeave(): void {
-  peekedRingDetail.value = null;
-}
-
-function handleEdgeRingPeek(ringId: string, _payload: VitalRingPeekPayload): void {
-  hoveredEdgeRingId.value = ringId;
-}
-
-function handleEdgeRingLeave(ringId: string): void {
-  if (hoveredEdgeRingId.value === ringId) {
-    hoveredEdgeRingId.value = null;
-  }
-}
-
-function handleEdgeRingSelect(ringId: string): void {
-  selectedEdgeRingId.value = selectedEdgeRingId.value === ringId ? null : ringId;
-  hoveredEdgeRingId.value = null;
-}
+});
 
 onUnmounted(() => {
   clearHoverCloseTimer();
+  teardownBrowserDrag();
+  if (boardFetchController !== null) {
+    boardFetchController.abort();
+    boardFetchController = null;
+  }
+  if (chatStreamController !== null) {
+    chatStreamController.abort();
+    chatStreamController = null;
+  }
 });
 </script>
 
 <template>
   <div
-    data-testid="hud-notch-island-root"
-    :data-hud-mode="activeMode"
-    :data-pill-shape="activePillShape"
+    data-testid="hud-edge-root"
+    data-theme="dark"
     :data-hud-theme="resolvedTheme"
-    :data-glow-state="hasActiveVital ? 'breathing' : 'idle'"
-    class="hud-island-shell font-sans select-none"
+    :data-edge-side="edgeSide"
+    :data-expanded="isExpanded ? 'true' : 'false'"
+    :data-class-state="classBanner.state"
+    :style="rootTransformStyle"
+    class="hud-edge-root relative flex overflow-hidden select-none"
+    :class="edgeSide === 'edge-left' ? 'justify-start' : 'justify-end'"
+    @mouseleave="handleSurfaceMouseLeave"
     @keydown.escape="handleEscapeCollapse"
   >
-    <!-- MODE A: Sleek Hardware-Notch / Floating Island Pill + 420px HoverPanel -->
+    <!-- STATE 1: Flush Screen-Edge Resting Pill (184px x 48px, Zero Scroll, Draggable) -->
     <div
-      v-if="activeMode === 'notch'"
-      data-testid="hud-notch-surface"
-      :data-pill-shape="activePillShape"
-      :data-expanded="isNotchExpanded ? 'true' : 'false'"
-      class="hud-notch-surface relative mx-auto flex flex-col items-center"
-      @mouseenter="handleHoverEnter"
-      @mouseleave="handleHoverLeave"
+      v-if="!isExpanded"
+      data-testid="hud-state1-pill"
+      role="button"
+      tabindex="0"
+      :aria-label="`${state1CourseText} · ${state1DetailText}`"
+      class="hud-state1-pill h-[48px] w-[184px] shrink-0 overflow-hidden border border-white/[0.14] bg-[#141416]/95 backdrop-blur-xl flex items-center gap-2 px-2.5 cursor-grab active:cursor-grabbing shadow-[0_8px_24px_rgba(0,0,0,0.42)]"
+      :class="
+        edgeSide === 'edge-left'
+          ? 'rounded-r-[14px] border-l-0 flex-row-reverse'
+          : 'rounded-l-[14px] border-r-0 flex-row'
+      "
+      @mouseenter="handlePillMouseEnter"
+      @mousedown="handlePillMouseDown"
+      @click="handlePillClick"
+      @keydown.enter.prevent="handlePillClick"
     >
-      <!-- Sleek 260x32 Pure-Black Resting Pill (understated 1px rgba(255,255,255,0.12) rim) -->
-      <button
-        type="button"
-        data-testid="hud-notch-trigger"
-        :aria-expanded="isNotchExpanded"
-        aria-label="展开或收起同济校园刘海悬浮面板"
-        class="hud-resting-pill relative z-20 flex h-[32px] w-[260px] items-center justify-between gap-2 bg-[#000000] px-3 text-left text-[#f5f5f7] transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] cursor-pointer"
+      <!-- Subtle 6-Dot Drag Grip -->
+      <span
+        data-testid="hud-state1-drag-grip"
+        aria-hidden="true"
+        class="grid shrink-0 grid-cols-2 gap-[2.5px] py-1 px-0.5 opacity-45 hover:opacity-85 transition-opacity"
+        @mouseenter="handleGripMouseEnter"
+        @mouseleave="handleGripMouseLeave"
+      >
+        <span class="h-[2.5px] w-[2.5px] rounded-full bg-[#98989d]" />
+        <span class="h-[2.5px] w-[2.5px] rounded-full bg-[#98989d]" />
+        <span class="h-[2.5px] w-[2.5px] rounded-full bg-[#98989d]" />
+        <span class="h-[2.5px] w-[2.5px] rounded-full bg-[#98989d]" />
+        <span class="h-[2.5px] w-[2.5px] rounded-full bg-[#98989d]" />
+        <span class="h-[2.5px] w-[2.5px] rounded-full bg-[#98989d]" />
+      </span>
+
+      <!-- Crisp Live Status Dot -->
+      <span
+        data-testid="hud-state1-status-dot"
+        :data-state="classBanner.state"
+        aria-hidden="true"
+        class="h-[7.5px] w-[7.5px] shrink-0 rounded-full"
+        :class="isStatusPulsing ? 'hud-status-dot-pulse' : ''"
+        :style="{ backgroundColor: statusDotHex }"
+      />
+
+      <!-- Two-Line Course & Room/Time Summary -->
+      <div class="min-w-0 flex-1 overflow-hidden leading-tight">
+        <div
+          data-testid="hud-state1-course-name"
+          class="truncate text-[12.5px] font-semibold text-[#f5f5f7] tracking-tight"
+        >
+          {{ state1CourseText }}
+        </div>
+        <div
+          data-testid="hud-state1-course-detail"
+          class="hud-tabular mt-0.5 truncate text-[10.5px] text-[#98989d]"
+        >
+          {{ state1DetailText }}
+        </div>
+      </div>
+    </div>
+
+    <!-- STATE 2: Hover Temporary Expanded Window (516px x 452px, STRICTLY overflow-hidden, ZERO Scroll!) -->
+    <Transition name="hud-state2-gpu">
+      <section
+        v-if="isExpanded"
+        data-testid="hud-state2-panel"
+        aria-label="同济边栏悬浮速览面板"
+        class="hud-state2-panel h-[452px] w-[516px] shrink-0 overflow-hidden border border-[var(--hud-border-strong)] bg-[#161618]/96 backdrop-blur-2xl px-3 py-2 flex flex-col gap-1.5 text-[#f5f5f7] shadow-[0_20px_50px_rgba(0,0,0,0.55)]"
         :class="
-          activePillShape === 'island'
-            ? 'mt-[3px] rounded-full border border-[rgba(255,255,255,0.12)]'
-            : 'rounded-b-[14px] rounded-t-none border-x border-b border-t-0 border-[rgba(255,255,255,0.12)]'
+          edgeSide === 'edge-left'
+            ? 'rounded-r-[16px] border-l-0 hud-origin-left'
+            : 'rounded-l-[16px] border-r-0 hud-origin-right'
         "
-        @mouseenter="handleHoverEnter"
-        @mouseleave="handleHoverLeave"
-        @click="handleNotchToggleClick"
+        @mouseenter="handlePanelMouseEnter"
       >
-        <!-- Left: subtle breathing dot + single-line teaching week / next-class text -->
-        <span class="flex min-w-0 flex-1 items-center gap-1.5">
-          <span
-            data-testid="hud-resting-dot"
-            class="inline-block h-[6px] w-[6px] shrink-0 rounded-full"
-            :class="hasActiveVital ? 'hud-status-dot-pulse' : ''"
-            :style="{ backgroundColor: resolveRingLevelHex(overallLevel, 'dark') }"
-          />
-          <span
-            data-testid="hud-notch-left-wing"
-            class="truncate text-[11px] font-medium leading-none tracking-tight text-[#f5f5f7]/92"
-          >
-            {{ restingPillText }}
-          </span>
-        </span>
-
-        <!-- Right: compact mini vital arcs -->
-        <span
-          data-testid="hud-notch-right-wing"
-          class="flex shrink-0 items-center gap-[3px]"
-          aria-hidden="true"
+        <!-- 1. Top Bar (h-[28px]) -->
+        <header
+          data-testid="hud-state2-topbar"
+          class="h-[28px] shrink-0 flex items-center justify-between gap-2 overflow-hidden"
         >
-          <svg
-            v-for="ring in restingMiniRings"
-            :key="ring.id"
-            data-testid="hud-mini-vital-arc"
-            :data-ring-id="ring.id"
-            :data-level="ring.level"
-            width="13"
-            height="13"
-            viewBox="0 0 13 13"
-            class="block shrink-0"
-          >
-            <circle
-              cx="6.5"
-              cy="6.5"
-              :r="MINI_ARC_RADIUS"
-              fill="none"
-              stroke="rgba(255, 255, 255, 0.16)"
-              stroke-width="1.6"
-            />
-            <circle
-              cx="6.5"
-              cy="6.5"
-              :r="MINI_ARC_RADIUS"
-              fill="none"
-              :stroke="resolveRingLevelHex(ring.level, 'dark')"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              :stroke-dasharray="MINI_ARC_CIRCUMFERENCE.toFixed(2)"
-              :stroke-dashoffset="miniArcDashoffset(ring)"
-              :stroke-opacity="miniArcOpacity(ring)"
-              transform="rotate(-90 6.5 6.5)"
-              class="hud-mini-arc__progress"
-            />
-          </svg>
-        </span>
-      </button>
+          <div class="min-w-0 flex flex-1 items-center gap-1.5 overflow-hidden">
+            <span
+              data-testid="hud-state2-week-label"
+              class="hud-tabular shrink-0 text-[11.5px] font-semibold text-[#f5f5f7]"
+            >
+              {{ state2WeekHeader }}
+            </span>
 
-      <!-- Invisible 6px hover bridge + Expanded 420px HoverPanel -->
-      <div
-        v-if="isNotchExpanded"
-        data-testid="hud-hover-bridge"
-        class="pt-[6px]"
-        @mouseenter="handleHoverEnter"
-        @mouseleave="handleHoverLeave"
-      >
-        <section
-          data-testid="hud-notch-panel"
-          aria-label="同济校园悬浮详情面板"
-          class="hud-hover-panel flex w-[420px] max-h-[462px] flex-col gap-2.5 rounded-[16px] px-3.5 py-3"
+            <span
+              v-if="board.isDemoData"
+              data-testid="hud-state2-demo-pill"
+              class="shrink-0 rounded-[4px] bg-white/[0.08] px-1 py-0.5 text-[9.5px] font-medium text-[#98989d]"
+            >
+              演示
+            </span>
+
+            <span
+              data-testid="hud-state2-class-pill"
+              class="hud-tabular min-w-0 truncate rounded-full border px-2 py-0.5 text-[10.5px] font-medium"
+              :class="state2ClassPillStyle"
+            >
+              {{ state2ClassPillText }}
+            </span>
+          </div>
+
+          <div class="flex shrink-0 items-center gap-1">
+            <button
+              v-if="!isBoardAuthenticated"
+              type="button"
+              data-testid="hud-state2-auth-btn"
+              class="h-[22px] shrink-0 rounded-full border border-[#0a84ff]/40 bg-[#0a84ff]/18 px-2 text-[10.5px] font-semibold text-[#64a8ff] hover:bg-[#0a84ff]/28 transition-colors cursor-pointer"
+              @click="handleOpenAuth"
+            >
+              同济认证
+            </button>
+
+            <button
+              type="button"
+              data-testid="hud-state2-settings-btn"
+              aria-label="打开设置"
+              title="设置"
+              class="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6px] border border-transparent text-[#98989d] hover:border-[var(--hud-border)] hover:bg-white/[0.06] hover:text-[#f5f5f7] transition-colors cursor-pointer"
+              @click="handleOpenRoute('/settings')"
+            >
+              <Settings class="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              data-testid="hud-state2-expand-btn"
+              class="inline-flex h-[22px] shrink-0 items-center gap-0.5 rounded-[6px] border border-[var(--hud-border)] bg-white/[0.05] px-2 text-[10.5px] font-medium text-[#f5f5f7] hover:bg-white/[0.1] transition-colors cursor-pointer"
+              @click="handleOpenRoute('/workbench')"
+            >
+              <span>展开完整窗口</span>
+              <span aria-hidden="true">↗</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- 2. Middle Bento Grid (h-[322px]) -->
+        <div
+          data-testid="hud-state2-bento-grid"
+          class="h-[322px] shrink-0 grid grid-cols-[288px_1fr] gap-2 overflow-hidden"
         >
-          <!-- 1. Compact Identity & Mode Header -->
-          <div
-            data-testid="hud-iam-header"
-            class="flex items-center justify-between gap-2"
-          >
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-1.5">
-                <ShieldCheck
-                  class="h-3.5 w-3.5 shrink-0"
-                  :style="{
-                    color: props.snapshot.appAuthenticated
-                      ? resolveRingLevelHex('ok', resolvedTheme)
-                      : resolveRingLevelHex('idle', resolvedTheme),
-                  }"
-                />
+          <!-- Left Column: Module 1 (周课表 244px) + Modules 3 & 4 (一卡通 + 宿舍水电 70px) -->
+          <div class="flex h-full min-h-0 flex-col gap-2 overflow-hidden">
+            <!-- Module 1: 周课表 Mini Matrix (h-[244px]) -->
+            <div
+              data-testid="hud-module-timetable"
+              class="relative h-[244px] shrink-0 rounded-[10px] border border-[var(--hud-border)] bg-white/[0.04] p-2 flex flex-col overflow-hidden"
+            >
+              <div class="h-[20px] shrink-0 flex items-center justify-between gap-2 overflow-hidden">
+                <span class="shrink-0 text-[11px] font-semibold text-[#f5f5f7]">
+                  周课表
+                </span>
                 <span
-                  data-testid="hud-iam-title"
-                  class="truncate text-[12.5px] font-semibold leading-tight hud-ink"
+                  data-testid="hud-timetable-hover-detail"
+                  class="hud-tabular min-w-0 truncate text-[10px] text-[#98989d]"
                 >
-                  {{ iamHeaderTitle }}
+                  {{ timetableHeaderDetail }}
                 </span>
               </div>
-              <div class="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+
+              <!-- Weekday Column Header -->
+              <div
+                class="mt-1 h-[16px] shrink-0 grid items-center gap-1 overflow-hidden"
+                :style="{
+                  gridTemplateColumns: `22px repeat(${visibleWeekdays.length}, minmax(0, 1fr))`,
+                }"
+              >
+                <span class="text-[9px] text-[#6e6e73]" aria-hidden="true" />
                 <span
-                  v-for="site in iamSiteBadges"
-                  :key="site.key"
-                  :data-testid="`hud-site-dot-${site.key}`"
-                  :title="`${site.label}: ${site.statusText}`"
-                  class="inline-flex items-center gap-1 text-[10px] leading-tight hud-dim"
+                  v-for="wd in visibleWeekdays"
+                  :key="`wd-${wd}`"
+                  :data-today="wd === board.weekTimetable.todayWeekday ? 'true' : 'false'"
+                  class="truncate text-center text-[9.5px] leading-none"
+                  :class="
+                    wd === board.weekTimetable.todayWeekday
+                      ? 'font-semibold text-[#64a8ff]'
+                      : 'font-medium text-[#98989d]'
+                  "
+                >
+                  {{ formatWeekdayColumnHeader(wd, visibleWeekdays.length > 5) }}
+                </span>
+              </div>
+
+              <!-- 5 Period Rows x 5 (or 7) Day Columns -->
+              <div class="mt-1 flex-1 min-h-0 grid grid-rows-5 gap-1 overflow-hidden">
+                <div
+                  v-for="row in timetableMatrixRows"
+                  :key="row.period.key"
+                  class="min-h-0 grid items-stretch gap-1 overflow-hidden"
+                  :style="{
+                    gridTemplateColumns: `22px repeat(${visibleWeekdays.length}, minmax(0, 1fr))`,
+                  }"
                 >
                   <span
-                    class="inline-block h-1.5 w-1.5 rounded-full"
-                    :style="{
-                      backgroundColor: resolveRingLevelHex(site.level, resolvedTheme),
-                    }"
-                  />
-                  <span>{{ site.label }}</span>
-                </span>
-              </div>
-            </div>
-
-            <div class="flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                data-testid="hud-pill-shape-switch"
-                :title="activePillShape === 'notch' ? '切换为悬浮灵动岛圆角' : '切换为贴顶刘海形态'"
-                class="hud-compact-btn inline-flex h-[24px] items-center rounded-[6px] px-2 text-[10.5px] font-medium cursor-pointer"
-                @click="togglePillShape"
-              >
-                {{ activePillShape === "notch" ? "灵动岛" : "刘海" }}
-              </button>
-              <button
-                type="button"
-                data-testid="hud-mode-switch"
-                title="切换至侧边圆环停靠模式"
-                class="hud-compact-btn inline-flex h-[24px] items-center gap-1 rounded-[6px] px-2 text-[10.5px] font-medium cursor-pointer"
-                @click="toggleNotchOrEdgeMode"
-              >
-                <PanelLeft class="h-3 w-3" />
-                <span>侧边环</span>
-              </button>
-              <button
-                type="button"
-                data-testid="hud-header-auth-btn"
-                class="inline-flex h-[24px] items-center rounded-[6px] px-2 text-[10.5px] font-semibold transition-colors cursor-pointer"
-                :class="
-                  props.snapshot.appAuthenticated
-                    ? 'hud-pill-ok'
-                    : 'hud-pill-neutral'
-                "
-                @click="emit('open-auth')"
-              >
-                认证
-              </button>
-            </div>
-          </div>
-
-          <!-- 2. 5 Vital Rings Strip Across Top -->
-          <div
-            data-testid="hud-vital-rings-strip"
-            class="hud-settings-card px-1.5 py-2"
-          >
-            <div class="grid grid-cols-5 items-start gap-0.5">
-              <HudVitalRing
-                v-for="ring in props.snapshot.vitalRings"
-                :key="ring.id"
-                :label="ring.label"
-                :short-label="ring.shortLabel"
-                :figure="ring.figure"
-                :percent="ring.percent"
-                :level="ring.level"
-                :detail="ring.detail"
-                size="sm"
-                :theme="resolvedTheme"
-                @peek="handleStripRingPeek"
-                @leave="handleStripRingLeave"
-                @select="emit('open-route', resolveRingRoute(ring.id))"
-              >
-                <template #icon>
-                  <Calendar
-                    v-if="ring.id === 'jw_schedule'"
-                    class="h-3.5 w-3.5"
-                    :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
-                  />
-                  <BookOpen
-                    v-else-if="ring.id === 'canvas_homework'"
-                    class="h-3.5 w-3.5"
-                    :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
-                  />
-                  <Library
-                    v-else-if="ring.id === 'library_space'"
-                    class="h-3.5 w-3.5"
-                    :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
-                  />
-                  <CreditCard
-                    v-else-if="ring.id === 'campus_card'"
-                    class="h-3.5 w-3.5"
-                    :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
-                  />
-                  <Bus
-                    v-else
-                    class="h-3.5 w-3.5"
-                    :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
-                  />
-                </template>
-              </HudVitalRing>
-            </div>
-
-            <div
-              v-if="peekedRingDetail !== null"
-              data-testid="hud-ring-strip-caption"
-              class="mt-1.5 flex items-center justify-between gap-2 border-t border-[var(--island-hairline)] px-2 pt-1.5 text-[10.5px]"
-            >
-              <span class="truncate font-medium hud-ink">{{ peekedRingDetail.label }}</span>
-              <span class="truncate hud-dim">
-                {{ peekedRingDetail.detail || peekedRingDetail.figure }}
-              </span>
-            </div>
-          </div>
-
-          <!-- 3. Middle Scrollable Inset-Hairline Alert & Schedule Rows -->
-          <div
-            class="hud-bare-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto"
-          >
-            <!-- Active Alert .hud-settings-card -->
-            <div
-              v-if="currentAlert !== null"
-              data-testid="hud-alert-card"
-              :data-alert-kind="currentAlert.kind"
-              class="hud-settings-card shrink-0"
-            >
-              <div class="hud-settings-row flex-col items-stretch gap-1.5">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="flex min-w-0 items-center gap-1.5">
-                    <span
-                      data-testid="hud-alert-badge"
-                      class="inline-flex shrink-0 items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[10px] font-semibold leading-none"
-                      :style="resolveSeverityBadgeStyle(currentAlert.severity)"
-                    >
-                      <AlertTriangle class="h-2.5 w-2.5" />
-                      <span>{{ currentAlert.badge }}</span>
-                    </span>
-                    <span class="truncate text-[12px] font-semibold leading-tight hud-ink">
-                      {{ currentAlert.title }}
-                    </span>
-                  </div>
+                    class="hud-tabular flex items-center justify-center text-[9px] text-[#98989d] truncate"
+                  >
+                    {{ row.period.label }}
+                  </span>
 
                   <div
-                    v-if="orderedAlerts.length > 1"
-                    class="flex shrink-0 items-center gap-0.5 text-[10px] hud-dim"
+                    v-for="cell in row.cells"
+                    :key="`${row.period.key}-${cell.weekday}`"
+                    class="min-h-0 min-w-0 overflow-hidden rounded-[4px]"
+                    :class="
+                      cell.isToday
+                        ? 'bg-[#0a84ff]/[0.06]'
+                        : 'bg-white/[0.02]'
+                    "
                   >
                     <button
+                      v-if="cell.course !== null"
                       type="button"
-                      aria-label="上一条提醒"
-                      class="rounded p-0.5 hover:bg-white/10 cursor-pointer"
-                      @click="stepAlert(-1)"
+                      data-testid="hud-timetable-course-cell"
+                      :data-course-current="cell.course.isCurrent ? 'true' : 'false'"
+                      :data-course-next="cell.course.isNext ? 'true' : 'false'"
+                      class="h-full w-full overflow-hidden rounded-[4px] px-1 flex items-center justify-center text-center transition-colors cursor-pointer"
+                      :class="resolveCourseCellClasses(cell.course)"
+                      @mouseenter="hoveredCourse = cell.course"
+                      @mouseleave="hoveredCourse = null"
+                      @click="handleOpenRoute('/workbench')"
                     >
-                      <ChevronLeft class="h-3 w-3" />
-                    </button>
-                    <span class="hud-tabular">
-                      {{ activeAlertIndex + 1 }}/{{ orderedAlerts.length }}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="下一条提醒"
-                      class="rounded p-0.5 hover:bg-white/10 cursor-pointer"
-                      @click="stepAlert(1)"
-                    >
-                      <ChevronRight class="h-3 w-3" />
+                      <span class="truncate text-[10px] leading-none">
+                        {{ cell.course.shortName }}
+                      </span>
                     </button>
                   </div>
                 </div>
+              </div>
 
-                <p class="line-clamp-2 text-[11px] leading-[15px] hud-dim">
-                  {{ currentAlert.summary }}
-                </p>
+              <!-- Unauthenticated subtle CTA overlay when 0 courses loaded -->
+              <div
+                v-if="!isBoardAuthenticated && board.weekTimetable.courses.length === 0"
+                class="pointer-events-none absolute inset-x-2 bottom-2 top-[44px] flex items-center justify-center"
+              >
+                <button
+                  type="button"
+                  data-testid="hud-timetable-auth-cta"
+                  class="pointer-events-auto rounded-full border border-[#0a84ff]/35 bg-[#161618]/90 px-3 py-1 text-[10.5px] font-medium text-[#64a8ff] hover:bg-[#0a84ff]/20 transition-colors cursor-pointer"
+                  @click="handleOpenAuth"
+                >
+                  一键同济认证同步课表
+                </button>
+              </div>
+            </div>
+
+            <!-- Modules 3 & 4: 一卡通余额 + 宿舍水电余额 (h-[70px]) -->
+            <div class="h-[70px] shrink-0 grid grid-cols-2 gap-2 overflow-hidden">
+              <!-- Module 3: 一卡通余额 -->
+              <div
+                data-testid="hud-module-card"
+                class="h-full rounded-[10px] border border-[var(--hud-border)] bg-white/[0.04] px-2.5 py-1.5 flex flex-col justify-between overflow-hidden"
+              >
+                <div class="flex items-center justify-between gap-1 overflow-hidden">
+                  <span class="truncate text-[10.5px] font-medium text-[#98989d]">
+                    一卡通
+                  </span>
+                  <span
+                    class="h-1.5 w-1.5 shrink-0 rounded-full"
+                    :class="
+                      formattedCardBalance !== '--' ? 'bg-[#3ddc84]' : 'bg-[#98989d]'
+                    "
+                    aria-hidden="true"
+                  />
+                </div>
 
                 <div
-                  v-if="currentAlert.commandPreview.length > 0"
-                  data-testid="hud-alert-command"
-                  class="flex items-center gap-1.5 rounded-[6px] px-2 py-1 font-mono text-[10.5px] hud-cmd-box"
+                  data-testid="hud-card-balance-value"
+                  class="hud-tabular truncate text-[16px] font-bold leading-none text-[#f5f5f7]"
                 >
-                  <Terminal class="h-3 w-3 shrink-0 hud-dim" />
-                  <code class="truncate">{{ currentAlert.commandPreview }}</code>
+                  {{ formattedCardBalance }}
+                </div>
+
+                <div class="truncate text-[9.5px] leading-none text-[#98989d]">
+                  {{ board.cardBalance.subtitle }}
                 </div>
               </div>
 
-              <div class="hud-settings-row flex items-center justify-between gap-2 py-2">
-                <button
-                  type="button"
-                  data-testid="hud-alert-secondary"
-                  class="inline-flex h-[24px] items-center gap-1 rounded-[6px] px-2.5 text-[11px] font-medium transition-colors hud-btn-secondary cursor-pointer"
-                  @click="handleAlertSecondary(currentAlert)"
-                >
-                  <ExternalLink class="h-3 w-3" />
-                  <span>{{ currentAlert.secondaryActionLabel || "查看官方源" }}</span>
-                </button>
-
-                <button
-                  type="button"
-                  data-testid="hud-alert-primary"
-                  class="inline-flex h-[24px] items-center gap-1 rounded-[6px] bg-[#3ddc84] px-3 text-[11px] font-semibold text-[#090a0b] transition-opacity hover:opacity-90 cursor-pointer"
-                  @click="handleAlertPrimary(currentAlert)"
-                >
-                  <span>{{ currentAlert.primaryActionLabel }}</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Schedule & Campus Vitals Inset-Hairline .hud-settings-card -->
-            <div
-              data-testid="hud-campus-rows"
-              class="hud-settings-card shrink-0"
-            >
-              <button
-                v-for="ring in props.snapshot.vitalRings"
-                :key="ring.id"
-                type="button"
-                data-testid="hud-campus-row"
-                :data-ring-id="ring.id"
-                :data-level="ring.level"
-                class="hud-settings-row hud-row-btn w-full text-left transition-colors cursor-pointer"
-                @click="emit('open-route', resolveRingRoute(ring.id))"
+              <!-- Module 4: 宿舍水电余额 -->
+              <div
+                data-testid="hud-module-dorm"
+                class="h-full rounded-[10px] border border-[var(--hud-border)] bg-white/[0.04] px-2.5 py-1.5 flex flex-col justify-between overflow-hidden"
               >
-                <span class="flex min-w-0 flex-1 items-center gap-2">
-                  <span
-                    class="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
-                    :style="{
-                      backgroundColor: resolveRingLevelHex(ring.level, resolvedTheme),
-                    }"
-                  />
-                  <span class="shrink-0 text-[12px] font-medium leading-tight hud-ink">
-                    {{ ring.shortLabel }}
-                  </span>
-                  <span class="min-w-0 flex-1 truncate text-[11px] leading-tight hud-dim">
-                    {{ ring.detail || ring.label }}
-                  </span>
-                </span>
-
-                <span class="flex shrink-0 items-center gap-2">
-                  <span class="block h-[3px] w-[42px] overflow-hidden rounded-full hud-track">
-                    <span
-                      class="block h-full rounded-full transition-all duration-300"
-                      :style="{
-                        width: resolveRingBarWidth(ring),
-                        backgroundColor: resolveRingLevelHex(ring.level, resolvedTheme),
-                      }"
-                    />
+                <div class="flex items-center justify-between gap-1 overflow-hidden">
+                  <span class="shrink-0 text-[10.5px] font-medium text-[#98989d]">
+                    宿舍水电
                   </span>
                   <span
-                    class="hud-tabular w-[52px] text-right text-[11.5px] font-semibold leading-none"
-                    :style="{ color: resolveRingLevelTextColor(ring.level, resolvedTheme) }"
+                    v-if="!isDormUnconfigured"
+                    class="min-w-0 truncate text-[9px] text-[#98989d]"
                   >
-                    {{ ring.figure }}
+                    {{ board.dormBalance.roomLabel }}
                   </span>
-                </span>
-              </button>
+                </div>
+
+                <button
+                  v-if="isDormUnconfigured"
+                  type="button"
+                  data-testid="hud-dorm-bind-btn"
+                  class="truncate text-left text-[12px] font-semibold leading-tight text-[#64a8ff] hover:underline cursor-pointer"
+                  @click="handleOpenRoute('/settings')"
+                >
+                  绑定寝室 &gt;
+                </button>
+                <div
+                  v-else
+                  data-testid="hud-dorm-balance-value"
+                  class="hud-tabular truncate text-[11.5px] font-semibold leading-tight text-[#f5f5f7]"
+                >
+                  {{ formattedDormBalance }}
+                </div>
+
+                <div class="truncate text-[9.5px] leading-none text-[#98989d]">
+                  {{
+                    isDormUnconfigured
+                      ? board.dormBalance.notice ?? "前往设置绑定寝室"
+                      : board.dormBalance.roomLabel
+                  }}
+                </div>
+              </div>
             </div>
           </div>
 
-          <!-- 4. Inline Mini Quick-Ask Input -->
+          <!-- Right Column: Module 2 (Canvas 待办 157px) + Module 5 (YourTJ 热门 157px) -->
+          <div class="flex h-full min-h-0 flex-col gap-2 overflow-hidden">
+            <!-- Module 2: Canvas 待办 (h-[157px], strictly max 3 items) -->
+            <div
+              data-testid="hud-module-canvas"
+              class="h-[157px] shrink-0 rounded-[10px] border border-[var(--hud-border)] bg-white/[0.04] p-2 flex flex-col overflow-hidden"
+            >
+              <div class="h-[20px] shrink-0 flex items-center justify-between gap-1.5 overflow-hidden">
+                <span class="truncate text-[11px] font-semibold text-[#f5f5f7]">
+                  Canvas 待办
+                </span>
+                <span
+                  data-testid="hud-canvas-pending-pill"
+                  class="hud-tabular shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium"
+                  :class="
+                    board.canvasTodos.totalPending > 0
+                      ? 'bg-[#0a84ff]/18 text-[#64a8ff]'
+                      : 'bg-white/[0.06] text-[#98989d]'
+                  "
+                >
+                  {{
+                    !isBoardAuthenticated && cappedCanvasTodos.length === 0
+                      ? "待登录"
+                      : `${board.canvasTodos.totalPending} 项`
+                  }}
+                </span>
+              </div>
+
+              <div
+                v-if="cappedCanvasTodos.length > 0"
+                class="mt-1 flex-1 min-h-0 flex flex-col gap-0.5 overflow-hidden"
+              >
+                <button
+                  v-for="todo in cappedCanvasTodos"
+                  :key="todo.id"
+                  type="button"
+                  data-testid="hud-canvas-todo-row"
+                  class="h-[36px] w-full shrink-0 overflow-hidden rounded-[6px] px-1.5 flex items-center justify-between gap-1.5 text-left hover:bg-white/[0.07] transition-colors cursor-pointer"
+                  @click="handleCanvasItemClick(todo)"
+                >
+                  <div class="min-w-0 flex-1 overflow-hidden leading-tight">
+                    <div class="truncate text-[11px] font-medium text-[#f5f5f7]">
+                      {{ todo.title }}
+                    </div>
+                    <div class="truncate text-[9.5px] text-[#98989d]">
+                      {{ todo.courseName }}
+                    </div>
+                  </div>
+                  <span
+                    class="hud-tabular shrink-0 rounded-[4px] px-1.5 py-0.5 text-[9.5px] font-medium leading-none"
+                    :class="resolveUrgencyBadgeClasses(todo.urgency)"
+                  >
+                    {{ todo.dueLabel }}
+                  </span>
+                </button>
+              </div>
+
+              <div
+                v-else
+                class="mt-1 flex-1 min-h-0 flex items-center justify-center overflow-hidden"
+              >
+                <button
+                  v-if="!isBoardAuthenticated || board.canvasTodos.status === 'login_required'"
+                  type="button"
+                  data-testid="hud-canvas-auth-cta"
+                  class="rounded-full border border-[#0a84ff]/35 bg-[#0a84ff]/14 px-2.5 py-1 text-[10.5px] font-medium text-[#64a8ff] hover:bg-[#0a84ff]/24 transition-colors cursor-pointer"
+                  @click="handleOpenAuth"
+                >
+                  登录同步 Canvas 作业
+                </button>
+                <span v-else class="truncate text-[10.5px] text-[#98989d]">
+                  近期无待交作业
+                </span>
+              </div>
+            </div>
+
+            <!-- Module 5: YourTJ 热门 (h-[157px], strictly max 3 items) -->
+            <div
+              data-testid="hud-module-yourtj"
+              class="h-[157px] shrink-0 rounded-[10px] border border-[var(--hud-border)] bg-white/[0.04] p-2 flex flex-col overflow-hidden"
+            >
+              <div class="h-[20px] shrink-0 flex items-center justify-between gap-1.5 overflow-hidden">
+                <span class="truncate text-[11px] font-semibold text-[#f5f5f7]">
+                  YourTJ 热门
+                </span>
+                <button
+                  type="button"
+                  data-testid="hud-yourtj-domain-link"
+                  class="shrink-0 text-[9.5px] text-[#98989d] hover:text-[#f5f5f7] transition-colors cursor-pointer"
+                  @click="handleOpenExternal(board.yourtjHot.officialUrl)"
+                >
+                  f.yourtj.de
+                </button>
+              </div>
+
+              <div
+                v-if="cappedYourtjHot.length > 0"
+                class="mt-1 flex-1 min-h-0 flex flex-col gap-0.5 overflow-hidden"
+              >
+                <button
+                  v-for="post in cappedYourtjHot"
+                  :key="post.id"
+                  type="button"
+                  data-testid="hud-yourtj-hot-row"
+                  class="h-[36px] w-full shrink-0 overflow-hidden rounded-[6px] px-1.5 flex items-center justify-between gap-1.5 text-left hover:bg-white/[0.07] transition-colors cursor-pointer"
+                  @click="handleYourtjItemClick(post)"
+                >
+                  <div class="min-w-0 flex-1 overflow-hidden leading-tight">
+                    <div class="truncate text-[11px] font-medium text-[#f5f5f7]">
+                      {{ post.title }}
+                    </div>
+                    <div class="truncate text-[9.5px] text-[#98989d]">
+                      {{ post.category }}
+                    </div>
+                  </div>
+                  <span
+                    class="hud-tabular shrink-0 rounded-[4px] bg-white/[0.06] px-1.5 py-0.5 text-[9.5px] font-medium leading-none text-[#98989d]"
+                  >
+                    {{ post.replyCount }}评
+                  </span>
+                </button>
+              </div>
+
+              <div
+                v-else
+                class="mt-1 flex-1 min-h-0 flex items-center justify-center overflow-hidden"
+              >
+                <button
+                  type="button"
+                  class="truncate text-[10.5px] text-[#98989d] hover:text-[#f5f5f7] cursor-pointer"
+                  @click="handleOpenExternal(board.yourtjHot.officialUrl)"
+                >
+                  查看 YourTJ 社区热榜 ↗
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Bottom Module 6: Inline Assistant Chat (h-[72px]) -->
+        <div
+          data-testid="hud-module-chat"
+          class="h-[72px] shrink-0 rounded-[10px] border border-[var(--hud-border)] bg-[#1c1c1e] px-2.5 py-1.5 flex flex-col justify-between overflow-hidden"
+        >
+          <!-- Top Line (h-[24px]): Streaming/Verified Reply Preview OR Quick Prompt Chips -->
+          <div
+            v-if="showInlineReplyBar"
+            data-testid="hud-inline-reply-bar"
+            class="h-[24px] shrink-0 flex items-center justify-between gap-2 overflow-hidden"
+          >
+            <div class="min-w-0 flex flex-1 items-center gap-1.5 overflow-hidden">
+              <span
+                class="h-1.5 w-1.5 shrink-0 rounded-full"
+                :class="
+                  inlineChatError !== null
+                    ? 'bg-[#ff453a]'
+                    : isChatStreaming
+                      ? 'bg-[#0a84ff] hud-status-dot-pulse'
+                      : 'bg-[#3ddc84]'
+                "
+                aria-hidden="true"
+              />
+              <span
+                data-testid="hud-inline-reply-text"
+                class="min-w-0 truncate text-[11px]"
+                :class="
+                  inlineChatError !== null ? 'text-[#ff6961]' : 'text-[#f5f5f7]'
+                "
+              >
+                {{ sanitizedInlineReply }}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              data-testid="hud-inline-continue-btn"
+              class="shrink-0 text-[10px] font-medium text-[#64a8ff] hover:underline cursor-pointer"
+              @click="handleContinueInFullWindow"
+            >
+              继续对话 ↗
+            </button>
+          </div>
+
+          <div
+            v-else
+            data-testid="hud-inline-prompt-chips"
+            class="h-[24px] shrink-0 flex items-center gap-1.5 overflow-hidden"
+          >
+            <button
+              v-for="chip in QUICK_PROMPT_CHIPS"
+              :key="chip.id"
+              type="button"
+              data-testid="hud-inline-prompt-chip"
+              class="h-[20px] shrink-0 rounded-full border border-white/[0.1] bg-white/[0.05] px-2 text-[10px] font-medium text-[#98989d] hover:border-[#0a84ff]/40 hover:bg-[#0a84ff]/15 hover:text-[#f5f5f7] transition-colors cursor-pointer"
+              @click="handlePromptChipClick(chip)"
+            >
+              {{ chip.label }}
+            </button>
+          </div>
+
+          <!-- Bottom Line (h-[30px]): Compact Input + Circular Blue Send Button -->
           <form
-            data-testid="hud-quick-ask-form"
-            class="flex h-[32px] shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 hud-input-bar"
-            @submit.prevent="handleQuickAskSubmit('来自同济悬浮 HUD 快捷提问')"
+            data-testid="hud-inline-chat-form"
+            class="h-[30px] shrink-0 flex items-center gap-1.5 overflow-hidden"
+            @submit.prevent="submitInlineQuestion()"
           >
             <input
-              v-model="quickAskDraft"
+              ref="chatInputRef"
+              v-model="chatDraft"
               type="text"
-              data-testid="hud-quick-ask-input"
-              aria-label="直问同济助手"
-              placeholder="直问同济助手（支持 tongji-cli）..."
-              class="min-w-0 flex-1 bg-transparent text-[11.5px] hud-ink placeholder:text-[#6e6e73] focus:outline-none"
-              @focus="handleQuickAskFocus"
-              @blur="handleQuickAskBlur"
+              data-testid="hud-inline-chat-input"
+              placeholder="向同济助手提问，Enter 发送..."
+              autocomplete="off"
+              class="h-[26px] min-w-0 flex-1 rounded-[7px] border border-white/[0.08] bg-black/35 px-2.5 text-[11.5px] text-[#f5f5f7] placeholder:text-[#6e6e73] focus:border-[#0a84ff]/65 focus:outline-none"
+              @focus="handleChatInputFocus"
+              @blur="handleChatInputBlur"
             />
             <button
               type="submit"
-              data-testid="hud-quick-ask-submit"
-              aria-label="发送快捷提问"
-              :disabled="quickAskDraft.trim().length === 0"
-              class="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[#0a84ff] text-white transition-opacity disabled:opacity-40 cursor-pointer disabled:cursor-default"
+              data-testid="hud-inline-chat-send"
+              aria-label="发送提问"
+              :disabled="isChatStreaming"
+              class="inline-flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full bg-[#0a84ff] text-[12px] font-bold leading-none text-white hover:bg-[#2190ff] disabled:opacity-50 transition-colors cursor-pointer"
             >
-              <Send class="h-3 w-3" />
+              ↑
             </button>
           </form>
-
-          <!-- 5. Compact Bottom Action Bar -->
-          <div
-            data-testid="hud-panel-footer"
-            class="grid shrink-0 grid-cols-4 gap-1.5 border-t border-[var(--island-hairline)] pt-2"
-          >
-            <button
-              type="button"
-              data-testid="hud-footer-workbench"
-              class="hud-action-btn inline-flex h-[28px] items-center justify-center gap-1 rounded-[7px] px-2 text-[11px] font-medium whitespace-nowrap cursor-pointer"
-              @click="emit('open-route', '/workbench')"
-            >
-              <Compass class="h-3.5 w-3.5 shrink-0" />
-              <span>打开工作台</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="hud-footer-quick-ask"
-              class="hud-action-btn inline-flex h-[28px] items-center justify-center gap-1 rounded-[7px] px-2 text-[11px] font-medium whitespace-nowrap cursor-pointer"
-              @click="handleFooterQuickAsk"
-            >
-              <MessageSquare class="h-3.5 w-3.5 shrink-0" />
-              <span>快速提问</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="hud-footer-auth"
-              class="hud-action-btn inline-flex h-[28px] items-center justify-center gap-1 rounded-[7px] px-2 text-[11px] font-medium whitespace-nowrap cursor-pointer"
-              @click="emit('open-auth')"
-            >
-              <ShieldCheck class="h-3.5 w-3.5 shrink-0" />
-              <span>同济认证</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="hud-footer-stats"
-              class="hud-action-btn inline-flex h-[28px] items-center justify-center gap-1 rounded-[7px] px-2 text-[11px] font-medium whitespace-nowrap cursor-pointer"
-              @click="emit('open-route', '/stats')"
-            >
-              <BarChart3 class="h-3.5 w-3.5 shrink-0" />
-              <span>统计</span>
-            </button>
-          </div>
-        </section>
-      </div>
-    </div>
-
-    <!-- MODE B: Simple Screen-Edge Ring Dock (edge-left | edge-right) -->
-    <div
-      v-else
-      data-testid="hud-edge-dock-surface"
-      :data-edge-side="activeMode"
-      class="hud-edge-container flex items-center gap-2.5"
-      :class="activeMode === 'edge-right' ? 'flex-row-reverse mr-[3px]' : 'flex-row ml-[3px]'"
-    >
-      <!-- Floating Translucent Vertical Ring Pill (3px off screen edge) -->
-      <div
-        data-testid="hud-edge-pill"
-        class="hud-edge-pill flex flex-col items-center gap-1 rounded-[24px] px-1.5 py-2"
-      >
-        <div
-          v-for="ring in props.snapshot.vitalRings"
-          :key="ring.id"
-          class="relative flex items-center"
-        >
-          <HudVitalRing
-            :label="ring.label"
-            :short-label="ring.shortLabel"
-            :figure="ring.figure"
-            :percent="ring.percent"
-            :level="ring.level"
-            :detail="ring.detail"
-            size="sm"
-            :active="selectedEdgeRingId === ring.id"
-            :theme="resolvedTheme"
-            @peek="(payload) => handleEdgeRingPeek(ring.id, payload)"
-            @leave="handleEdgeRingLeave(ring.id)"
-            @select="handleEdgeRingSelect(ring.id)"
-          >
-            <template #icon>
-              <Calendar
-                v-if="ring.id === 'jw_schedule'"
-                class="h-3.5 w-3.5"
-                :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
-              />
-              <BookOpen
-                v-else-if="ring.id === 'canvas_homework'"
-                class="h-3.5 w-3.5"
-                :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
-              />
-              <Library
-                v-else-if="ring.id === 'library_space'"
-                class="h-3.5 w-3.5"
-                :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
-              />
-              <CreditCard
-                v-else-if="ring.id === 'campus_card'"
-                class="h-3.5 w-3.5"
-                :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
-              />
-              <Bus
-                v-else
-                class="h-3.5 w-3.5"
-                :style="{ color: resolveRingLevelHex(ring.level, resolvedTheme) }"
-              />
-            </template>
-          </HudVitalRing>
-
-          <!-- Hover 1-Line Peek Bubble beside the hovered ring -->
-          <div
-            v-if="hoveredEdgeRingId === ring.id && selectedEdgeRingId === null"
-            data-testid="hud-edge-peek"
-            role="status"
-            class="hud-edge-peek pointer-events-none absolute top-1/2 z-20 flex -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium"
-            :class="activeMode === 'edge-right' ? 'right-full mr-2' : 'left-full ml-2'"
-          >
-            <span
-              class="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
-              :style="{ backgroundColor: resolveRingLevelHex(ring.level, resolvedTheme) }"
-            />
-            <span class="font-semibold hud-ink">{{ ring.label }}</span>
-            <span
-              class="hud-tabular font-semibold"
-              :style="{ color: resolveRingLevelTextColor(ring.level, resolvedTheme) }"
-            >
-              {{ ring.figure }}
-            </span>
-            <span v-if="ring.detail" class="max-w-[120px] truncate hud-dim">
-              · {{ ring.detail }}
-            </span>
-          </div>
         </div>
-
-        <!-- Compact Dock Switchers -->
-        <div class="mt-1 flex items-center gap-1 border-t pt-1.5 hud-hairline-top">
-          <button
-            type="button"
-            data-testid="hud-edge-to-notch"
-            title="切换回顶部刘海岛"
-            aria-label="切换回顶部刘海岛"
-            class="hud-icon-btn rounded-full p-1 cursor-pointer"
-            @click="switchSurfaceMode('notch')"
-          >
-            <LayoutGrid class="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            data-testid="hud-edge-flip-side"
-            :title="activeMode === 'edge-left' ? '切换至右侧边环' : '切换至左侧边环'"
-            :aria-label="activeMode === 'edge-left' ? '切换至右侧边环' : '切换至左侧边环'"
-            class="hud-icon-btn rounded-full p-1 cursor-pointer"
-            @click="flipEdgeSide"
-          >
-            <PanelRight v-if="activeMode === 'edge-left'" class="h-3 w-3" />
-            <PanelLeft v-else class="h-3 w-3" />
-          </button>
-        </div>
-      </div>
-
-      <!-- Detached 22px-radius Detail Card on ring click -->
-      <div
-        v-if="selectedEdgeRing !== null"
-        data-testid="hud-edge-detail-card"
-        class="hud-edge-detail flex w-[348px] flex-col gap-2.5 rounded-[22px] p-3.5"
-      >
-        <div class="flex items-start justify-between gap-2">
-          <div class="flex min-w-0 items-center gap-2.5">
-            <HudVitalRing
-              :label="selectedEdgeRing.label"
-              :short-label="selectedEdgeRing.shortLabel"
-              :figure="selectedEdgeRing.figure"
-              :percent="selectedEdgeRing.percent"
-              :level="selectedEdgeRing.level"
-              :detail="selectedEdgeRing.detail"
-              size="lg"
-              :active="true"
-              :theme="resolvedTheme"
-            />
-            <div class="min-w-0">
-              <p class="truncate text-[13px] font-semibold hud-ink">
-                {{ selectedEdgeRing.label }}
-              </p>
-              <p class="mt-0.5 text-[11px] leading-snug hud-dim">
-                {{ selectedEdgeRing.detail || "暂无详细说明" }}
-              </p>
-              <p
-                v-if="selectedEdgeRing.subdetail"
-                class="mt-0.5 truncate font-mono text-[10px] hud-muted"
-              >
-                {{ selectedEdgeRing.subdetail }}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            data-testid="hud-edge-detail-close"
-            aria-label="关闭侧边环详情卡片"
-            class="hud-icon-btn rounded-full p-1 cursor-pointer"
-            @click="selectedEdgeRingId = null"
-          >
-            <X class="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        <!-- Inline Alert inside Detached Card (if present) -->
-        <div
-          v-if="currentAlert !== null"
-          class="hud-settings-card"
-        >
-          <div class="hud-settings-row flex-col items-stretch gap-1">
-            <div class="flex items-center gap-1.5">
-              <span
-                class="inline-flex shrink-0 items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[10px] font-semibold"
-                :style="resolveSeverityBadgeStyle(currentAlert.severity)"
-              >
-                {{ currentAlert.badge }}
-              </span>
-              <span class="truncate text-[11px] font-semibold hud-ink">
-                {{ currentAlert.title }}
-              </span>
-            </div>
-            <p class="line-clamp-2 text-[10.5px] hud-dim">
-              {{ currentAlert.summary }}
-            </p>
-          </div>
-          <div class="hud-settings-row flex items-center justify-between gap-2 py-1.5">
-            <button
-              type="button"
-              class="inline-flex h-[24px] items-center gap-1 rounded-[6px] px-2 text-[10.5px] font-medium hud-btn-secondary cursor-pointer"
-              @click="handleAlertSecondary(currentAlert)"
-            >
-              <ExternalLink class="h-3 w-3" />
-              <span>{{ currentAlert.secondaryActionLabel || "查看官方源" }}</span>
-            </button>
-            <button
-              type="button"
-              class="inline-flex h-[24px] items-center gap-1 rounded-[6px] bg-[#3ddc84] px-2.5 text-[10.5px] font-semibold text-[#090a0b] cursor-pointer"
-              @click="handleAlertPrimary(currentAlert)"
-            >
-              <span>{{ currentAlert.primaryActionLabel }}</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Matching Campus Pulse Items -->
-        <div
-          v-if="matchingEdgePulseItems.length > 0"
-          class="hud-settings-card"
-        >
-          <button
-            v-for="item in matchingEdgePulseItems"
-            :key="item.id"
-            type="button"
-            class="hud-settings-row hud-row-btn w-full justify-between text-left cursor-pointer"
-            @click="emit('open-quick-ask', item.askPrompt, `来自侧边环 · ${selectedEdgeRing.label}`)"
-          >
-            <span class="min-w-0">
-              <span class="block truncate text-[11px] font-medium hud-ink">
-                {{ item.title }}
-              </span>
-              <span class="block truncate text-[10px] hud-dim">
-                {{ item.subtitle }}
-              </span>
-            </span>
-            <span
-              v-if="item.statusBadge"
-              class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-              :style="{ color: resolveRingLevelTextColor(item.level, resolvedTheme) }"
-            >
-              {{ item.statusBadge }}
-            </span>
-          </button>
-        </div>
-
-        <!-- Inline Quick Ask inside Detached Card -->
-        <form
-          class="flex h-[30px] items-center gap-1.5 rounded-[10px] px-2.5 hud-input-bar"
-          @submit.prevent="
-            handleQuickAskSubmit(`来自侧边环 · ${selectedEdgeRing.label}`)
-          "
-        >
-          <input
-            v-model="quickAskDraft"
-            type="text"
-            aria-label="围绕当前校园环直问同济助手"
-            placeholder="直问同济助手（支持 tongji-cli）..."
-            class="min-w-0 flex-1 bg-transparent text-[11px] hud-ink placeholder:text-[#6e6e73] focus:outline-none"
-            @focus="handleQuickAskFocus"
-            @blur="handleQuickAskBlur"
-          />
-          <button
-            type="submit"
-            aria-label="发送快捷提问"
-            :disabled="quickAskDraft.trim().length === 0"
-            class="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[#0a84ff] text-white disabled:opacity-40 cursor-pointer"
-          >
-            <Send class="h-3 w-3" />
-          </button>
-        </form>
-
-        <!-- Detached Card Footer -->
-        <div class="flex items-center justify-between gap-1.5 border-t border-[var(--island-hairline)] pt-2">
-          <button
-            type="button"
-            class="hud-compact-btn inline-flex h-[24px] items-center gap-1 rounded-[6px] px-2 text-[10.5px] font-medium cursor-pointer"
-            @click="switchSurfaceMode('notch')"
-          >
-            <LayoutGrid class="h-3 w-3" />
-            <span>切回刘海</span>
-          </button>
-          <div class="flex items-center gap-1">
-            <button
-              type="button"
-              class="hud-compact-btn inline-flex h-[24px] items-center rounded-[6px] px-2 text-[10.5px] font-medium cursor-pointer"
-              @click="emit('open-route', '/stats')"
-            >
-              <span>统计</span>
-            </button>
-            <button
-              type="button"
-              class="hud-compact-btn inline-flex h-[24px] items-center rounded-[6px] px-2 text-[10.5px] font-medium cursor-pointer"
-              @click="emit('open-route', '/workbench')"
-            >
-              <span>打开工作台</span>
-            </button>
-            <button
-              type="button"
-              class="hud-compact-btn inline-flex h-[24px] items-center rounded-[6px] px-2 text-[10.5px] font-medium cursor-pointer"
-              @click="emit('open-auth')"
-            >
-              <span>同济认证</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+      </section>
+    </Transition>
   </div>
 </template>
 
 <style scoped>
-.hud-island-shell {
-  --island-panel-bg: rgba(22, 22, 24, 0.96);
-  --island-card: rgba(255, 255, 255, 0.05);
-  --island-card-hover: rgba(255, 255, 255, 0.09);
-  --island-hairline: rgba(255, 255, 255, 0.1);
-  --island-border: rgba(255, 255, 255, 0.12);
-  --island-input: rgba(255, 255, 255, 0.06);
-  --island-ink: var(--hud-ink, #f5f5f7);
-  --island-dim: var(--hud-dim, #98989d);
-  --island-muted: var(--hud-muted, #6e6e73);
-  --island-dock-bg: rgba(22, 22, 24, 0.94);
-  --island-cmd-bg: rgba(0, 0, 0, 0.42);
-  --island-track: rgba(255, 255, 255, 0.14);
-  --island-panel-shadow: 0 24px 56px rgba(0, 0, 0, 0.55);
-}
-
-.hud-island-shell[data-hud-theme="light"] {
-  --island-panel-bg: rgba(248, 248, 250, 0.96);
-  --island-card: rgba(255, 255, 255, 0.85);
-  --island-card-hover: rgba(0, 0, 0, 0.05);
-  --island-hairline: rgba(0, 0, 0, 0.09);
-  --island-border: rgba(0, 0, 0, 0.1);
-  --island-input: #ffffff;
-  --island-ink: #1d1d1f;
-  --island-dim: #6e6e73;
-  --island-muted: #8e8e93;
-  --island-dock-bg: rgba(248, 248, 250, 0.94);
-  --island-cmd-bg: rgba(0, 0, 0, 0.05);
-  --island-track: rgba(0, 0, 0, 0.1);
-  --island-panel-shadow: 0 24px 56px rgba(16, 24, 40, 0.18);
-}
-
-.hud-resting-pill {
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
-}
-
-.hud-resting-pill:hover {
-  border-color: rgba(255, 255, 255, 0.2);
-}
-
-.hud-hover-panel {
-  background: var(--island-panel-bg);
-  border: 1px solid var(--island-border);
-  backdrop-filter: blur(24px) saturate(1.4);
-  -webkit-backdrop-filter: blur(24px) saturate(1.4);
-  box-shadow: var(--island-panel-shadow);
-  animation: hud-panel-reveal 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.hud-settings-card {
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--island-card);
-  border: 1px solid var(--island-hairline);
-}
-
-.hud-settings-card > * {
-  position: relative;
-}
-
-.hud-settings-card > * + *::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 12px;
-  right: 12px;
-  height: 1px;
-  background: var(--island-hairline);
-  pointer-events: none;
-}
-
-.hud-settings-row {
-  padding: 7px 12px;
-  min-height: 36px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.hud-bare-scroll {
-  scrollbar-width: none;
-}
-
-.hud-bare-scroll::-webkit-scrollbar {
-  display: none;
-}
-
-.hud-mini-arc__progress {
-  transition: stroke-dashoffset 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.hud-status-dot-pulse {
-  animation: hud-island-dot-pulse 2.6s ease-in-out infinite;
-}
-
-.hud-ink {
-  color: var(--island-ink);
-}
-
-.hud-dim {
-  color: var(--island-dim);
-}
-
-.hud-muted {
-  color: var(--island-muted);
+.hud-edge-root {
+  --hud-border: rgba(255, 255, 255, 0.11);
+  --hud-border-strong: rgba(255, 255, 255, 0.18);
 }
 
 .hud-tabular {
@@ -2017,162 +2066,58 @@ onUnmounted(() => {
   font-feature-settings: "tnum" 1;
 }
 
-.hud-cmd-box {
-  background: var(--island-cmd-bg);
-  border: 1px solid var(--island-hairline);
-  color: var(--island-ink);
+.hud-origin-right {
+  transform-origin: right center;
 }
 
-.hud-track {
-  background: var(--island-track);
+.hud-origin-left {
+  transform-origin: left center;
 }
 
-.hud-row-btn:hover {
-  background: var(--island-card-hover);
-}
-
-.hud-input-bar {
-  background: var(--island-input);
-  border: 1px solid var(--island-hairline);
-  transition: border-color 0.2s ease;
-}
-
-.hud-input-bar:focus-within {
-  border-color: #0a84ff;
-}
-
-.hud-pill-ok {
-  background: rgba(61, 220, 132, 0.16);
-  color: #3ddc84;
-  border: 1px solid rgba(61, 220, 132, 0.32);
-}
-
-.hud-island-shell[data-hud-theme="light"] .hud-pill-ok {
-  background: rgba(31, 157, 76, 0.14);
-  color: #1e7e34;
-  border-color: rgba(31, 157, 76, 0.3);
-}
-
-.hud-pill-neutral {
-  background: var(--island-card);
-  color: var(--island-ink);
-  border: 1px solid var(--island-hairline);
-}
-
-.hud-pill-neutral:hover {
-  border-color: #0a84ff;
-}
-
-.hud-compact-btn {
-  background: var(--island-card);
-  color: var(--island-dim);
-  border: 1px solid var(--island-hairline);
+.hud-state2-panel {
   transition:
-    color 0.16s ease,
-    background-color 0.16s ease;
+    transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 130ms ease-out;
+  will-change: transform, opacity;
 }
 
-.hud-compact-btn:hover {
-  background: var(--island-card-hover);
-  color: var(--island-ink);
-}
-
-.hud-btn-secondary {
-  background: var(--island-card);
-  color: var(--island-ink);
-  border: 1px solid var(--island-hairline);
-}
-
-.hud-btn-secondary:hover {
-  background: var(--island-card-hover);
-}
-
-.hud-action-btn {
-  background: var(--island-card);
-  color: var(--island-dim);
-  border: 1px solid var(--island-hairline);
+.hud-state2-gpu-enter-active,
+.hud-state2-gpu-leave-active {
   transition:
-    color 0.16s ease,
-    background-color 0.16s ease,
-    border-color 0.16s ease;
+    transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 130ms ease-out;
+  will-change: transform, opacity;
 }
 
-.hud-action-btn:hover {
-  background: var(--island-card-hover);
-  color: var(--island-ink);
+.hud-state2-gpu-enter-from,
+.hud-state2-gpu-leave-to {
+  opacity: 0;
+  transform: scale(0.94);
 }
 
-.hud-edge-pill {
-  background: var(--island-dock-bg);
-  border: 1px solid var(--island-border);
-  backdrop-filter: blur(20px) saturate(1.3);
-  -webkit-backdrop-filter: blur(20px) saturate(1.3);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
-  transition: all 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.hud-edge-peek {
-  background: var(--island-dock-bg);
-  border: 1px solid var(--island-border);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
-  animation: hud-panel-reveal 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.hud-edge-detail {
-  background: var(--island-panel-bg);
-  border: 1px solid var(--island-border);
-  backdrop-filter: blur(24px) saturate(1.4);
-  -webkit-backdrop-filter: blur(24px) saturate(1.4);
-  box-shadow: var(--island-panel-shadow);
-  animation: hud-panel-reveal 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.hud-hairline-top {
-  border-color: var(--island-hairline);
-}
-
-.hud-icon-btn {
-  color: var(--island-dim);
-  transition:
-    color 0.16s ease,
-    background-color 0.16s ease;
-}
-
-.hud-icon-btn:hover {
-  color: var(--island-ink);
-  background: var(--island-card-hover);
-}
-
-@keyframes hud-island-dot-pulse {
+@keyframes hudStatusPulse {
   0%,
   100% {
-    opacity: 0.58;
-    transform: scale(0.92);
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(61, 220, 132, 0.52);
   }
   50% {
-    opacity: 1;
-    transform: scale(1.08);
+    opacity: 0.78;
+    box-shadow: 0 0 0 4px rgba(61, 220, 132, 0);
   }
 }
 
-@keyframes hud-panel-reveal {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+.hud-status-dot-pulse {
+  animation: hudStatusPulse 2s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hud-status-dot-pulse,
-  .hud-hover-panel,
-  .hud-edge-peek,
-  .hud-edge-detail {
+  .hud-state2-panel,
+  .hud-state2-gpu-enter-active,
+  .hud-state2-gpu-leave-active {
+    transition-duration: 0.01ms;
+  }
+  .hud-status-dot-pulse {
     animation: none;
   }
 }
