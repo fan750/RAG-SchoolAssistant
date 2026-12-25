@@ -982,7 +982,7 @@ onUnmounted(() => {
               </button>
             </div>
             <span v-else />
-            <div class="flex items-center gap-2">
+            <div class="ml-auto flex items-center gap-2">
               <HButton
                 v-if="hasBoundDorm"
                 data-testid="clear-dorm-binding-btn"
