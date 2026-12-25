@@ -14,13 +14,15 @@ import datetime as dt
 import threading
 import time
 import uuid
+import weakref
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import Request
-from sqlalchemy import func, select
+from sqlalchemy import Engine, func, select
+from sqlalchemy import event as sa_event
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -78,9 +80,11 @@ from app.persistence.models import (
 )
 
 SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
-CALENDAR_SUBCALL_TIMEOUT_SECONDS: float = 4.0
+CALENDAR_SUBCALL_TIMEOUT_SECONDS: float = 1.2
 CALENDAR_SUCCESS_CACHE_TTL_SECONDS: float = 300.0
 CALENDAR_FALLBACK_CACHE_TTL_SECONDS: float = 60.0
+HUD_L1_CACHE_TTL_SECONDS: float = 3.0
+_MAX_HUD_L1_CACHE_ENTRIES: int = 128
 SEMESTER_TOTAL_WEEKS: int = 18
 
 _WEEKDAY_ZH: dict[int, str] = {
@@ -154,15 +158,176 @@ class _CalendarCacheEntry:
     week_start: dt.date | None
 
 
+_HudDbVersionToken = tuple[int, int] | tuple[str, int]
+# Keyed by (id(db.get_bind()), sqlite_data_version, user_id_or_anon,
+#           site_status_checked_at, range_param, app_authenticated)
+_HudL1CacheKey = tuple[int, _HudDbVersionToken, str, str, str, bool]
+
+
+@dataclass(slots=True)
+class _HudL1CacheEntry:
+    expires_at: float
+    value: HudSnapshotResponse | HudStatisticsResponse
+
+
 _CALENDAR_CACHE_LOCK = threading.Lock()
 _CALENDAR_CACHE: _CalendarCacheEntry | None = None
 
+_HUD_L1_CACHE_LOCK = threading.RLock()
+_HUD_L1_CACHE: dict[_HudL1CacheKey, _HudL1CacheEntry] = {}
+_HUD_ENGINE_WRITE_GEN: dict[int, int] = {}
+_HUD_WATCHED_ENGINE_IDS: set[int] = set()
+
 
 def reset_hud_caches() -> None:
-    """Clear HUD in-memory calendar cache (primarily for tests)."""
+    """Clear HUD in-memory calendar and L1 response micro-caches (primarily for tests)."""
     global _CALENDAR_CACHE
     with _CALENDAR_CACHE_LOCK:
         _CALENDAR_CACHE = None
+    with _HUD_L1_CACHE_LOCK:
+        _HUD_L1_CACHE.clear()
+
+
+def _evict_hud_engine_state(bind_id: int) -> None:
+    with _HUD_L1_CACHE_LOCK:
+        _HUD_WATCHED_ENGINE_IDS.discard(bind_id)
+        _HUD_ENGINE_WRITE_GEN.pop(bind_id, None)
+        stale_keys = [key for key in _HUD_L1_CACHE if key[0] == bind_id]
+        for key in stale_keys:
+            _HUD_L1_CACHE.pop(key, None)
+
+
+def _resolve_hud_engine(db: Session) -> Engine:
+    bind = db.get_bind()
+    if isinstance(bind, Engine):
+        return bind
+    return bind.engine
+
+
+def _ensure_hud_engine_listener(engine: Engine) -> int:
+    bind_id = id(engine)
+    with _HUD_L1_CACHE_LOCK:
+        if bind_id in _HUD_WATCHED_ENGINE_IDS:
+            return bind_id
+        _HUD_WATCHED_ENGINE_IDS.add(bind_id)
+        _HUD_ENGINE_WRITE_GEN.setdefault(bind_id, 0)
+
+    is_sqlite = engine.dialect.name == "sqlite"
+
+    def _on_commit(conn: Any) -> None:
+        if is_sqlite:
+            if getattr(conn, "closed", False) or getattr(conn, "invalidated", False):
+                return
+            dbapi_proxy = conn.connection
+            raw = getattr(dbapi_proxy, "driver_connection", None)
+            if raw is None:
+                return
+            tc = int(getattr(raw, "total_changes", 0))
+            rec_info = dbapi_proxy.info
+            prev_tc = rec_info.get("_hud_last_tc")
+            rec_info["_hud_last_tc"] = tc
+            if (prev_tc is None and tc > 0) or (prev_tc is not None and tc != prev_tc):
+                with _HUD_L1_CACHE_LOCK:
+                    _HUD_ENGINE_WRITE_GEN[bind_id] = _HUD_ENGINE_WRITE_GEN.get(bind_id, 0) + 1
+        else:
+            with _HUD_L1_CACHE_LOCK:
+                _HUD_ENGINE_WRITE_GEN[bind_id] = _HUD_ENGINE_WRITE_GEN.get(bind_id, 0) + 1
+
+    def _on_rollback(conn: Any) -> None:
+        if is_sqlite:
+            if getattr(conn, "closed", False) or getattr(conn, "invalidated", False):
+                return
+            dbapi_proxy = conn.connection
+            raw = getattr(dbapi_proxy, "driver_connection", None)
+            if raw is not None:
+                dbapi_proxy.info["_hud_last_tc"] = int(getattr(raw, "total_changes", 0))
+
+    sa_event.listen(engine, "commit", _on_commit)
+    sa_event.listen(engine, "rollback", _on_rollback)
+    weakref.finalize(engine, _evict_hud_engine_state, bind_id)
+    return bind_id
+
+
+def _read_hud_db_version(db: Session) -> tuple[int, _HudDbVersionToken] | None:
+    """Return `(bind_id, db_version_token)` or `None` when session has dirty/uncommitted writes."""
+    if db.new or db.dirty or db.deleted:
+        return None
+    engine = _resolve_hud_engine(db)
+    bind_id = _ensure_hud_engine_listener(engine)
+
+    if engine.dialect.name != "sqlite":
+        with _HUD_L1_CACHE_LOCK:
+            write_gen = _HUD_ENGINE_WRITE_GEN.get(bind_id, 0)
+        return bind_id, ("pg", write_gen)
+
+    conn = db.connection()
+    dbapi_proxy = conn.connection
+    raw = getattr(dbapi_proxy, "driver_connection", None)
+    if raw is None:
+        return None
+    rec_info = dbapi_proxy.info
+    tc = int(getattr(raw, "total_changes", 0))
+    prev_tc = rec_info.get("_hud_last_tc")
+    if prev_tc is None:
+        rec_info["_hud_last_tc"] = tc
+    elif tc != prev_tc:
+        # Uncommitted flushed writes exist on this connection; bypass shared L1 cache.
+        return None
+
+    row = raw.execute("PRAGMA data_version").fetchone()
+    dv = int(row[0]) if row else 0
+    prev_dv = rec_info.get("_hud_last_dv")
+    with _HUD_L1_CACHE_LOCK:
+        if prev_dv is not None and dv != prev_dv:
+            _HUD_ENGINE_WRITE_GEN[bind_id] = _HUD_ENGINE_WRITE_GEN.get(bind_id, 0) + 1
+        rec_info["_hud_last_dv"] = dv
+        write_gen = _HUD_ENGINE_WRITE_GEN.get(bind_id, 0)
+    return bind_id, (dv, write_gen)
+
+
+def _site_status_cache_token(cli: TongjiCliRunner, today: dt.date) -> str:
+    cli_installed = cli.is_installed()
+    cached_sites, checked_at, is_fresh = read_cached_site_statuses(cli_installed)
+    checked_token = checked_at if is_fresh else "unprobed"
+    sites_sig = ",".join(f"{k}={v}" for k, v in sorted(cached_sites.items()))
+    return f"{id(cli)}|{int(cli_installed)}|{checked_token}|{sites_sig}|{today.isoformat()}"
+
+
+def _read_hud_l1_cache(key: _HudL1CacheKey) -> HudSnapshotResponse | HudStatisticsResponse | None:
+    now_mono = time.monotonic()
+    with _HUD_L1_CACHE_LOCK:
+        entry = _HUD_L1_CACHE.get(key)
+        if entry is None:
+            return None
+        if now_mono >= entry.expires_at:
+            _HUD_L1_CACHE.pop(key, None)
+            return None
+        return entry.value
+
+
+def _write_hud_l1_cache(
+    key: _HudL1CacheKey,
+    value: HudSnapshotResponse | HudStatisticsResponse,
+    *,
+    earliest_expiry_at: dt.datetime | None,
+    now_utc: dt.datetime,
+) -> None:
+    ttl = HUD_L1_CACHE_TTL_SECONDS
+    if earliest_expiry_at is not None:
+        remaining = (_as_utc(earliest_expiry_at) - now_utc).total_seconds()
+        if remaining <= 0.0:
+            return
+        ttl = min(ttl, remaining)
+    now_mono = time.monotonic()
+    expires_at = now_mono + ttl
+    with _HUD_L1_CACHE_LOCK:
+        if len(_HUD_L1_CACHE) >= _MAX_HUD_L1_CACHE_ENTRIES:
+            expired_keys = [k for k, v in _HUD_L1_CACHE.items() if now_mono >= v.expires_at]
+            for k in expired_keys:
+                _HUD_L1_CACHE.pop(k, None)
+            if len(_HUD_L1_CACHE) >= _MAX_HUD_L1_CACHE_ENTRIES:
+                _HUD_L1_CACHE.clear()
+        _HUD_L1_CACHE[key] = _HudL1CacheEntry(expires_at=expires_at, value=value)
 
 
 def _as_utc(value: dt.datetime) -> dt.datetime:
@@ -951,13 +1116,32 @@ def build_hud_snapshot(
     runner: TongjiCliRunner | None = None,
 ) -> HudSnapshotResponse:
     """Build the full DES-13 live HUD snapshot without blocking or raising 401."""
-    now = utcnow()
-    generated_at = utc_iso_now()
     today = _shanghai_today()
     cli = runner or get_runner()
 
     user_profile = resolve_optional_user(request, db, settings)
     app_authenticated = user_profile is not None
+    user_key = str(user_profile.user_id) if user_profile is not None else "anon"
+
+    cache_key: _HudL1CacheKey | None = None
+    db_ver = _read_hud_db_version(db)
+    if db_ver is not None:
+        bind_id, sqlite_data_version = db_ver
+        site_status_checked_at = _site_status_cache_token(cli, today)
+        cache_key = (
+            bind_id,
+            sqlite_data_version,
+            user_key,
+            site_status_checked_at,
+            "snapshot",
+            app_authenticated,
+        )
+        cached = _read_hud_l1_cache(cache_key)
+        if isinstance(cached, HudSnapshotResponse):
+            return cached
+
+    now = utcnow()
+    generated_at = utc_iso_now()
     tongji_iam = _build_tongji_iam_summary(cli)
     semester_week, _week_start = _resolve_semester_week(cli, today)
 
@@ -1057,7 +1241,7 @@ def build_hud_snapshot(
         semester_week=semester_week,
     )
 
-    return HudSnapshotResponse(
+    response = HudSnapshotResponse(
         generated_at=generated_at,
         host_label=HOST_LABEL,
         app_authenticated=app_authenticated,
@@ -1069,6 +1253,21 @@ def build_hud_snapshot(
         recent_sessions=recent_sessions,
         pulse_items=pulse_items,
     )
+    if cache_key is not None:
+        expiries = [
+            _as_utc(entry.valid_until)
+            for entry, _ in active_entries
+            if entry.valid_until is not None
+        ]
+        expiries.extend(_as_utc(ev.valid_until) for ev, _ in active_events)
+        earliest_expiry = min(expiries) if expiries else None
+        _write_hud_l1_cache(
+            cache_key,
+            response,
+            earliest_expiry_at=earliest_expiry,
+            now_utc=now,
+        )
+    return response
 
 
 # ---------------------------------------------------------------------------
@@ -1434,11 +1633,28 @@ def build_hud_statistics(
     runner: TongjiCliRunner | None = None,
 ) -> HudStatisticsResponse:
     """Build DES-13 statistics, 18x7 heatmap, 3-mode eval comparison, and source shares."""
-    now = utcnow()
-    generated_at = utc_iso_now()
     today = _shanghai_today()
     cli = runner or get_runner()
 
+    cache_key: _HudL1CacheKey | None = None
+    db_ver = _read_hud_db_version(db)
+    if db_ver is not None:
+        bind_id, sqlite_data_version = db_ver
+        site_status_checked_at = _site_status_cache_token(cli, today)
+        cache_key = (
+            bind_id,
+            sqlite_data_version,
+            "anon",
+            site_status_checked_at,
+            stats_range,
+            False,
+        )
+        cached = _read_hud_l1_cache(cache_key)
+        if isinstance(cached, HudStatisticsResponse):
+            return cached
+
+    now = utcnow()
+    generated_at = utc_iso_now()
     tongji_iam = _build_tongji_iam_summary(cli)
     ready_sites_count = sum(
         1
@@ -1624,7 +1840,7 @@ def build_hud_statistics(
         ),
     ]
 
-    return HudStatisticsResponse(
+    response = HudStatisticsResponse(
         range=stats_range,
         generated_at=generated_at,
         semester_label=semester_week.semester,
@@ -1636,3 +1852,20 @@ def build_hud_statistics(
         eval_comparison=eval_comparison,
         source_share=source_share,
     )
+    if cache_key is not None:
+        expiries = [
+            _as_utc(entry.valid_until)
+            for entry, _ in active_entries
+            if entry.valid_until is not None
+        ]
+        expiries.extend(
+            _as_utc(ev.valid_until) for ev in all_events if _as_utc(ev.valid_until) >= now
+        )
+        earliest_expiry = min(expiries) if expiries else None
+        _write_hud_l1_cache(
+            cache_key,
+            response,
+            earliest_expiry_at=earliest_expiry,
+            now_utc=now,
+        )
+    return response
