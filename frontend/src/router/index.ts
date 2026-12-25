@@ -7,6 +7,7 @@ import HudStatsView from "../views/HudStatsView.vue";
 import HudWorkbenchView from "../views/HudWorkbenchView.vue";
 import OrganizerView from "../views/OrganizerView.vue";
 import PortalView from "../views/PortalView.vue";
+import SettingsView from "../views/SettingsView.vue";
 
 export const routes = [
   { path: "/", redirect: "/workbench" },
@@ -17,6 +18,7 @@ export const routes = [
   { path: "/chat", name: "chat", component: ChatView },
   { path: "/organizer", name: "organizer", component: OrganizerView },
   { path: "/admin", name: "admin", component: AdminView },
+  { path: "/settings", name: "settings", component: SettingsView },
 ];
 
 export function buildRouter(useMemoryHistory = false): Router {
