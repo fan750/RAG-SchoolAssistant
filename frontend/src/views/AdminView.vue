@@ -23,11 +23,13 @@ import {
   submitAdminImport,
   withdrawEntry,
 } from "../api/admin";
+import OpsQualityAndEvalPanel from "../components/admin/OpsQualityAndEvalPanel.vue";
 import HBadge from "../components/ui/HBadge.vue";
 import HButton from "../components/ui/HButton.vue";
 import HCard from "../components/ui/HCard.vue";
 import HModal from "../components/ui/HModal.vue";
 import HSkeleton from "../components/ui/HSkeleton.vue";
+import HTabs, { type TabItem } from "../components/ui/HTabs.vue";
 import { useAuthStore } from "../composables/useAuthStore";
 import {
   type AdminVersionDetail,
@@ -38,6 +40,12 @@ import {
 
 const auth = useAuthStore();
 const controller = new AbortController();
+
+const activeAdminTab = ref<string>("governance");
+const adminTabs: readonly TabItem[] = [
+  { id: "governance", label: "知识治理与审核" },
+  { id: "ops_eval", label: "质量看板与 50 题评测" },
+];
 
 const pendingQueue = ref<readonly AdminVersionDetail[]>([]);
 const queueLoading = ref(false);
@@ -327,27 +335,11 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- Summary Strip -->
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-      <HCard>
-        <p class="text-xs text-zinc-500">待审核版本队列</p>
-        <p class="mt-1.5 text-2xl font-bold text-zinc-900 tabular-nums">
-          {{ pendingQueue.length }}
-        </p>
-      </HCard>
-      <HCard>
-        <p class="text-xs text-zinc-500">低置信度海报/字段告警</p>
-        <p class="mt-1.5 text-2xl font-bold text-rose-600 tabular-nums">
-          {{ lowConfidenceTotal }}
-        </p>
-      </HCard>
-      <HCard>
-        <p class="text-xs text-zinc-500">索引构建失败待重试</p>
-        <p class="mt-1.5 text-2xl font-bold text-amber-600 tabular-nums">
-          {{ failedIndexCount }}
-        </p>
-      </HCard>
-    </div>
+    <HTabs
+      v-model="activeAdminTab"
+      :items="adminTabs"
+      aria-label="管理员工作台功能切换"
+    />
 
     <!-- Role Notice if not kb_admin -->
     <HCard v-if="!auth.isAuthenticated.value || !isKbAdmin" tone="tinted">
@@ -357,7 +349,7 @@ onUnmounted(() => {
           <div class="text-xs">
             <p class="font-semibold text-zinc-900">需要知识库管理员（kb_admin）权限</p>
             <p class="text-zinc-500">
-              请通过同济统一身份认证或 Mock 管理员演示登录以执行待审发布、索引重试与条目下架。
+              请通过同济统一身份认证或 Mock 管理员演示登录以执行待审发布、索引重试、三路检索评测与敏感复核。
             </p>
           </div>
         </div>
@@ -366,6 +358,34 @@ onUnmounted(() => {
         </HButton>
       </div>
     </HCard>
+
+    <OpsQualityAndEvalPanel
+      v-if="activeAdminTab === 'ops_eval'"
+      :auto-load="auth.isAuthenticated.value && isKbAdmin"
+    />
+
+    <template v-else>
+      <!-- Summary Strip -->
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <HCard>
+          <p class="text-xs text-zinc-500">待审核版本队列</p>
+          <p class="mt-1.5 text-2xl font-bold text-zinc-900 tabular-nums">
+            {{ pendingQueue.length }}
+          </p>
+        </HCard>
+        <HCard>
+          <p class="text-xs text-zinc-500">低置信度海报/字段告警</p>
+          <p class="mt-1.5 text-2xl font-bold text-rose-600 tabular-nums">
+            {{ lowConfidenceTotal }}
+          </p>
+        </HCard>
+        <HCard>
+          <p class="text-xs text-zinc-500">索引构建失败待重试</p>
+          <p class="mt-1.5 text-2xl font-bold text-amber-600 tabular-nums">
+            {{ failedIndexCount }}
+          </p>
+        </HCard>
+      </div>
 
     <div
       v-if="statusBanner"
@@ -709,6 +729,7 @@ onUnmounted(() => {
         </template>
       </div>
     </div>
+    </template>
 
     <!-- Withdraw Confirm Modal -->
     <HModal

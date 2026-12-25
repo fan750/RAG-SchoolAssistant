@@ -1,15 +1,20 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from "vue";
-import { CalendarDays, Compass, ShieldCheck, Sparkles, UserCheck } from "lucide-vue-next";
+import { CalendarDays, Compass, Search, ShieldCheck, Sparkles, UserCheck } from "lucide-vue-next";
 
 import { fetchCampusOverview } from "./api/campus";
+import CommandPalette from "./components/CommandPalette.vue";
+import QuickAskDrawer from "./components/QuickAskDrawer.vue";
 import TongjiAuthModal from "./components/TongjiAuthModal.vue";
 import HBadge from "./components/ui/HBadge.vue";
 import HButton from "./components/ui/HButton.vue";
 import { useAuthStore } from "./composables/useAuthStore";
+import { useCommandPalette } from "./composables/useCommandPalette";
 
 const auth = useAuthStore();
+const palette = useCommandPalette();
 const controller = new AbortController();
+let teardownPaletteShortcut: (() => void) | null = null;
 
 const navLinks = [
   { to: "/portal", label: "校园工作台" },
@@ -19,6 +24,7 @@ const navLinks = [
 ] as const;
 
 onMounted(async () => {
+  teardownPaletteShortcut = palette.installGlobalShortcut();
   await Promise.allSettled([
     auth.refreshStatus(false, controller.signal),
     (async () => {
@@ -35,6 +41,8 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  teardownPaletteShortcut?.();
+  teardownPaletteShortcut = null;
   controller.abort();
 });
 </script>
@@ -89,6 +97,22 @@ onUnmounted(() => {
 
         <!-- Right actions -->
         <div class="flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="open-command-palette"
+            aria-label="打开全局校园搜索与快捷提问面板"
+            class="inline-flex items-center gap-2 rounded-xl border border-zinc-200/90 bg-zinc-50/90 px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:border-[#006FEE]/40 hover:bg-white hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#006FEE]/40 cursor-pointer"
+            @click="palette.openPalette()"
+          >
+            <Search class="h-3.5 w-3.5 text-zinc-400" />
+            <span class="hidden lg:inline">校园速查</span>
+            <kbd
+              class="rounded-md border border-zinc-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-500"
+            >
+              ⌘K
+            </kbd>
+          </button>
+
           <RouterLink to="/chat" class="hidden sm:inline-flex">
             <HButton variant="solid" color="primary" size="sm">
               <Sparkles class="h-3.5 w-3.5" />
@@ -121,5 +145,7 @@ onUnmounted(() => {
     </main>
 
     <TongjiAuthModal />
+    <CommandPalette />
+    <QuickAskDrawer />
   </div>
 </template>

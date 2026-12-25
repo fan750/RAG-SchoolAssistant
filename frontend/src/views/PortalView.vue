@@ -38,6 +38,9 @@ import {
 } from "../api/campus";
 import { fetchPublicEntries } from "../api/client";
 import CampusStateGate from "../components/CampusStateGate.vue";
+import CampusLifeQuickCards from "../components/cockpit/CampusLifeQuickCards.vue";
+import CourseDecisionExplorer from "../components/cockpit/CourseDecisionExplorer.vue";
+import WeeklyTimetableGrid from "../components/cockpit/WeeklyTimetableGrid.vue";
 import HBadge from "../components/ui/HBadge.vue";
 import HButton from "../components/ui/HButton.vue";
 import HCard from "../components/ui/HCard.vue";
@@ -45,6 +48,7 @@ import HChip from "../components/ui/HChip.vue";
 import HSkeleton from "../components/ui/HSkeleton.vue";
 import HTabs, { type TabItem } from "../components/ui/HTabs.vue";
 import { useAuthStore } from "../composables/useAuthStore";
+import { useCommandPalette } from "../composables/useCommandPalette";
 import {
   type AcademicsData,
   type AssignmentItem,
@@ -68,7 +72,12 @@ import {
 
 const router = useRouter();
 const auth = useAuthStore();
+const palette = useCommandPalette();
 const controller = new AbortController();
+
+function handleQuickAsk(question: string, contextLabel: string): void {
+  palette.openQuickAsk(question, contextLabel);
+}
 
 // Hero Omnibar
 const omnibarQuery = ref("");
@@ -700,6 +709,12 @@ onUnmounted(() => {
 
     <!-- TAB 1: 日程与课表 -->
     <div v-if="activeTab === 'schedule'" class="space-y-6">
+      <WeeklyTimetableGrid
+        :authenticated="auth.isAuthenticated.value"
+        @ask-assistant="handleQuickAsk"
+        @request-login="auth.openAuthModal()"
+      />
+
       <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <!-- Today Timeline -->
         <HCard class="lg:col-span-5">
@@ -1086,6 +1101,8 @@ onUnmounted(() => {
 
     <!-- TAB 3: 图书馆与生活 -->
     <div v-else-if="activeTab === 'life'" class="space-y-6">
+      <CampusLifeQuickCards @ask-assistant="handleQuickAsk" />
+
       <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <!-- Library Hours + Clinic + Shuttle -->
         <HCard>
@@ -1545,6 +1562,8 @@ onUnmounted(() => {
           </div>
         </HCard>
       </div>
+
+      <CourseDecisionExplorer @ask-assistant="handleQuickAsk" />
     </div>
 
     <!-- TAB 5: 校内讲座与公告 (DES-04 Verified Public Entries) -->

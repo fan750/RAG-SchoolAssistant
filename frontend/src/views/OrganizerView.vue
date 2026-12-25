@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import {
   CalendarPlus,
@@ -12,6 +12,7 @@ import {
 
 import { createCampusEvent } from "../api/events";
 import { fetchPublicEntries } from "../api/client";
+import EventDiscoveryAndSubPanel from "../components/events/EventDiscoveryAndSubPanel.vue";
 import HBadge from "../components/ui/HBadge.vue";
 import HButton from "../components/ui/HButton.vue";
 import HCard from "../components/ui/HCard.vue";
@@ -36,6 +37,13 @@ const bodyInput = ref("");
 const submitting = ref(false);
 const formNotice = ref<string | null>(null);
 const formError = ref<string | null>(null);
+const discoveryRefreshKey = ref(0);
+
+const canEditAllEvents = computed(
+  () =>
+    auth.currentUser.value?.roles.includes("kb_admin") === true ||
+    auth.currentUser.value?.roles.includes("sys_admin") === true,
+);
 
 async function loadEvents(): Promise<void> {
   loading.value = true;
@@ -100,6 +108,7 @@ async function handleSubmitNotice(): Promise<void> {
       titleInput.value = "";
       locationInput.value = "";
       bodyInput.value = "";
+      discoveryRefreshKey.value += 1;
       await loadEvents();
     } else {
       formError.value = res.reason;
@@ -303,5 +312,15 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <!-- Events v2 Discovery, Subscriptions, Owner Edit & D-3 Venue Navigation -->
+    <EventDiscoveryAndSubPanel
+      :key="discoveryRefreshKey"
+      :authenticated="auth.isAuthenticated.value"
+      :current-user-id="auth.currentUser.value?.userId ?? null"
+      :can-edit-all="canEditAllEvents"
+      @request-login="auth.openAuthModal()"
+      @event-updated="loadEvents()"
+    />
   </section>
 </template>
