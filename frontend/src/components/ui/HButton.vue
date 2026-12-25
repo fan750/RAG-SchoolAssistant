@@ -102,12 +102,12 @@ function handleClick(event: MouseEvent): void {
     :disabled="isDisabled"
     :aria-busy="loading"
     :class="[
-      'inline-flex items-center justify-center font-medium cursor-pointer select-none transition-all duration-150',
+      'inline-flex items-center justify-center whitespace-nowrap font-medium cursor-pointer select-none transition-all duration-150',
       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/50 focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--hud-bg)]',
       'active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100',
       sizeClasses,
       styleClasses,
-      fullWidth ? 'w-full' : '',
+      fullWidth ? 'w-full' : 'shrink-0',
     ]"
     @click="handleClick"
   >

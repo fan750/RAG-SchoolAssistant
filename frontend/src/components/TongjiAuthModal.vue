@@ -167,6 +167,7 @@ async function handleLogout(): Promise<void> {
 
           <HButton
             data-testid="tongji-probe-btn"
+            class="shrink-0 whitespace-nowrap"
             variant="bordered"
             color="default"
             size="sm"

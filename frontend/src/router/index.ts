@@ -14,6 +14,7 @@ export const routes = [
   { path: "/workbench", name: "workbench", component: HudWorkbenchView },
   { path: "/stats", name: "stats", component: HudStatsView },
   { path: "/hud", name: "hud", component: HudOverlayView, meta: { chromeless: true } },
+  { path: "/hud-overlay", redirect: "/hud" },
   { path: "/portal", name: "portal", component: PortalView },
   { path: "/chat", name: "chat", component: ChatView },
   { path: "/organizer", name: "organizer", component: OrganizerView },

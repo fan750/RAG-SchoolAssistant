@@ -1662,9 +1662,9 @@ onUnmounted(() => {
 
               <!-- Weekday Column Header -->
               <div
-                class="mt-1 h-[16px] shrink-0 grid items-center gap-1 overflow-hidden"
+                class="mt-1 h-[16px] shrink-0 grid items-center gap-[3px] overflow-hidden"
                 :style="{
-                  gridTemplateColumns: `22px repeat(${visibleWeekdays.length}, minmax(0, 1fr))`,
+                  gridTemplateColumns: `18px repeat(${visibleWeekdays.length}, minmax(0, 1fr))`,
                 }"
               >
                 <span class="text-[9px] text-[#6e6e73]" aria-hidden="true" />
@@ -1688,13 +1688,13 @@ onUnmounted(() => {
                 <div
                   v-for="row in timetableMatrixRows"
                   :key="row.period.key"
-                  class="min-h-0 grid items-stretch gap-1 overflow-hidden"
+                  class="min-h-0 grid items-stretch gap-[3px] overflow-hidden"
                   :style="{
-                    gridTemplateColumns: `22px repeat(${visibleWeekdays.length}, minmax(0, 1fr))`,
+                    gridTemplateColumns: `18px repeat(${visibleWeekdays.length}, minmax(0, 1fr))`,
                   }"
                 >
                   <span
-                    class="hud-tabular flex items-center justify-center text-[9px] text-[#98989d] truncate"
+                    class="hud-tabular flex items-center justify-center text-[8.5px] text-[#98989d] truncate"
                   >
                     {{ row.period.label }}
                   </span>
@@ -1715,13 +1715,13 @@ onUnmounted(() => {
                       data-testid="hud-timetable-course-cell"
                       :data-course-current="cell.course.isCurrent ? 'true' : 'false'"
                       :data-course-next="cell.course.isNext ? 'true' : 'false'"
-                      class="h-full w-full overflow-hidden rounded-[4px] px-1 flex items-center justify-center text-center transition-colors cursor-pointer"
+                      class="h-full w-full overflow-hidden rounded-[4px] px-0.5 flex items-center justify-center text-center transition-colors cursor-pointer"
                       :class="resolveCourseCellClasses(cell.course)"
                       @mouseenter="hoveredCourse = cell.course"
                       @mouseleave="hoveredCourse = null"
                       @click="handleOpenRoute('/workbench')"
                     >
-                      <span class="truncate text-[10px] leading-none">
+                      <span class="truncate text-[9.5px] tracking-tight leading-none">
                         {{ cell.course.shortName }}
                       </span>
                     </button>
@@ -1787,11 +1787,16 @@ onUnmounted(() => {
                     宿舍水电
                   </span>
                   <span
-                    v-if="!isDormUnconfigured"
-                    class="min-w-0 truncate text-[9px] text-[#98989d]"
-                  >
-                    {{ board.dormBalance.roomLabel }}
-                  </span>
+                    class="h-1.5 w-1.5 shrink-0 rounded-full"
+                    :class="
+                      board.dormBalance.status === 'ok'
+                        ? 'bg-[#3ddc84]'
+                        : board.dormBalance.status === 'partial'
+                          ? 'bg-[#ffd23f]'
+                          : 'bg-[#98989d]'
+                    "
+                    aria-hidden="true"
+                  />
                 </div>
 
                 <button
