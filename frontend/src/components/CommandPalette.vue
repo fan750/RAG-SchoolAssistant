@@ -433,20 +433,20 @@ onUnmounted(() => {
     >
       <!-- Backdrop -->
       <div
-        class="fixed inset-0 bg-slate-950/30 backdrop-blur-xs transition-opacity"
+        class="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity"
         aria-hidden="true"
         data-testid="command-palette-backdrop"
         @click="palette.closePalette()"
       />
 
-      <!-- Spotlight Panel -->
+      <!-- Spotlight / Raycast Panel -->
       <div
-        class="relative z-10 flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xl shadow-slate-900/15"
+        class="relative z-10 flex w-full max-w-2xl flex-col overflow-hidden rounded-[12px] border border-[var(--hud-border)] bg-[var(--hud-panel)]/95 text-[var(--hud-ink)] shadow-[var(--hud-shadow-panel)] backdrop-blur-xl"
         @keydown="handlePaletteKeydown"
       >
         <!-- Search Bar -->
-        <div class="flex items-center gap-3 border-b border-slate-200/80 bg-white px-4 py-3.5">
-          <Search class="h-4.5 w-4.5 shrink-0 text-[#006FEE]" aria-hidden="true" />
+        <div class="flex items-center gap-2.5 border-b border-[var(--hud-hairline)] px-3.5 py-2.5">
+          <Search class="h-4 w-4 shrink-0 text-[var(--hud-blue)]" aria-hidden="true" />
           <input
             ref="searchInputRef"
             v-model="searchQuery"
@@ -459,19 +459,19 @@ onUnmounted(() => {
             aria-label="搜索校园页面、高频查询或直接向 AI 助手提问"
             data-testid="command-palette-input"
             placeholder="搜索页面导航、校园高频查询，或直接输入问题问 AI 助手..."
-            class="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            class="w-full bg-transparent text-[13.5px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none"
           />
           <button
             v-if="searchQuery.length > 0"
             type="button"
             aria-label="清空搜索词"
-            class="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#006FEE]/40 cursor-pointer"
+            class="rounded-[6px] p-1 text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/40 cursor-pointer"
             @click="searchQuery = ''"
           >
             <X class="h-3.5 w-3.5" />
           </button>
           <kbd
-            class="hidden shrink-0 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500 sm:inline-block"
+            class="hidden shrink-0 rounded-[5px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-dim)] sm:inline-block"
           >
             Esc
           </kbd>
@@ -482,16 +482,16 @@ onUnmounted(() => {
           id="command-palette-listbox"
           role="listbox"
           aria-label="指令列表"
-          class="max-h-[56vh] overflow-y-auto bg-slate-50/50 p-2.5 space-y-3"
+          class="max-h-[56vh] overflow-y-auto bg-[var(--hud-sidebar)]/60 p-2 space-y-2.5"
         >
           <div
             v-for="group in groupedCommands"
             :key="group.id"
             role="group"
             :aria-label="group.label"
-            class="space-y-1"
+            class="space-y-0.5"
           >
-            <p class="px-2.5 py-1 text-[11px] font-semibold tracking-wide text-slate-500">
+            <p class="px-2.5 py-1 text-[10.5px] font-semibold tracking-wide text-[var(--hud-muted)]">
               {{ group.label }}
             </p>
             <button
@@ -503,67 +503,67 @@ onUnmounted(() => {
               :aria-selected="activeIndex === item.flatIndex"
               :data-testid="`palette-item-${item.id}`"
               :class="[
-                'flex w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-all cursor-pointer',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#006FEE]/40',
+                'flex w-full min-h-[32px] items-center justify-between gap-2.5 rounded-[7px] border px-2.5 py-1 text-left transition-colors cursor-pointer',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/40',
                 activeIndex === item.flatIndex
-                  ? 'border-blue-200/90 bg-white shadow-xs ring-1 ring-[#006FEE]/15'
-                  : 'border-transparent bg-transparent hover:border-slate-200/70 hover:bg-white/80',
+                  ? 'border-[var(--hud-blue)]/40 bg-[var(--hud-blue)]/14 text-[var(--hud-ink)]'
+                  : 'border-transparent bg-transparent hover:bg-[var(--hud-card-hover)]',
               ]"
               @mouseenter="activeIndex = item.flatIndex"
               @click="executeCommand(item)"
             >
-              <div class="flex min-w-0 items-center gap-3">
+              <div class="flex min-w-0 flex-1 items-center gap-2.5">
                 <div
                   :class="[
-                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors',
+                    'flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] transition-colors',
                     activeIndex === item.flatIndex
-                      ? 'bg-[#006FEE] text-white shadow-xs shadow-blue-500/20'
-                      : 'bg-slate-100 text-slate-600',
+                      ? 'bg-[var(--hud-blue)] text-white'
+                      : 'border border-[var(--hud-border)] bg-[var(--hud-card)] text-[var(--hud-dim)]',
                   ]"
                 >
-                  <Sparkles v-if="item.icon === 'sparkles'" class="h-4 w-4" aria-hidden="true" />
-                  <History v-else-if="item.icon === 'history'" class="h-4 w-4" aria-hidden="true" />
-                  <Compass v-else-if="item.icon === 'compass'" class="h-4 w-4" aria-hidden="true" />
+                  <Sparkles v-if="item.icon === 'sparkles'" class="h-3.5 w-3.5" aria-hidden="true" />
+                  <History v-else-if="item.icon === 'history'" class="h-3.5 w-3.5" aria-hidden="true" />
+                  <Compass v-else-if="item.icon === 'compass'" class="h-3.5 w-3.5" aria-hidden="true" />
                   <MessageSquareText
                     v-else-if="item.icon === 'chat'"
-                    class="h-4 w-4"
+                    class="h-3.5 w-3.5"
                     aria-hidden="true"
                   />
                   <Megaphone
                     v-else-if="item.icon === 'megaphone'"
-                    class="h-4 w-4"
+                    class="h-3.5 w-3.5"
                     aria-hidden="true"
                   />
                   <ShieldCheck
                     v-else-if="item.icon === 'shield'"
-                    class="h-4 w-4"
+                    class="h-3.5 w-3.5"
                     aria-hidden="true"
                   />
                   <CalendarDays
                     v-else-if="item.icon === 'calendar'"
-                    class="h-4 w-4"
+                    class="h-3.5 w-3.5"
                     aria-hidden="true"
                   />
-                  <Bus v-else-if="item.icon === 'bus'" class="h-4 w-4" aria-hidden="true" />
+                  <Bus v-else-if="item.icon === 'bus'" class="h-3.5 w-3.5" aria-hidden="true" />
                   <Hospital
                     v-else-if="item.icon === 'hospital'"
-                    class="h-4 w-4"
+                    class="h-3.5 w-3.5"
                     aria-hidden="true"
                   />
-                  <GraduationCap v-else class="h-4 w-4" aria-hidden="true" />
+                  <GraduationCap v-else class="h-3.5 w-3.5" aria-hidden="true" />
                 </div>
 
-                <div class="min-w-0">
-                  <p class="truncate text-sm font-medium text-slate-900">
+                <div class="flex min-w-0 flex-1 items-baseline gap-2">
+                  <span class="shrink-0 truncate max-w-[60%] text-[12.5px] font-medium text-[var(--hud-ink)]">
                     {{ item.title }}
-                  </p>
-                  <p class="truncate text-xs text-slate-500">
+                  </span>
+                  <span class="min-w-0 truncate text-[11px] text-[var(--hud-dim)]">
                     {{ item.subtitle }}
-                  </p>
+                  </span>
                 </div>
               </div>
 
-              <div class="flex shrink-0 items-center gap-2">
+              <div class="flex shrink-0 items-center gap-1.5">
                 <HBadge
                   :color="item.group === 'quick_ai' ? 'primary' : 'default'"
                   size="sm"
@@ -572,12 +572,12 @@ onUnmounted(() => {
                 </HBadge>
                 <CornerDownLeft
                   v-if="activeIndex === item.flatIndex"
-                  class="h-3.5 w-3.5 text-[#006FEE]"
+                  class="h-3.5 w-3.5 text-[var(--hud-blue)]"
                   aria-hidden="true"
                 />
                 <ArrowRight
                   v-else
-                  class="h-3.5 w-3.5 text-slate-300"
+                  class="h-3.5 w-3.5 text-[var(--hud-muted)]"
                   aria-hidden="true"
                 />
               </div>
@@ -587,12 +587,12 @@ onUnmounted(() => {
 
         <!-- Keyboard Hints Footer -->
         <div
-          class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 bg-white px-4 py-2.5 text-[11px] text-slate-500"
+          class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hud-hairline)] bg-[var(--hud-panel)]/85 px-3.5 py-2 text-[11px] text-[var(--hud-dim)]"
         >
           <div class="flex flex-wrap items-center gap-3">
             <span class="inline-flex items-center gap-1">
               <kbd
-                class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-600"
+                class="rounded-[5px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-ink)]"
               >
                 ↑↓
               </kbd>
@@ -600,7 +600,7 @@ onUnmounted(() => {
             </span>
             <span class="inline-flex items-center gap-1">
               <kbd
-                class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-600"
+                class="rounded-[5px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-ink)]"
               >
                 ↵
               </kbd>
@@ -608,18 +608,18 @@ onUnmounted(() => {
             </span>
             <span class="inline-flex items-center gap-1">
               <kbd
-                class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-600"
+                class="rounded-[5px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-ink)]"
               >
                 Esc
               </kbd>
               <span>关闭面板</span>
             </span>
           </div>
-          <span class="inline-flex items-center gap-1 text-slate-400">
+          <span class="inline-flex items-center gap-1.5 text-[var(--hud-muted)]">
             <Clock class="h-3 w-3" aria-hidden="true" />
             <span>全局快捷键</span>
             <kbd
-              class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-600"
+              class="rounded-[5px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-ink)]"
             >
               ⌘K
             </kbd>

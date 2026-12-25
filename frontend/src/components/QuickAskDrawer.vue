@@ -395,7 +395,7 @@ onUnmounted(() => {
     >
       <!-- Backdrop -->
       <div
-        class="fixed inset-0 bg-slate-950/30 backdrop-blur-[2px] transition-opacity"
+        class="fixed inset-0 bg-black/50 backdrop-blur-[2px] transition-opacity"
         aria-hidden="true"
         data-testid="quick-ask-backdrop"
         @click="palette.closeQuickAsk()"
@@ -403,24 +403,24 @@ onUnmounted(() => {
 
       <!-- Slide-over Drawer Panel -->
       <aside
-        class="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-slate-200/80 bg-white shadow-2xl shadow-slate-900/15"
+        class="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-[var(--hud-border)] bg-[var(--hud-panel)]/95 text-[var(--hud-ink)] shadow-[var(--hud-shadow-panel)] backdrop-blur-xl"
       >
         <!-- Header -->
-        <div class="flex items-start justify-between gap-3 border-b border-slate-200/80 px-5 py-4">
+        <div class="flex items-start justify-between gap-3 border-b border-[var(--hud-hairline)] px-5 py-3.5">
           <div class="flex items-center gap-3 min-w-0">
             <div
-              class="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#006FEE] to-indigo-600 text-white shadow-xs shadow-blue-500/20"
+              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--hud-blue)] text-white"
             >
-              <Sparkles class="h-4.5 w-4.5" aria-hidden="true" />
+              <Sparkles class="h-4 w-4" aria-hidden="true" />
             </div>
             <div class="min-w-0">
               <div class="flex items-center gap-2">
-                <h2 class="truncate text-base font-semibold tracking-tight text-slate-900">
+                <h2 class="truncate text-[14px] font-semibold tracking-tight text-[var(--hud-ink)]">
                   AI 助手快捷提问
                 </h2>
                 <HBadge color="primary" size="sm">实时核验</HBadge>
               </div>
-              <p class="mt-0.5 truncate text-xs text-slate-500">
+              <p class="mt-0.5 truncate text-[11.5px] text-[var(--hud-dim)]">
                 有依据才作答 · 支持 tongji-cli 与校内知识库双源核对
               </p>
             </div>
@@ -428,7 +428,7 @@ onUnmounted(() => {
 
           <div class="flex shrink-0 items-center gap-1.5">
             <kbd
-              class="hidden rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500 sm:inline-block"
+              class="hidden rounded-[5px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-dim)] sm:inline-block"
             >
               Esc
             </kbd>
@@ -436,7 +436,7 @@ onUnmounted(() => {
               type="button"
               aria-label="关闭快捷提问抽屉"
               data-testid="quick-ask-close-btn"
-              class="rounded-xl p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#006FEE]/40 cursor-pointer"
+              class="rounded-[6px] p-1.5 text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/40 cursor-pointer"
               @click="palette.closeQuickAsk()"
             >
               <X class="h-4 w-4" />
@@ -446,13 +446,13 @@ onUnmounted(() => {
 
         <!-- Context Banner + Live Stage Pill -->
         <div
-          class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/90 px-5 py-2.5"
+          class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] bg-[var(--hud-sidebar)] px-5 py-2"
         >
           <div
-            class="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-700"
+            class="inline-flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium text-[var(--hud-dim)]"
             data-testid="quick-ask-context-banner"
           >
-            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#006FEE]" aria-hidden="true" />
+            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--hud-blue)]" aria-hidden="true" />
             <span class="truncate">{{ palette.quickAskContextLabel.value }}</span>
           </div>
 
@@ -474,24 +474,24 @@ onUnmounted(() => {
         </div>
 
         <!-- Main Body -->
-        <div class="flex-1 overflow-y-auto bg-slate-50/40 px-5 py-4 space-y-4">
+        <div class="flex-1 overflow-y-auto bg-[var(--hud-bg)] px-5 py-4 space-y-4">
           <!-- Unauthenticated Guard Card -->
           <div
             v-if="!auth.isAuthenticated.value"
             data-testid="quick-ask-auth-guard"
-            class="rounded-2xl border border-blue-200/80 bg-white p-4 shadow-xs space-y-3"
+            class="rounded-[10px] border border-[var(--hud-blue)]/35 bg-[var(--hud-card)] p-4 space-y-3"
           >
             <div class="flex items-start gap-3">
               <div
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-[#006FEE]"
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-[var(--hud-blue)]/15 text-[var(--hud-blue)]"
               >
-                <ShieldCheck class="h-5 w-5" aria-hidden="true" />
+                <ShieldCheck class="h-4.5 w-4.5" aria-hidden="true" />
               </div>
               <div class="min-w-0 space-y-1">
-                <p class="text-sm font-semibold text-slate-900">
+                <p class="text-[13px] font-semibold text-[var(--hud-ink)]">
                   请先完成同济统一身份认证
                 </p>
-                <p class="text-xs leading-relaxed text-slate-600">
+                <p class="text-xs leading-relaxed text-[var(--hud-dim)]">
                   快捷提问需要建立校园安全会话，以便只读查询您的课表作业并保存问答核验记录。当前不会发送未授权请求。
                 </p>
               </div>
@@ -514,7 +514,7 @@ onUnmounted(() => {
           <div
             v-if="noticeBanner"
             role="status"
-            class="rounded-2xl border border-emerald-200/80 bg-emerald-50/80 px-3.5 py-2 text-xs text-emerald-800"
+            class="rounded-[8px] border border-[var(--hud-ok)]/35 bg-[var(--hud-ok)]/12 px-3.5 py-2 text-xs text-[var(--hud-ok)]"
           >
             {{ noticeBanner }}
           </div>
@@ -522,18 +522,18 @@ onUnmounted(() => {
           <!-- Empty State Hints -->
           <div
             v-if="messages.length === 0"
-            class="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-3"
+            class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-4 space-y-2.5"
           >
-            <p class="text-xs font-semibold text-slate-700">快捷提问示例</p>
-            <p class="text-xs leading-relaxed text-slate-500">
+            <p class="text-xs font-semibold text-[var(--hud-ink)]">快捷提问示例</p>
+            <p class="text-xs leading-relaxed text-[var(--hud-dim)]">
               可直接发送下方预填问题，或点击常见校园场景一键填入。每条结论均附原文出处或实时工具记录。
             </p>
-            <div class="flex flex-wrap gap-2">
+            <div class="flex flex-wrap gap-1.5">
               <button
                 v-for="sample in quickSuggestions"
                 :key="sample"
                 type="button"
-                class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50/60 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#006FEE]/40 cursor-pointer"
+                class="rounded-full border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-1 text-xs text-[var(--hud-ink)] transition-colors hover:border-[var(--hud-blue)]/50 hover:bg-[var(--hud-blue)]/14 hover:text-[var(--hud-blue)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/40 cursor-pointer"
                 @click="applySuggestion(sample)"
               >
                 {{ sample }}
@@ -555,7 +555,7 @@ onUnmounted(() => {
         </div>
 
         <!-- Composer Footer -->
-        <div class="border-t border-slate-200/80 bg-white px-5 py-4 space-y-3">
+        <div class="border-t border-[var(--hud-hairline)] bg-[var(--hud-sidebar)] px-5 py-3.5 space-y-2.5">
           <!-- tongji-cli Toggle Switch -->
           <div class="flex items-center justify-between gap-2">
             <button
@@ -564,20 +564,20 @@ onUnmounted(() => {
               :aria-checked="useTongjiCli"
               data-testid="quick-ask-tongji-cli-toggle"
               :class="[
-                'inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition-all cursor-pointer',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#006FEE]/40',
+                'inline-flex items-center gap-2 rounded-[7px] border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/40',
                 useTongjiCli
-                  ? 'border-blue-200 bg-blue-50/70 text-blue-800'
-                  : 'border-slate-200 bg-slate-50 text-slate-600',
+                  ? 'border-[var(--hud-blue)]/40 bg-[var(--hud-blue)]/14 text-[var(--hud-ink)]'
+                  : 'border-[var(--hud-border)] bg-[var(--hud-card)] text-[var(--hud-dim)]',
               ]"
               @click="useTongjiCli = !useTongjiCli"
             >
-              <Terminal class="h-3.5 w-3.5" aria-hidden="true" />
+              <Terminal class="h-3.5 w-3.5 text-[var(--hud-blue)]" aria-hidden="true" />
               <span>联动 tongji-cli 实时工具</span>
               <span
                 :class="[
                   'inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors',
-                  useTongjiCli ? 'bg-[#006FEE]' : 'bg-slate-300',
+                  useTongjiCli ? 'bg-[var(--hud-blue)]' : 'bg-[var(--hud-muted)]/50',
                 ]"
               >
                 <span
@@ -592,7 +592,7 @@ onUnmounted(() => {
             <a
               :href="fullChatHref"
               data-testid="quick-ask-full-chat-link"
-              class="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium text-[#006FEE] transition-colors hover:bg-blue-50/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#006FEE]/40"
+              class="inline-flex items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--hud-blue)] transition-colors hover:bg-[var(--hud-blue)]/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/40"
               @click.prevent="handleOpenFullChat"
             >
               <span>在完整对话页打开</span>
@@ -610,21 +610,21 @@ onUnmounted(() => {
               aria-label="输入快捷提问内容"
               data-testid="quick-ask-input"
               placeholder="输入校园问题，按 Enter 发送，Shift+Enter 换行..."
-              class="w-full resize-none rounded-2xl border border-slate-200/90 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#006FEE] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#006FEE]/20"
+              class="w-full resize-none rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] transition-colors focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
               @keydown="handleTextareaKeydown"
             />
 
             <div class="flex items-center justify-between gap-2">
-              <span class="inline-flex items-center gap-1.5 text-[11px] text-slate-400">
+              <span class="inline-flex items-center gap-1.5 text-[11px] text-[var(--hud-muted)]">
                 <kbd
-                  class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500"
+                  class="rounded-[5px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-dim)]"
                 >
                   ↵
                 </kbd>
                 <span>发送</span>
                 <span aria-hidden="true">·</span>
                 <kbd
-                  class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500"
+                  class="rounded-[5px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-dim)]"
                 >
                   ⌘K
                 </kbd>

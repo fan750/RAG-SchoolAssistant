@@ -559,19 +559,19 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="space-y-6">
+  <section class="space-y-6 text-[var(--hud-ink)]">
     <!-- Hero Top Omnibar -->
     <HCard tone="tinted" class="relative overflow-hidden">
-      <div class="flex flex-col gap-5">
+      <div class="flex flex-col gap-4">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p class="text-xs font-medium text-[#006FEE]">
+            <p class="text-[11.5px] font-medium text-[var(--hud-blue)]">
               校园公开信息浏览 · 个人实时校务工作台
             </p>
-            <h1 class="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-zinc-900">
+            <h1 class="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--hud-ink)]">
               今天想查哪项同济校务或公告？
             </h1>
-            <p class="mt-1 text-sm text-zinc-500">
+            <p class="mt-1 text-[13px] text-[var(--hud-dim)]">
               整合官方已审核公告与只读 tongji-cli 实时数据，信息带原文核对且严守改址待核实规范。
             </p>
           </div>
@@ -584,13 +584,13 @@ onUnmounted(() => {
         >
           <div class="relative flex-1">
             <Search
-              class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+              class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--hud-muted)]"
             />
             <input
               v-model="omnibarQuery"
               type="text"
               placeholder="向同济 AI 助手提问（支持课表、作业、校车、讲座、评课）..."
-              class="h-12 w-full rounded-2xl border border-zinc-200/90 bg-white pl-11 pr-4 text-sm text-zinc-900 shadow-xs placeholder:text-zinc-400 focus:border-[#006FEE] focus:outline-none focus:ring-2 focus:ring-[#006FEE]/20"
+              class="h-11 w-full rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-input)] pl-10 pr-4 text-[13.5px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
             />
           </div>
           <HButton type="submit" variant="solid" color="primary" size="lg" class="shrink-0">
@@ -600,7 +600,7 @@ onUnmounted(() => {
         </form>
 
         <div class="flex flex-wrap items-center gap-2">
-          <span class="text-xs text-zinc-400">快捷提问：</span>
+          <span class="text-xs text-[var(--hud-muted)]">快捷提问：</span>
           <HChip
             v-for="prompt in omnibarSuggestions"
             :key="prompt"
@@ -616,14 +616,14 @@ onUnmounted(() => {
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <HCard hoverable>
         <div class="flex items-start justify-between gap-2">
-          <span class="text-xs font-medium text-zinc-500">当前教学周</span>
-          <div class="rounded-xl bg-blue-50 p-2 text-[#006FEE]">
+          <span class="text-xs font-medium text-[var(--hud-dim)]">当前教学周</span>
+          <div class="rounded-[8px] bg-[var(--hud-blue)]/14 p-2 text-[var(--hud-blue)]">
             <Calendar class="h-4 w-4" />
           </div>
         </div>
         <HSkeleton v-if="overviewLoading" class="mt-3" height-class="h-6" />
         <template v-else>
-          <p class="mt-2.5 text-lg font-semibold tracking-tight text-zinc-900">
+          <p class="mt-2.5 text-lg font-semibold tracking-tight text-[var(--hud-ink)] hud-tabular">
             {{
               overviewEnvelope?.data?.calendarWeek.week !== null &&
               overviewEnvelope?.data?.calendarWeek.week !== undefined
@@ -631,7 +631,7 @@ onUnmounted(() => {
                 : calendarLabel
             }}
           </p>
-          <p class="mt-1 truncate text-xs text-zinc-500">
+          <p class="mt-1 truncate text-xs text-[var(--hud-dim)]">
             {{ overviewEnvelope?.data?.calendarWeek.semester ?? calendarLabel }}
           </p>
         </template>
@@ -639,15 +639,15 @@ onUnmounted(() => {
 
       <HCard hoverable>
         <div class="flex items-start justify-between gap-2">
-          <span class="text-xs font-medium text-zinc-500">今日课程与近期作业</span>
-          <div class="rounded-xl bg-emerald-50 p-2 text-emerald-600">
+          <span class="text-xs font-medium text-[var(--hud-dim)]">今日课程与近期作业</span>
+          <div class="rounded-[8px] bg-[var(--hud-ok)]/14 p-2 text-[var(--hud-ok)]">
             <Clock class="h-4 w-4" />
           </div>
         </div>
-        <p class="mt-2.5 text-lg font-semibold tracking-tight text-zinc-900 tabular-nums">
+        <p class="mt-2.5 text-lg font-semibold tracking-tight text-[var(--hud-ink)] hud-tabular">
           {{ todayCourseCount }} 节课程 · {{ upcomingAssignmentCount }} 项作业
         </p>
-        <p class="mt-1 text-xs text-zinc-500">
+        <p class="mt-1 text-xs text-[var(--hud-dim)]">
           {{
             todayEnvelope?.status === "login_required"
               ? "连接统一认证后自动同步个人日程"
@@ -658,36 +658,36 @@ onUnmounted(() => {
 
       <HCard hoverable>
         <div class="flex items-start justify-between gap-2">
-          <span class="text-xs font-medium text-zinc-500">一卡通与校车速览</span>
-          <div class="rounded-xl bg-violet-50 p-2 text-violet-600">
+          <span class="text-xs font-medium text-[var(--hud-dim)]">一卡通与校车速览</span>
+          <div class="rounded-[8px] bg-[var(--hud-purple)]/14 p-2 text-[var(--hud-purple)]">
             <CreditCard class="h-4 w-4" />
           </div>
         </div>
-        <p class="mt-2.5 text-lg font-semibold tracking-tight text-zinc-900 tabular-nums">
+        <p class="mt-2.5 text-lg font-semibold tracking-tight text-[var(--hud-ink)] hud-tabular">
           {{ cardBalanceSummary }}
         </p>
-        <p class="mt-1 truncate text-xs text-zinc-500" :title="shuttleHintText">
+        <p class="mt-1 truncate text-xs text-[var(--hud-dim)]" :title="shuttleHintText">
           {{ shuttleHintText }}
         </p>
       </HCard>
 
       <HCard hoverable>
         <div class="flex items-start justify-between gap-2">
-          <span class="text-xs font-medium text-zinc-500">校内讲座与公告状态</span>
-          <div class="rounded-xl bg-amber-50 p-2 text-amber-600">
+          <span class="text-xs font-medium text-[var(--hud-dim)]">校内讲座与公告状态</span>
+          <div class="rounded-[8px] bg-[var(--hud-warn)]/14 p-2 text-[var(--hud-warn)]">
             <AlertCircle class="h-4 w-4" />
           </div>
         </div>
-        <p class="mt-2.5 text-lg font-semibold tracking-tight text-zinc-900 tabular-nums">
+        <p class="mt-2.5 text-lg font-semibold tracking-tight text-[var(--hud-ink)] hud-tabular">
           {{ publishedEntryCount }} 条已核实
           <span
             v-if="pendingChangeEntryCount > 0"
-            class="ml-1 text-sm font-medium text-amber-700"
+            class="ml-1 text-sm font-medium text-[var(--hud-warn)]"
           >
             · {{ pendingChangeEntryCount }} 待核实变更
           </span>
         </p>
-        <p class="mt-1 text-xs text-zinc-500">
+        <p class="mt-1 text-xs text-[var(--hud-dim)]">
           改址待审公告自动隐藏未核实地点（BR-09）
         </p>
       </HCard>
@@ -721,8 +721,8 @@ onUnmounted(() => {
           <template #header>
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
-                <Clock class="h-4 w-4 text-[#006FEE]" />
-                <h2 class="text-sm font-semibold text-zinc-900">今日时间线</h2>
+                <Clock class="h-4 w-4 text-[var(--hud-blue)]" />
+                <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">今日时间线</h2>
               </div>
               <HButton variant="ghost" color="default" size="sm" @click="loadToday()">
                 刷新
@@ -740,12 +740,12 @@ onUnmounted(() => {
           >
             <div class="space-y-4">
               <div>
-                <p class="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-[var(--hud-muted)]">
                   今日课程
                 </p>
                 <p
                   v-if="(todayEnvelope?.data?.coursesToday.length ?? 0) === 0"
-                  class="mt-2 rounded-xl bg-zinc-50 px-3.5 py-3 text-xs text-zinc-500"
+                  class="mt-2 rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] px-3.5 py-3 text-xs text-[var(--hud-dim)]"
                 >
                   今日暂无教务排课，可安心安排自习或阅读。
                 </p>
@@ -753,15 +753,15 @@ onUnmounted(() => {
                   <li
                     v-for="(course, idx) in todayEnvelope?.data?.coursesToday ?? []"
                     :key="`${course.title}-${idx}`"
-                    class="rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-3"
+                    class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)]/70 p-3"
                   >
                     <div class="flex items-start justify-between gap-2">
-                      <p class="text-sm font-semibold text-zinc-900">{{ course.title }}</p>
+                      <p class="text-[13px] font-semibold text-[var(--hud-ink)]">{{ course.title }}</p>
                       <HBadge v-if="course.time" color="primary" size="sm">
                         {{ course.time }}
                       </HBadge>
                     </div>
-                    <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
+                    <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--hud-dim)]">
                       <span v-if="course.location" class="inline-flex items-center gap-1">
                         <MapPin class="h-3 w-3" /> {{ course.location }}
                       </span>
@@ -772,12 +772,12 @@ onUnmounted(() => {
               </div>
 
               <div>
-                <p class="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-[var(--hud-muted)]">
                   今日截止作业
                 </p>
                 <p
                   v-if="(todayEnvelope?.data?.assignmentsDueToday.length ?? 0) === 0"
-                  class="mt-2 rounded-xl bg-zinc-50 px-3.5 py-3 text-xs text-zinc-500"
+                  class="mt-2 rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] px-3.5 py-3 text-xs text-[var(--hud-dim)]"
                 >
                   今天没有到期的 Canvas 作业。
                 </p>
@@ -785,11 +785,11 @@ onUnmounted(() => {
                   <li
                     v-for="task in todayEnvelope?.data?.assignmentsDueToday ?? []"
                     :key="task.id"
-                    class="flex items-center justify-between gap-2 rounded-xl border border-amber-200/70 bg-amber-50/40 px-3.5 py-2.5"
+                    class="flex items-center justify-between gap-2 rounded-[8px] border border-[var(--hud-warn)]/35 bg-[var(--hud-warn)]/10 px-3.5 py-2.5"
                   >
                     <div class="min-w-0">
-                      <p class="truncate text-xs font-semibold text-zinc-900">{{ task.title }}</p>
-                      <p v-if="task.courseName" class="text-[11px] text-zinc-500">
+                      <p class="truncate text-xs font-semibold text-[var(--hud-ink)]">{{ task.title }}</p>
+                      <p v-if="task.courseName" class="text-[11px] text-[var(--hud-dim)]">
                         {{ task.courseName }}
                       </p>
                     </div>
@@ -806,8 +806,8 @@ onUnmounted(() => {
           <template #header>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2">
-                <BookOpen class="h-4 w-4 text-emerald-600" />
-                <h2 class="text-sm font-semibold text-zinc-900">Canvas 作业待办</h2>
+                <BookOpen class="h-4 w-4 text-[var(--hud-ok)]" />
+                <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">Canvas 作业待办</h2>
               </div>
               <div class="flex items-center gap-1.5">
                 <HChip
@@ -837,7 +837,7 @@ onUnmounted(() => {
           >
             <p
               v-if="(assignmentsEnvelope?.data?.length ?? 0) === 0"
-              class="rounded-2xl bg-zinc-50 px-4 py-8 text-center text-xs text-zinc-500"
+              class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] px-4 py-8 text-center text-xs text-[var(--hud-dim)]"
             >
               {{
                 assignmentScope === "overdue"
@@ -845,7 +845,7 @@ onUnmounted(() => {
                   : "未来 7 天内暂无待提交的普通作业。"
               }}
             </p>
-            <ul v-else class="divide-y divide-zinc-100">
+            <ul v-else class="divide-y divide-[var(--hud-hairline)]">
               <li
                 v-for="item in assignmentsEnvelope?.data ?? []"
                 :key="item.id"
@@ -853,13 +853,13 @@ onUnmounted(() => {
               >
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-2">
-                    <p class="truncate text-sm font-medium text-zinc-900">{{ item.title }}</p>
+                    <p class="truncate text-[13px] font-medium text-[var(--hud-ink)]">{{ item.title }}</p>
                     <HBadge v-if="item.overdue" color="danger" size="sm">已逾期</HBadge>
                     <HBadge v-else-if="item.status" color="default" size="sm">
                       {{ item.status }}
                     </HBadge>
                   </div>
-                  <p class="mt-0.5 text-xs text-zinc-500">
+                  <p class="mt-0.5 text-xs text-[var(--hud-dim)]">
                     {{ item.courseName ?? "Canvas 课程" }}
                   </p>
                 </div>
@@ -872,7 +872,7 @@ onUnmounted(() => {
                     :href="item.url"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="text-xs text-[#006FEE] hover:underline"
+                    class="text-xs text-[var(--hud-blue)] hover:underline"
                   >
                     详情
                   </a>
@@ -888,8 +888,8 @@ onUnmounted(() => {
         <template #header>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <Calendar class="h-4 w-4 text-[#006FEE]" />
-              <h2 class="text-sm font-semibold text-zinc-900">一周课表总览（周一至周日）</h2>
+              <Calendar class="h-4 w-4 text-[var(--hud-blue)]" />
+              <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">一周课表总览（周一至周日）</h2>
               <HBadge v-if="timetableEnvelope?.data?.weekLabel" color="default" size="sm">
                 {{ timetableEnvelope.data.weekLabel }}
               </HBadge>
@@ -917,32 +917,32 @@ onUnmounted(() => {
             <div
               v-for="col in weekdayColumns"
               :key="col.day"
-              class="rounded-2xl border border-zinc-200/75 bg-zinc-50/50 p-3 flex flex-col gap-2"
+              class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)]/70 p-3 flex flex-col gap-2"
             >
-              <div class="flex items-center justify-between border-b border-zinc-200/70 pb-1.5">
-                <span class="text-xs font-semibold text-zinc-700">{{ col.label }}</span>
-                <span class="text-[11px] text-zinc-400 tabular-nums">
+              <div class="flex items-center justify-between border-b border-[var(--hud-hairline)] pb-1.5">
+                <span class="text-xs font-semibold text-[var(--hud-ink)]">{{ col.label }}</span>
+                <span class="text-[11px] text-[var(--hud-muted)] hud-tabular">
                   {{ coursesByWeekday.get(col.day)?.length ?? 0 }} 节
                 </span>
               </div>
               <p
                 v-if="(coursesByWeekday.get(col.day)?.length ?? 0) === 0"
-                class="py-4 text-center text-[11px] text-zinc-400"
+                class="py-4 text-center text-[11px] text-[var(--hud-muted)]"
               >
                 无排课
               </p>
               <div
                 v-for="(course, idx) in coursesByWeekday.get(col.day) ?? []"
                 :key="`${col.day}-${idx}`"
-                class="rounded-xl border border-blue-100 bg-white p-2.5 shadow-2xs"
+                class="rounded-[8px] border border-[var(--hud-blue)]/30 bg-[var(--hud-card)] p-2.5"
               >
-                <p class="text-xs font-semibold leading-snug text-zinc-900">
+                <p class="text-xs font-semibold leading-snug text-[var(--hud-ink)]">
                   {{ course.title }}
                 </p>
-                <p v-if="course.time" class="mt-1 text-[11px] font-medium text-[#006FEE]">
+                <p v-if="course.time" class="mt-1 text-[11px] font-medium text-[var(--hud-blue)] hud-tabular">
                   {{ course.time }}
                 </p>
-                <p v-if="course.location" class="mt-0.5 text-[11px] text-zinc-500">
+                <p v-if="course.location" class="mt-0.5 text-[11px] text-[var(--hud-dim)]">
                   {{ course.location }}
                 </p>
               </div>
@@ -958,8 +958,8 @@ onUnmounted(() => {
         <template #header>
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2">
-              <GraduationCap class="h-4 w-4 text-[#006FEE]" />
-              <h2 class="text-sm font-semibold text-zinc-900">成绩与学分进度</h2>
+              <GraduationCap class="h-4 w-4 text-[var(--hud-blue)]" />
+              <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">成绩与学分进度</h2>
               <HBadge :color="gradesMasked ? 'secondary' : 'success'" size="sm">
                 {{ gradesMasked ? "隐私遮罩已开启" : "成绩可见" }}
               </HBadge>
@@ -995,32 +995,32 @@ onUnmounted(() => {
           <div class="space-y-5">
             <!-- Summary Strip -->
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div class="rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-4">
-                <p class="text-xs text-zinc-500">平均绩点（GPA）</p>
+              <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-4">
+                <p class="text-xs text-[var(--hud-dim)]">平均绩点（GPA）</p>
                 <p
                   data-testid="gpa-value"
                   :class="[
-                    'mt-1.5 text-2xl font-bold tracking-tight text-zinc-900 tabular-nums',
+                    'mt-1.5 text-2xl font-semibold tracking-tight text-[var(--hud-ink)] hud-tabular',
                     gradesMasked ? 'privacy-blur' : '',
                   ]"
                 >
                   {{ academicsEnvelope?.data?.gpa ?? "暂无数据" }}
                 </p>
               </div>
-              <div class="rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-4">
-                <p class="text-xs text-zinc-500">累计已修学分</p>
+              <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-4">
+                <p class="text-xs text-[var(--hud-dim)]">累计已修学分</p>
                 <p
                   :class="[
-                    'mt-1.5 text-2xl font-bold tracking-tight text-zinc-900 tabular-nums',
+                    'mt-1.5 text-2xl font-semibold tracking-tight text-[var(--hud-ink)] hud-tabular',
                     gradesMasked ? 'privacy-blur' : '',
                   ]"
                 >
                   {{ academicsEnvelope?.data?.earnedCredits ?? "暂无数据" }}
                 </p>
               </div>
-              <div class="rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-4">
-                <p class="text-xs text-zinc-500">已收录课程成绩</p>
-                <p class="mt-1.5 text-2xl font-bold tracking-tight text-zinc-900 tabular-nums">
+              <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-4">
+                <p class="text-xs text-[var(--hud-dim)]">已收录课程成绩</p>
+                <p class="mt-1.5 text-2xl font-semibold tracking-tight text-[var(--hud-ink)] hud-tabular">
                   {{ academicsEnvelope?.data?.grades.length ?? 0 }} 门
                 </p>
               </div>
@@ -1034,58 +1034,58 @@ onUnmounted(() => {
               <div
                 v-for="metric in academicsEnvelope?.data?.creditMetrics ?? []"
                 :key="metric.label"
-                class="rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs"
+                class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-3 py-1.5 text-xs"
               >
-                <span class="text-zinc-500">{{ metric.label }}：</span>
-                <span :class="['font-semibold text-zinc-900 tabular-nums', gradesMasked ? 'privacy-blur' : '']">
+                <span class="text-[var(--hud-dim)]">{{ metric.label }}：</span>
+                <span :class="['font-semibold text-[var(--hud-ink)] hud-tabular', gradesMasked ? 'privacy-blur' : '']">
                   {{ metric.value }}
                 </span>
               </div>
             </div>
 
             <!-- Grades table -->
-            <div class="overflow-x-auto rounded-2xl border border-zinc-200/80">
-              <table class="min-w-full divide-y divide-zinc-200 text-left text-sm">
-                <thead class="bg-zinc-50 text-xs font-semibold text-zinc-500">
+            <div class="overflow-x-auto rounded-[10px] border border-[var(--hud-border)]">
+              <table class="min-w-full divide-y divide-[var(--hud-hairline)] text-left text-[13px]">
+                <thead class="bg-[var(--hud-sidebar)] text-xs font-semibold text-[var(--hud-dim)]">
                   <tr>
-                    <th class="px-4 py-3">课程名称</th>
-                    <th class="px-4 py-3">学期</th>
-                    <th class="px-4 py-3">学分</th>
-                    <th class="px-4 py-3">成绩</th>
-                    <th class="px-4 py-3">绩点</th>
+                    <th class="px-4 py-2.5">课程名称</th>
+                    <th class="px-4 py-2.5">学期</th>
+                    <th class="px-4 py-2.5">学分</th>
+                    <th class="px-4 py-2.5">成绩</th>
+                    <th class="px-4 py-2.5">绩点</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-zinc-100 bg-white">
+                <tbody class="divide-y divide-[var(--hud-hairline)] bg-[var(--hud-card)]">
                   <tr v-if="(academicsEnvelope?.data?.grades.length ?? 0) === 0">
-                    <td colspan="5" class="px-4 py-8 text-center text-xs text-zinc-500">
+                    <td colspan="5" class="px-4 py-8 text-center text-xs text-[var(--hud-dim)]">
                       暂无已公开的课程成绩记录。
                     </td>
                   </tr>
                   <tr
                     v-for="(row, idx) in academicsEnvelope?.data?.grades ?? []"
                     :key="`${row.courseName}-${idx}`"
-                    class="hover:bg-zinc-50/60"
+                    class="hover:bg-[var(--hud-card-hover)]"
                   >
-                    <td class="px-4 py-3 font-medium text-zinc-900">
+                    <td class="px-4 py-2.5 font-medium text-[var(--hud-ink)]">
                       {{ row.courseName }}
-                      <span v-if="row.courseCode" class="ml-1 text-xs text-zinc-400">
+                      <span v-if="row.courseCode" class="ml-1 text-xs text-[var(--hud-muted)]">
                         {{ row.courseCode }}
                       </span>
                     </td>
-                    <td class="px-4 py-3 text-xs text-zinc-500">{{ row.semester ?? "-" }}</td>
-                    <td class="px-4 py-3 text-xs text-zinc-600 tabular-nums">{{ row.credit ?? "-" }}</td>
-                    <td class="px-4 py-3">
+                    <td class="px-4 py-2.5 text-xs text-[var(--hud-dim)]">{{ row.semester ?? "-" }}</td>
+                    <td class="px-4 py-2.5 text-xs text-[var(--hud-dim)] hud-tabular">{{ row.credit ?? "-" }}</td>
+                    <td class="px-4 py-2.5">
                       <span
                         data-testid="grade-score-cell"
                         :class="[
-                          'inline-block rounded-lg bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 tabular-nums',
+                          'inline-block rounded-[6px] bg-[var(--hud-blue)]/14 px-2 py-0.5 text-xs font-semibold text-[var(--hud-blue)] hud-tabular',
                           gradesMasked ? 'privacy-blur' : '',
                         ]"
                       >
                         {{ row.score }}
                       </span>
                     </td>
-                    <td class="px-4 py-3 text-xs text-zinc-700 tabular-nums">
+                    <td class="px-4 py-2.5 text-xs text-[var(--hud-ink)] hud-tabular">
                       <span :class="gradesMasked ? 'privacy-blur inline-block' : ''">
                         {{ row.gradePoint ?? "-" }}
                       </span>
@@ -1108,34 +1108,34 @@ onUnmounted(() => {
         <HCard>
           <template #header>
             <div class="flex items-center gap-2">
-              <Library class="h-4 w-4 text-[#006FEE]" />
-              <h2 class="text-sm font-semibold text-zinc-900">图书馆开馆与校园生活</h2>
+              <Library class="h-4 w-4 text-[var(--hud-blue)]" />
+              <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">图书馆开馆与校园生活</h2>
             </div>
           </template>
-          <div class="space-y-3 text-xs">
-            <div class="rounded-xl bg-zinc-50 p-3">
-              <p class="font-semibold text-zinc-800">四平路校区图书馆</p>
-              <p class="mt-1 text-zinc-600">
+          <div class="space-y-2.5 text-xs">
+            <div class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3">
+              <p class="font-semibold text-[var(--hud-ink)]">四平路校区图书馆</p>
+              <p class="mt-1 text-[var(--hud-dim)]">
                 {{ overviewEnvelope?.data?.libraryHoursSiping ?? "常规开放 08:00 - 22:00" }}
               </p>
             </div>
-            <div class="rounded-xl bg-zinc-50 p-3">
-              <p class="font-semibold text-zinc-800">嘉定校区图书馆</p>
-              <p class="mt-1 text-zinc-600">
+            <div class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3">
+              <p class="font-semibold text-[var(--hud-ink)]">嘉定校区图书馆</p>
+              <p class="mt-1 text-[var(--hud-dim)]">
                 {{ overviewEnvelope?.data?.libraryHoursJiading ?? "常规开放 08:00 - 22:00" }}
               </p>
             </div>
-            <div class="rounded-xl bg-blue-50/50 p-3">
-              <p class="inline-flex items-center gap-1.5 font-semibold text-blue-900">
+            <div class="rounded-[8px] border border-[var(--hud-blue)]/30 bg-[var(--hud-blue)]/10 p-3">
+              <p class="inline-flex items-center gap-1.5 font-semibold text-[var(--hud-blue)]">
                 <Bus class="h-3.5 w-3.5" /> 校车与短驳提示
               </p>
-              <p class="mt-1 text-blue-800/80">{{ shuttleHintText }}</p>
+              <p class="mt-1 text-[var(--hud-ink)]/90">{{ shuttleHintText }}</p>
             </div>
-            <div class="rounded-xl bg-emerald-50/50 p-3">
-              <p class="inline-flex items-center gap-1.5 font-semibold text-emerald-900">
+            <div class="rounded-[8px] border border-[var(--hud-ok)]/30 bg-[var(--hud-ok)]/10 p-3">
+              <p class="inline-flex items-center gap-1.5 font-semibold text-[var(--hud-ok)]">
                 <HeartPulse class="h-3.5 w-3.5" /> 校医院就诊指南
               </p>
-              <p class="mt-1 text-emerald-800/80">
+              <p class="mt-1 text-[var(--hud-ink)]/90">
                 {{ overviewEnvelope?.data?.clinicGuide ?? "门诊与急诊安排请以校医院最新公告为准" }}
               </p>
             </div>
@@ -1147,8 +1147,8 @@ onUnmounted(() => {
           <template #header>
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
-                <BookOpen class="h-4 w-4 text-emerald-600" />
-                <h2 class="text-sm font-semibold text-zinc-900">余座总览与当前借阅</h2>
+                <BookOpen class="h-4 w-4 text-[var(--hud-ok)]" />
+                <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">余座总览与当前借阅</h2>
               </div>
               <HButton variant="ghost" color="default" size="sm" @click="loadLibrarySeats()">
                 刷新
@@ -1166,10 +1166,10 @@ onUnmounted(() => {
           >
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div>
-                <p class="text-xs font-semibold text-zinc-500">各馆区余座</p>
+                <p class="text-xs font-semibold text-[var(--hud-dim)]">各馆区余座</p>
                 <p
                   v-if="(librarySeatsEnvelope?.data?.areas.length ?? 0) === 0"
-                  class="mt-2 rounded-xl bg-zinc-50 p-3 text-xs text-zinc-500"
+                  class="mt-2 rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3 text-xs text-[var(--hud-dim)]"
                 >
                   暂无余座统计数据。
                 </p>
@@ -1177,9 +1177,9 @@ onUnmounted(() => {
                   <li
                     v-for="(area, idx) in librarySeatsEnvelope?.data?.areas ?? []"
                     :key="`${area.name}-${idx}`"
-                    class="flex items-center justify-between rounded-xl border border-zinc-200/75 bg-white px-3 py-2 text-xs"
+                    class="flex items-center justify-between rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-3 py-2 text-xs"
                   >
-                    <span class="font-medium text-zinc-800">
+                    <span class="font-medium text-[var(--hud-ink)]">
                       {{ area.campus ? `${area.campus} · ` : "" }}{{ area.name }}
                     </span>
                     <HBadge color="success" size="sm">{{ area.statusText }}</HBadge>
@@ -1188,10 +1188,10 @@ onUnmounted(() => {
               </div>
 
               <div>
-                <p class="text-xs font-semibold text-zinc-500">本人在借图书</p>
+                <p class="text-xs font-semibold text-[var(--hud-dim)]">本人在借图书</p>
                 <p
                   v-if="(librarySeatsEnvelope?.data?.loans.length ?? 0) === 0"
-                  class="mt-2 rounded-xl bg-zinc-50 p-3 text-xs text-zinc-500"
+                  class="mt-2 rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3 text-xs text-[var(--hud-dim)]"
                 >
                   当前没有在借图书。
                 </p>
@@ -1199,10 +1199,10 @@ onUnmounted(() => {
                   <li
                     v-for="(loan, idx) in librarySeatsEnvelope?.data?.loans ?? []"
                     :key="`${loan.title}-${idx}`"
-                    class="rounded-xl border border-zinc-200/75 bg-white p-2.5 text-xs"
+                    class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-2.5 text-xs"
                   >
-                    <p class="font-semibold text-zinc-900">{{ loan.title }}</p>
-                    <p class="mt-0.5 text-zinc-500">
+                    <p class="font-semibold text-[var(--hud-ink)]">{{ loan.title }}</p>
+                    <p class="mt-0.5 text-[var(--hud-dim)]">
                       应还：{{ loan.dueDate ?? "待核实" }}
                       <span v-if="loan.location"> · {{ loan.location }}</span>
                     </p>
@@ -1220,8 +1220,8 @@ onUnmounted(() => {
           <template #header>
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
-                <CreditCard class="h-4 w-4 text-violet-600" />
-                <h2 class="text-sm font-semibold text-zinc-900">校园一卡通</h2>
+                <CreditCard class="h-4 w-4 text-[var(--hud-purple)]" />
+                <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">校园一卡通</h2>
               </div>
               <HButton variant="ghost" color="default" size="sm" @click="loadCard()">
                 刷新
@@ -1236,15 +1236,15 @@ onUnmounted(() => {
             portal-label="前往一卡通服务"
             @retry="loadCard()"
           >
-            <div class="rounded-2xl bg-gradient-to-br from-zinc-900 to-zinc-800 p-5 text-white">
-              <p class="text-xs text-zinc-400">当前卡内余额</p>
-              <p class="mt-2 text-3xl font-bold tracking-tight tabular-nums">
+            <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-5 text-[var(--hud-ink)]">
+              <p class="text-xs text-[var(--hud-dim)]">当前卡内余额</p>
+              <p class="mt-2 text-3xl font-semibold tracking-tight hud-tabular">
                 {{ cardBalanceSummary }}
               </p>
-              <p v-if="cardEnvelope?.data?.status" class="mt-2 text-xs text-emerald-300">
+              <p v-if="cardEnvelope?.data?.status" class="mt-2 text-xs text-[var(--hud-ok)]">
                 卡状态：{{ cardEnvelope.data.status }}
               </p>
-              <p v-if="cardEnvelope?.data?.summaryText" class="mt-1 text-xs text-zinc-300">
+              <p v-if="cardEnvelope?.data?.summaryText" class="mt-1 text-xs text-[var(--hud-dim)]">
                 {{ cardEnvelope.data.summaryText }}
               </p>
             </div>
@@ -1254,8 +1254,8 @@ onUnmounted(() => {
         <HCard class="lg:col-span-8">
           <template #header>
             <div class="flex items-center gap-2">
-              <Search class="h-4 w-4 text-[#006FEE]" />
-              <h2 class="text-sm font-semibold text-zinc-900">图书馆馆藏检索（免登录直查）</h2>
+              <Search class="h-4 w-4 text-[var(--hud-blue)]" />
+              <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">图书馆馆藏检索（免登录直查）</h2>
             </div>
           </template>
           <form class="flex gap-2" @submit.prevent="handleBookSearch">
@@ -1263,29 +1263,29 @@ onUnmounted(() => {
               v-model="bookKeyword"
               type="text"
               placeholder="输入书名、作者或关键词，例如：操作系统、线性代数..."
-              class="flex-1 rounded-xl border border-zinc-200 px-3.5 py-2 text-sm focus:border-[#006FEE] focus:outline-none focus:ring-2 focus:ring-[#006FEE]/20"
+              class="flex-1 rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3.5 py-2 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
             />
             <HButton type="submit" variant="solid" color="primary" :loading="bookSearchLoading">
               查馆藏
             </HButton>
           </form>
 
-          <p v-if="bookSearchError" class="mt-3 text-xs text-rose-600">{{ bookSearchError }}</p>
+          <p v-if="bookSearchError" class="mt-3 text-xs text-[var(--hud-crit)]">{{ bookSearchError }}</p>
           <div v-else-if="bookResultsEnvelope" class="mt-4 space-y-2">
             <p
               v-if="(bookResultsEnvelope.data?.length ?? 0) === 0"
-              class="rounded-xl bg-zinc-50 px-4 py-5 text-center text-xs text-zinc-500"
+              class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] px-4 py-5 text-center text-xs text-[var(--hud-dim)]"
             >
               未检索到匹配馆藏书目，可尝试精简关键词。
             </p>
             <div
               v-for="(book, idx) in bookResultsEnvelope.data ?? []"
               :key="`${book.title}-${idx}`"
-              class="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-zinc-200/80 p-3 text-xs"
+              class="flex flex-wrap items-start justify-between gap-2 rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)]/60 p-3 text-xs"
             >
               <div class="min-w-0 flex-1">
-                <p class="font-semibold text-zinc-900">{{ book.title }}</p>
-                <p class="mt-0.5 text-zinc-500">
+                <p class="font-semibold text-[var(--hud-ink)]">{{ book.title }}</p>
+                <p class="mt-0.5 text-[var(--hud-dim)]">
                   {{ [book.author, book.publisher, book.callNumber].filter(Boolean).join(" · ") || "同济大学图书馆藏" }}
                 </p>
               </div>
@@ -1301,14 +1301,14 @@ onUnmounted(() => {
       <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <HCard>
           <template #header>
-            <h2 class="text-sm font-semibold text-zinc-900">一网通办办事指南检索</h2>
+            <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">一网通办办事指南检索</h2>
           </template>
           <form class="flex gap-2" @submit.prevent="handleGuideSearch">
             <input
               v-model="guideKeyword"
               type="text"
               placeholder="例如：在读证明、成绩单、校园网、户籍..."
-              class="flex-1 rounded-xl border border-zinc-200 px-3.5 py-2 text-sm focus:border-[#006FEE] focus:outline-none focus:ring-2 focus:ring-[#006FEE]/20"
+              class="flex-1 rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3.5 py-2 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
             />
             <HButton type="submit" variant="flat" color="primary" :loading="guideSearchLoading">
               搜索指南
@@ -1318,35 +1318,35 @@ onUnmounted(() => {
             <li
               v-for="(guide, idx) in guideResultsEnvelope.data"
               :key="`${guide.title}-${idx}`"
-              class="rounded-xl border border-zinc-200/75 p-3 text-xs"
+              class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)]/60 p-3 text-xs"
             >
               <div class="flex items-center justify-between gap-2">
-                <p class="font-semibold text-zinc-900">{{ guide.title }}</p>
+                <p class="font-semibold text-[var(--hud-ink)]">{{ guide.title }}</p>
                 <a
                   v-if="guide.url"
                   :href="guide.url"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="text-[#006FEE] hover:underline"
+                  class="text-[var(--hud-blue)] hover:underline"
                 >
                   办理入口
                 </a>
               </div>
-              <p v-if="guide.summary" class="mt-1 text-zinc-500">{{ guide.summary }}</p>
+              <p v-if="guide.summary" class="mt-1 text-[var(--hud-dim)]">{{ guide.summary }}</p>
             </li>
           </ul>
         </HCard>
 
         <HCard>
           <template #header>
-            <h2 class="text-sm font-semibold text-zinc-900">同济公开通知即时检索</h2>
+            <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">同济公开通知即时检索</h2>
           </template>
           <form class="flex gap-2" @submit.prevent="handleNoticeSearch">
             <input
               v-model="noticeKeyword"
               type="text"
               placeholder="例如：选课、放假、奖学金、四六级..."
-              class="flex-1 rounded-xl border border-zinc-200 px-3.5 py-2 text-sm focus:border-[#006FEE] focus:outline-none focus:ring-2 focus:ring-[#006FEE]/20"
+              class="flex-1 rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3.5 py-2 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
             />
             <HButton type="submit" variant="flat" color="primary" :loading="noticeSearchLoading">
               搜通知
@@ -1356,21 +1356,21 @@ onUnmounted(() => {
             <li
               v-for="(notice, idx) in noticeResultsEnvelope.data"
               :key="`${notice.title}-${idx}`"
-              class="rounded-xl border border-zinc-200/75 p-3 text-xs"
+              class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)]/60 p-3 text-xs"
             >
               <div class="flex items-center justify-between gap-2">
-                <p class="font-semibold text-zinc-900">{{ notice.title }}</p>
-                <span v-if="notice.publishedAt" class="text-[11px] text-zinc-400">
+                <p class="font-semibold text-[var(--hud-ink)]">{{ notice.title }}</p>
+                <span v-if="notice.publishedAt" class="text-[11px] text-[var(--hud-muted)] hud-tabular">
                   {{ notice.publishedAt }}
                 </span>
               </div>
-              <p v-if="notice.summary" class="mt-1 text-zinc-500">{{ notice.summary }}</p>
+              <p v-if="notice.summary" class="mt-1 text-[var(--hud-dim)]">{{ notice.summary }}</p>
               <a
                 v-if="notice.url"
                 :href="notice.url"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="mt-1.5 inline-flex items-center gap-1 text-[#006FEE] hover:underline"
+                class="mt-1.5 inline-flex items-center gap-1 text-[var(--hud-blue)] hover:underline"
               >
                 阅读原文 <ExternalLink class="h-3 w-3" />
               </a>
@@ -1383,7 +1383,7 @@ onUnmounted(() => {
     <!-- TAB 4: 评课与百科 (YourTJ Browserless Community) -->
     <div v-else-if="activeTab === 'yourtj'" class="space-y-6">
       <div
-        class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/70 px-4 py-3 text-xs text-amber-900"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--hud-warn)]/35 bg-[var(--hud-warn)]/10 px-4 py-3 text-xs text-[var(--hud-ink)]"
       >
         <div class="flex items-center gap-2">
           <HBadge color="warning" size="sm" dot>社区经验 · YourTJ</HBadge>
@@ -1395,7 +1395,7 @@ onUnmounted(() => {
           href="https://f.yourtj.de"
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex items-center gap-1 font-medium text-amber-800 hover:underline"
+          class="inline-flex items-center gap-1 font-medium text-[var(--hud-warn)] hover:underline"
         >
           访问 YourTJ <ExternalLink class="h-3 w-3" />
         </a>
@@ -1407,8 +1407,8 @@ onUnmounted(() => {
           <template #header>
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
-                <Star class="h-4 w-4 text-amber-500" />
-                <h2 class="text-sm font-semibold text-zinc-900">YourTJ 课程评价检索</h2>
+                <Star class="h-4 w-4 text-[var(--hud-warn)]" />
+                <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">YourTJ 课程评价检索</h2>
               </div>
               <HBadge color="warning" size="sm">社区经验 · YourTJ</HBadge>
             </div>
@@ -1419,7 +1419,7 @@ onUnmounted(() => {
               v-model="yourtjCourseKeyword"
               type="text"
               placeholder="输入课程名或教师，例如：数据结构、高数、软件工程..."
-              class="flex-1 rounded-xl border border-zinc-200 px-3.5 py-2 text-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+              class="flex-1 rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3.5 py-2 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-warn)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-warn)]/25"
             />
             <HButton type="submit" variant="solid" color="warning" :loading="yourtjCoursesLoading">
               搜评课
@@ -1437,29 +1437,29 @@ onUnmounted(() => {
             </HChip>
           </div>
 
-          <p v-if="yourtjCoursesError" class="mt-3 text-xs text-rose-600">{{ yourtjCoursesError }}</p>
+          <p v-if="yourtjCoursesError" class="mt-3 text-xs text-[var(--hud-crit)]">{{ yourtjCoursesError }}</p>
           <div v-else-if="yourtjCoursesEnvelope" class="mt-4 space-y-2.5">
             <p
               v-if="yourtjCoursesEnvelope.notice"
-              class="text-[11px] text-amber-700"
+              class="text-[11px] text-[var(--hud-warn)]"
             >
               {{ yourtjCoursesEnvelope.notice }}
             </p>
             <p
               v-if="(yourtjCoursesEnvelope.data?.length ?? 0) === 0"
-              class="rounded-xl bg-zinc-50 px-4 py-6 text-center text-xs text-zinc-500"
+              class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] px-4 py-6 text-center text-xs text-[var(--hud-dim)]"
             >
               暂无匹配的 YourTJ 评课条目。
             </p>
             <div
               v-for="(course, idx) in yourtjCoursesEnvelope.data ?? []"
               :key="`${course.title}-${idx}`"
-              class="rounded-xl border border-zinc-200/80 bg-white p-3.5 text-xs"
+              class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)]/65 p-3.5 text-xs"
             >
               <div class="flex items-start justify-between gap-2">
                 <div>
-                  <p class="font-semibold text-zinc-900">{{ course.title }}</p>
-                  <p class="mt-0.5 text-zinc-500">
+                  <p class="font-semibold text-[var(--hud-ink)]">{{ course.title }}</p>
+                  <p class="mt-0.5 text-[var(--hud-dim)]">
                     {{ [course.teacher, course.department, course.code].filter(Boolean).join(" · ") }}
                   </p>
                 </div>
@@ -1472,7 +1472,7 @@ onUnmounted(() => {
                   </HBadge>
                 </div>
               </div>
-              <p v-if="course.summary" class="mt-2 text-zinc-600 leading-relaxed">
+              <p v-if="course.summary" class="mt-2 text-[var(--hud-dim)] leading-relaxed">
                 {{ course.summary }}
               </p>
               <div class="mt-2 flex items-center justify-between">
@@ -1482,7 +1482,7 @@ onUnmounted(() => {
                   :href="course.url"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="text-amber-700 hover:underline"
+                  class="text-[var(--hud-warn)] hover:underline"
                 >
                   查看社区原帖
                 </a>
@@ -1496,8 +1496,8 @@ onUnmounted(() => {
           <template #header>
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
-                <BookOpen class="h-4 w-4 text-zinc-700" />
-                <h2 class="text-sm font-semibold text-zinc-900">YourTJ 校园生存百科</h2>
+                <BookOpen class="h-4 w-4 text-[var(--hud-dim)]" />
+                <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">YourTJ 校园生存百科</h2>
               </div>
               <HBadge color="warning" size="sm">社区经验 · YourTJ</HBadge>
             </div>
@@ -1508,7 +1508,7 @@ onUnmounted(() => {
               v-model="yourtjWikiKeyword"
               type="text"
               placeholder="输入生活攻略关键词，例如：宿舍、嘉定交通、选课攻略..."
-              class="flex-1 rounded-xl border border-zinc-200 px-3.5 py-2 text-sm focus:border-zinc-700 focus:outline-none focus:ring-2 focus:ring-zinc-400/25"
+              class="flex-1 rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3.5 py-2 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
             />
             <HButton type="submit" variant="solid" color="default" :loading="yourtjWikiLoading">
               搜百科
@@ -1526,24 +1526,24 @@ onUnmounted(() => {
             </HChip>
           </div>
 
-          <p v-if="yourtjWikiError" class="mt-3 text-xs text-rose-600">{{ yourtjWikiError }}</p>
+          <p v-if="yourtjWikiError" class="mt-3 text-xs text-[var(--hud-crit)]">{{ yourtjWikiError }}</p>
           <div v-else-if="yourtjWikiEnvelope" class="mt-4 space-y-2.5">
             <p
               v-if="(yourtjWikiEnvelope.data?.length ?? 0) === 0"
-              class="rounded-xl bg-zinc-50 px-4 py-6 text-center text-xs text-zinc-500"
+              class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] px-4 py-6 text-center text-xs text-[var(--hud-dim)]"
             >
               暂无匹配的校园百科词条。
             </p>
             <div
               v-for="(wiki, idx) in yourtjWikiEnvelope.data ?? []"
               :key="`${wiki.title}-${idx}`"
-              class="rounded-xl border border-zinc-200/80 bg-white p-3.5 text-xs"
+              class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)]/65 p-3.5 text-xs"
             >
               <div class="flex items-start justify-between gap-2">
-                <p class="font-semibold text-zinc-900">{{ wiki.title }}</p>
+                <p class="font-semibold text-[var(--hud-ink)]">{{ wiki.title }}</p>
                 <HBadge v-if="wiki.category" color="default" size="sm">{{ wiki.category }}</HBadge>
               </div>
-              <p v-if="wiki.snippet" class="mt-1.5 text-zinc-600 leading-relaxed">
+              <p v-if="wiki.snippet" class="mt-1.5 text-[var(--hud-dim)] leading-relaxed">
                 {{ wiki.snippet }}
               </p>
               <div class="mt-2 flex items-center justify-between">
@@ -1553,7 +1553,7 @@ onUnmounted(() => {
                   :href="wiki.url"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="text-zinc-700 hover:text-[#006FEE] hover:underline"
+                  class="text-[var(--hud-dim)] hover:text-[var(--hud-blue)] hover:underline"
                 >
                   阅读百科原文
                 </a>
@@ -1595,11 +1595,11 @@ onUnmounted(() => {
       </div>
 
       <HCard v-else-if="publicEntriesError" tone="subtle">
-        <p class="text-sm text-rose-600">{{ publicEntriesError }}</p>
+        <p class="text-[13px] text-[var(--hud-crit)]">{{ publicEntriesError }}</p>
       </HCard>
 
       <HCard v-else-if="publicEntries.length === 0" tone="subtle">
-        <p class="py-8 text-center text-sm text-zinc-500">
+        <p class="py-8 text-center text-[13px] text-[var(--hud-dim)]">
           当前筛选场景下暂无已发布的公开公告与讲座。
         </p>
       </HCard>
@@ -1619,30 +1619,30 @@ onUnmounted(() => {
               </HBadge>
               <HBadge v-else color="success" size="sm" dot>已核实发布</HBadge>
             </div>
-            <span v-if="item.publishedAt" class="text-[11px] text-zinc-400">
+            <span v-if="item.publishedAt" class="text-[11px] text-[var(--hud-muted)] hud-tabular">
               发布于 {{ item.publishedAt.slice(0, 10) }}
             </span>
           </div>
 
-          <h3 class="mt-3 text-base font-semibold tracking-tight text-zinc-900">
+          <h3 class="mt-3 text-[15px] font-semibold tracking-tight text-[var(--hud-ink)]">
             {{ item.title }}
           </h3>
 
-          <div class="mt-3 space-y-1.5 text-xs text-zinc-600">
+          <div class="mt-3 space-y-1.5 text-xs text-[var(--hud-dim)]">
             <p v-if="item.confirmedTime" class="flex items-center gap-1.5">
-              <Clock class="h-3.5 w-3.5 text-zinc-400" />
+              <Clock class="h-3.5 w-3.5 text-[var(--hud-muted)]" />
               <span>已确认时间：{{ item.confirmedTime }}</span>
             </p>
             <p
               v-if="item.kind === 'published' && item.confirmedLocation"
               class="flex items-center gap-1.5"
             >
-              <MapPin class="h-3.5 w-3.5 text-zinc-400" />
+              <MapPin class="h-3.5 w-3.5 text-[var(--hud-muted)]" />
               <span>已确认地点：{{ item.confirmedLocation }}</span>
             </p>
             <div
               v-else-if="item.kind === 'pending_change'"
-              class="mt-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-amber-900"
+              class="mt-2 rounded-[8px] border border-[var(--hud-warn)]/35 bg-[var(--hud-warn)]/12 px-3 py-2 text-[var(--hud-warn)]"
             >
               {{ item.pendingNotice }}
             </div>
@@ -1654,7 +1654,7 @@ onUnmounted(() => {
                 :href="item.sourceUrl"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 hover:text-[#006FEE]"
+                class="inline-flex items-center gap-1 text-xs font-medium text-[var(--hud-dim)] hover:text-[var(--hud-blue)]"
               >
                 查看原公告
                 <ExternalLink class="h-3.5 w-3.5" />
