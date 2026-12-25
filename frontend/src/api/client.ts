@@ -2,34 +2,23 @@ import {
   type HealthStatus,
   type PublicEntryView,
   type RoleCode,
+  type SceneCode,
   type UserProfile,
   isEntryId,
   isRoleCode,
   isSceneCode,
   isUserId,
 } from "../types/domain";
+import {
+  type FetchOptions,
+  type ParseResult,
+  buildRequestInit,
+  isRecord,
+  readHttpErrorMessage,
+  readOptionalString,
+} from "./guards";
 
-export type ParseResult<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly reason: string };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function readOptionalString(
-  obj: Record<string, unknown>,
-  key: string,
-): ParseResult<string | null> {
-  const raw = obj[key];
-  if (raw === undefined || raw === null) {
-    return { ok: true, value: null };
-  }
-  if (typeof raw === "string") {
-    return { ok: true, value: raw };
-  }
-  return { ok: false, reason: `Field "${key}" must be string or null` };
-}
+export type { ParseResult };
 
 export function parseHealthStatus(raw: unknown): ParseResult<HealthStatus> {
   if (!isRecord(raw)) {
@@ -160,19 +149,18 @@ export function parsePublicEntryCard(raw: unknown): ParseResult<PublicEntryView>
 }
 
 export async function fetchPublicEntries(
-  options: {
-    readonly fetcher?: typeof fetch;
-    readonly signal?: AbortSignal;
+  options: FetchOptions & {
+    readonly scene?: SceneCode | undefined;
   } = {},
 ): Promise<ParseResult<readonly PublicEntryView[]>> {
   const fetcher = options.fetcher ?? fetch;
-  const init: RequestInit =
-    options.signal !== undefined
-      ? { credentials: "include", headers: { Accept: "application/json" }, signal: options.signal }
-      : { credentials: "include", headers: { Accept: "application/json" } };
-  const response = await fetcher("/api/v1/public/entries", init);
+  const query = options.scene !== undefined ? `?scene=${encodeURIComponent(options.scene)}` : "";
+  const response = await fetcher(
+    `/api/v1/public/entries${query}`,
+    buildRequestInit({ signal: options.signal }),
+  );
   if (!response.ok) {
-    return { ok: false, reason: `HTTP ${response.status}` };
+    return { ok: false, reason: await readHttpErrorMessage(response) };
   }
   const json: unknown = await response.json();
   if (!Array.isArray(json)) {

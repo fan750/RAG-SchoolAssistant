@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-50: #eef6ff;
+  --color-brand-100: #d9ebff;
+  --color-brand-500: #006fee;
+  --color-brand-600: #005bc4;
+  --color-brand-700: #004493;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #f8f9fb;
+    background-image:
+      radial-gradient(at 10% 0%, rgba(0, 111, 238, 0.045) 0px, transparent 42%),
+      radial-gradient(at 92% 4%, rgba(120, 40, 200, 0.035) 0px, transparent 38%);
+    background-attachment: fixed;
+    color: #18181b;
+  }
+}
+
+.heroui-card-shadow {
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.04),
+    0 4px 14px rgba(16, 24, 40, 0.03);
+}
+
+.heroui-card-shadow-hover {
+  box-shadow:
+    0 2px 6px rgba(16, 24, 40, 0.05),
+    0 10px 24px rgba(16, 24, 40, 0.06);
+}
+
+.privacy-blur {
+  filter: blur(6px);
+  user-select: none;
+  transition: filter 160ms ease;
+}
