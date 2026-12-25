@@ -31,9 +31,10 @@ WATER = Meter("水", "吨", "water", "unit_price_yuan_per_tonne")
 def configure(commands):
     dorm = commands.add_parser("dorm", help="宿舍用水用电查询").add_subparsers(dest="operation", required=True)
     dorm.add_parser("guide", help="后勤处用电指南及校内水电查询入口")
-    locations = dorm.add_parser("locations", help="查校方水电页面的校区、楼栋和楼层选项")
+    locations = dorm.add_parser("locations", help="查校方水电页面的校区、楼栋、楼层和房号选项")
     locations.add_argument("--campus", help="完整校区或计量系统名称")
     locations.add_argument("--building", help="该校区下的完整楼栋名称")
+    locations.add_argument("--floor", help="该楼栋下的完整楼层名称")
     balance = dorm.add_parser("electricity", help="查询本人宿舍剩余电量")
     usage = dorm.add_parser("usage", help="查询本人宿舍逐日用电量")
     water = dorm.add_parser("water", help="查询本人宿舍水表余量（吨）")
@@ -63,6 +64,8 @@ def energy(args, today):
     if args.operation == "locations" or meter:
         if args.operation == "locations" and args.building and not args.campus:
             raise QueryUnavailable("选择楼栋时也请用 --campus 指定校区")
+        if args.operation == "locations" and getattr(args, "floor", None) and (not args.campus or not args.building):
+            raise QueryUnavailable("选择楼层时也请同时指定 --campus 和 --building")
         with sync_playwright() as pw:
             browser = launch_ephemeral_browser(pw, headless=True)
             try:
@@ -70,7 +73,7 @@ def energy(args, today):
                 if meter:
                     kind = WATER if args.operation in ("water", "water-usage") else POWER
                     return meter_report(page, *meter, params, kind)
-                return meter_locations(page, args.campus, args.building)
+                return meter_locations(page, args.campus, args.building, getattr(args, "floor", None))
             finally:
                 browser.close()
     token = os.environ.get("TONGJI_USER_TOKEN")
@@ -174,14 +177,19 @@ def select_location(page, selector, caption, choice):
     expect(field.locator("option:checked")).to_have_text(choice)
 
 
-def meter_locations(page, campus, building):
+def meter_locations(page, campus, building, floor=None):
     entry = open_meter_directory(page)
     selected = {}
-    for (selector, caption, key), choice in zip(DIRECTORY_FIELDS, (campus, building, None)):
+    for (selector, caption, key), choice in zip(DIRECTORY_FIELDS, (campus, building, floor)):
         if choice is None:
             return [{**selected, key: name, "url": entry} for name in directory_options(page, selector, caption)]
         select_location(page, selector, caption, choice)
         selected[key] = choice
+    raw_rooms = page.locator("#drfangjian").locator("option").all_text_contents()[1:]
+    rooms = [name.strip() for name in raw_rooms if name.strip()]
+    if not rooms:
+        raise QueryUnavailable("水电查询页面未返回该楼层的房号列表")
+    return [{**selected, "dorm_room": name, "url": entry} for name in rooms]
 
 
 def meter_report(page, campus, building, floor, room, dates, kind=POWER):

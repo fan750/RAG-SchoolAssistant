@@ -141,6 +141,7 @@ export interface DormLocationsData {
   readonly campuses: readonly string[];
   readonly buildings: readonly string[];
   readonly floors: readonly string[];
+  readonly rooms: readonly string[];
   readonly notice: string | null;
 }
 
@@ -599,12 +600,13 @@ export async function fetchStudentBoard(
 }
 
 export async function fetchDormLocations(
-  params: { readonly campus?: string; readonly building?: string } = {},
+  params: { readonly campus?: string; readonly building?: string; readonly floor?: string } = {},
   options?: FetchOptions,
 ): Promise<ParseResult<DormLocationsData>> {
   const qs = new URLSearchParams();
   if (params.campus) qs.set("campus", params.campus);
   if (params.building) qs.set("building", params.building);
+  if (params.floor) qs.set("floor", params.floor);
   const query = qs.toString();
   const url =
     query.length > 0 ? `/api/v1/hud/dorm-locations?${query}` : "/api/v1/hud/dorm-locations";
@@ -630,6 +632,7 @@ export async function fetchDormLocations(
         campuses: readStrArray("campuses"),
         buildings: readStrArray("buildings"),
         floors: readStrArray("floors"),
+        rooms: readStrArray("rooms"),
         notice: pickFirstString(raw, ["notice"]),
       },
     };

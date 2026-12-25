@@ -656,12 +656,23 @@ describe("SettingsView (/settings) Instant Auth, Dorm Binding, Edge-Only Control
         );
       }
       if (url.includes("/api/v1/hud/dorm-locations")) {
+        if (url.includes("floor=")) {
+          return jsonResponse({
+            status: "ok",
+            campuses: ["四平路校区", "嘉定校区", "沪西校区", "彰武校区"],
+            buildings: ["友园8号楼", "友园12号楼"],
+            floors: ["3层", "4层"],
+            rooms: ["421", "422"],
+            notice: null,
+          });
+        }
         if (url.includes("building=")) {
           return jsonResponse({
             status: "ok",
             campuses: ["四平路校区", "嘉定校区", "沪西校区", "彰武校区"],
             buildings: ["友园8号楼", "友园12号楼"],
             floors: ["3层", "4层"],
+            rooms: [],
             notice: null,
           });
         }
@@ -671,6 +682,7 @@ describe("SettingsView (/settings) Instant Auth, Dorm Binding, Edge-Only Control
             campuses: ["四平路校区", "嘉定校区", "沪西校区", "彰武校区"],
             buildings: ["友园8号楼", "友园12号楼"],
             floors: [],
+            rooms: [],
             notice: null,
           });
         }
@@ -679,6 +691,7 @@ describe("SettingsView (/settings) Instant Auth, Dorm Binding, Edge-Only Control
           campuses: ["四平路校区", "嘉定校区", "沪西校区", "彰武校区"],
           buildings: [],
           floors: [],
+          rooms: [],
           notice: null,
         });
       }
@@ -718,13 +731,15 @@ describe("SettingsView (/settings) Instant Auth, Dorm Binding, Edge-Only Control
     expect(startCalledFromSettings).toBe(true);
     expect(useAuthStore().currentUser.value?.displayName).toBe("设置页一键认证同学");
 
-    // Quick campus chips loaded from /api/v1/hud/dorm-locations
-    await wrapper.get('[data-testid="dorm-campus-chip-嘉定校区"]').trigger("click");
+    // 4-level cascading dropdown selection: 校区 -> 楼栋 -> 楼层 -> 房号
+    await wrapper.get('[data-testid="dorm-campus-select"]').setValue("嘉定校区");
     await flushPromises();
-
-    await wrapper.get('[data-testid="dorm-building-input"]').setValue("友园8号楼");
-    await wrapper.get('[data-testid="dorm-floor-input"]').setValue("4层");
-    await wrapper.get('[data-testid="dorm-room-input"]').setValue("422");
+    await wrapper.get('[data-testid="dorm-building-select"]').setValue("友园8号楼");
+    await flushPromises();
+    await wrapper.get('[data-testid="dorm-floor-select"]').setValue("4层");
+    await flushPromises();
+    await wrapper.get('[data-testid="dorm-room-select"]').setValue("422");
+    await flushPromises();
 
     await wrapper.get('[data-testid="save-and-query-dorm-btn"]').trigger("click");
     await flushPromises();

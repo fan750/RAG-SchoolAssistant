@@ -752,6 +752,38 @@ def test_dorm_locations_online_and_offline_fallback(
                     }
                 },
             )
+        if cmd == (
+            "dorm",
+            "locations",
+            "--campus",
+            "嘉定校区",
+            "--building",
+            "友园8号楼",
+            "--floor",
+            "4层",
+        ):
+            return _ok_result(
+                cmd,
+                {
+                    "dorm": {
+                        "status": "ok",
+                        "items": [
+                            {
+                                "campus": "嘉定校区",
+                                "dorm_building": "友园8号楼",
+                                "floor": "4层",
+                                "dorm_room": "421",
+                            },
+                            {
+                                "campus": "嘉定校区",
+                                "dorm_building": "友园8号楼",
+                                "floor": "4层",
+                                "dorm_room": "422",
+                            },
+                        ],
+                    }
+                },
+            )
         raise AssertionError(f"Unexpected cmd: {cmd}")
 
     set_runner(StubStudentBoardRunner(online_handler))
@@ -763,6 +795,7 @@ def test_dorm_locations_online_and_offline_fallback(
         "campuses": ["四平路校区", "嘉定校区"],
         "buildings": [],
         "floors": [],
+        "rooms": [],
         "notice": None,
     }
 
@@ -776,6 +809,13 @@ def test_dorm_locations_online_and_offline_fallback(
     )
     assert r_floors.status_code == 200
     assert r_floors.json()["floors"] == ["3层", "4层"]
+
+    r_rooms = board_client.get(
+        "/api/v1/hud/dorm-locations",
+        params={"campus": "嘉定校区", "building": "友园8号楼", "floor": "4层"},
+    )
+    assert r_rooms.status_code == 200
+    assert r_rooms.json()["rooms"] == ["421", "422"]
 
     # Off campus intranet fallback returns Tongji's 4 real campuses cleanly.
     def offline_handler(cmd: tuple[str, ...], _timeout: float | None) -> CliRunResult:

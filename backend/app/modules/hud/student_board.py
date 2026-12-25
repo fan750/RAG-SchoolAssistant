@@ -214,6 +214,7 @@ class DormLocationsResponse(BaseModel):
     campuses: list[str]
     buildings: list[str]
     floors: list[str]
+    rooms: list[str] = Field(default_factory=list)
     notice: str | None = None
 
 
@@ -1698,12 +1699,14 @@ def fetch_dorm_locations(
     *,
     campus: str | None = None,
     building: str | None = None,
+    floor: str | None = None,
     runner: TongjiCliRunner | None = None,
 ) -> DormLocationsResponse:
-    """Fetch SWR-cached Tongji dorm campuses/buildings/floors with graceful offline fallback."""
+    """Fetch SWR-cached Tongji dorm campuses/buildings/floors/rooms with graceful offline fallback."""
     cli = runner or get_runner()
     c = (campus or "").strip() or None
     b = (building or "").strip() or None
+    f = (floor or "").strip() or None
 
     if b is not None and c is None:
         return DormLocationsResponse(
@@ -1711,7 +1714,17 @@ def fetch_dorm_locations(
             campuses=list(DEFAULT_TONGJI_CAMPUSES),
             buildings=[],
             floors=[],
-            notice="请先选择校区再查询楼栋与楼层",
+            rooms=[],
+            notice="请先选择校区再查询楼栋、楼层与房号",
+        )
+    if f is not None and (c is None or b is None):
+        return DormLocationsResponse(
+            status="partial",
+            campuses=list(DEFAULT_TONGJI_CAMPUSES),
+            buildings=[],
+            floors=[],
+            rooms=[],
+            notice="请先选择校区与楼栋再查询房号",
         )
 
     if not cli.is_installed():
@@ -1719,7 +1732,8 @@ def fetch_dorm_locations(
             status="fallback",
             campuses=list(DEFAULT_TONGJI_CAMPUSES),
             buildings=[b] if b else [],
-            floors=[],
+            floors=[f] if f else [],
+            rooms=[],
             notice="未检测到 tongji CLI，已提供同济四大校区供选择",
         )
 
@@ -1728,6 +1742,8 @@ def fetch_dorm_locations(
         args.extend(["--campus", c])
         if b is not None:
             args.extend(["--building", b])
+            if f is not None:
+                args.extend(["--floor", f])
 
     try:
         res = cli.run(args)
@@ -1747,6 +1763,7 @@ def fetch_dorm_locations(
                 campuses=campuses,
                 buildings=[],
                 floors=[],
+                rooms=[],
                 notice=None,
             )
         return DormLocationsResponse(
@@ -1754,6 +1771,7 @@ def fetch_dorm_locations(
             campuses=list(DEFAULT_TONGJI_CAMPUSES),
             buildings=[],
             floors=[],
+            rooms=[],
             notice=_clean_dorm_notice(res.notice if res else None)
             or "校内宿舍目录暂不可达（仅限同济校园网或校内 VPN），已提供同济四大校区",
         )
@@ -1768,6 +1786,7 @@ def fetch_dorm_locations(
                 campuses=[c],
                 buildings=buildings,
                 floors=[],
+                rooms=[],
                 notice=None,
             )
         return DormLocationsResponse(
@@ -1775,17 +1794,42 @@ def fetch_dorm_locations(
             campuses=list(DEFAULT_TONGJI_CAMPUSES),
             buildings=[],
             floors=[],
+            rooms=[],
             notice=_clean_dorm_notice(res.notice if res else None)
-            or "校内楼栋目录暂不可达（仅限同济校园网或校内 VPN），可直接手动填写楼栋、楼层与房号",
+            or "校内楼栋目录暂不可达（仅限同济校园网或校内 VPN）",
         )
 
-    floors = _dedupe_non_empty([_first_non_empty_str(item, ("floor", "name")) for item in items])
-    if res is not None and res.status in ("ok", "partial") and floors:
+    if f is None:
+        floors = _dedupe_non_empty([_first_non_empty_str(item, ("floor", "name")) for item in items])
+        if res is not None and res.status in ("ok", "partial") and floors:
+            return DormLocationsResponse(
+                status="ok",
+                campuses=[c],
+                buildings=[b],
+                floors=floors,
+                rooms=[],
+                notice=None,
+            )
+        return DormLocationsResponse(
+            status="fallback",
+            campuses=list(DEFAULT_TONGJI_CAMPUSES),
+            buildings=[],
+            floors=[],
+            rooms=[],
+            notice=_clean_dorm_notice(res.notice if res else None)
+            or "校内楼层目录暂不可达（仅限同济校园网或校内 VPN）",
+        )
+
+    rooms = _dedupe_non_empty(
+        [_first_non_empty_str(item, ("dorm_room", "room", "name")) for item in items]
+    )
+    if res is not None and res.status in ("ok", "partial") and rooms:
         return DormLocationsResponse(
             status="ok",
             campuses=[c],
             buildings=[b],
-            floors=floors,
+            floors=[f],
+            rooms=rooms,
             notice=None,
         )
     return DormLocationsResponse(
@@ -1793,8 +1837,9 @@ def fetch_dorm_locations(
         campuses=list(DEFAULT_TONGJI_CAMPUSES),
         buildings=[],
         floors=[],
+        rooms=[],
         notice=_clean_dorm_notice(res.notice if res else None)
-        or "校内楼层目录暂不可达（仅限同济校园网或校内 VPN），可直接手动填写楼层与房号",
+        or "校内房号目录暂不可达（仅限同济校园网或校内 VPN）",
     )
 
 

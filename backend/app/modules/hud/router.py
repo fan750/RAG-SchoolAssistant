@@ -73,6 +73,7 @@ def get_hud_student_board(
 def get_hud_dorm_locations(
     campus: str | None = Query(default=None, max_length=48),
     building: str | None = Query(default=None, max_length=48),
+    floor: str | None = Query(default=None, max_length=48),
 ) -> DormLocationsResponse:
-    """Return Tongji dorm campus/building/floor options with offline campus fallback."""
-    return fetch_dorm_locations(campus=campus, building=building)
+    """Return Tongji dorm campus/building/floor/room options with offline campus fallback."""
+    return fetch_dorm_locations(campus=campus, building=building, floor=floor)

@@ -43,8 +43,31 @@ const dormRoom = ref<string>(studentPrefs.prefs.value.dormRoom);
 const availableCampuses = ref<readonly string[]>([]);
 const availableBuildings = ref<readonly string[]>([]);
 const availableFloors = ref<readonly string[]>([]);
+const availableRooms = ref<readonly string[]>([]);
 const dormLocationsNotice = ref<string | null>(null);
-const loadingLocations = ref(false);
+const loadingDormLevel = ref<"campus" | "building" | "floor" | "room" | null>(null);
+const manualDormInput = ref(false);
+
+function mergeSelectedOption(list: readonly string[], current: string): readonly string[] {
+  const trimmed = current.trim();
+  if (trimmed.length === 0 || list.includes(trimmed)) {
+    return list;
+  }
+  return [trimmed, ...list];
+}
+
+const campusOptions = computed<readonly string[]>(() =>
+  mergeSelectedOption(availableCampuses.value, dormCampus.value),
+);
+const buildingOptions = computed<readonly string[]>(() =>
+  mergeSelectedOption(availableBuildings.value, dormBuilding.value),
+);
+const floorOptions = computed<readonly string[]>(() =>
+  mergeSelectedOption(availableFloors.value, dormFloor.value),
+);
+const roomOptions = computed<readonly string[]>(() =>
+  mergeSelectedOption(availableRooms.value, dormRoom.value),
+);
 
 const queryingDorm = ref(false);
 const dormBalance = ref<StudentDormBalance | null>(null);
@@ -205,71 +228,111 @@ async function handleSignOut(): Promise<void> {
   authNotice.value = "已退出当前应用会话。";
 }
 
-async function loadDormLocations(campus?: string, building?: string): Promise<void> {
-  loadingLocations.value = true;
-  try {
-    const trimmedCampus = campus?.trim() || undefined;
-    const trimmedBuilding = building?.trim() || undefined;
-    const params: { readonly campus?: string; readonly building?: string } =
-      trimmedCampus !== undefined && trimmedBuilding !== undefined
-        ? { campus: trimmedCampus, building: trimmedBuilding }
+let dormLoadSeq = 0;
+
+async function loadDormLocations(
+  campus?: string,
+  building?: string,
+  floor?: string,
+): Promise<void> {
+  const trimmedCampus = campus?.trim() || undefined;
+  const trimmedBuilding = building?.trim() || undefined;
+  const trimmedFloor = floor?.trim() || undefined;
+  const level: "campus" | "building" | "floor" | "room" =
+    trimmedCampus !== undefined && trimmedBuilding !== undefined && trimmedFloor !== undefined
+      ? "room"
+      : trimmedCampus !== undefined && trimmedBuilding !== undefined
+        ? "floor"
         : trimmedCampus !== undefined
-          ? { campus: trimmedCampus }
-          : {};
+          ? "building"
+          : "campus";
+
+  const seq = ++dormLoadSeq;
+  loadingDormLevel.value = level;
+  try {
+    const params: {
+      readonly campus?: string;
+      readonly building?: string;
+      readonly floor?: string;
+    } =
+      trimmedCampus !== undefined && trimmedBuilding !== undefined && trimmedFloor !== undefined
+        ? { campus: trimmedCampus, building: trimmedBuilding, floor: trimmedFloor }
+        : trimmedCampus !== undefined && trimmedBuilding !== undefined
+          ? { campus: trimmedCampus, building: trimmedBuilding }
+          : trimmedCampus !== undefined
+            ? { campus: trimmedCampus }
+            : {};
     const res = await fetchDormLocations(params, { signal: controller.signal });
-    if (!res.ok) {
+    if (!res.ok || seq !== dormLoadSeq) {
       return;
     }
-    if (res.value.campuses.length > 0) {
+    if (level === "campus" && res.value.campuses.length > 0) {
+      availableCampuses.value = res.value.campuses;
+    } else if (availableCampuses.value.length === 0 && res.value.campuses.length > 0) {
       availableCampuses.value = res.value.campuses;
     }
-    if (trimmedCampus !== undefined) {
+    if (level === "building") {
       availableBuildings.value = res.value.buildings;
-    }
-    if (trimmedCampus !== undefined && trimmedBuilding !== undefined) {
+    } else if (level === "floor") {
       availableFloors.value = res.value.floors;
+    } else if (level === "room") {
+      availableRooms.value = res.value.rooms;
     }
     dormLocationsNotice.value = res.value.notice;
   } finally {
-    loadingLocations.value = false;
+    if (seq === dormLoadSeq) {
+      loadingDormLevel.value = null;
+    }
   }
 }
 
-function handleSelectCampus(campus: string): void {
-  const changed = dormCampus.value.trim() !== campus;
-  dormCampus.value = campus;
-  if (changed) {
-    dormBuilding.value = "";
-    dormFloor.value = "";
-    availableBuildings.value = [];
-    availableFloors.value = [];
+async function hydrateDormDropdowns(): Promise<void> {
+  await loadDormLocations();
+  const c = dormCampus.value.trim();
+  const b = dormBuilding.value.trim();
+  const f = dormFloor.value.trim();
+  if (c.length > 0) {
+    await loadDormLocations(c);
+    if (b.length > 0) {
+      await loadDormLocations(c, b);
+      if (f.length > 0) {
+        await loadDormLocations(c, b, f);
+      }
+    }
   }
-  void loadDormLocations(campus);
 }
 
-function handleSelectBuilding(building: string): void {
-  const changed = dormBuilding.value.trim() !== building;
-  dormBuilding.value = building;
-  if (changed) {
-    dormFloor.value = "";
-    availableFloors.value = [];
-  }
-  void loadDormLocations(dormCampus.value, building);
-}
-
-function handleSelectFloor(floor: string): void {
-  dormFloor.value = floor;
-}
-
-function handleCampusBlur(): void {
+function handleCampusChange(): void {
+  dormBuilding.value = "";
+  dormFloor.value = "";
+  dormRoom.value = "";
+  availableBuildings.value = [];
+  availableFloors.value = [];
+  availableRooms.value = [];
   if (dormCampus.value.trim().length > 0) {
     void loadDormLocations(dormCampus.value);
   }
 }
 
-function handleBuildingBlur(): void {
+function handleBuildingChange(): void {
+  dormFloor.value = "";
+  dormRoom.value = "";
+  availableFloors.value = [];
+  availableRooms.value = [];
   if (dormCampus.value.trim().length > 0 && dormBuilding.value.trim().length > 0) {
     void loadDormLocations(dormCampus.value, dormBuilding.value);
+  }
+}
+
+function handleFloorChange(): void {
+  dormRoom.value = "";
+  availableRooms.value = [];
+  if (
+    dormCampus.value.trim().length > 0 &&
+    dormBuilding.value.trim().length > 0 &&
+    dormFloor.value.trim().length > 0
+  ) {
+    void loadDormLocations(dormCampus.value, dormBuilding.value, dormFloor.value);
   }
 }
 
@@ -354,6 +417,7 @@ function handleClearDormBinding(): void {
   dormRoom.value = "";
   availableBuildings.value = [];
   availableFloors.value = [];
+  availableRooms.value = [];
   dormBalance.value = null;
   dormQueryMessage.value = "已清除寝室绑定信息。";
   dormQueryError.value = null;
@@ -394,7 +458,7 @@ function handleSelectGlowEffect(effect: GlowEffect): void {
 
 onMounted(async () => {
   hudTheme.setHudSurfaceMode(studentPrefs.prefs.value.edgeSide);
-  await loadDormLocations(dormCampus.value || undefined, dormBuilding.value || undefined);
+  await hydrateDormDropdowns();
 });
 
 onUnmounted(() => {
@@ -658,84 +722,227 @@ onUnmounted(() => {
           <MagpieIcon name="bolt" :size="13" />
           <span>宿舍水电</span>
         </h2>
-        <span v-if="loadingLocations" class="text-[11px] text-[var(--hud-muted)]">
-          加载中...
-        </span>
+
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="dorm-manual-toggle-btn"
+            class="text-[11px] font-medium text-muted hover:text-foreground transition-colors cursor-pointer"
+            @click="manualDormInput = !manualDormInput"
+          >
+            {{ manualDormInput ? "切换下拉选择" : "手动输入" }}
+          </button>
+
+          <button
+            type="button"
+            data-testid="dorm-reload-locations-btn"
+            aria-label="刷新宿舍目录"
+            title="刷新宿舍目录"
+            :disabled="loadingDormLevel !== null"
+            class="inline-flex h-6 w-6 items-center justify-center rounded-full text-muted hover:bg-default hover:text-foreground disabled:opacity-50 cursor-pointer"
+            @click="hydrateDormDropdowns()"
+          >
+            <MagpieIcon name="sync" :size="12" :class="loadingDormLevel !== null ? 'animate-spin' : ''" />
+          </button>
+        </div>
       </div>
 
       <div class="hud-settings-card">
         <form class="p-4 space-y-3.5" @submit.prevent="handleSaveAndQueryDorm">
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <!-- 校区 -->
             <div class="space-y-1">
-              <label for="dorm-campus" class="block text-[11.5px] font-medium text-[var(--hud-dim)]">
+              <label for="dorm-campus" class="block text-[11.5px] font-medium text-muted">
                 校区
               </label>
+              <div v-if="!manualDormInput" class="relative">
+                <select
+                  id="dorm-campus"
+                  v-model="dormCampus"
+                  data-testid="dorm-campus-select"
+                  class="w-full appearance-none rounded-xl bg-surface-secondary pl-3 pr-8 py-2 text-[13px] text-foreground disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-accent/45 cursor-pointer"
+                  :disabled="loadingDormLevel === 'campus' && campusOptions.length === 0"
+                  @change="handleCampusChange"
+                >
+                  <option value="">
+                    {{ loadingDormLevel === "campus" ? "加载校区..." : "选择校区" }}
+                  </option>
+                  <option v-for="item in campusOptions" :key="item" :value="item">
+                    {{ item }}
+                  </option>
+                </select>
+                <MagpieIcon
+                  :name="loadingDormLevel === 'campus' ? 'spin' : 'chev-down'"
+                  :size="13"
+                  :class="[
+                    'pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted',
+                    loadingDormLevel === 'campus' ? 'animate-spin' : '',
+                  ]"
+                />
+              </div>
               <input
+                v-else
                 id="dorm-campus"
                 v-model="dormCampus"
                 data-testid="dorm-campus-input"
                 type="text"
-                list="dorm-campuses-list"
                 maxlength="48"
                 placeholder="例如：嘉定校区"
                 class="w-full rounded-xl bg-surface-secondary px-3 py-2 text-[13px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45"
-                @blur="handleCampusBlur"
                 @keydown.enter.prevent="handleSaveAndQueryDorm"
               />
-              <datalist id="dorm-campuses-list">
-                <option v-for="item in availableCampuses" :key="item" :value="item" />
-              </datalist>
             </div>
 
+            <!-- 楼栋 -->
             <div class="space-y-1">
-              <label
-                for="dorm-building"
-                class="block text-[11.5px] font-medium text-[var(--hud-dim)]"
-              >
+              <label for="dorm-building" class="block text-[11.5px] font-medium text-muted">
                 楼栋
               </label>
+              <div v-if="!manualDormInput" class="relative">
+                <select
+                  id="dorm-building"
+                  v-model="dormBuilding"
+                  data-testid="dorm-building-select"
+                  class="w-full appearance-none rounded-xl bg-surface-secondary pl-3 pr-8 py-2 text-[13px] text-foreground disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-accent/45 cursor-pointer"
+                  :disabled="
+                    dormCampus.trim().length === 0 ||
+                    (loadingDormLevel !== 'building' && buildingOptions.length === 0)
+                  "
+                  @change="handleBuildingChange"
+                >
+                  <option value="">
+                    {{
+                      dormCampus.trim().length === 0
+                        ? "请先选校区"
+                        : loadingDormLevel === "building"
+                          ? "加载楼栋..."
+                          : buildingOptions.length === 0
+                            ? "暂无楼栋目录"
+                            : "选择楼栋"
+                    }}
+                  </option>
+                  <option v-for="item in buildingOptions" :key="item" :value="item">
+                    {{ item }}
+                  </option>
+                </select>
+                <MagpieIcon
+                  :name="loadingDormLevel === 'building' ? 'spin' : 'chev-down'"
+                  :size="13"
+                  :class="[
+                    'pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted',
+                    loadingDormLevel === 'building' ? 'animate-spin' : '',
+                  ]"
+                />
+              </div>
               <input
+                v-else
                 id="dorm-building"
                 v-model="dormBuilding"
                 data-testid="dorm-building-input"
                 type="text"
-                list="dorm-buildings-list"
                 maxlength="48"
                 placeholder="例如：友园8号楼"
                 class="w-full rounded-xl bg-surface-secondary px-3 py-2 text-[13px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45"
-                @blur="handleBuildingBlur"
                 @keydown.enter.prevent="handleSaveAndQueryDorm"
               />
-              <datalist id="dorm-buildings-list">
-                <option v-for="item in availableBuildings" :key="item" :value="item" />
-              </datalist>
             </div>
 
+            <!-- 楼层 -->
             <div class="space-y-1">
-              <label for="dorm-floor" class="block text-[11.5px] font-medium text-[var(--hud-dim)]">
+              <label for="dorm-floor" class="block text-[11.5px] font-medium text-muted">
                 楼层
               </label>
+              <div v-if="!manualDormInput" class="relative">
+                <select
+                  id="dorm-floor"
+                  v-model="dormFloor"
+                  data-testid="dorm-floor-select"
+                  class="w-full appearance-none rounded-xl bg-surface-secondary pl-3 pr-8 py-2 text-[13px] text-foreground disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-accent/45 cursor-pointer"
+                  :disabled="
+                    dormBuilding.trim().length === 0 ||
+                    (loadingDormLevel !== 'floor' && floorOptions.length === 0)
+                  "
+                  @change="handleFloorChange"
+                >
+                  <option value="">
+                    {{
+                      dormBuilding.trim().length === 0
+                        ? "请先选楼栋"
+                        : loadingDormLevel === "floor"
+                          ? "加载楼层..."
+                          : floorOptions.length === 0
+                            ? "暂无楼层目录"
+                            : "选择楼层"
+                    }}
+                  </option>
+                  <option v-for="item in floorOptions" :key="item" :value="item">
+                    {{ item }}
+                  </option>
+                </select>
+                <MagpieIcon
+                  :name="loadingDormLevel === 'floor' ? 'spin' : 'chev-down'"
+                  :size="13"
+                  :class="[
+                    'pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted',
+                    loadingDormLevel === 'floor' ? 'animate-spin' : '',
+                  ]"
+                />
+              </div>
               <input
+                v-else
                 id="dorm-floor"
                 v-model="dormFloor"
                 data-testid="dorm-floor-input"
                 type="text"
-                list="dorm-floors-list"
                 maxlength="48"
                 placeholder="例如：4层"
                 class="w-full rounded-xl bg-surface-secondary px-3 py-2 text-[13px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45"
                 @keydown.enter.prevent="handleSaveAndQueryDorm"
               />
-              <datalist id="dorm-floors-list">
-                <option v-for="item in availableFloors" :key="item" :value="item" />
-              </datalist>
             </div>
 
+            <!-- 房号 -->
             <div class="space-y-1">
-              <label for="dorm-room" class="block text-[11.5px] font-medium text-[var(--hud-dim)]">
+              <label for="dorm-room" class="block text-[11.5px] font-medium text-muted">
                 房号
               </label>
+              <div v-if="!manualDormInput" class="relative">
+                <select
+                  id="dorm-room"
+                  v-model="dormRoom"
+                  data-testid="dorm-room-select"
+                  class="w-full appearance-none rounded-xl bg-surface-secondary pl-3 pr-8 py-2 text-[13px] text-foreground disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-accent/45 cursor-pointer"
+                  :disabled="
+                    dormFloor.trim().length === 0 ||
+                    (loadingDormLevel !== 'room' && roomOptions.length === 0)
+                  "
+                >
+                  <option value="">
+                    {{
+                      dormFloor.trim().length === 0
+                        ? "请先选楼层"
+                        : loadingDormLevel === "room"
+                          ? "加载房号..."
+                          : roomOptions.length === 0
+                            ? "暂无房号目录"
+                            : "选择房号"
+                    }}
+                  </option>
+                  <option v-for="item in roomOptions" :key="item" :value="item">
+                    {{ item }}
+                  </option>
+                </select>
+                <MagpieIcon
+                  :name="loadingDormLevel === 'room' ? 'spin' : 'chev-down'"
+                  :size="13"
+                  :class="[
+                    'pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted',
+                    loadingDormLevel === 'room' ? 'animate-spin' : '',
+                  ]"
+                />
+              </div>
               <input
+                v-else
                 id="dorm-room"
                 v-model="dormRoom"
                 data-testid="dorm-room-input"
@@ -748,73 +955,8 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Quick Campus / Building / Floor Pickers -->
-          <div
-            v-if="availableCampuses.length > 0"
-            class="flex flex-wrap items-center gap-1.5"
-          >
-            <span class="text-[11px] text-muted">快捷选校区：</span>
-            <button
-              v-for="campus in availableCampuses"
-              :key="campus"
-              type="button"
-              :data-testid="`dorm-campus-chip-${campus}`"
-              :class="[
-                'rounded-full px-3 py-1 text-[11.5px] font-medium transition-all active:scale-[0.97] cursor-pointer',
-                dormCampus.trim() === campus
-                  ? 'bg-accent text-accent-foreground'
-                  : 'bg-default text-muted hover:bg-default-hover hover:text-foreground',
-              ]"
-              @click="handleSelectCampus(campus)"
-            >
-              {{ campus }}
-            </button>
-          </div>
-
-          <div
-            v-if="availableBuildings.length > 0"
-            class="flex flex-wrap items-center gap-1.5"
-          >
-            <span class="text-[11px] text-muted">可选楼栋：</span>
-            <button
-              v-for="building in availableBuildings.slice(0, 12)"
-              :key="building"
-              type="button"
-              :class="[
-                'rounded-full px-3 py-1 text-[11.5px] font-medium transition-all active:scale-[0.97] cursor-pointer',
-                dormBuilding.trim() === building
-                  ? 'bg-accent text-accent-foreground'
-                  : 'bg-default text-muted hover:bg-default-hover hover:text-foreground',
-              ]"
-              @click="handleSelectBuilding(building)"
-            >
-              {{ building }}
-            </button>
-          </div>
-
-          <div
-            v-if="availableFloors.length > 0"
-            class="flex flex-wrap items-center gap-1.5"
-          >
-            <span class="text-[11px] text-muted">可选楼层：</span>
-            <button
-              v-for="floor in availableFloors.slice(0, 12)"
-              :key="floor"
-              type="button"
-              :class="[
-                'rounded-full px-3 py-1 text-[11.5px] font-medium transition-all active:scale-[0.97] cursor-pointer',
-                dormFloor.trim() === floor
-                  ? 'bg-accent text-accent-foreground'
-                  : 'bg-default text-muted hover:bg-default-hover hover:text-foreground',
-              ]"
-              @click="handleSelectFloor(floor)"
-            >
-              {{ floor }}
-            </button>
-          </div>
-
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <p v-if="dormLocationsNotice" class="text-[11.5px] text-[var(--hud-muted)]">
+            <p v-if="dormLocationsNotice" class="text-[11.5px] text-muted">
               {{ dormLocationsNotice }}
             </p>
             <span v-else />

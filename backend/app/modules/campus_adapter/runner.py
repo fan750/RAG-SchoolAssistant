@@ -175,7 +175,7 @@ _ALLOWED_FLAGS_BY_PREFIX: dict[tuple[str, ...], frozenset[str]] = {
     ("today",): frozenset(),
     ("week",): frozenset(),
     ("yourtj", "topics"): frozenset({"--sort", "--category", "--page"}),
-    ("dorm", "locations"): frozenset({"--campus", "--building"}),
+    ("dorm", "locations"): frozenset({"--campus", "--building", "--floor"}),
     ("dorm", "electricity"): frozenset({"--meter"}),
     ("dorm", "water"): frozenset({"--meter"}),
     ("dorm", "guide"): frozenset(),
