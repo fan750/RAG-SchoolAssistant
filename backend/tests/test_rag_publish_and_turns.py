@@ -19,19 +19,13 @@ from app.core.config import get_settings
 from app.external_gateways.llm_client import synthesize_grounded_response
 from app.external_gateways.mocks import MockModelGateway
 from app.main import create_app
-from app.modules.knowledge.ingest import router as ingest_router
 from app.modules.knowledge.publish import (
     ChunkBuilder,
     KnowledgeReadService,
     ReadScope,
     set_model_gateway,
 )
-from app.modules.knowledge.publish import router as publish_router
 from app.modules.knowledge.publish.domain import Claim, Evidence
-from app.modules.qa.feedback_support import router as feedback_support_router
-from app.modules.qa.orchestrator.turns import (
-    router as turns_router,
-)
 from app.modules.qa.orchestrator.turns import (
     set_campus_tool_runner,
     set_claim_drafter,
@@ -59,11 +53,7 @@ def rag_client(
     db_session_factory: sessionmaker[Session],
 ) -> Generator[TestClient, None, None]:
     _ = db_session_factory
-    app = create_app()
-    app.include_router(ingest_router)
-    app.include_router(publish_router)
-    app.include_router(turns_router)
-    app.include_router(feedback_support_router)
+    app = create_app(enable_campus_tools=False)
 
     try:
         with TestClient(app) as test_client:

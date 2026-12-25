@@ -23,10 +23,6 @@ from app.modules.auth.tongji_iam import (
     TONGJI_IAM_SUBJECT_KEY,
     reset_tongji_status_cache,
 )
-from app.modules.auth.tongji_iam import (
-    router as tongji_iam_router,
-)
-from app.modules.campus_adapter.router import router as campus_adapter_router
 from app.modules.campus_adapter.runner import (
     BROWSER_WHITELIST,
     HTTP_WHITELIST,
@@ -106,8 +102,6 @@ def campus_client(
     _ = db_session_factory
     reset_tongji_status_cache()
     app = create_app()
-    app.include_router(tongji_iam_router)
-    app.include_router(campus_adapter_router)
     try:
         with TestClient(app) as test_client:
             yield test_client
@@ -1110,8 +1104,6 @@ def test_tool_router_covers_remaining_intents_and_login_required_summary() -> No
 
 def test_combined_app_openapi_includes_tongji_iam_and_campus_adapter_routes() -> None:
     app = create_app()
-    app.include_router(tongji_iam_router)
-    app.include_router(campus_adapter_router)
     schema = app.openapi()
     paths = set(schema["paths"].keys())
     expected = {
