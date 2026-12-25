@@ -3,10 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
-import threading
-import time
 import uuid
-from dataclasses import dataclass
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -18,7 +15,15 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.privacy import hash_campus_uid
 from app.modules.auth.router import UserProfile
-from app.modules.campus_adapter.runner import get_runner
+from app.modules.campus_adapter.runner import (
+    CORE_SITE_KEYS,
+    STATUS_PROBE_CACHE_TTL_SECONDS,
+    default_site_statuses,
+    get_runner,
+    read_cached_site_statuses,
+    record_site_statuses,
+    reset_site_status_cache,
+)
 from app.modules.campus_adapter.schemas import utc_iso_now
 from app.persistence.database import get_db
 from app.persistence.models import AppSession, User, UserRole, utcnow
@@ -29,9 +34,21 @@ router = APIRouter(tags=["DES-01 Tongji IAM"])
 TONGJI_IAM_SUBJECT_KEY = "tongji-iam:local-profile"
 TONGJI_IAM_DEFAULT_DISPLAY_NAME = "同济统一认证用户"
 TONGJI_IAM_DEFAULT_ROLES: tuple[str, ...] = ("user", "organizer", "kb_admin")
-CORE_SITE_KEYS: tuple[str, ...] = ("jw", "canvas", "space", "card")
 OFFICIAL_AUTH_SITES: tuple[str, ...] = ("jw", "canvas")
-STATUS_PROBE_CACHE_TTL_SECONDS: float = 60.0
+
+__all__ = [
+    "CORE_SITE_KEYS",
+    "OFFICIAL_AUTH_SITES",
+    "STATUS_PROBE_CACHE_TTL_SECONDS",
+    "TONGJI_IAM_DEFAULT_DISPLAY_NAME",
+    "TONGJI_IAM_DEFAULT_ROLES",
+    "TONGJI_IAM_SUBJECT_KEY",
+    "TongjiAuthStatusResponse",
+    "TongjiLoginRequest",
+    "record_site_statuses",
+    "reset_tongji_status_cache",
+    "router",
+]
 
 
 class TongjiAuthStatusResponse(BaseModel):
@@ -52,69 +69,9 @@ class TongjiLoginRequest(BaseModel):
     display_name: str | None = Field(default=None, max_length=64)
 
 
-@dataclass(slots=True)
-class _SiteStatusCache:
-    sites: dict[str, str]
-    checked_at: str
-    expires_at: float
-    probed: bool
-
-
-_STATUS_CACHE_LOCK = threading.Lock()
-_STATUS_CACHE: _SiteStatusCache | None = None
-
-
-def _default_sites(cli_installed: bool) -> dict[str, str]:
-    default_state = "unverified" if cli_installed else "unavailable"
-    return {site: default_state for site in CORE_SITE_KEYS}
-
-
 def reset_tongji_status_cache() -> None:
     """Clear the in-memory Tongji site status cache (primarily for tests)."""
-    global _STATUS_CACHE
-    with _STATUS_CACHE_LOCK:
-        _STATUS_CACHE = None
-
-
-def record_site_statuses(
-    updates: dict[str, str],
-    *,
-    checked_at: str | None = None,
-    ttl_seconds: float = STATUS_PROBE_CACHE_TTL_SECONDS,
-) -> tuple[dict[str, str], str]:
-    """Merge observed Tongji site statuses into the 60s status cache."""
-    global _STATUS_CACHE
-    ts = checked_at or utc_iso_now()
-    now_mono = time.monotonic()
-    with _STATUS_CACHE_LOCK:
-        merged = (
-            dict(_STATUS_CACHE.sites)
-            if _STATUS_CACHE is not None
-            else {site: "unverified" for site in CORE_SITE_KEYS}
-        )
-        for site, state in updates.items():
-            merged[site] = state
-        for core_site in CORE_SITE_KEYS:
-            merged.setdefault(core_site, "unverified")
-        _STATUS_CACHE = _SiteStatusCache(
-            sites=merged,
-            checked_at=ts,
-            expires_at=now_mono + ttl_seconds,
-            probed=True,
-        )
-        return dict(merged), ts
-
-
-def _read_cached_statuses(cli_installed: bool) -> tuple[dict[str, str], str, bool]:
-    """Return `(sites, checked_at, is_fresh)` without invoking any subprocess."""
-    now_mono = time.monotonic()
-    with _STATUS_CACHE_LOCK:
-        if _STATUS_CACHE is None:
-            return _default_sites(cli_installed), utc_iso_now(), False
-        sites = dict(_STATUS_CACHE.sites)
-        for core_site in CORE_SITE_KEYS:
-            sites.setdefault(core_site, "unverified" if cli_installed else "unavailable")
-        return sites, _STATUS_CACHE.checked_at, now_mono < _STATUS_CACHE.expires_at
+    reset_site_status_cache()
 
 
 def _extract_site_statuses(payload: dict[str, Any] | None) -> dict[str, str]:
@@ -223,7 +180,7 @@ def get_tongji_auth_status(
     cli_installed = runner.is_installed()
 
     if not probe:
-        sites, checked_at, _fresh = _read_cached_statuses(cli_installed)
+        sites, checked_at, _fresh = read_cached_site_statuses(cli_installed)
         return TongjiAuthStatusResponse(
             app_authenticated=user_profile is not None,
             user=user_profile,
@@ -237,11 +194,11 @@ def get_tongji_auth_status(
             app_authenticated=user_profile is not None,
             user=user_profile,
             cli_installed=False,
-            sites=_default_sites(cli_installed=False),
+            sites=default_site_statuses(cli_installed=False),
             checked_at=utc_iso_now(),
         )
 
-    cached_sites, cached_at, is_fresh = _read_cached_statuses(cli_installed=True)
+    cached_sites, cached_at, is_fresh = read_cached_site_statuses(cli_installed=True)
     if is_fresh and not force:
         return TongjiAuthStatusResponse(
             app_authenticated=user_profile is not None,

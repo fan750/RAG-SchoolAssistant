@@ -126,6 +126,73 @@ _SENSITIVE_TEXT_RE = re.compile(
 # Module-level Chrome profile serialization lock (ADR-004 / SingletonLock guard).
 BROWSER_LOCK = threading.Lock()
 _CACHE_LOCK = threading.Lock()
+_SITE_STATUS_LOCK = threading.Lock()
+
+CORE_SITE_KEYS: tuple[str, ...] = ("jw", "canvas", "space", "card")
+STATUS_PROBE_CACHE_TTL_SECONDS: float = 60.0
+
+
+@dataclass(slots=True)
+class _SiteStatusCache:
+    sites: dict[str, str]
+    checked_at: str
+    expires_at: float
+
+
+_SITE_STATUS_CACHE: _SiteStatusCache | None = None
+
+
+def default_site_statuses(cli_installed: bool) -> dict[str, str]:
+    """Return baseline Tongji site statuses when no probe has been executed yet."""
+    state = "unverified" if cli_installed else "unavailable"
+    return {site: state for site in CORE_SITE_KEYS}
+
+
+def reset_site_status_cache() -> None:
+    """Clear the shared in-memory Tongji site status cache."""
+    global _SITE_STATUS_CACHE
+    with _SITE_STATUS_LOCK:
+        _SITE_STATUS_CACHE = None
+
+
+def record_site_statuses(
+    updates: dict[str, str],
+    *,
+    checked_at: str | None = None,
+    ttl_seconds: float = STATUS_PROBE_CACHE_TTL_SECONDS,
+) -> tuple[dict[str, str], str]:
+    """Merge observed Tongji site statuses into the shared 60s status cache."""
+    global _SITE_STATUS_CACHE
+    ts = checked_at or utc_iso_now()
+    now_mono = time.monotonic()
+    with _SITE_STATUS_LOCK:
+        merged = (
+            dict(_SITE_STATUS_CACHE.sites)
+            if _SITE_STATUS_CACHE is not None
+            else {site: "unverified" for site in CORE_SITE_KEYS}
+        )
+        for site, state in updates.items():
+            merged[site] = state
+        for core_site in CORE_SITE_KEYS:
+            merged.setdefault(core_site, "unverified")
+        _SITE_STATUS_CACHE = _SiteStatusCache(
+            sites=merged,
+            checked_at=ts,
+            expires_at=now_mono + ttl_seconds,
+        )
+        return dict(merged), ts
+
+
+def read_cached_site_statuses(cli_installed: bool) -> tuple[dict[str, str], str, bool]:
+    """Return `(sites, checked_at, is_fresh)` without invoking any subprocess."""
+    now_mono = time.monotonic()
+    with _SITE_STATUS_LOCK:
+        if _SITE_STATUS_CACHE is None:
+            return default_site_statuses(cli_installed), utc_iso_now(), False
+        sites = dict(_SITE_STATUS_CACHE.sites)
+        for core_site in CORE_SITE_KEYS:
+            sites.setdefault(core_site, "unverified" if cli_installed else "unavailable")
+        return sites, _SITE_STATUS_CACHE.checked_at, now_mono < _SITE_STATUS_CACHE.expires_at
 
 
 class CommandNotAllowedError(ValueError):
