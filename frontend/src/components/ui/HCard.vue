@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useSlots } from "vue";
+import { computed } from "vue";
 
 const props = withDefaults(
   defineProps<{
@@ -14,8 +14,6 @@ const props = withDefaults(
   },
 );
 
-const slots = useSlots();
-
 const surfaceClass = computed(() => {
   switch (props.tone) {
     case "subtle":
@@ -27,9 +25,6 @@ const surfaceClass = computed(() => {
       return "bg-white border-zinc-200/80";
   }
 });
-
-const hasHeader = computed(() => Boolean(slots.header));
-const hasFooter = computed(() => Boolean(slots.footer));
 </script>
 
 <template>
@@ -41,7 +36,7 @@ const hasFooter = computed(() => Boolean(slots.footer));
     ]"
   >
     <div
-      v-if="hasHeader"
+      v-if="$slots.header"
       :class="['border-b border-zinc-100', padded ? 'px-5 py-3.5' : '']"
     >
       <slot name="header" />
@@ -50,7 +45,7 @@ const hasFooter = computed(() => Boolean(slots.footer));
       <slot />
     </div>
     <div
-      v-if="hasFooter"
+      v-if="$slots.footer"
       :class="['border-t border-zinc-100 bg-zinc-50/50 rounded-b-2xl', padded ? 'px-5 py-3' : '']"
     >
       <slot name="footer" />

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, useSlots } from "vue";
+import { onMounted, onUnmounted } from "vue";
 import { X } from "lucide-vue-next";
 
 const props = withDefaults(
@@ -21,8 +21,6 @@ const emit = defineEmits<{
   close: [];
 }>();
 
-const slots = useSlots();
-const hasFooter = computed(() => Boolean(slots.footer));
 const titleId = `hmodal-title-${Math.random().toString(36).slice(2, 9)}`;
 
 function onKeydown(event: KeyboardEvent): void {
@@ -91,7 +89,7 @@ onUnmounted(() => {
         </div>
 
         <div
-          v-if="hasFooter"
+          v-if="$slots.footer"
           class="flex items-center justify-end gap-2.5 border-t border-zinc-100 bg-zinc-50/70 px-6 py-3.5"
         >
           <slot name="footer" />
