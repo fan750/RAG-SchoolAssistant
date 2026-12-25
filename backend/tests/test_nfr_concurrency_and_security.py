@@ -426,10 +426,6 @@ def test_unf04_tongji_cli_whitelist_rejects_mutating_and_prefix_injection_comman
         classify_whitelisted_command(forbidden_command)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Hardened by tongji-deep in Wave 2; remove xfail at integration merge",
-)
 @pytest.mark.parametrize(
     "hardened_command",
     [

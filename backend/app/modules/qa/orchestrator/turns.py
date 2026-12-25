@@ -32,6 +32,7 @@ from app.modules.knowledge.publish.read_service import (
 )
 from app.modules.knowledge.publish.service import get_model_gateway
 from app.modules.qa.orchestrator.classifier import ResultType, classify_turn_result
+from app.modules.qa.orchestrator.planner import MultiTurnQueryPlanner, PriorTurnContext
 from app.persistence.database import get_db
 from app.persistence.models import (
     AnswerCitation,
@@ -57,6 +58,7 @@ PreCommitHook = Callable[[Session], None]
 _CAMPUS_TOOL_RUNNER: CampusToolRunner | None = None
 _CLAIM_DRAFTER: ClaimDrafter | None = None
 _PRE_COMMIT_HOOK: PreCommitHook | None = None
+_MULTI_TURN_PLANNER = MultiTurnQueryPlanner()
 
 _ASK_ROLES: frozenset[str] = frozenset({"user", "organizer", "kb_admin", "sys_admin"})
 
@@ -258,19 +260,87 @@ def _plan_asked_items(question: str) -> list[str]:
     return asked
 
 
+def _build_prior_turn_contexts(
+    db: Session,
+    recent_turns: list[QaTurn],
+) -> list[PriorTurnContext]:
+    """Collect bounded prior user questions and cited entry titles (never answer prose)."""
+    if not recent_turns:
+        return []
+    turn_ids = [t.id for t in recent_turns]
+    answers_by_turn: dict[uuid.UUID, QaAnswer] = {
+        ans.turn_id: ans
+        for ans in db.scalars(select(QaAnswer).where(QaAnswer.turn_id.in_(turn_ids))).all()
+    }
+    answer_ids = [ans.id for ans in answers_by_turn.values()]
+    titles_by_answer: dict[uuid.UUID, list[str]] = {}
+    scenes_by_answer: dict[uuid.UUID, list[str]] = {}
+    if answer_ids:
+        rows = db.execute(
+            select(
+                AnswerCitation.answer_id,
+                EntryVersion.title,
+                KnowledgeEntry.scene,
+            )
+            .join(DocumentChunk, DocumentChunk.id == AnswerCitation.chunk_id)
+            .join(EntryVersion, EntryVersion.id == DocumentChunk.version_id)
+            .join(KnowledgeEntry, KnowledgeEntry.id == EntryVersion.entry_id)
+            .where(AnswerCitation.answer_id.in_(answer_ids))
+        ).all()
+        for aid, title, scene in rows:
+            t_list = titles_by_answer.setdefault(aid, [])
+            if title and title not in t_list:
+                t_list.append(title)
+            s_list = scenes_by_answer.setdefault(aid, [])
+            if scene and scene not in s_list:
+                s_list.append(scene)
+
+    contexts: list[PriorTurnContext] = []
+    for turn in recent_turns:
+        ans = answers_by_turn.get(turn.id)
+        aid = ans.id if ans is not None else None
+        contexts.append(
+            PriorTurnContext(
+                turn_index=turn.turn_index,
+                question=turn.sanitized_question,
+                result_type=ans.result_type if ans is not None else "complete",
+                entity_titles=tuple(titles_by_answer.get(aid, ())) if aid is not None else (),
+                scenes=tuple(scenes_by_answer.get(aid, ())) if aid is not None else (),
+            )
+        )
+    return contexts
+
+
 def _rewrite_query_with_history(
     question: str,
     recent_turns: list[QaTurn],
+    db: Session | None = None,
 ) -> str:
     if not recent_turns:
         return question
+    prior_contexts = (
+        _build_prior_turn_contexts(db, recent_turns)
+        if db is not None
+        else [
+            PriorTurnContext(
+                turn_index=t.turn_index,
+                question=t.sanitized_question,
+                result_type="complete",
+            )
+            for t in recent_turns
+        ]
+    )
+    planned = _MULTI_TURN_PLANNER.resolve_followup_query(question, prior_contexts)
+    if planned.is_followup and planned.resolved_query != question.strip():
+        return planned.resolved_query
+
     question_tokens = _meaningful_tokens(question)
     is_short_followup = len(question_tokens) <= 4 or any(
         marker in question for marker in _FOLLOWUP_MARKERS
     )
     if not is_short_followup:
         return question
-    # Use ONLY previous question text to recover entity/topic; NEVER reuse previous answer facts!
+    # Fallback using ONLY previous question text to recover entity/topic; NEVER answer prose!
     prev_question = recent_turns[-1].sanitized_question
     return f"{prev_question} {question}".strip()
 
@@ -953,7 +1023,7 @@ def _execute_turn(
             QaTurn.conversation_id == conv.id
         )
     )
-    rewritten_query = _rewrite_query_with_history(sanitized.sanitized_text, recent_turns)
+    rewritten_query = _rewrite_query_with_history(sanitized.sanitized_text, recent_turns, db=db)
 
     turn = QaTurn(
         conversation_id=conv.id,
@@ -989,7 +1059,7 @@ def _execute_turn(
     tool_traces: list[ToolTraceItem] = []
     if payload.use_tongji_cli and _CAMPUS_TOOL_RUNNER is not None:
         try:
-            raw_traces = _CAMPUS_TOOL_RUNNER(sanitized.sanitized_text, True)
+            raw_traces = _CAMPUS_TOOL_RUNNER(rewritten_query, True)
             for raw in raw_traces or []:
                 normalized = _normalize_tool_trace(raw)
                 if normalized is not None:

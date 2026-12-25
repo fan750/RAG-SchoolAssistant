@@ -1178,7 +1178,7 @@ _EVAL_REFERENCE_ENTRIES: tuple[_ReferenceEntrySpec, ...] = (
         body_text=(
             "文号 TJ-JW-2026-042。2026 学年本科生跨专业辅修与微专业"
             "网上报名时间为 4 月 15 日至 4 月 25 日，"
-            "要求主修专业平均绩点不低于 3.5 且无未通过必修课程，咨询邮箱 minor@tongji.edu.cn。"
+            "要求主修专业平均绩点不低于 3.5 且无未通过必修课程，咨询入口见教务处辅修专题页。"
         ),
         structured_fields={
             "code": "TJ-JW-2026-042",
