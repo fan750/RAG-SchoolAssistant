@@ -1,0 +1,142 @@
+"""DES-12 Campus Adapter HTTP endpoints exposing read-only Tongji services."""
+
+from __future__ import annotations
+
+import datetime as dt
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
+
+from app.modules.auth.guard import AuthenticatedActor, require_authenticated_actor
+from app.modules.campus_adapter.schemas import CalendarDayItem, CampusServiceEnvelope
+from app.modules.campus_adapter.service import (
+    get_academics,
+    get_assignments,
+    get_campus_connections,
+    get_campus_overview,
+    get_card_balance,
+    get_library_seats_and_loans,
+    get_public_calendar,
+    get_timetable,
+    get_today_schedule,
+    search_campus_notices,
+    search_library_books,
+    search_service_guides,
+    search_yourtj_courses,
+    search_yourtj_wiki,
+)
+
+router = APIRouter(tags=["DES-12 Campus Adapter"])
+
+
+@router.get("/api/v1/public/calendar", response_model=list[CalendarDayItem])
+def public_get_school_calendar(
+    from_date: dt.date = Query(...),
+    end_date: dt.date = Query(...),
+) -> list[CalendarDayItem]:
+    """Query official school calendar day types and teaching weeks with offline fallback."""
+    return get_public_calendar(from_date=from_date, end_date=end_date)
+
+
+@router.get("/api/v1/campus-services/overview", response_model=CampusServiceEnvelope)
+def campus_services_overview() -> CampusServiceEnvelope:
+    """Fast browserless campus overview for the cockpit landing strip."""
+    return get_campus_overview()
+
+
+@router.get("/api/v1/campus-services/connections", response_model=CampusServiceEnvelope)
+def campus_services_connections(
+    _actor: AuthenticatedActor = Depends(require_authenticated_actor),
+) -> CampusServiceEnvelope:
+    """Check current authenticated user's jw and canvas tongji-cli connection states."""
+    return get_campus_connections()
+
+
+@router.get("/api/v1/campus-services/today", response_model=CampusServiceEnvelope)
+def campus_services_today(
+    _actor: AuthenticatedActor = Depends(require_authenticated_actor),
+) -> CampusServiceEnvelope:
+    """Fetch today's personal courses and due assignments via read-only tongji-cli."""
+    return get_today_schedule()
+
+
+@router.get("/api/v1/campus-services/timetable", response_model=CampusServiceEnvelope)
+def campus_services_timetable(
+    week: Literal["this", "next"] = Query(default="this"),
+    _actor: AuthenticatedActor = Depends(require_authenticated_actor),
+) -> CampusServiceEnvelope:
+    """Fetch personal weekly timetable for this or next week."""
+    return get_timetable(week=week)
+
+
+@router.get("/api/v1/campus-services/academics", response_model=CampusServiceEnvelope)
+def campus_services_academics(
+    _actor: AuthenticatedActor = Depends(require_authenticated_actor),
+) -> CampusServiceEnvelope:
+    """Fetch personal grades and credit completion summary."""
+    return get_academics()
+
+
+@router.get("/api/v1/campus-services/assignments", response_model=CampusServiceEnvelope)
+def campus_services_assignments(
+    scope: Literal["upcoming", "overdue"] = Query(default="upcoming"),
+    _actor: AuthenticatedActor = Depends(require_authenticated_actor),
+) -> CampusServiceEnvelope:
+    """Fetch upcoming 7-day or overdue Canvas assignments."""
+    return get_assignments(scope=scope)
+
+
+@router.get("/api/v1/campus-services/library/seats", response_model=CampusServiceEnvelope)
+def campus_services_library_seats(
+    _actor: AuthenticatedActor = Depends(require_authenticated_actor),
+) -> CampusServiceEnvelope:
+    """Fetch today's library seat availability and current personal book loans."""
+    return get_library_seats_and_loans()
+
+
+@router.get("/api/v1/campus-services/library/books", response_model=CampusServiceEnvelope)
+def campus_services_library_books(
+    keyword: str = Query(..., min_length=1, max_length=100),
+) -> CampusServiceEnvelope:
+    """Search the public Tongji Library catalog without browser login."""
+    return search_library_books(keyword=keyword)
+
+
+@router.get("/api/v1/campus-services/card", response_model=CampusServiceEnvelope)
+def campus_services_card(
+    _actor: AuthenticatedActor = Depends(require_authenticated_actor),
+) -> CampusServiceEnvelope:
+    """Fetch personal campus card balance."""
+    return get_card_balance()
+
+
+@router.get("/api/v1/campus-services/notices", response_model=CampusServiceEnvelope)
+def campus_services_notices(
+    keyword: str = Query(..., min_length=1, max_length=100),
+) -> CampusServiceEnvelope:
+    """Search official Tongji public campus notices."""
+    return search_campus_notices(keyword=keyword)
+
+
+@router.get("/api/v1/campus-services/service-guides", response_model=CampusServiceEnvelope)
+def campus_services_service_guides(
+    keyword: str = Query(..., min_length=1, max_length=100),
+) -> CampusServiceEnvelope:
+    """Search official Tongji one-stop service guides."""
+    return search_service_guides(keyword=keyword)
+
+
+@router.get("/api/v1/campus-services/yourtj/courses", response_model=CampusServiceEnvelope)
+def campus_services_yourtj_courses(
+    keyword: str = Query(..., min_length=1, max_length=100),
+) -> CampusServiceEnvelope:
+    """Search student-community course ratings on YourTJ (non-official reference)."""
+    return search_yourtj_courses(keyword=keyword)
+
+
+@router.get("/api/v1/campus-services/yourtj/wiki", response_model=CampusServiceEnvelope)
+def campus_services_yourtj_wiki(
+    keyword: str = Query(..., min_length=1, max_length=100),
+) -> CampusServiceEnvelope:
+    """Search student-community campus Wiki pages on YourTJ (non-official reference)."""
+    return search_yourtj_wiki(keyword=keyword)
