@@ -1,0 +1,133 @@
+/* Agent-HUD inspired design tokens for Tongji Campus HUD (dark-first with light support) */
+
+:root,
+[data-theme="dark"] {
+  --hud-bg: #282828;
+  --hud-sidebar: #1f1f1f;
+  --hud-rail: #191919;
+  --hud-notch: #000000;
+  --hud-panel: #1f1f1f;
+  --hud-card: rgba(255, 255, 255, 0.05);
+  --hud-card-hover: rgba(255, 255, 255, 0.085);
+  --hud-border: rgba(255, 255, 255, 0.12);
+  --hud-hairline: rgba(255, 255, 255, 0.14);
+  --hud-input: #1c1c1e;
+
+  --hud-ink: #f5f5f7;
+  --hud-dim: #98989d;
+  --hud-muted: #6e6e73;
+
+  --hud-blue: #0a84ff;
+  --hud-ok: #3ddc84;
+  --hud-warn: #ffd23f;
+  --hud-peach: #e9a16d;
+  --hud-crit: #ff453a;
+  --hud-turn: #82aaff;
+  --hud-idle: #9a9aa0;
+  --hud-purple: #b699eb;
+  --hud-pink: #e38ab5;
+
+  --hud-ring-track: rgba(255, 255, 255, 0.16);
+  --hud-heat-0: #1f2421;
+  --hud-heat-1: #0e4429;
+  --hud-heat-2: #006d32;
+  --hud-heat-3: #26a641;
+  --hud-heat-4: #39d353;
+
+  --hud-ease-island: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --hud-duration-island: 0.4s;
+  --hud-shadow-panel:
+    0 20px 50px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="light"] {
+  --hud-bg: #f5f5f7;
+  --hud-sidebar: #ebebed;
+  --hud-rail: #e2e2e5;
+  --hud-notch: #000000;
+  --hud-panel: #ffffff;
+  --hud-card: #ffffff;
+  --hud-card-hover: #f9f9fb;
+  --hud-border: rgba(0, 0, 0, 0.09);
+  --hud-hairline: rgba(0, 0, 0, 0.11);
+  --hud-input: #ffffff;
+
+  --hud-ink: #1d1d1f;
+  --hud-dim: #6e6e73;
+  --hud-muted: #8e8e93;
+
+  --hud-blue: #007aff;
+  --hud-ok: #1f9d4c;
+  --hud-warn: #c08000;
+  --hud-peach: #a8521c;
+  --hud-crit: #ff3b30;
+  --hud-turn: #2f62d0;
+  --hud-idle: #6e6e73;
+  --hud-purple: #7c5bc4;
+  --hud-pink: #c24b85;
+
+  --hud-ring-track: rgba(0, 0, 0, 0.1);
+  --hud-heat-0: #ebedf0;
+  --hud-heat-1: #9be9a8;
+  --hud-heat-2: #40c463;
+  --hud-heat-3: #30a14e;
+  --hud-heat-4: #216e39;
+
+  --hud-shadow-panel:
+    0 16px 40px rgba(16, 24, 40, 0.12),
+    0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+@keyframes hud-glow-breathe {
+  0%,
+  100% {
+    opacity: 0.72;
+    filter: drop-shadow(0 0 6px var(--hud-glow-color, rgba(61, 220, 132, 0.45)));
+  }
+
+  50% {
+    opacity: 1;
+    filter: drop-shadow(0 0 14px var(--hud-glow-color, rgba(61, 220, 132, 0.78)));
+  }
+}
+
+.hud-glow-breathing {
+  animation: hud-glow-breathe 2.6s var(--hud-ease-island) infinite;
+}
+
+.hud-island-transition {
+  transition-property: width, height, transform, opacity, background-color, border-color, box-shadow;
+  transition-duration: var(--hud-duration-island);
+  transition-timing-function: var(--hud-ease-island);
+}
+
+.hud-tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.hud-surface {
+  background-color: var(--hud-bg);
+  color: var(--hud-ink);
+}
+
+.hud-card-surface {
+  background-color: var(--hud-card);
+  border: 1px solid var(--hud-border);
+  transition: background-color 160ms var(--hud-ease-island), border-color 160ms var(--hud-ease-island);
+}
+
+.hud-card-surface:hover {
+  background-color: var(--hud-card-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-glow-breathing {
+    animation: none;
+  }
+
+  .hud-island-transition {
+    transition-duration: 0.01ms;
+  }
+}
