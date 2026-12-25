@@ -55,12 +55,12 @@ BROWSER_WHITELIST: frozenset[tuple[str, ...]] = frozenset(
         ("library", "seats"),
         ("card", "balance"),
         ("bus", "next"),
-        ("bus", "shuttle"),
     }
 )
 
 HTTP_WHITELIST: frozenset[tuple[str, ...]] = frozenset(
     {
+        ("bus", "shuttle"),
         ("calendar", "week"),
         ("calendar", "range"),
         ("library", "hours"),
@@ -68,9 +68,16 @@ HTTP_WHITELIST: frozenset[tuple[str, ...]] = frozenset(
         ("clinic", "guide"),
         ("clinic", "hours"),
         ("notices", "search"),
+        ("rooms", "buildings"),
+        ("rooms", "search"),
+        ("rooms", "status"),
+        ("rooms", "list"),
         ("service", "find"),
+        ("sports", "hours"),
+        ("sports", "venues"),
         ("yourtj", "courses"),
         ("yourtj", "course"),
+        ("yourtj", "pk"),
         ("yourtj", "wiki"),
         ("yourtj", "search"),
     }
@@ -82,6 +89,19 @@ _ALLOWED_NESTED_SUBCOMMANDS: dict[tuple[str, ...], frozenset[str]] = {
     ("jw", "notices"): frozenset({"list", "show"}),
     ("library", "seats"): frozenset({"availability", "list"}),
     ("yourtj", "course"): frozenset({"show", "reviews"}),
+    ("yourtj", "pk"): frozenset(
+        {
+            "terms",
+            "campuses",
+            "faculties",
+            "section-times",
+            "majors",
+            "search",
+            "major",
+            "slot",
+            "detail",
+        }
+    ),
     ("yourtj", "wiki"): frozenset({"home", "tree", "search", "show"}),
 }
 
@@ -99,8 +119,15 @@ _FORBIDDEN_FLAGS: frozenset[str] = frozenset(
         "--export",
         "--import",
         "--delete",
+        "--password",
+        "--passwd",
+        "-p",
+        "--cookie",
+        "--token",
     }
 )
+
+_SHELL_METACHAR_TOKENS: tuple[str, ...] = (";", "|", "&", "`", "$(", "\n", "\r")
 
 _ALLOWED_STATUS_SITES: frozenset[str] = frozenset(
     {
@@ -254,6 +281,8 @@ def classify_whitelisted_command(args: Sequence[str]) -> tuple[tuple[str, ...], 
     for token in args:
         if not isinstance(token, str) or not token or "\x00" in token:
             raise CommandNotAllowedError("命令参数包含非法空字符或非字符串")
+        if any(meta in token for meta in _SHELL_METACHAR_TOKENS):
+            raise CommandNotAllowedError("命令参数包含禁止的 Shell 元字符")
         if token != "--json":
             cleaned.append(token)
 
@@ -463,6 +492,7 @@ class TongjiCliRunner:
         args: Sequence[str],
         *,
         timeout: float | None = None,
+        timeout_override: float | None = None,
         cache_ttl_seconds: float | None = None,
         use_cache: bool = True,
     ) -> CliRunResult:
@@ -494,8 +524,9 @@ class TongjiCliRunner:
                 returncode=None,
             )
 
-        if timeout is not None:
-            effective_timeout = timeout
+        resolved_timeout = timeout_override if timeout_override is not None else timeout
+        if resolved_timeout is not None:
+            effective_timeout = resolved_timeout
         elif prefix == ("login",):
             effective_timeout = self._login_timeout
         elif is_browser:
