@@ -159,8 +159,9 @@ import {
   Clock,
   Eye,
   EyeOff,
-  GraduationCap,
+  Folder,
   Layers,
+  Library,
   MessageSquare,
   Moon,
   PanelLeftClose,
@@ -169,6 +170,7 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  Wallet,
 } from "lucide-vue-next";
 
 const props = withDefaults(
@@ -206,11 +208,10 @@ const emit = defineEmits<{
 
 const FILTER_PILLS = [
   { id: "all", label: "全部" },
-  { id: "jw", label: "教务" },
-  { id: "homework", label: "作业" },
-  { id: "notice", label: "公告" },
-  { id: "life", label: "生活" },
   { id: "session", label: "会话" },
+  { id: "jw", label: "教务" },
+  { id: "life", label: "生活" },
+  { id: "notice", label: "公告" },
 ] as const;
 
 type TreeFilterId = (typeof FILTER_PILLS)[number]["id"];
@@ -218,11 +219,10 @@ type TreeFilterId = (typeof FILTER_PILLS)[number]["id"];
 const activeFilter = ref<TreeFilterId>("all");
 
 const expandedFolders = ref<Readonly<Record<string, boolean>>>({
-  jw: true,
-  homework: true,
-  notice: true,
-  life: true,
   session: true,
+  jw: true,
+  life: true,
+  notice: true,
 });
 
 function toggleFolder(folderId: string): void {
@@ -232,12 +232,30 @@ function toggleFolder(folderId: string): void {
   };
 }
 
-function isFolderVisible(folderId: TreeFilterId): boolean {
+function isFolderVisible(folderId: Exclude<TreeFilterId, "all">): boolean {
   return activeFilter.value === "all" || activeFilter.value === folderId;
 }
 
-const RING_RADIUS = 13;
+const RING_RADIUS = 11.2;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+type VitalRingIconKind = "calendar" | "book" | "library" | "wallet" | "bus";
+
+function resolveRingIcon(ringId: string): VitalRingIconKind {
+  switch (ringId) {
+    case "jw_schedule":
+      return "calendar";
+    case "canvas_homework":
+      return "book";
+    case "library_space":
+      return "library";
+    case "campus_card":
+      return "wallet";
+    case "shuttle_notices":
+    default:
+      return "bus";
+  }
+}
 
 function ringStrokeColor(level: HudVitalLevel): string {
   switch (level) {
@@ -256,19 +274,46 @@ function ringStrokeColor(level: HudVitalLevel): string {
   }
 }
 
+function ringValueColor(level: HudVitalLevel): string {
+  switch (level) {
+    case "ok":
+      return "var(--hud-ok, #3ddc84)";
+    case "warning":
+      return "var(--hud-warn, #ffd23f)";
+    case "critical":
+      return "var(--hud-crit, #ff453a)";
+    case "idle":
+      return "var(--hud-dim, #98989d)";
+    default: {
+      const _exhaustive: never = level;
+      return _exhaustive;
+    }
+  }
+}
+
 function ringDashOffset(percent: number | null, level: HudVitalLevel): number {
   if (percent === null) {
-    return level === "idle" ? RING_CIRCUMFERENCE * 0.82 : RING_CIRCUMFERENCE * 0.25;
+    return level === "idle" ? RING_CIRCUMFERENCE * 0.8 : RING_CIRCUMFERENCE * 0.28;
   }
   const clamped = Math.max(0, Math.min(100, percent));
   return RING_CIRCUMFERENCE * (1 - clamped / 100);
 }
 
-function formatRingFigure(ring: HudVitalRingItem): string {
+function formatCompactRingValue(ring: HudVitalRingItem): string {
   if (props.privacyMasked && (ring.id === "campus_card" || ring.id === "jw_schedule")) {
     return "•••";
   }
-  return ring.figure;
+  const raw = ring.figure.trim();
+  if (raw === "待登录" || raw === "未认证" || raw === "未连接") {
+    return "待连";
+  }
+  if (raw === "开放中") {
+    return "开放";
+  }
+  if (raw.length === 0) {
+    return ring.percent !== null ? `${Math.round(ring.percent)}%` : "--";
+  }
+  return raw.length > 4 ? raw.slice(0, 4) : raw;
 }
 
 function handleRingClick(ring: HudVitalRingItem): void {
@@ -340,26 +385,32 @@ function pulseDotClass(level: HudVitalLevel): string {
     }
   }
 }
+
+function rowClasses(isActive: boolean): string {
+  return isActive
+    ? "hud-tree-row-active text-[var(--hud-ink,#f5f5f7)] font-medium"
+    : "text-[var(--hud-dim,#98989d)] hover:bg-white/[0.05] hover:text-[var(--hud-ink,#f5f5f7)]";
+}
 </script>
 
 <template>
   <aside
-    class="flex h-full shrink-0 select-none border-r border-[var(--hud-border,rgba(255,255,255,0.12))]"
+    class="flex h-full shrink-0 select-none border-r border-[var(--hud-border,rgba(255,255,255,0.11))]"
     aria-label="同济校园 HUD 侧栏导航"
   >
-    <!-- Far-Left 52px Icon & Vital Ring Rail -->
+    <!-- Far-Left 48px Vital Ring Rail -->
     <div
       data-testid="hud-left-rail"
-      class="flex w-[52px] shrink-0 flex-col items-center justify-between border-r border-[var(--hud-border,rgba(255,255,255,0.12))] bg-[var(--hud-rail,#191919)] py-3"
+      class="flex w-[48px] shrink-0 flex-col items-center justify-between border-r border-[var(--hud-hairline,var(--hud-border))] bg-[var(--hud-rail,#191919)] py-2.5"
     >
       <!-- Top Rail Controls -->
-      <div class="flex flex-col items-center gap-2">
+      <div class="flex flex-col items-center gap-1.5">
         <button
           type="button"
           data-testid="rail-new-session-btn"
           aria-label="新建 AI 助手会话"
           title="新建 AI 助手会话"
-          class="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--hud-blue,#0a84ff)] text-white shadow-sm transition-transform hover:brightness-110 active:scale-95 cursor-pointer"
+          class="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/[0.08] hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
           @click="emit('new-session')"
         >
           <Plus class="h-4 w-4" />
@@ -370,17 +421,17 @@ function pulseDotClass(level: HudVitalLevel): string {
           data-testid="rail-toggle-tree-btn"
           :aria-label="treeCollapsed ? '展开校园导航树' : '折叠校园导航树'"
           :title="treeCollapsed ? '展开导航树' : '折叠导航树'"
-          class="flex h-8 w-8 items-center justify-center rounded-xl text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/10 hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
+          class="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/[0.08] hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
           @click="emit('toggle-tree')"
         >
-          <PanelLeftOpen v-if="treeCollapsed" class="h-4 w-4" />
-          <PanelLeftClose v-else class="h-4 w-4" />
+          <PanelLeftOpen v-if="treeCollapsed" class="h-3.5 w-3.5" />
+          <PanelLeftClose v-else class="h-3.5 w-3.5" />
         </button>
       </div>
 
-      <!-- Bottom Stack: 5 Live Circular SVG Vital Rings + Quick Toggles -->
-      <div class="flex flex-col items-center gap-2.5">
-        <div class="flex flex-col items-center gap-2" aria-label="同济五维实时状态环">
+      <!-- Bottom Stack: 5 Clean 28px Vital Rings (Icon Inside + Figure Underneath) -->
+      <div class="flex flex-col items-center gap-3">
+        <div class="flex flex-col items-center gap-3.5" aria-label="同济五维实时状态环">
           <button
             v-for="ring in vitalRings"
             :key="ring.id"
@@ -388,57 +439,96 @@ function pulseDotClass(level: HudVitalLevel): string {
             data-testid="rail-vital-ring"
             :aria-label="`${ring.label}：${ring.figure}`"
             :title="`${ring.label} · ${ring.figure} · ${ring.detail}`"
-            class="group flex flex-col items-center gap-0.5 rounded-xl px-1 py-0.5 transition-colors hover:bg-white/8 cursor-pointer"
+            class="group relative flex flex-col items-center gap-1 rounded-[6px] px-1 py-0.5 transition-colors hover:bg-white/[0.07] cursor-pointer"
             @click="handleRingClick(ring)"
           >
-            <div class="relative flex h-9 w-9 items-center justify-center">
-              <svg class="h-9 w-9 -rotate-90" viewBox="0 0 34 34" aria-hidden="true">
+            <div class="relative flex h-[28px] w-[28px] items-center justify-center">
+              <svg class="h-[28px] w-[28px] -rotate-90" viewBox="0 0 28 28" aria-hidden="true">
                 <circle
-                  cx="17"
-                  cy="17"
+                  cx="14"
+                  cy="14"
                   :r="RING_RADIUS"
                   fill="none"
-                  stroke="rgba(255,255,255,0.14)"
-                  stroke-width="2.75"
+                  stroke="var(--hud-ring-track, rgba(255,255,255,0.16))"
+                  stroke-width="2.4"
                 />
                 <circle
-                  cx="17"
-                  cy="17"
+                  cx="14"
+                  cy="14"
                   :r="RING_RADIUS"
                   fill="none"
                   :stroke="ringStrokeColor(ring.level)"
-                  stroke-width="2.75"
+                  stroke-width="2.4"
                   stroke-linecap="round"
                   :stroke-dasharray="RING_CIRCUMFERENCE"
                   :stroke-dashoffset="ringDashOffset(ring.percent, ring.level)"
                 />
               </svg>
+
               <span
-                class="absolute inset-0 flex items-center justify-center text-[8px] font-semibold tracking-tight text-[var(--hud-ink,#f5f5f7)] tabular-nums"
+                data-testid="rail-vital-ring-icon"
+                class="pointer-events-none absolute inset-0 flex items-center justify-center"
+                :style="{ color: ringStrokeColor(ring.level) }"
+                aria-hidden="true"
               >
-                {{ formatRingFigure(ring).slice(0, 4) }}
+                <Calendar
+                  v-if="resolveRingIcon(ring.id) === 'calendar'"
+                  class="h-[13px] w-[13px]"
+                />
+                <BookOpen
+                  v-else-if="resolveRingIcon(ring.id) === 'book'"
+                  class="h-[13px] w-[13px]"
+                />
+                <Library
+                  v-else-if="resolveRingIcon(ring.id) === 'library'"
+                  class="h-[13px] w-[13px]"
+                />
+                <Wallet
+                  v-else-if="resolveRingIcon(ring.id) === 'wallet'"
+                  class="h-[13px] w-[13px]"
+                />
+                <Bus v-else class="h-[13px] w-[13px]" />
               </span>
             </div>
-            <span class="max-w-[44px] truncate text-[9px] font-medium text-[var(--hud-dim,#98989d)] group-hover:text-[var(--hud-ink,#f5f5f7)]">
-              {{ ring.shortLabel }}
+
+            <span
+              data-testid="rail-vital-ring-value"
+              class="hud-tabular max-w-[42px] truncate text-[10px] font-medium leading-none"
+              :style="{ color: ringValueColor(ring.level) }"
+            >
+              {{ formatCompactRingValue(ring) }}
+            </span>
+
+            <!-- Hover Tooltip with full Chinese label + detail -->
+            <span
+              data-testid="rail-vital-ring-tooltip"
+              aria-hidden="true"
+              class="pointer-events-none absolute left-[46px] top-1/2 z-50 hidden -translate-y-1/2 whitespace-nowrap rounded-[7px] border border-[var(--hud-border,rgba(255,255,255,0.12))] bg-[var(--hud-panel,#1f1f1f)] px-2.5 py-1.5 text-left shadow-lg group-hover:block"
+            >
+              <span class="block text-[11.5px] font-semibold text-[var(--hud-ink,#f5f5f7)]">
+                {{ ring.label }} · {{ privacyMasked ? "已遮罩" : ring.figure }}
+              </span>
+              <span v-if="ring.detail" class="mt-0.5 block text-[10.5px] text-[var(--hud-dim,#98989d)]">
+                {{ ring.detail }}
+              </span>
             </span>
           </button>
         </div>
 
-        <div class="h-px w-6 bg-[var(--hud-border,rgba(255,255,255,0.12))]" />
+        <div class="h-px w-5 bg-[var(--hud-hairline,var(--hud-border))]" />
 
         <!-- Utility Icon Trio -->
-        <div class="flex flex-col items-center gap-1.5">
+        <div class="flex flex-col items-center gap-1">
           <button
             type="button"
             data-testid="rail-privacy-toggle"
             :aria-label="privacyMasked ? '取消隐私遮罩' : '开启隐私遮罩'"
             :title="privacyMasked ? '隐私遮罩已开启' : '开启成绩与余额遮罩'"
             :class="[
-              'flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer',
+              'flex h-6 w-6 items-center justify-center rounded-[6px] transition-colors cursor-pointer',
               privacyMasked
-                ? 'bg-[var(--hud-warn,#ffd23f)]/20 text-[var(--hud-warn,#ffd23f)]'
-                : 'text-[var(--hud-dim,#98989d)] hover:bg-white/10 hover:text-[var(--hud-ink,#f5f5f7)]',
+                ? 'bg-[var(--hud-warn,#ffd23f)]/18 text-[var(--hud-warn,#ffd23f)]'
+                : 'text-[var(--hud-dim,#98989d)] hover:bg-white/[0.08] hover:text-[var(--hud-ink,#f5f5f7)]',
             ]"
             @click="emit('toggle-privacy')"
           >
@@ -451,7 +541,7 @@ function pulseDotClass(level: HudVitalLevel): string {
             data-testid="rail-theme-toggle"
             :aria-label="darkTheme ? '切换为浅色外观' : '切换为深色外观'"
             :title="darkTheme ? '切换浅色模式' : '切换深色模式'"
-            class="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/10 hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
+            class="flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/[0.08] hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
             @click="emit('toggle-theme')"
           >
             <Sun v-if="darkTheme" class="h-3.5 w-3.5" />
@@ -464,10 +554,10 @@ function pulseDotClass(level: HudVitalLevel): string {
             aria-label="切换悬浮刘海 HUD 面板"
             title="切换顶部刘海 / 侧边环悬浮 HUD"
             :class="[
-              'flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer',
+              'flex h-6 w-6 items-center justify-center rounded-[6px] transition-colors cursor-pointer',
               floatingHudActive
-                ? 'bg-[var(--hud-blue,#0a84ff)]/25 text-[var(--hud-blue,#0a84ff)]'
-                : 'text-[var(--hud-dim,#98989d)] hover:bg-white/10 hover:text-[var(--hud-ink,#f5f5f7)]',
+                ? 'bg-[var(--hud-blue,#0a84ff)]/22 text-[var(--hud-blue,#0a84ff)]'
+                : 'text-[var(--hud-dim,#98989d)] hover:bg-white/[0.08] hover:text-[var(--hud-ink,#f5f5f7)]',
             ]"
             @click="emit('toggle-floating-hud')"
           >
@@ -477,31 +567,33 @@ function pulseDotClass(level: HudVitalLevel): string {
       </div>
     </div>
 
-    <!-- 256px Collapsible Campus Domain Tree -->
+    <!-- 236px Collapsible Session & Campus Service Tree -->
     <div
       v-if="!treeCollapsed"
       data-testid="hud-domain-tree"
-      class="flex w-[256px] shrink-0 flex-col bg-[var(--hud-sidebar,#1f1f1f)] text-[var(--hud-ink,#f5f5f7)]"
+      class="flex w-[236px] shrink-0 flex-col bg-[var(--hud-sidebar,#1f1f1f)] text-[var(--hud-ink,#f5f5f7)]"
     >
-      <!-- Sidebar Header -->
-      <div class="border-b border-[var(--hud-border,rgba(255,255,255,0.12))] px-3.5 py-3">
-        <div class="flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <p class="truncate text-xs font-semibold tracking-tight text-[var(--hud-ink,#f5f5f7)]">
-              同济校园 HUD · 本机工作台
-            </p>
-            <p class="mt-0.5 truncate text-[11px] text-[var(--hud-dim,#98989d)]">
-              {{ semesterLabel || hostLabel }}
-            </p>
-          </div>
+      <!-- Compact Top Action + Filter Bar -->
+      <div class="border-b border-[var(--hud-hairline,var(--hud-border))] px-2.5 pt-2.5 pb-2">
+        <div class="flex items-center justify-between gap-1.5">
+          <button
+            type="button"
+            data-testid="tree-new-session-btn"
+            class="hud-new-qa-btn inline-flex h-[26px] items-center gap-1 rounded-[6px] px-2.5 text-[12px] font-medium text-[var(--hud-ink,#f5f5f7)] transition-colors cursor-pointer"
+            @click="emit('new-session')"
+          >
+            <Plus class="h-3.5 w-3.5 text-[var(--hud-dim,#98989d)]" />
+            <span>新问答</span>
+          </button>
+
           <button
             type="button"
             data-testid="tree-auth-pill"
             :class="[
-              'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer',
+              'inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-[10.5px] font-medium transition-colors cursor-pointer',
               authenticated
-                ? 'border-[var(--hud-ok,#3ddc84)]/40 bg-[var(--hud-ok,#3ddc84)]/15 text-[var(--hud-ok,#3ddc84)]'
-                : 'border-[var(--hud-warn,#ffd23f)]/40 bg-[var(--hud-warn,#ffd23f)]/15 text-[var(--hud-warn,#ffd23f)]',
+                ? 'bg-[var(--hud-ok,#3ddc84)]/14 text-[var(--hud-ok,#3ddc84)]'
+                : 'bg-[var(--hud-warn,#ffd23f)]/14 text-[var(--hud-warn,#ffd23f)]',
             ]"
             @click="emit('open-auth')"
           >
@@ -510,8 +602,12 @@ function pulseDotClass(level: HudVitalLevel): string {
           </button>
         </div>
 
-        <!-- Filter Pill Strip -->
-        <div class="mt-2.5 flex flex-wrap gap-1" role="tablist" aria-label="导航树分类筛选">
+        <p class="mt-1.5 truncate px-0.5 text-[11px] text-[var(--hud-muted,#6e6e73)]">
+          {{ semesterLabel || hostLabel }}
+        </p>
+
+        <!-- Compact Filter Pills -->
+        <div class="mt-2 flex items-center gap-1" role="tablist" aria-label="导航树分类筛选">
           <button
             v-for="pill in FILTER_PILLS"
             :key="pill.id"
@@ -520,10 +616,10 @@ function pulseDotClass(level: HudVitalLevel): string {
             :aria-selected="activeFilter === pill.id"
             data-testid="tree-filter-pill"
             :class="[
-              'rounded-lg px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer',
+              'rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer',
               activeFilter === pill.id
-                ? 'bg-[var(--hud-blue,#0a84ff)] text-white'
-                : 'bg-white/5 text-[var(--hud-dim,#98989d)] hover:bg-white/10 hover:text-[var(--hud-ink,#f5f5f7)]',
+                ? 'hud-filter-pill-active text-[var(--hud-ink,#f5f5f7)]'
+                : 'text-[var(--hud-dim,#98989d)] hover:bg-white/[0.05] hover:text-[var(--hud-ink,#f5f5f7)]',
             ]"
             @click="activeFilter = pill.id"
           >
@@ -532,35 +628,103 @@ function pulseDotClass(level: HudVitalLevel): string {
         </div>
       </div>
 
-      <!-- Expandable Domain Folders -->
-      <div class="flex-1 space-y-2.5 overflow-y-auto px-2.5 py-3">
-        <!-- Folder 1: 今日与本周教务 -->
-        <div v-if="isFolderVisible('jw')" class="space-y-1">
+      <!-- Collapsible Sections (28px Compact Rows) -->
+      <div class="hud-bare-scroll flex-1 space-y-2.5 overflow-y-auto px-2 py-2.5">
+        <!-- Section 1: 活跃会话 -->
+        <div v-if="isFolderVisible('session')" class="space-y-0.5">
           <button
             type="button"
-            class="flex w-full items-center justify-between rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--hud-dim,#98989d)] hover:bg-white/5 cursor-pointer"
-            @click="toggleFolder('jw')"
+            class="flex h-[24px] w-full items-center justify-between rounded-[5px] px-1.5 text-[11px] font-medium text-[var(--hud-muted,#6e6e73)] transition-colors hover:text-[var(--hud-dim,#98989d)] cursor-pointer"
+            @click="toggleFolder('session')"
           >
-            <span class="inline-flex items-center gap-1.5">
-              <ChevronDown v-if="expandedFolders['jw']" class="h-3.5 w-3.5" />
-              <ChevronRight v-else class="h-3.5 w-3.5" />
-              <GraduationCap class="h-3.5 w-3.5 text-[var(--hud-blue,#0a84ff)]" />
-              今日与本周教务
+            <span class="inline-flex items-center gap-1">
+              <ChevronDown v-if="expandedFolders['session']" class="h-3 w-3" />
+              <ChevronRight v-else class="h-3 w-3" />
+              <Folder class="h-3 w-3 opacity-80" />
+              <span>活跃会话</span>
             </span>
-            <span class="rounded-md bg-[var(--hud-ok,#3ddc84)]/15 px-1.5 py-0.5 text-[10px] text-[var(--hud-ok,#3ddc84)]">
-              实时
+            <span class="hud-tabular text-[11px] text-[var(--hud-muted,#6e6e73)]">
+              {{ recentSessions.length }}
             </span>
           </button>
 
-          <div v-if="expandedFolders['jw']" class="space-y-0.5 pl-3">
+          <div v-if="expandedFolders['session']" class="space-y-0.5">
+            <button
+              type="button"
+              data-testid="tree-item-assistant"
+              :class="[
+                'flex h-[28px] w-full items-center justify-between gap-2 rounded-[6px] px-2 text-left text-[12.5px] transition-colors cursor-pointer',
+                rowClasses(activeSelectionKey === 'domain:assistant'),
+              ]"
+              @click="emit('new-session')"
+            >
+              <span class="inline-flex min-w-0 items-center gap-1.5">
+                <Sparkles class="h-3.5 w-3.5 shrink-0 text-[var(--hud-peach,#e9a16d)]" />
+                <span class="truncate">当前问答流</span>
+              </span>
+              <span class="shrink-0 text-[11px] text-[var(--hud-muted,#6e6e73)]">实时</span>
+            </button>
+
+            <button
+              v-for="session in recentSessions"
+              :key="session.conversationId"
+              type="button"
+              data-testid="tree-session-row"
+              :class="[
+                'flex h-[28px] w-full items-center justify-between gap-2 rounded-[6px] px-2 text-left text-[12.5px] transition-colors cursor-pointer',
+                rowClasses(activeSelectionKey === `session:${session.conversationId}`),
+              ]"
+              @click="
+                emit('select-item', {
+                  kind: 'session',
+                  conversationId: session.conversationId,
+                  title: session.title,
+                })
+              "
+            >
+              <span class="inline-flex min-w-0 items-center gap-1.5">
+                <MessageSquare class="h-3.5 w-3.5 shrink-0 text-[var(--hud-turn,#82aaff)]" />
+                <span class="truncate">{{ session.title }}</span>
+              </span>
+              <span class="hud-tabular shrink-0 text-[11px] text-[var(--hud-muted,#6e6e73)]">
+                {{ session.turnCount }}轮
+              </span>
+            </button>
+
+            <p
+              v-if="recentSessions.length === 0"
+              class="px-2 py-1 text-[11px] text-[var(--hud-muted,#6e6e73)]"
+            >
+              {{ authenticated ? "直接提问即创建新会话" : "认证后同步多轮历史会话" }}
+            </p>
+          </div>
+        </div>
+
+        <!-- Section 2: 教务与课表 -->
+        <div v-if="isFolderVisible('jw')" class="space-y-0.5">
+          <button
+            type="button"
+            class="flex h-[24px] w-full items-center justify-between rounded-[5px] px-1.5 text-[11px] font-medium text-[var(--hud-muted,#6e6e73)] transition-colors hover:text-[var(--hud-dim,#98989d)] cursor-pointer"
+            @click="toggleFolder('jw')"
+          >
+            <span class="inline-flex items-center gap-1">
+              <ChevronDown v-if="expandedFolders['jw']" class="h-3 w-3" />
+              <ChevronRight v-else class="h-3 w-3" />
+              <Folder class="h-3 w-3 opacity-80" />
+              <span>教务与课表</span>
+            </span>
+            <span class="text-[11px] text-[var(--hud-muted,#6e6e73)]">
+              {{ authenticated ? "已同步" : "只读" }}
+            </span>
+          </button>
+
+          <div v-if="expandedFolders['jw']" class="space-y-0.5">
             <button
               type="button"
               data-testid="tree-item-timetable"
               :class="[
-                'flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors cursor-pointer',
-                activeSelectionKey === 'domain:timetable'
-                  ? 'bg-white/12 text-[var(--hud-ink,#f5f5f7)] font-medium'
-                  : 'text-[var(--hud-dim,#98989d)] hover:bg-white/6 hover:text-[var(--hud-ink,#f5f5f7)]',
+                'flex h-[28px] w-full items-center justify-between gap-2 rounded-[6px] px-2 text-left text-[12.5px] transition-colors cursor-pointer',
+                rowClasses(activeSelectionKey === 'domain:timetable'),
               ]"
               @click="
                 emit('select-item', {
@@ -571,18 +735,21 @@ function pulseDotClass(level: HudVitalLevel): string {
                 })
               "
             >
-              <span class="inline-flex items-center gap-1.5 truncate">
+              <span class="inline-flex min-w-0 items-center gap-1.5">
                 <Calendar class="h-3.5 w-3.5 shrink-0 text-[var(--hud-turn,#82aaff)]" />
-                课表矩阵
+                <span class="truncate">课表矩阵</span>
               </span>
-              <span class="text-[10px] text-[var(--hud-muted,#6e6e73)]">
+              <span class="hud-tabular shrink-0 text-[11px] text-[var(--hud-muted,#6e6e73)]">
                 {{ authenticated ? "12节" : "需认证" }}
               </span>
             </button>
 
             <button
               type="button"
-              class="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/6 hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
+              :class="[
+                'flex h-[28px] w-full items-center justify-between gap-2 rounded-[6px] px-2 text-left text-[12.5px] transition-colors cursor-pointer',
+                rowClasses(false),
+              ]"
               @click="
                 emit('select-item', {
                   kind: 'prompt',
@@ -591,36 +758,19 @@ function pulseDotClass(level: HudVitalLevel): string {
                 })
               "
             >
-              <span class="inline-flex items-center gap-1.5 truncate">
+              <span class="inline-flex min-w-0 items-center gap-1.5">
                 <Sparkles class="h-3.5 w-3.5 shrink-0 text-[var(--hud-blue,#0a84ff)]" />
-                问助手今日排课
+                <span class="truncate">问助手今日排课</span>
               </span>
+              <span class="shrink-0 text-[11px] text-[var(--hud-muted,#6e6e73)]">速查</span>
             </button>
-          </div>
-        </div>
 
-        <!-- Folder 2: Canvas 课程与作业 -->
-        <div v-if="isFolderVisible('homework')" class="space-y-1">
-          <button
-            type="button"
-            class="flex w-full items-center justify-between rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--hud-dim,#98989d)] hover:bg-white/5 cursor-pointer"
-            @click="toggleFolder('homework')"
-          >
-            <span class="inline-flex items-center gap-1.5">
-              <ChevronDown v-if="expandedFolders['homework']" class="h-3.5 w-3.5" />
-              <ChevronRight v-else class="h-3.5 w-3.5" />
-              <Clock class="h-3.5 w-3.5 text-[var(--hud-warn,#ffd23f)]" />
-              Canvas 课程与作业
-            </span>
-            <span class="rounded-md bg-[var(--hud-warn,#ffd23f)]/15 px-1.5 py-0.5 text-[10px] text-[var(--hud-warn,#ffd23f)]">
-              即将截止
-            </span>
-          </button>
-
-          <div v-if="expandedFolders['homework']" class="space-y-0.5 pl-3">
             <button
               type="button"
-              class="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/6 hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
+              :class="[
+                'flex h-[28px] w-full items-center justify-between gap-2 rounded-[6px] px-2 text-left text-[12.5px] transition-colors cursor-pointer',
+                rowClasses(false),
+              ]"
               @click="
                 emit('select-item', {
                   kind: 'prompt',
@@ -629,102 +779,39 @@ function pulseDotClass(level: HudVitalLevel): string {
                 })
               "
             >
-              <span class="truncate">7日截止紧急任务拆解</span>
-              <span class="text-[10px] text-[var(--hud-peach,#e9a16d)]">AI</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Folder 3: 校内公告与讲座 (RAG) -->
-        <div v-if="isFolderVisible('notice')" class="space-y-1">
-          <button
-            type="button"
-            class="flex w-full items-center justify-between rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--hud-dim,#98989d)] hover:bg-white/5 cursor-pointer"
-            @click="toggleFolder('notice')"
-          >
-            <span class="inline-flex items-center gap-1.5">
-              <ChevronDown v-if="expandedFolders['notice']" class="h-3.5 w-3.5" />
-              <ChevronRight v-else class="h-3.5 w-3.5" />
-              <Bell class="h-3.5 w-3.5 text-[var(--hud-peach,#e9a16d)]" />
-              校内公告与讲座 (RAG)
-            </span>
-            <span
-              v-if="pendingAlertCount > 0"
-              data-testid="tree-pending-badge"
-              class="rounded-md bg-[var(--hud-warn,#ffd23f)]/20 px-1.5 py-0.5 text-[10px] font-medium text-[var(--hud-warn,#ffd23f)] tabular-nums"
-            >
-              {{ pendingAlertCount }} 个待核实
-            </span>
-          </button>
-
-          <div v-if="expandedFolders['notice']" class="space-y-0.5 pl-3">
-            <button
-              type="button"
-              data-testid="tree-item-events"
-              :class="[
-                'flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors cursor-pointer',
-                activeSelectionKey === 'domain:events'
-                  ? 'bg-white/12 text-[var(--hud-ink,#f5f5f7)] font-medium'
-                  : 'text-[var(--hud-dim,#98989d)] hover:bg-white/6 hover:text-[var(--hud-ink,#f5f5f7)]',
-              ]"
-              @click="
-                emit('select-item', {
-                  kind: 'domain',
-                  panel: 'events',
-                  title: '活动与订阅',
-                  subtitle: '讲座活动订阅变更提醒与 D-3 场馆降级导航',
-                })
-              "
-            >
-              <span class="truncate">活动订阅与场馆路线</span>
-              <span class="text-[10px] text-[var(--hud-muted,#6e6e73)]">D-3</span>
-            </button>
-
-            <button
-              v-for="pulse in noticePulses"
-              :key="pulse.id"
-              type="button"
-              class="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/6 hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
-              @click="
-                emit('select-item', {
-                  kind: 'prompt',
-                  prompt: pulse.askPrompt,
-                  contextLabel: pulse.title,
-                })
-              "
-            >
               <span class="inline-flex min-w-0 items-center gap-1.5">
-                <span :class="['h-1.5 w-1.5 shrink-0 rounded-full', pulseDotClass(pulse.level)]" />
-                <span class="truncate">{{ pulse.title }}</span>
+                <Clock class="h-3.5 w-3.5 shrink-0 text-[var(--hud-warn,#ffd23f)]" />
+                <span class="truncate">Canvas 7日截止</span>
+              </span>
+              <span class="hud-tabular shrink-0 text-[11px] text-[var(--hud-muted,#6e6e73)]">
+                7天
               </span>
             </button>
           </div>
         </div>
 
-        <!-- Folder 4: 班车·教室·体育·YourTJ -->
-        <div v-if="isFolderVisible('life')" class="space-y-1">
+        <!-- Section 3: 校园生活 -->
+        <div v-if="isFolderVisible('life')" class="space-y-0.5">
           <button
             type="button"
-            class="flex w-full items-center justify-between rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--hud-dim,#98989d)] hover:bg-white/5 cursor-pointer"
+            class="flex h-[24px] w-full items-center justify-between rounded-[5px] px-1.5 text-[11px] font-medium text-[var(--hud-muted,#6e6e73)] transition-colors hover:text-[var(--hud-dim,#98989d)] cursor-pointer"
             @click="toggleFolder('life')"
           >
-            <span class="inline-flex items-center gap-1.5">
-              <ChevronDown v-if="expandedFolders['life']" class="h-3.5 w-3.5" />
-              <ChevronRight v-else class="h-3.5 w-3.5" />
-              <Bus class="h-3.5 w-3.5 text-[var(--hud-ok,#3ddc84)]" />
-              班车·教室·体育·YourTJ
+            <span class="inline-flex items-center gap-1">
+              <ChevronDown v-if="expandedFolders['life']" class="h-3 w-3" />
+              <ChevronRight v-else class="h-3 w-3" />
+              <Folder class="h-3 w-3 opacity-80" />
+              <span>校园生活</span>
             </span>
           </button>
 
-          <div v-if="expandedFolders['life']" class="space-y-0.5 pl-3">
+          <div v-if="expandedFolders['life']" class="space-y-0.5">
             <button
               type="button"
               data-testid="tree-item-courses"
               :class="[
-                'flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors cursor-pointer',
-                activeSelectionKey === 'domain:courses'
-                  ? 'bg-white/12 text-[var(--hud-ink,#f5f5f7)] font-medium'
-                  : 'text-[var(--hud-dim,#98989d)] hover:bg-white/6 hover:text-[var(--hud-ink,#f5f5f7)]',
+                'flex h-[28px] w-full items-center justify-between gap-2 rounded-[6px] px-2 text-left text-[12.5px] transition-colors cursor-pointer',
+                rowClasses(activeSelectionKey === 'domain:courses'),
               ]"
               @click="
                 emit('select-item', {
@@ -735,20 +822,19 @@ function pulseDotClass(level: HudVitalLevel): string {
                 })
               "
             >
-              <span class="inline-flex items-center gap-1.5 truncate">
+              <span class="inline-flex min-w-0 items-center gap-1.5">
                 <BookOpen class="h-3.5 w-3.5 shrink-0 text-[var(--hud-peach,#e9a16d)]" />
-                选课探索 (YourTJ)
+                <span class="truncate">选课探索 (YourTJ)</span>
               </span>
+              <span class="shrink-0 text-[11px] text-[var(--hud-muted,#6e6e73)]">口碑</span>
             </button>
 
             <button
               type="button"
               data-testid="tree-item-life"
               :class="[
-                'flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors cursor-pointer',
-                activeSelectionKey === 'domain:life'
-                  ? 'bg-white/12 text-[var(--hud-ink,#f5f5f7)] font-medium'
-                  : 'text-[var(--hud-dim,#98989d)] hover:bg-white/6 hover:text-[var(--hud-ink,#f5f5f7)]',
+                'flex h-[28px] w-full items-center justify-between gap-2 rounded-[6px] px-2 text-left text-[12.5px] transition-colors cursor-pointer',
+                rowClasses(activeSelectionKey === 'domain:life'),
               ]"
               @click="
                 emit('select-item', {
@@ -759,18 +845,21 @@ function pulseDotClass(level: HudVitalLevel): string {
                 })
               "
             >
-              <span class="inline-flex items-center gap-1.5 truncate">
+              <span class="inline-flex min-w-0 items-center gap-1.5">
                 <Bus class="h-3.5 w-3.5 shrink-0 text-[var(--hud-ok,#3ddc84)]" />
-                校园生活速览
+                <span class="truncate">校园生活速览</span>
               </span>
-              <span class="text-[10px] text-[var(--hud-ok,#3ddc84)]">公开</span>
+              <span class="shrink-0 text-[11px] text-[var(--hud-muted,#6e6e73)]">公开</span>
             </button>
 
             <button
               v-for="pulse in lifePulses"
               :key="pulse.id"
               type="button"
-              class="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/6 hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
+              :class="[
+                'flex h-[28px] w-full items-center justify-between gap-2 rounded-[6px] px-2 text-left text-[12.5px] transition-colors cursor-pointer',
+                rowClasses(false),
+              ]"
               @click="
                 emit('select-item', {
                   kind: 'prompt',
@@ -779,7 +868,7 @@ function pulseDotClass(level: HudVitalLevel): string {
                 })
               "
             >
-              <span class="inline-flex min-w-0 items-center gap-1.5">
+              <span class="inline-flex min-w-0 items-center gap-2">
                 <span :class="['h-1.5 w-1.5 shrink-0 rounded-full', pulseDotClass(pulse.level)]" />
                 <span class="truncate">{{ pulse.title }}</span>
               </span>
@@ -787,77 +876,114 @@ function pulseDotClass(level: HudVitalLevel): string {
           </div>
         </div>
 
-        <!-- Folder 5: AI 助手会话 -->
-        <div v-if="isFolderVisible('session')" class="space-y-1">
+        <!-- Section 4: 活动与公告 -->
+        <div v-if="isFolderVisible('notice')" class="space-y-0.5">
           <button
             type="button"
-            class="flex w-full items-center justify-between rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--hud-dim,#98989d)] hover:bg-white/5 cursor-pointer"
-            @click="toggleFolder('session')"
+            class="flex h-[24px] w-full items-center justify-between rounded-[5px] px-1.5 text-[11px] font-medium text-[var(--hud-muted,#6e6e73)] transition-colors hover:text-[var(--hud-dim,#98989d)] cursor-pointer"
+            @click="toggleFolder('notice')"
           >
-            <span class="inline-flex items-center gap-1.5">
-              <ChevronDown v-if="expandedFolders['session']" class="h-3.5 w-3.5" />
-              <ChevronRight v-else class="h-3.5 w-3.5" />
-              <MessageSquare class="h-3.5 w-3.5 text-[var(--hud-turn,#82aaff)]" />
-              AI 助手会话
+            <span class="inline-flex items-center gap-1">
+              <ChevronDown v-if="expandedFolders['notice']" class="h-3 w-3" />
+              <ChevronRight v-else class="h-3 w-3" />
+              <Folder class="h-3 w-3 opacity-80" />
+              <span>活动与公告</span>
             </span>
-            <span class="text-[10px] text-[var(--hud-muted,#6e6e73)] tabular-nums">
-              {{ recentSessions.length }}
+            <span
+              v-if="pendingAlertCount > 0"
+              data-testid="tree-pending-badge"
+              class="hud-tabular rounded-[4px] bg-[var(--hud-peach,#e9a16d)]/18 px-1.5 py-[1px] text-[10px] font-medium text-[var(--hud-peach,#e9a16d)]"
+            >
+              {{ pendingAlertCount }} 个待核实
             </span>
           </button>
 
-          <div v-if="expandedFolders['session']" class="space-y-0.5 pl-3">
+          <div v-if="expandedFolders['notice']" class="space-y-0.5">
             <button
               type="button"
-              data-testid="tree-item-assistant"
+              data-testid="tree-item-events"
               :class="[
-                'flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors cursor-pointer',
-                activeSelectionKey === 'domain:assistant'
-                  ? 'bg-white/12 text-[var(--hud-ink,#f5f5f7)] font-medium'
-                  : 'text-[var(--hud-dim,#98989d)] hover:bg-white/6 hover:text-[var(--hud-ink,#f5f5f7)]',
-              ]"
-              @click="emit('new-session')"
-            >
-              <span class="inline-flex items-center gap-1.5 truncate">
-                <Sparkles class="h-3.5 w-3.5 shrink-0 text-[var(--hud-blue,#0a84ff)]" />
-                主对话流
-              </span>
-              <span class="text-[10px] text-[var(--hud-turn,#82aaff)]">SSE</span>
-            </button>
-
-            <button
-              v-for="session in recentSessions"
-              :key="session.conversationId"
-              type="button"
-              data-testid="tree-session-row"
-              :class="[
-                'flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer',
-                activeSelectionKey === `session:${session.conversationId}`
-                  ? 'bg-[var(--hud-blue,#0a84ff)]/20 text-[var(--hud-ink,#f5f5f7)] font-medium'
-                  : 'text-[var(--hud-dim,#98989d)] hover:bg-white/6 hover:text-[var(--hud-ink,#f5f5f7)]',
+                'flex h-[28px] w-full items-center justify-between gap-2 rounded-[6px] px-2 text-left text-[12.5px] transition-colors cursor-pointer',
+                rowClasses(activeSelectionKey === 'domain:events'),
               ]"
               @click="
                 emit('select-item', {
-                  kind: 'session',
-                  conversationId: session.conversationId,
-                  title: session.title,
+                  kind: 'domain',
+                  panel: 'events',
+                  title: '活动与订阅',
+                  subtitle: '讲座活动订阅变更提醒与 D-3 场馆降级导航',
                 })
               "
             >
-              <span class="truncate">{{ session.title }}</span>
-              <span class="shrink-0 text-[10px] text-[var(--hud-muted,#6e6e73)] tabular-nums">
-                {{ session.turnCount }}轮
+              <span class="inline-flex min-w-0 items-center gap-1.5">
+                <Bell class="h-3.5 w-3.5 shrink-0 text-[var(--hud-peach,#e9a16d)]" />
+                <span class="truncate">活动订阅与场馆路线</span>
+              </span>
+              <span class="hud-tabular shrink-0 text-[11px] text-[var(--hud-muted,#6e6e73)]">
+                D-3
               </span>
             </button>
 
-            <p
-              v-if="recentSessions.length === 0"
-              class="px-2.5 py-1.5 text-[11px] text-[var(--hud-muted,#6e6e73)]"
+            <button
+              v-for="pulse in noticePulses"
+              :key="pulse.id"
+              type="button"
+              :class="[
+                'flex h-[28px] w-full items-center justify-between gap-2 rounded-[6px] px-2 text-left text-[12.5px] transition-colors cursor-pointer',
+                rowClasses(false),
+              ]"
+              @click="
+                emit('select-item', {
+                  kind: 'prompt',
+                  prompt: pulse.askPrompt,
+                  contextLabel: pulse.title,
+                })
+              "
             >
-              {{ authenticated ? "暂无历史会话，直接提问即创建" : "统一认证后自动同步本人多轮会话" }}
-            </p>
+              <span class="inline-flex min-w-0 items-center gap-2">
+                <span :class="['h-1.5 w-1.5 shrink-0 rounded-full', pulseDotClass(pulse.level)]" />
+                <span class="truncate">{{ pulse.title }}</span>
+              </span>
+            </button>
           </div>
         </div>
       </div>
     </div>
   </aside>
 </template>
+
+<style scoped>
+.hud-tree-row-active {
+  background-color: rgba(255, 255, 255, 0.09);
+}
+
+.hud-new-qa-btn {
+  background-color: rgba(255, 255, 255, 0.07);
+}
+
+.hud-new-qa-btn:hover {
+  background-color: rgba(255, 255, 255, 0.11);
+}
+
+.hud-filter-pill-active {
+  background-color: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+:global([data-theme="light"]) .hud-tree-row-active {
+  background-color: rgba(0, 0, 0, 0.07);
+}
+
+:global([data-theme="light"]) .hud-new-qa-btn {
+  background-color: rgba(0, 0, 0, 0.055);
+}
+
+:global([data-theme="light"]) .hud-new-qa-btn:hover {
+  background-color: rgba(0, 0, 0, 0.09);
+}
+
+:global([data-theme="light"]) .hud-filter-pill-active {
+  background-color: rgba(0, 0, 0, 0.075);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+</style>

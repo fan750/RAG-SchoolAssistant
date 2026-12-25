@@ -1,20 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import {
-  AlertTriangle,
-  BellRing,
-  Check,
-  ExternalLink,
-  ShieldCheck,
-  Terminal,
-} from "lucide-vue-next";
+import { Check, ExternalLink, X } from "lucide-vue-next";
 
 import type { HudAlertKind, HudAlertSeverity } from "./HudLeftRailAndTree.vue";
 
 const props = withDefaults(
   defineProps<{
     badge: string;
-    kind: HudAlertKind | "tool_trace";
+    kind: HudAlertKind | "refused" | "tool_trace";
     severity?: HudAlertSeverity;
     title: string;
     summary: string;
@@ -44,13 +37,13 @@ const emit = defineEmits<{
 const badgeClasses = computed<string>(() => {
   switch (props.severity) {
     case "critical":
-      return "border-[var(--hud-crit,#ff453a)]/40 bg-[var(--hud-crit,#ff453a)]/15 text-[var(--hud-crit,#ff453a)]";
+      return "bg-[#ff453a]/16 text-[#ff453a]";
     case "warning":
-      return "border-[var(--hud-warn,#ffd23f)]/40 bg-[var(--hud-warn,#ffd23f)]/15 text-[var(--hud-warn,#ffd23f)]";
+      return "bg-[#e9a16d]/18 text-[#e9a16d]";
     case "ok":
-      return "border-[var(--hud-ok,#3ddc84)]/40 bg-[var(--hud-ok,#3ddc84)]/15 text-[var(--hud-ok,#3ddc84)]";
+      return "bg-[#3ddc84]/16 text-[#3ddc84]";
     case "info":
-      return "border-[var(--hud-blue,#0a84ff)]/40 bg-[var(--hud-blue,#0a84ff)]/15 text-[var(--hud-turn,#82aaff)]";
+      return "bg-[#0a84ff]/18 text-[#82aaff]";
     default: {
       const _exhaustive: never = props.severity;
       return _exhaustive;
@@ -58,29 +51,6 @@ const badgeClasses = computed<string>(() => {
   }
 });
 
-const accentBarClass = computed<string>(() => {
-  switch (props.severity) {
-    case "critical":
-      return "bg-[var(--hud-crit,#ff453a)]";
-    case "warning":
-      return "bg-[var(--hud-warn,#ffd23f)]";
-    case "ok":
-      return "bg-[var(--hud-ok,#3ddc84)]";
-    case "info":
-      return "bg-[var(--hud-blue,#0a84ff)]";
-    default: {
-      const _exhaustive: never = props.severity;
-      return _exhaustive;
-    }
-  }
-});
-
-const secondaryButtonClasses = computed<string>(() => {
-  if (props.severity === "critical" || props.kind === "pending_change") {
-    return "border-[var(--hud-crit,#ff453a)]/35 bg-[var(--hud-crit,#ff453a)]/12 text-[var(--hud-crit,#ff453a)] hover:bg-[var(--hud-crit,#ff453a)]/20";
-  }
-  return "border-[var(--hud-border,rgba(255,255,255,0.12))] bg-white/5 text-[var(--hud-dim,#98989d)] hover:bg-white/10 hover:text-[var(--hud-ink,#f5f5f7)]";
-});
 const normalizedTimestamp = computed<string | null>(() => {
   const val = props.timestamp?.trim();
   return val !== undefined && val.length > 0 ? val : null;
@@ -111,58 +81,52 @@ const normalizedOfficialUrl = computed<string | null>(() => {
   <article
     data-testid="hud-action-stream-card"
     :data-alert-kind="kind"
-    class="relative overflow-hidden rounded-2xl border border-[var(--hud-border,rgba(255,255,255,0.12))] bg-[var(--hud-card,rgba(255,255,255,0.05))] p-3.5 transition-colors hover:bg-[var(--hud-card-hover,rgba(255,255,255,0.08))]"
+    class="rounded-[10px] border border-[var(--hud-border,rgba(255,255,255,0.11))] bg-[var(--hud-card,rgba(255,255,255,0.055))] px-4 py-3.5 transition-colors"
   >
-    <span
-      :class="['absolute inset-y-0 left-0 w-1', accentBarClass]"
-      aria-hidden="true"
-    />
-
-    <div class="space-y-2.5 pl-2">
-      <!-- Header Row -->
+    <div class="space-y-2.5">
+      <!-- Header Row: Compact Agent-HUD Tool/Guard Tag + Title -->
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
           <span
             data-testid="action-card-badge"
             :class="[
-              'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-none',
+              'inline-flex shrink-0 items-center rounded-[5px] px-1.5 py-0.5 font-mono text-[11px] font-medium leading-none',
               badgeClasses,
             ]"
           >
-            <Terminal v-if="kind === 'tool_trace' || kind === 'shuttle'" class="h-3 w-3" />
-            <ShieldCheck v-else-if="kind === 'auth_required'" class="h-3 w-3" />
-            <BellRing v-else-if="kind === 'event_update'" class="h-3 w-3" />
-            <AlertTriangle v-else class="h-3 w-3" />
             {{ badge }}
           </span>
-          <h3 class="text-xs font-semibold text-[var(--hud-ink,#f5f5f7)]">
+          <h3 class="text-[13px] font-semibold leading-snug text-[var(--hud-ink,#f5f5f7)]">
             {{ title }}
           </h3>
         </div>
 
         <span
           v-if="normalizedTimestamp !== null"
-          class="text-[10px] text-[var(--hud-muted,#6e6e73)] tabular-nums"
+          class="hud-tabular text-[11px] text-[var(--hud-muted,#6e6e73)]"
         >
           {{ normalizedTimestamp }}
         </span>
       </div>
 
-      <!-- Summary -->
-      <p class="text-xs leading-relaxed text-[var(--hud-dim,#98989d)]">
+      <!-- Concise Explanation -->
+      <p
+        v-if="summary.trim().length > 0"
+        class="text-[12.5px] leading-[1.55] text-[var(--hud-dim,#98989d)]"
+      >
         {{ summary }}
       </p>
 
-      <!-- Monospace Command / Evidence Inset Box -->
+      <!-- Inset #1c1c1e Monospace Command / Guard Preview Block -->
       <div
         v-if="normalizedCommandPreview !== null"
         data-testid="action-card-command"
-        class="rounded-xl border border-white/10 bg-black/25 px-3 py-2 font-mono text-[11px] leading-relaxed text-[var(--hud-ink,#f5f5f7)] break-all"
+        class="rounded-[7px] border border-[var(--hud-hairline,rgba(255,255,255,0.08))] bg-[var(--hud-input,#1c1c1e)] px-3 py-2 font-mono text-[12px] leading-relaxed text-[var(--hud-ink,#f5f5f7)] break-all"
       >
         {{ normalizedCommandPreview }}
       </div>
 
-      <!-- Bottom Action Bar -->
+      <!-- Bottom Action Row (#ff453a Outline Left + #3ddc84 Black-Ink Right) -->
       <div
         v-if="
           normalizedSecondaryLabel !== null ||
@@ -171,18 +135,16 @@ const normalizedOfficialUrl = computed<string | null>(() => {
         "
         class="flex flex-wrap items-center justify-between gap-2 pt-0.5"
       >
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2.5">
           <button
             v-if="normalizedSecondaryLabel !== null"
             type="button"
             data-testid="action-card-secondary-btn"
-            :class="[
-              'inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer',
-              secondaryButtonClasses,
-            ]"
+            class="inline-flex h-[30px] items-center gap-1.5 rounded-[7px] border border-[#ff453a]/40 bg-[#ff453a]/10 px-3.5 text-[12px] font-medium text-[#ff453a] transition-colors hover:bg-[#ff453a]/18 cursor-pointer"
             @click="emit('secondary-action')"
           >
-            {{ normalizedSecondaryLabel }}
+            <X class="h-3 w-3 opacity-85" />
+            <span>{{ normalizedSecondaryLabel }}</span>
           </button>
 
           <a
@@ -190,9 +152,9 @@ const normalizedOfficialUrl = computed<string | null>(() => {
             :href="normalizedOfficialUrl"
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex items-center gap-1 text-[11px] text-[var(--hud-dim,#98989d)] hover:text-[var(--hud-ink,#f5f5f7)]"
+            class="inline-flex items-center gap-1 text-[11.5px] text-[var(--hud-dim,#98989d)] transition-colors hover:text-[var(--hud-ink,#f5f5f7)]"
           >
-            官方来源
+            <span>官方来源</span>
             <ExternalLink class="h-3 w-3" />
           </a>
         </div>
@@ -202,7 +164,7 @@ const normalizedOfficialUrl = computed<string | null>(() => {
           type="button"
           :disabled="busy"
           data-testid="action-card-primary-btn"
-          class="inline-flex items-center gap-1.5 rounded-xl bg-[var(--hud-ok,#3ddc84)] px-3.5 py-1.5 text-xs font-semibold text-[#081b0f] shadow-xs transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+          class="inline-flex h-[30px] items-center gap-1.5 rounded-[7px] bg-[#3ddc84] px-4 text-[12px] font-semibold text-[#0b1a10] transition-all hover:brightness-105 active:scale-[0.99] disabled:opacity-50 cursor-pointer"
           @click="emit('primary-action')"
         >
           <Check class="h-3.5 w-3.5 stroke-[2.5]" />
