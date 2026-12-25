@@ -1402,7 +1402,7 @@ onUnmounted(() => {
       <section
         data-testid="hero-summary-strip"
         aria-label="今日学习生活核心概览"
-        class="grid grid-cols-1 sm:grid-cols-2 @[820px]:grid-cols-4 gap-2.5"
+        class="grid grid-cols-1 @[480px]:grid-cols-2 @[920px]:grid-cols-4 gap-2.5"
       >
         <!-- Card 1: Hero Current / Next Class -->
         <article
@@ -1456,15 +1456,32 @@ onUnmounted(() => {
             </h2>
           </div>
 
-          <div class="mt-2 space-y-1.5">
-            <div class="hud-tabular flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-[var(--hud-dim)]">
-              <span v-if="board.currentOrNextClass.timeRange.length > 0">
-                {{ board.currentOrNextClass.timeRange }}
-              </span>
-              <span v-if="board.currentOrNextClass.room.length > 0" class="truncate font-medium text-[var(--hud-ink)]/90">
+          <div class="mt-2 space-y-1 min-w-0">
+            <p
+              v-if="board.currentOrNextClass.timeRange.length > 0"
+              class="hud-tabular truncate text-[11.5px] leading-snug text-[var(--hud-dim)]"
+              :title="board.currentOrNextClass.timeRange"
+            >
+              {{ board.currentOrNextClass.timeRange }}
+            </p>
+            <div
+              v-if="
+                board.currentOrNextClass.room.length > 0 ||
+                board.currentOrNextClass.sectionLabel.length > 0
+              "
+              class="hud-tabular flex items-center justify-between gap-2 text-[11.5px] leading-snug text-[var(--hud-dim)]"
+            >
+              <span
+                v-if="board.currentOrNextClass.room.length > 0"
+                class="truncate font-medium text-[var(--hud-ink)]/90"
+                :title="board.currentOrNextClass.room"
+              >
                 {{ board.currentOrNextClass.room }}
               </span>
-              <span v-if="board.currentOrNextClass.sectionLabel.length > 0">
+              <span
+                v-if="board.currentOrNextClass.sectionLabel.length > 0"
+                class="shrink-0 whitespace-nowrap text-[var(--hud-dim)]"
+              >
                 {{ board.currentOrNextClass.sectionLabel }}
               </span>
             </div>
@@ -1634,11 +1651,11 @@ onUnmounted(() => {
             <div
               v-if="isDormConfigured"
               data-testid="hero-dorm-balances"
-              class="hud-tabular flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-[15px] font-bold leading-snug text-[var(--hud-ink)]"
+              class="hud-tabular flex flex-nowrap items-baseline gap-x-2 overflow-hidden text-[15px] font-bold leading-snug text-[var(--hud-ink)]"
             >
-              <span>{{ formattedElectricity }}</span>
-              <span class="text-[var(--hud-muted)]" aria-hidden="true">·</span>
-              <span>{{ formattedWater }}</span>
+              <span class="shrink-0 whitespace-nowrap">{{ formattedElectricity }}</span>
+              <span class="shrink-0 text-[var(--hud-muted)]" aria-hidden="true">·</span>
+              <span class="truncate whitespace-nowrap">{{ formattedWater }}</span>
             </div>
             <p
               v-else
@@ -2038,7 +2055,7 @@ onUnmounted(() => {
         v-if="viewMode !== 'timetable'"
         :class="
           viewMode === 'overview'
-            ? 'grid grid-cols-1 lg:grid-cols-2 gap-3.5'
+            ? 'grid grid-cols-1 @[680px]:grid-cols-2 gap-3.5'
             : 'grid grid-cols-1 gap-3.5'
         "
       >
