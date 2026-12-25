@@ -33,6 +33,7 @@ import {
   Zap,
 } from "lucide-vue-next";
 
+import "../style.css";
 import {
   type CourseExploreData,
   type CourseExploreItem,
@@ -609,9 +610,9 @@ function todoUrgencyBadgeClass(item: StudentCanvasTodoItem): string {
 function heroClassCardClasses(): string {
   switch (board.value.currentOrNextClass.state) {
     case "in_progress":
-      return "border-[#3ddc84]/45 bg-[#3ddc84]/[0.085]";
+      return "hud-glow-card-active border-[#3ddc84]/45 bg-[#3ddc84]/[0.085]";
     case "upcoming":
-      return "border-[#0a84ff]/45 bg-[#0a84ff]/[0.085]";
+      return "hud-glow-card-upcoming border-[#0a84ff]/45 bg-[#0a84ff]/[0.085]";
     case "done_today":
     case "auth_required":
       return "border-[var(--hud-border)] bg-[var(--hud-card)] hover:bg-[var(--hud-card-hover)]";
@@ -651,51 +652,76 @@ function showToast(text: string): void {
 }
 
 let activeBoardFetchId = 0;
+let forceLiveInFlight = false;
+let suppressDemoWatchOnce = false;
 
-async function loadStudentBoard(): Promise<void> {
+async function loadStudentBoard(options: { readonly forceLive?: boolean } = {}): Promise<void> {
+  if (options.forceLive !== true && forceLiveInFlight) {
+    return;
+  }
   const fetchId = ++activeBoardFetchId;
+  if (options.forceLive === true) {
+    forceLiveInFlight = true;
+  }
   boardLoading.value = true;
   boardError.value = null;
   const prefs = studentPrefs.prefs.value;
   const targetWeek = weekMode.value;
+  const useDemo = options.forceLive === true ? false : prefs.demoMode;
   const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
 
-  const res = await fetchStudentBoard(
-    {
-      week: targetWeek,
-      demo: prefs.demoMode,
-      dormCampus: prefs.dormCampus,
-      dormBuilding: prefs.dormBuilding,
-      dormFloor: prefs.dormFloor,
-      dormRoom: prefs.dormRoom,
-    },
-    { signal: lifecycleController.signal },
-  );
+  try {
+    const res = await fetchStudentBoard(
+      {
+        week: targetWeek,
+        demo: useDemo,
+        dormCampus: prefs.dormCampus,
+        dormBuilding: prefs.dormBuilding,
+        dormFloor: prefs.dormFloor,
+        dormRoom: prefs.dormRoom,
+      },
+      { signal: lifecycleController.signal },
+    );
 
-  if (fetchId !== activeBoardFetchId) return;
+    if (fetchId !== activeBoardFetchId) return;
 
-  const elapsed = Math.max(
-    1,
-    Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - startedAt),
-  );
-  boardLatencyMs.value = Math.min(elapsed, 99);
+    const elapsed = Math.max(
+      1,
+      Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - startedAt),
+    );
+    boardLatencyMs.value = Math.min(elapsed, 99);
 
-  if (res.ok) {
-    board.value = res.value;
-    selectedCourse.value = null;
-    if (res.value.weekTimetable.semesterLabel.length > 0) {
-      auth.setSemesterWeekPill(
-        `${res.value.weekTimetable.semesterLabel} · 第 ${res.value.weekTimetable.weekNumber} 教学周`,
-      );
+    if (res.ok) {
+      board.value = res.value;
+      selectedCourse.value = null;
+      if (
+        options.forceLive === true &&
+        !res.value.isDemoData &&
+        res.value.authState.authenticated &&
+        prefs.demoMode
+      ) {
+        suppressDemoWatchOnce = true;
+        studentPrefs.setDemoMode(false);
+      }
+      if (res.value.weekTimetable.semesterLabel.length > 0) {
+        auth.setSemesterWeekPill(
+          `${res.value.weekTimetable.semesterLabel} · 第 ${res.value.weekTimetable.weekNumber} 教学周`,
+        );
+      }
+    } else if (useDemo) {
+      board.value = buildClientDemoStudentBoard(targetWeek, prefs);
+      selectedCourse.value = null;
+    } else if (!lifecycleController.signal.aborted) {
+      boardError.value = res.reason;
     }
-  } else if (prefs.demoMode) {
-    board.value = buildClientDemoStudentBoard(targetWeek, prefs);
-    selectedCourse.value = null;
-  } else if (!lifecycleController.signal.aborted) {
-    boardError.value = res.reason;
+  } finally {
+    if (options.forceLive === true && fetchId === activeBoardFetchId) {
+      forceLiveInFlight = false;
+    }
+    if (fetchId === activeBoardFetchId) {
+      boardLoading.value = false;
+    }
   }
-
-  boardLoading.value = false;
 }
 
 function switchWeekMode(next: TimetableWeekMode): void {
@@ -822,6 +848,7 @@ const currentMessages = computed<readonly WorkbenchTurnState[]>(() => {
 });
 
 const isStreaming = computed<boolean>(() => activeStreamController.value !== null);
+const sending = isStreaming;
 
 const latestEndToEndMs = computed<number>(() => {
   for (let i = currentMessages.value.length - 1; i >= 0; i -= 1) {
@@ -1151,6 +1178,10 @@ function handleDesktopOpenAuthEvent(): void {
   auth.openAuthModal();
 }
 
+function handleAuthSucceededEvent(): void {
+  void loadStudentBoard({ forceLive: true });
+}
+
 watch(
   () =>
     [
@@ -1163,6 +1194,10 @@ watch(
       auth.authVersion.value,
     ] as const,
   () => {
+    if (suppressDemoWatchOnce) {
+      suppressDemoWatchOnce = false;
+      return;
+    }
     void loadStudentBoard();
   },
 );
@@ -1170,6 +1205,7 @@ watch(
 onMounted(async () => {
   if (typeof window !== "undefined") {
     window.addEventListener("tongji-hud:open-auth", handleDesktopOpenAuthEvent);
+    window.addEventListener("tongji-hud:auth-succeeded", handleAuthSucceededEvent);
   }
   await loadStudentBoard();
 
@@ -1187,6 +1223,7 @@ onMounted(async () => {
 onUnmounted(() => {
   if (typeof window !== "undefined") {
     window.removeEventListener("tongji-hud:open-auth", handleDesktopOpenAuthEvent);
+    window.removeEventListener("tongji-hud:auth-succeeded", handleAuthSucceededEvent);
   }
   courseSearchController?.abort();
   stopStreaming();
@@ -1301,7 +1338,7 @@ onUnmounted(() => {
           data-testid="hero-card-class"
           :data-class-state="board.currentOrNextClass.state"
           :class="[
-            'relative flex flex-col justify-between rounded-[11px] border p-3 transition-colors cursor-pointer',
+            'hud-spring-card relative flex flex-col justify-between rounded-[11px] border p-3 cursor-pointer',
             heroClassCardClasses(),
           ]"
           @click="handleHeroClassClick"
@@ -1377,7 +1414,7 @@ onUnmounted(() => {
         <!-- Card 2: Canvas 待办 -->
         <article
           data-testid="hero-card-canvas"
-          class="flex flex-col justify-between rounded-[11px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-3 transition-colors hover:bg-[var(--hud-card-hover)]"
+          class="hud-spring-card flex flex-col justify-between rounded-[11px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-3 hover:bg-[var(--hud-card-hover)]"
         >
           <div class="space-y-1.5">
             <div class="flex items-center justify-between gap-1.5">
@@ -1440,7 +1477,7 @@ onUnmounted(() => {
         <!-- Card 3: 一卡通余额 -->
         <article
           data-testid="hero-card-balance"
-          class="flex flex-col justify-between rounded-[11px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-3 transition-colors hover:bg-[var(--hud-card-hover)]"
+          class="hud-spring-card flex flex-col justify-between rounded-[11px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-3 hover:bg-[var(--hud-card-hover)]"
         >
           <div class="space-y-1.5">
             <div class="flex items-center justify-between gap-1.5">
@@ -1503,7 +1540,7 @@ onUnmounted(() => {
         <!-- Card 4: 宿舍水电余额 -->
         <article
           data-testid="hero-card-dorm"
-          class="flex flex-col justify-between rounded-[11px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-3 transition-colors hover:bg-[var(--hud-card-hover)]"
+          class="hud-spring-card flex flex-col justify-between rounded-[11px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-3 hover:bg-[var(--hud-card-hover)]"
         >
           <div class="space-y-1.5">
             <div class="flex items-center justify-between gap-1.5">
@@ -1803,11 +1840,11 @@ onUnmounted(() => {
                     :data-current="course.isCurrent ? 'true' : 'false'"
                     :data-next="course.isNext ? 'true' : 'false'"
                     :class="[
-                      'group flex flex-1 flex-col justify-between rounded-[7px] border px-2 py-1.5 text-left transition-all cursor-pointer',
+                      'hud-spring-card relative group flex flex-1 flex-col justify-between rounded-[7px] border px-2 py-1.5 text-left cursor-pointer',
                       course.isCurrent
-                        ? 'border-[#3ddc84]/55 bg-[#3ddc84]/15 ring-1 ring-[#3ddc84]/30'
+                        ? 'hud-glow-card-active border-[#3ddc84]/55 bg-[#3ddc84]/15 ring-1 ring-[#3ddc84]/30'
                         : course.isNext
-                          ? 'border-[#0a84ff]/55 bg-[#0a84ff]/15 ring-1 ring-[#0a84ff]/25'
+                          ? 'hud-glow-card-upcoming border-[#0a84ff]/55 bg-[#0a84ff]/15 ring-1 ring-[#0a84ff]/25'
                           : selectedCourse?.id === course.id
                             ? 'border-[#0a84ff]/60 bg-[#0a84ff]/12'
                             : 'border-[var(--hud-border)] bg-[var(--hud-card-subtle)] hover:bg-[var(--hud-card-hover)]',
@@ -1937,7 +1974,7 @@ onUnmounted(() => {
               v-for="todo in filteredCanvasTodos"
               :key="todo.id"
               data-testid="canvas-todo-item"
-              class="flex items-start justify-between gap-2.5 px-3.5 py-2.5 transition-colors hover:bg-[var(--hud-card-subtle)]"
+              class="hud-spring-card flex items-start justify-between gap-2.5 px-3.5 py-2.5 hover:bg-[var(--hud-card-subtle)]"
             >
               <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5">
@@ -2111,7 +2148,7 @@ onUnmounted(() => {
                 v-for="item in courseSearchResult.courses.slice(0, 3)"
                 :key="item.id"
                 data-testid="yourtj-course-result-card"
-                class="rounded-[8px] border border-[var(--hud-hairline)] bg-[var(--hud-input)] px-2.5 py-2 space-y-1"
+                class="hud-spring-card rounded-[8px] border border-[var(--hud-hairline)] bg-[var(--hud-input)] px-2.5 py-2 space-y-1"
               >
                 <div class="flex items-center justify-between gap-2">
                   <div class="min-w-0 flex items-center gap-1.5">
@@ -2175,7 +2212,7 @@ onUnmounted(() => {
               :href="hot.url"
               target="_blank"
               rel="noopener noreferrer"
-              class="flex items-start justify-between gap-2.5 px-3.5 py-2.5 transition-colors hover:bg-[var(--hud-card-subtle)]"
+              class="hud-spring-card flex items-start justify-between gap-2.5 px-3.5 py-2.5 hover:bg-[var(--hud-card-subtle)]"
               @click="handleExternalLinkClick($event, hot.url)"
             >
               <div class="min-w-0 flex-1 space-y-1">
@@ -2509,7 +2546,10 @@ onUnmounted(() => {
       <div class="shrink-0 p-3 pt-1.5">
         <form
           data-testid="workbench-composer-form"
-          class="hud-composer-surface rounded-[12px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-3 pt-2.5 pb-2 transition-colors focus-within:border-[#0a84ff]/60"
+          :class="[
+            'hud-composer-surface relative rounded-[12px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-3 pt-2.5 pb-2 transition-colors focus-within:border-[#0a84ff]/60',
+            sending ? 'hud-composer-streaming' : '',
+          ]"
           @submit.prevent="sendQuestion()"
         >
           <textarea

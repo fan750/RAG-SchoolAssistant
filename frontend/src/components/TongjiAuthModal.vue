@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import {
   CheckCircle2,
   ChevronRight,
+  Circle,
   ExternalLink,
   KeyRound,
+  Loader2,
   LogOut,
   RefreshCw,
   ShieldCheck,
   Terminal,
   Wrench,
+  X,
 } from "lucide-vue-next";
 
+import "../style.css";
 import { useAuthStore } from "../composables/useAuthStore";
 import { ROLE_LABELS } from "../types/domain";
 import HBadge, { type BadgeColor } from "./ui/HBadge.vue";
@@ -27,6 +31,20 @@ interface SiteStatusRow {
   readonly sourceLabel: string;
   readonly state: string;
 }
+
+const isInteractiveLoginActive = computed<boolean>(
+  () =>
+    auth.loginPhase.value === "launching_browser" ||
+    auth.loginPhase.value === "waiting_user_login",
+);
+
+const isStage1Complete = computed<boolean>(
+  () => auth.loginPhase.value === "waiting_user_login",
+);
+
+const hasBuiltInCliEngine = computed<boolean>(
+  () => auth.cliBundled.value || auth.cliInstalled.value,
+);
 
 const siteStatusRows = computed<readonly SiteStatusRow[]>(() => {
   const sites = auth.authStatus.value?.sites;
@@ -47,6 +65,17 @@ const siteStatusRows = computed<readonly SiteStatusRow[]>(() => {
     },
   ];
 });
+
+watch(
+  () => auth.loginPhase.value,
+  (phase) => {
+    if (phase === "authenticated") {
+      infoNotice.value = "已完成同济统一身份认证，正在自动同步课表、Canvas 与校园卡数据。";
+    } else if (phase === "idle" || phase === "cancelled" || phase === "failed") {
+      infoNotice.value = null;
+    }
+  },
+);
 
 function badgeColorForSiteState(state: string): BadgeColor {
   if (state === "authenticated" || state === "ok") return "success";
@@ -75,14 +104,13 @@ function labelForSiteState(state: string): string {
 }
 
 async function handleUnifiedLogin(): Promise<void> {
-  infoNotice.value =
-    "正在唤起同济大学官方统一身份认证窗口（iam.tongji.edu.cn），请完成登录后等待自动同步...";
-  const ok = await auth.signInWithTongji("all");
-  if (ok) {
-    infoNotice.value = "已完成同济统一身份认证，正在自动同步课表、Canvas 与校园卡数据。";
-  } else {
-    infoNotice.value = null;
-  }
+  infoNotice.value = null;
+  await auth.startInteractiveSignIn("all");
+}
+
+async function handleCancelLogin(): Promise<void> {
+  infoNotice.value = null;
+  await auth.cancelInteractiveSignIn();
 }
 
 async function handleProbeRefresh(): Promise<void> {
@@ -185,12 +213,111 @@ async function handleLogout(): Promise<void> {
           color="primary"
           size="lg"
           full-width
-          :loading="auth.actionLoading.value"
+          :loading="isInteractiveLoginActive || auth.actionLoading.value"
           @click="handleUnifiedLogin"
         >
           <KeyRound class="h-4 w-4" />
           一键同济统一身份认证登录
         </HButton>
+
+        <!-- Zero-Stutter 3-Stage Live AgentHUD SSO Progress Card -->
+        <div
+          v-if="isInteractiveLoginActive"
+          data-testid="tongji-login-progress-card"
+          :data-login-phase="auth.loginPhase.value"
+          class="hud-glow-card-upcoming rounded-[10px] border border-[#0a84ff]/38 bg-[#0a84ff]/[0.07] p-3 space-y-2.5"
+        >
+          <div class="flex items-center justify-between gap-2.5">
+            <div class="flex min-w-0 items-center gap-2">
+              <Loader2 class="h-3.5 w-3.5 shrink-0 animate-spin text-[#0a84ff]" aria-hidden="true" />
+              <p class="truncate text-[12px] font-medium text-[var(--hud-ink)]">
+                {{ auth.loginProgressMessage.value || "正在等待官方统一身份认证完成..." }}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              data-testid="tongji-login-cancel-btn"
+              class="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-[6px] border border-[var(--hud-border-strong)] bg-[var(--hud-card)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-card-hover)] cursor-pointer"
+              @click="handleCancelLogin"
+            >
+              <X class="h-3 w-3" aria-hidden="true" />
+              <span>取消等待</span>
+            </button>
+          </div>
+
+          <ol class="space-y-1.5 text-[12px]">
+            <!-- Stage 1 -->
+            <li
+              data-testid="tongji-login-stage-1"
+              :data-stage-state="isStage1Complete ? 'done' : 'active'"
+              class="flex items-center gap-2"
+            >
+              <CheckCircle2
+                v-if="isStage1Complete"
+                class="h-3.5 w-3.5 shrink-0 text-[#3ddc84]"
+                aria-hidden="true"
+              />
+              <span
+                v-else
+                class="relative flex h-3.5 w-3.5 shrink-0 items-center justify-center"
+                aria-hidden="true"
+              >
+                <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-[#0a84ff]/45" />
+                <span class="relative h-2 w-2 rounded-full bg-[#0a84ff]" />
+              </span>
+              <span
+                :class="
+                  isStage1Complete
+                    ? 'font-medium text-[#3ddc84]'
+                    : 'font-medium text-[var(--hud-ink)]'
+                "
+              >
+                内置引擎唤起官方认证窗口
+              </span>
+            </li>
+
+            <!-- Stage 2 -->
+            <li
+              data-testid="tongji-login-stage-2"
+              :data-stage-state="isStage1Complete ? 'active' : 'pending'"
+              class="flex items-center gap-2"
+            >
+              <span
+                v-if="isStage1Complete"
+                class="relative flex h-3.5 w-3.5 shrink-0 items-center justify-center"
+                aria-hidden="true"
+              >
+                <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-[#0a84ff]/45" />
+                <span class="relative h-2 w-2 rounded-full bg-[#0a84ff]" />
+              </span>
+              <Circle
+                v-else
+                class="h-3.5 w-3.5 shrink-0 text-[var(--hud-muted)]"
+                aria-hidden="true"
+              />
+              <span
+                :class="
+                  isStage1Complete
+                    ? 'font-semibold text-[var(--hud-ink)]'
+                    : 'text-[var(--hud-dim)]'
+                "
+              >
+                在弹出的 iam.tongji.edu.cn 窗口登录一次
+              </span>
+            </li>
+
+            <!-- Stage 3 -->
+            <li
+              data-testid="tongji-login-stage-3"
+              data-stage-state="pending"
+              class="flex items-center gap-2 text-[var(--hud-dim)]"
+            >
+              <Circle class="h-3.5 w-3.5 shrink-0 text-[var(--hud-muted)]" aria-hidden="true" />
+              <span>自动同步课表、Canvas 与一卡通</span>
+            </li>
+          </ol>
+        </div>
 
         <!-- Compact 4 live service status pills -->
         <div class="grid grid-cols-2 gap-2">
@@ -215,12 +342,23 @@ async function handleLogout(): Promise<void> {
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-[var(--hud-dim)]">
-          <span class="inline-flex items-center gap-1">
-            <Terminal class="h-3.5 w-3.5" />
-            tongji-cli：{{
-              auth.authStatus.value?.cliInstalled ? "已检测到本地命令" : "未检测到（可使用离线演示模式）"
-            }}
+          <span
+            v-if="hasBuiltInCliEngine"
+            data-testid="tongji-cli-builtin-badge"
+            class="inline-flex items-center gap-1.5 rounded-full border border-[#3ddc84]/30 bg-[#3ddc84]/12 px-2.5 py-0.5 text-[11px] font-medium text-[#3ddc84]"
+          >
+            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3ddc84]" aria-hidden="true" />
+            <span>内置 tongji-cli 引擎 · 开箱即用</span>
           </span>
+          <span
+            v-else
+            data-testid="tongji-cli-builtin-badge"
+            class="inline-flex items-center gap-1.5 rounded-full border border-[var(--hud-border)] bg-[var(--hud-card)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--hud-dim)]"
+          >
+            <Terminal class="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span>离线演示引擎就绪 · 支持本地预览</span>
+          </span>
+
           <a
             href="https://iam.tongji.edu.cn"
             target="_blank"
@@ -242,7 +380,7 @@ async function handleLogout(): Promise<void> {
         {{ auth.authError.value }}
       </div>
       <div
-        v-if="infoNotice"
+        v-if="infoNotice && !isInteractiveLoginActive"
         class="rounded-[8px] border border-[var(--hud-blue-ring)] bg-[var(--hud-blue-tint)] px-3.5 py-2.5 text-xs text-[var(--hud-ink)]"
       >
         {{ infoNotice }}

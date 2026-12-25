@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import {
   BarChart3,
   BookOpen,
   CalendarDays,
   CheckCircle2,
   ChevronRight,
+  Circle,
   Droplets,
   KeyRound,
+  Loader2,
   LogOut,
   Moon,
   PanelLeft,
@@ -16,9 +18,13 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  Terminal,
   Trash2,
+  X,
   Zap,
 } from "lucide-vue-next";
+
+import "../style.css";
 
 import {
   type EdgeDockSide,
@@ -72,6 +78,31 @@ const hasBoundDorm = computed<boolean>(
 );
 
 const activeEdgeSide = computed<EdgeDockSide>(() => studentPrefs.prefs.value.edgeSide);
+
+const isInteractiveLoginActive = computed<boolean>(
+  () =>
+    auth.loginPhase.value === "launching_browser" ||
+    auth.loginPhase.value === "waiting_user_login",
+);
+
+const isStage1Complete = computed<boolean>(
+  () => auth.loginPhase.value === "waiting_user_login",
+);
+
+const hasBuiltInCliEngine = computed<boolean>(
+  () => auth.cliBundled.value || auth.cliInstalled.value,
+);
+
+watch(
+  () => auth.loginPhase.value,
+  (phase) => {
+    if (phase === "authenticated") {
+      authNotice.value = "同济统一身份认证已连接并完成同步。";
+    } else if (phase === "idle" || phase === "cancelled" || phase === "failed") {
+      authNotice.value = null;
+    }
+  },
+);
 
 interface ServiceRowItem {
   readonly key: "jw" | "canvas" | "card" | "space";
@@ -150,9 +181,13 @@ function labelForSiteState(state: string): string {
 }
 
 async function handleOneClickAuth(): Promise<void> {
-  authNotice.value = "正在唤起官方 iam.tongji.edu.cn 统一身份认证窗口...";
-  const ok = await auth.signInWithTongji("all");
-  authNotice.value = ok ? "同济统一身份认证已连接并完成同步。" : null;
+  authNotice.value = null;
+  await auth.startInteractiveSignIn("all");
+}
+
+async function handleCancelOneClickAuth(): Promise<void> {
+  authNotice.value = null;
+  await auth.cancelInteractiveSignIn();
 }
 
 async function handleResyncAuth(): Promise<void> {
@@ -383,10 +418,11 @@ onUnmounted(() => {
           <div class="flex flex-wrap items-center gap-2">
             <HButton
               data-testid="settings-oneclick-login-btn"
+              class="shrink-0 whitespace-nowrap"
               variant="solid"
               color="primary"
               size="sm"
-              :loading="auth.actionLoading.value"
+              :loading="isInteractiveLoginActive || auth.actionLoading.value"
               @click="handleOneClickAuth"
             >
               <KeyRound class="h-3.5 w-3.5" />
@@ -394,6 +430,7 @@ onUnmounted(() => {
             </HButton>
             <HButton
               data-testid="settings-probe-btn"
+              class="shrink-0 whitespace-nowrap"
               variant="bordered"
               color="default"
               size="sm"
@@ -406,6 +443,7 @@ onUnmounted(() => {
             <HButton
               v-if="auth.isAuthenticated.value"
               data-testid="settings-logout-btn"
+              class="shrink-0 whitespace-nowrap"
               variant="flat"
               color="danger"
               size="sm"
@@ -418,8 +456,125 @@ onUnmounted(() => {
           </div>
         </div>
 
+        <div
+          v-if="isInteractiveLoginActive && !auth.authModalOpen.value"
+          class="px-3.5 py-3"
+        >
+          <div
+            data-testid="tongji-login-progress-card"
+            :data-login-phase="auth.loginPhase.value"
+            class="hud-glow-card-upcoming rounded-[10px] border border-[#0a84ff]/38 bg-[#0a84ff]/[0.07] p-3 space-y-2.5"
+          >
+            <div class="flex items-center justify-between gap-2.5">
+              <div class="flex min-w-0 items-center gap-2">
+                <Loader2 class="h-3.5 w-3.5 shrink-0 animate-spin text-[#0a84ff]" aria-hidden="true" />
+                <p class="truncate text-[12px] font-medium text-[var(--hud-ink)]">
+                  {{ auth.loginProgressMessage.value || "正在等待官方统一身份认证完成..." }}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                data-testid="tongji-login-cancel-btn"
+                class="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-[6px] border border-[var(--hud-border-strong)] bg-[var(--hud-card)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-card-hover)] cursor-pointer"
+                @click="handleCancelOneClickAuth"
+              >
+                <X class="h-3 w-3" aria-hidden="true" />
+                <span>取消等待</span>
+              </button>
+            </div>
+
+            <ol class="space-y-1.5 text-[12px]">
+              <li
+                data-testid="tongji-login-stage-1"
+                :data-stage-state="isStage1Complete ? 'done' : 'active'"
+                class="flex items-center gap-2"
+              >
+                <CheckCircle2
+                  v-if="isStage1Complete"
+                  class="h-3.5 w-3.5 shrink-0 text-[#3ddc84]"
+                  aria-hidden="true"
+                />
+                <span
+                  v-else
+                  class="relative flex h-3.5 w-3.5 shrink-0 items-center justify-center"
+                  aria-hidden="true"
+                >
+                  <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-[#0a84ff]/45" />
+                  <span class="relative h-2 w-2 rounded-full bg-[#0a84ff]" />
+                </span>
+                <span
+                  :class="
+                    isStage1Complete
+                      ? 'font-medium text-[#3ddc84]'
+                      : 'font-medium text-[var(--hud-ink)]'
+                  "
+                >
+                  内置引擎唤起官方认证窗口
+                </span>
+              </li>
+
+              <li
+                data-testid="tongji-login-stage-2"
+                :data-stage-state="isStage1Complete ? 'active' : 'pending'"
+                class="flex items-center gap-2"
+              >
+                <span
+                  v-if="isStage1Complete"
+                  class="relative flex h-3.5 w-3.5 shrink-0 items-center justify-center"
+                  aria-hidden="true"
+                >
+                  <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-[#0a84ff]/45" />
+                  <span class="relative h-2 w-2 rounded-full bg-[#0a84ff]" />
+                </span>
+                <Circle
+                  v-else
+                  class="h-3.5 w-3.5 shrink-0 text-[var(--hud-muted)]"
+                  aria-hidden="true"
+                />
+                <span
+                  :class="
+                    isStage1Complete
+                      ? 'font-semibold text-[var(--hud-ink)]'
+                      : 'text-[var(--hud-dim)]'
+                  "
+                >
+                  在弹出的 iam.tongji.edu.cn 窗口登录一次
+                </span>
+              </li>
+
+              <li
+                data-testid="tongji-login-stage-3"
+                data-stage-state="pending"
+                class="flex items-center gap-2 text-[var(--hud-dim)]"
+              >
+                <Circle class="h-3.5 w-3.5 shrink-0 text-[var(--hud-muted)]" aria-hidden="true" />
+                <span>自动同步课表、Canvas 与一卡通</span>
+              </li>
+            </ol>
+          </div>
+        </div>
+
         <div class="hud-settings-row flex-wrap">
-          <span class="text-[12.5px] text-[var(--hud-dim)]">已接入校内服务</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[12.5px] text-[var(--hud-dim)]">已接入校内服务</span>
+            <span
+              v-if="hasBuiltInCliEngine"
+              data-testid="settings-cli-builtin-badge"
+              class="inline-flex items-center gap-1.5 rounded-full border border-[#3ddc84]/30 bg-[#3ddc84]/12 px-2.5 py-0.5 text-[11px] font-medium text-[#3ddc84]"
+            >
+              <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3ddc84]" aria-hidden="true" />
+              <span>内置 tongji-cli 引擎 · 开箱即用</span>
+            </span>
+            <span
+              v-else
+              data-testid="settings-cli-builtin-badge"
+              class="inline-flex items-center gap-1.5 rounded-full border border-[var(--hud-border)] bg-[var(--hud-card-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--hud-dim)]"
+            >
+              <Terminal class="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>离线演示引擎就绪</span>
+            </span>
+          </div>
           <div class="flex flex-wrap items-center gap-2">
             <div
               v-for="svc in connectedServices"
@@ -436,7 +591,7 @@ onUnmounted(() => {
         </div>
 
         <div
-          v-if="auth.authError.value || authNotice"
+          v-if="auth.authError.value || (authNotice && !isInteractiveLoginActive)"
           class="hud-settings-row"
         >
           <p
