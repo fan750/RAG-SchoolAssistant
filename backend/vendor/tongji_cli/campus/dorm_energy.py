@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from urllib.parse import urljoin
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
 
 from tongji_cli.campus import school_calendar
 from tongji_cli.common import QueryUnavailable, SHANGHAI
@@ -122,7 +122,12 @@ def energy_guide():
 
 
 def energy_entry(page):
-    directory = page.goto(SERVICES, wait_until="domcontentloaded")
+    try:
+        directory = page.goto(SERVICES, wait_until="domcontentloaded", timeout=15000)
+    except PlaywrightError:
+        raise QueryUnavailable(
+            "同济后勤处水电目录页当前无法连接，需连接同济校园网或校内 VPN，若开启代理请将 *.tongji.edu.cn 设为直连"
+        ) from None
     entry = page.get_by_role("link", name="水电查询", exact=True)
     if not directory or not directory.ok or entry.count() != 1:
         raise QueryUnavailable("后勤处服务中心未列出唯一的水电查询入口")
@@ -131,9 +136,14 @@ def energy_entry(page):
 
 def open_meter_directory(page):
     entry = energy_entry(page)
-    response = page.goto(entry, wait_until="domcontentloaded")
+    try:
+        response = page.goto(entry, wait_until="domcontentloaded", timeout=15000)
+    except PlaywrightError:
+        raise QueryUnavailable(
+            "同济校内水电查询系统当前无法访问，仅限同济校园网或同济校内 VPN 访问，若开启全局代理请将 *.tongji.edu.cn 设为直连"
+        ) from None
     if not response or not response.ok:
-        raise QueryUnavailable("后勤处的校内水电查询页面不可用")
+        raise QueryUnavailable("后勤处的校内水电查询页面不可用，需连接同济校园网或校内 VPN")
     return entry
 
 

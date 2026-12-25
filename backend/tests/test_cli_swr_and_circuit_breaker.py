@@ -169,7 +169,7 @@ def test_monkeypatched_subprocess_does_not_auto_enable_negative_cache_and_keeps_
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     assert HTTP_TIMEOUT_SECONDS == 12.0
-    assert FAST_HTTP_TIMEOUT_SECONDS == 2.5
+    assert FAST_HTTP_TIMEOUT_SECONDS == 8.0
     assert DEFAULT_HTTP_CACHE_TTL_SECONDS == 300.0
     assert SWR_STALE_TTL_SECONDS == 1800.0
     assert NEGATIVE_CACHE_TTL_SECONDS == 90.0

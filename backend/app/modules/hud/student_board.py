@@ -468,6 +468,57 @@ def warm_personal_student_caches(
     return outcomes
 
 
+def _execute_board_sync_and_store(
+    runner: TongjiCliRunner,
+    *,
+    week: TimetableWeekMode,
+    expected_epoch: int,
+) -> bool:
+    """Warm jw timetable, canvas 7d assignments, and card balance in ONE browser launch."""
+    try:
+        res = runner.run(["board-sync", "--week", week])
+    except Exception:
+        logger.debug("single-browser board-sync failed; falling back", exc_info=True)
+        return False
+    if not res.payload:
+        return False
+
+    updates: dict[str, str] = {}
+    slice_map: tuple[tuple[str, tuple[str, ...]], ...] = (
+        ("jw", ("jw", "timetable", "--week", week)),
+        ("canvas", ("canvas", "assignments", "--next", "7d")),
+        ("card", ("card", "balance")),
+    )
+    stored_any = False
+    for site_key, cmd_tuple in slice_map:
+        block = res.payload.get(site_key)
+        if not isinstance(block, dict):
+            continue
+        raw_status = block.get("status")
+        if isinstance(raw_status, str):
+            updates[site_key] = raw_status
+        mapped_status: Literal["ok", "partial"] | None = (
+            "ok"
+            if raw_status in ("ok", "authenticated")
+            else ("partial" if raw_status == "partial" else None)
+        )
+        if mapped_status is not None:
+            slice_result = CliRunResult(
+                command=(*cmd_tuple, "--json"),
+                status=mapped_status,
+                fetched_at=res.fetched_at,
+                payload={site_key: block},
+                notice=None,
+                returncode=0,
+            )
+            _store_personal_result(runner, cmd_tuple, slice_result, expected_epoch)
+            stored_any = True
+
+    if updates:
+        record_site_statuses(updates, checked_at=res.fetched_at)
+    return stored_any
+
+
 def spawn_personal_cache_warmup(
     runner: TongjiCliRunner | None = None,
     *,
@@ -476,6 +527,8 @@ def spawn_personal_cache_warmup(
 ) -> bool:
     """Spawn a deduplicated background daemon thread to warm personal SWR caches.
 
+    Uses single-browser `board-sync` when running against the live bundled CLI so
+    timetable, Canvas, and card balance share one Chromium lifecycle instead of three.
     Skipped automatically under `PYTEST_CURRENT_TEST` or monkeypatched `subprocess.run`
     unless `force=True`.
     """
@@ -504,8 +557,14 @@ def spawn_personal_cache_warmup(
     if not to_warm:
         return False
 
+    use_single_browser = is_live_cli_runner(cli) and cli.is_bundled() and len(to_warm) >= 2
+
     def _worker() -> None:
         try:
+            if use_single_browser and _execute_board_sync_and_store(
+                cli, week=week, expected_epoch=epoch
+            ):
+                return
             for cmd in to_warm:
                 _execute_personal_cmd_and_store(cli, cmd, epoch)
         finally:
@@ -1094,8 +1153,33 @@ def _parse_jw_timetable_courses(
         ):
             courses.append(_parse_single_jw_course(entry, weekday=weekday, idx=day_idx))
 
-    courses.sort(key=lambda c: (c.weekday, c.start_section, c.end_section, c.course_name))
-    return courses, observed_week
+    # Coalesce contiguous rows of the exact same course (e.g. separate 1, 2, 3 rows -> 1-3).
+    courses.sort(
+        key=lambda c: (c.weekday, c.course_name, c.room, c.teacher, c.start_section, c.end_section)
+    )
+    merged: list[StudentCourseSlot] = []
+    for slot in courses:
+        if (
+            merged
+            and merged[-1].weekday == slot.weekday
+            and merged[-1].course_name == slot.course_name
+            and merged[-1].room == slot.room
+            and merged[-1].teacher == slot.teacher
+            and slot.start_section <= merged[-1].end_section + 1
+        ):
+            prev = merged[-1]
+            new_end = max(prev.end_section, slot.end_section)
+            merged[-1] = prev.model_copy(
+                update={
+                    "end_section": new_end,
+                    "time_range": _section_time_range(prev.start_section, new_end),
+                }
+            )
+        else:
+            merged.append(slot)
+
+    merged.sort(key=lambda c: (c.weekday, c.start_section, c.end_section, c.course_name))
+    return merged, observed_week
 
 
 def _format_due_label(

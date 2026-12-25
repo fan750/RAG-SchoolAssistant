@@ -42,8 +42,10 @@ _ORIG_SUBPROCESS_RUN = subprocess.run
 BUNDLED_TONGJI_BIN: Path = Path(__file__).resolve().parents[3] / "bin" / "tongji"
 
 HTTP_TIMEOUT_SECONDS: float = 12.0
-FAST_HTTP_TIMEOUT_SECONDS: float = 2.5
-BROWSER_TIMEOUT_SECONDS: float = 25.0
+FAST_HTTP_TIMEOUT_SECONDS: float = 8.0
+DORM_BROWSER_TIMEOUT_SECONDS: float = 25.0
+BROWSER_TIMEOUT_SECONDS: float = 45.0
+BOARD_SYNC_TIMEOUT_SECONDS: float = 75.0
 LOGIN_TIMEOUT_SECONDS: float = 180.0
 DEFAULT_HTTP_CACHE_TTL_SECONDS: float = 300.0
 MIN_HTTP_CACHE_TTL_SECONDS: float = 60.0
@@ -57,6 +59,7 @@ BROWSER_WHITELIST: frozenset[tuple[str, ...]] = frozenset(
     {
         ("status",),
         ("login",),
+        ("board-sync",),
         ("today",),
         ("week",),
         ("jw", "timetable"),
@@ -164,6 +167,7 @@ _ALLOWED_STATUS_SITES: frozenset[str] = frozenset(
 )
 
 _ALLOWED_FLAGS_BY_PREFIX: dict[tuple[str, ...], frozenset[str]] = {
+    ("board-sync",): frozenset({"--week"}),
     ("today",): frozenset(),
     ("week",): frozenset(),
     ("yourtj", "topics"): frozenset({"--sort", "--category", "--page"}),
@@ -663,6 +667,17 @@ def _map_non_json_failure(stderr: str, stdout: str) -> tuple[CampusServiceStatus
             "当前运行环境缺少启动专用浏览器的权限，请检查浏览器配置或直接前往官方门户。",
         )
     if (
+        "net::err_empty_response" in lowered
+        or "net::err_connection" in lowered
+        or "net::err_timed_out" in lowered
+        or "net::err_name_not_resolved" in lowered
+    ):
+        return (
+            "unavailable",
+            "同济校内页面当前无法连接，请确认已连接校园网或校内 VPN，"
+            "并将 *.tongji.edu.cn 设为代理直连后重试。",
+        )
+    if (
         "target page, context or browser has been closed" in lowered
         or "browser has been closed" in lowered
     ):
@@ -803,6 +818,10 @@ class TongjiCliRunner:
             return resolved
         if prefix == ("login",):
             return self._login_timeout
+        if prefix == ("board-sync",):
+            return BOARD_SYNC_TIMEOUT_SECONDS
+        if prefix[0] == "dorm":
+            return DORM_BROWSER_TIMEOUT_SECONDS
         if is_browser:
             return self._browser_timeout
         if not self._explicit_http_timeout and is_live_subprocess():

@@ -107,7 +107,7 @@ def visit(page, site, interactive):
     except Error:
         if observe(page, site) != "login_required":
             return "unreachable"
-    deadline = time.monotonic() + (600 if interactive else 12)
+    deadline = time.monotonic() + (600 if interactive else (20 if site == "jw" else 14))
     login_seen = None
     opened_sso = False
     stadium_menu_open = False

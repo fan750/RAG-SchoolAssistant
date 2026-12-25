@@ -656,3 +656,71 @@ def test_async_sso_start_still_launches_browser_when_only_canvas_is_authenticate
         )
     )
     assert stub.calls == [("login",)]
+
+
+def test_single_browser_board_sync_command_is_whitelisted_and_populates_personal_cache() -> None:
+    from app.modules.hud import student_board
+
+    prefix, is_browser = classify_whitelisted_command(["board-sync", "--week", "this"])
+    assert prefix == ("board-sync",)
+    assert is_browser is True
+
+    def handler(cmd: tuple[str, ...]) -> CliRunResult:
+        assert cmd == ("board-sync", "--week", "this")
+        return _cli_result(
+            cmd,
+            {
+                "jw": {
+                    "status": "authenticated",
+                    "items": [{"course": "软件工程", "weekday": 1, "section": "1-2"}],
+                },
+                "canvas": {"status": "authenticated", "items": []},
+                "card": {"status": "authenticated", "balance": "128.50"},
+            },
+            status="ok",
+        )
+
+    stub = BlockingStubRunner(handler, installed=True, bundled=True)
+    student_board.clear_student_board_cache()
+    ok = student_board._execute_board_sync_and_store(
+        stub,
+        week="this",
+        expected_epoch=student_board._PERSONAL_CACHE_EPOCH,
+    )
+    assert ok is True
+    assert stub.calls == [("board-sync", "--week", "this")]
+    assert (id(stub), ("jw", "timetable", "--week", "this")) in student_board._PERSONAL_CACHE
+    assert (id(stub), ("canvas", "assignments", "--next", "7d")) in student_board._PERSONAL_CACHE
+    assert (id(stub), ("card", "balance")) in student_board._PERSONAL_CACHE
+
+
+def test_parse_jw_timetable_preserves_1_to_3_and_coalesces_contiguous_rows() -> None:
+    from app.modules.hud.student_board import _parse_jw_timetable_courses
+
+    payload = {
+        "jw": {
+            "status": "authenticated",
+            "items": [
+                {
+                    "weekday": 1,
+                    "items": [
+                        {"period": "1-3", "detail": "编译原理", "locations_as_listed": "济事楼302"},
+                    ],
+                },
+                {
+                    "weekday": 2,
+                    "items": [
+                        {"period": "1", "detail": "高等数学", "locations_as_listed": "博楼201"},
+                        {"period": "2", "detail": "高等数学", "locations_as_listed": "博楼201"},
+                        {"period": "3", "detail": "高等数学", "locations_as_listed": "博楼201"},
+                    ],
+                },
+            ],
+        }
+    }
+    courses, _week = _parse_jw_timetable_courses(payload)
+    assert len(courses) == 2
+    assert (courses[0].weekday, courses[0].start_section, courses[0].end_section) == (1, 1, 3)
+    assert courses[0].time_range == "08:00-10:45"
+    assert (courses[1].weekday, courses[1].start_section, courses[1].end_section) == (2, 1, 3)
+    assert courses[1].time_range == "08:00-10:45"
