@@ -265,8 +265,8 @@ export function useAuthStore() {
           autoRestore !== undefined ? autoRestore : !isAuthenticated.value;
         const options =
           signal !== undefined
-            ? { probe, autoRestore: shouldAutoRestore, signal }
-            : { probe, autoRestore: shouldAutoRestore };
+            ? { probe, force: probe, autoRestore: shouldAutoRestore, signal }
+            : { probe, force: probe, autoRestore: shouldAutoRestore };
         const result = await fetchTongjiAuthStatus(options);
         if (result.ok) {
           const prev = authStatus.value;
@@ -497,10 +497,42 @@ export function useAuthStore() {
   function openAuthModal(): void {
     authError.value = null;
     authModalOpen.value = true;
+    // Pull latest non-blocking backend cache immediately so site pills reflect warm board-sync.
+    if (authStatus.value !== null && !loadingStatus.value) {
+      void refreshStatus(false);
+    }
   }
 
   function closeAuthModal(): void {
     authModalOpen.value = false;
+  }
+
+  function syncSitesFromBoard(
+    boardSites: Readonly<Record<string, string>>,
+    boardAuthenticated?: boolean,
+  ): void {
+    if (authStatus.value === null) {
+      return;
+    }
+    const normalized = toTongjiSiteStatuses(boardSites, authStatus.value.sites);
+    const merged = mergeResilientSites(
+      authStatus.value.sites,
+      normalized,
+      boardAuthenticated === true || authStatus.value.appAuthenticated,
+    );
+    const prev = authStatus.value.sites;
+    if (
+      prev.jw === merged.jw &&
+      prev.canvas === merged.canvas &&
+      prev.card === merged.card &&
+      prev.space === merged.space
+    ) {
+      return;
+    }
+    authStatus.value = {
+      ...authStatus.value,
+      sites: merged,
+    };
   }
 
   function setSemesterWeekPill(label: string): void {
@@ -551,6 +583,7 @@ export function useAuthStore() {
     signOut,
     openAuthModal,
     closeAuthModal,
+    syncSitesFromBoard,
     setSemesterWeekPill,
     resetForTests,
   };

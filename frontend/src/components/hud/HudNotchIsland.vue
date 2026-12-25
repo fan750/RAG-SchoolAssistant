@@ -1797,6 +1797,12 @@ async function loadInternalStudentBoard(): Promise<void> {
     internalBoard.value = result.value;
     internalBoardLoaded.value = true;
     lastInternalBoardFetchAt = Date.now();
+    if (!result.value.isDemoData) {
+      authStore.syncSitesFromBoard(
+        result.value.authState.sites,
+        result.value.authState.authenticated,
+      );
+    }
   }
 }
 

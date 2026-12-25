@@ -1446,6 +1446,13 @@ def _format_meter_reading(
     return None
 
 
+def _clean_dorm_notice(raw: str | None) -> str | None:
+    if not raw or not raw.strip():
+        return None
+    cleaned = re.sub(r"^\s*dorm\s*[:：]\s*", "", raw.strip(), flags=re.IGNORECASE)
+    return cleaned or None
+
+
 def _query_dorm_balance_sync(
     runner: TongjiCliRunner,
     *,
@@ -1496,8 +1503,10 @@ def _query_dorm_balance_sync(
         )
     if elec_text or water_text:
         notice = (
-            (water_res.notice if water_res and not water_text else None)
-            or (elec_res.notice if elec_res and not elec_text else None)
+            _clean_dorm_notice(
+                (water_res.notice if water_res and not water_text else None)
+                or (elec_res.notice if elec_res and not elec_text else None)
+            )
             or "部分水电数据暂未获取到（需校内网或 VPN）"
         )
         return StudentDormBalance(
@@ -1509,9 +1518,10 @@ def _query_dorm_balance_sync(
         )
 
     fallback_notice = (
-        (elec_res.notice if elec_res else None)
-        or (water_res.notice if water_res else None)
-        or "校内宿舍水电服务暂不可达（需校园网或 VPN）"
+        _clean_dorm_notice(
+            (elec_res.notice if elec_res else None) or (water_res.notice if water_res else None)
+        )
+        or "同济校内宿舍水电查询仅限校园网或校内 VPN 访问"
     )
     return StudentDormBalance(
         status="unavailable",
@@ -1744,10 +1754,8 @@ def fetch_dorm_locations(
             campuses=list(DEFAULT_TONGJI_CAMPUSES),
             buildings=[],
             floors=[],
-            notice=(
-                (res.notice if res and res.notice else None)
-                or "校内宿舍目录暂不可达（需校园网或 VPN），已提供同济四大校区"
-            ),
+            notice=_clean_dorm_notice(res.notice if res else None)
+            or "校内宿舍目录暂不可达（仅限同济校园网或校内 VPN），已提供同济四大校区",
         )
 
     if b is None:
@@ -1767,10 +1775,8 @@ def fetch_dorm_locations(
             campuses=list(DEFAULT_TONGJI_CAMPUSES),
             buildings=[],
             floors=[],
-            notice=(
-                (res.notice if res and res.notice else None)
-                or "校内楼栋目录暂不可达（需校园网或 VPN），可直接手动输入楼栋与房号"
-            ),
+            notice=_clean_dorm_notice(res.notice if res else None)
+            or "校内楼栋目录暂不可达（仅限同济校园网或校内 VPN），可直接手动填写楼栋、楼层与房号",
         )
 
     floors = _dedupe_non_empty([_first_non_empty_str(item, ("floor", "name")) for item in items])
@@ -1785,12 +1791,10 @@ def fetch_dorm_locations(
     return DormLocationsResponse(
         status="fallback",
         campuses=list(DEFAULT_TONGJI_CAMPUSES),
-        buildings=[b],
+        buildings=[],
         floors=[],
-        notice=(
-            (res.notice if res and res.notice else None)
-            or "校内楼层目录暂不可达（需校园网或 VPN），可直接手动输入楼层与房号"
-        ),
+        notice=_clean_dorm_notice(res.notice if res else None)
+        or "校内楼层目录暂不可达（仅限同济校园网或校内 VPN），可直接手动填写楼层与房号",
     )
 
 

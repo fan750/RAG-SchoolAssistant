@@ -832,3 +832,41 @@ def test_student_board_nonblocking_dorm_swr_and_iam_session_continuity_in_live_m
     assert body["dorm_balance"]["status"] == "syncing"
     assert body["dorm_balance"]["room_label"] == "嘉定 朋园6号楼 416"
     assert stub.calls == [("yourtj", "topics", "--sort", "hot")]
+
+
+def test_dorm_locations_fallback_omits_fake_single_building_and_strips_dorm_prefix(
+    sso_client: TestClient,
+) -> None:
+    from app.modules.campus_adapter.runner import _map_non_json_failure
+
+    stub = BlockingStubRunner(
+        lambda cmd: _cli_result(
+            cmd,
+            None,
+            status="unverified",
+            notice="dorm: 同济校内水电查询系统当前无法访问，仅限同济校园网或同济校内 VPN 访问",
+        ),
+        installed=True,
+        bundled=True,
+    )
+    set_runner(stub)
+
+    resp = sso_client.get(
+        "/api/v1/hud/dorm-locations",
+        params={"campus": "嘉定校区", "building": "朋园6号楼"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "fallback"
+    assert body["buildings"] == []
+    assert body["floors"] == []
+    assert body["notice"] is not None
+    assert not body["notice"].startswith("dorm:")
+
+    # Non-json failure surfaces redacted stderr detail instead of hiding behind generic text.
+    st, msg = _map_non_json_failure("CustomError: proxy refused connection\n", "")
+    assert st == "unverified"
+    assert "CustomError: proxy refused connection" in msg
+    st_proxy, msg_proxy = _map_non_json_failure("net::ERR_TUNNEL_CONNECTION_FAILED", "")
+    assert st_proxy == "unavailable"
+    assert "代理" in msg_proxy

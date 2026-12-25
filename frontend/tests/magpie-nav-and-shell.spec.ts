@@ -208,4 +208,42 @@ describe("Magpie Navigation Physics, Sidebar/Topbar Morph & Auth Store Resilienc
     expect(auth.isAuthenticated.value).toBe(true);
     expect(auth.authError.value).toBeNull();
   });
+
+  it("passes force=true on explicit probe and promotes sites from live student-board", async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        requestedUrls.push(String(input));
+        return jsonResponse({
+          app_authenticated: true,
+          user: {
+            user_id: "00000000-0000-4000-8000-000000000001",
+            display_name: "同济统一认证用户",
+            roles: ["user"],
+          },
+          cli_installed: true,
+          cli_bundled: true,
+          sites: { jw: "unverified", canvas: "unverified", card: "unverified", space: "unverified" },
+          checked_at: "2026-12-26T00:00:00Z",
+        });
+      }),
+    );
+
+    const auth = useAuthStore();
+    await auth.refreshStatus(true);
+    expect(requestedUrls[0]).toContain("probe=true");
+    expect(requestedUrls[0]).toContain("force=true");
+    expect(auth.sites.value.jw).toBe("unverified");
+
+    // Background board-sync completes and student-board reports live authenticated sites:
+    auth.syncSitesFromBoard(
+      { jw: "authenticated", canvas: "authenticated", card: "authenticated", space: "unverified" },
+      true,
+    );
+    expect(auth.sites.value.jw).toBe("authenticated");
+    expect(auth.sites.value.canvas).toBe("authenticated");
+    expect(auth.sites.value.card).toBe("authenticated");
+    expect(auth.sites.value.space).toBe("unverified");
+  });
 });

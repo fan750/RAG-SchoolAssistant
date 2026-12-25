@@ -516,9 +516,13 @@ def _run_tongji_login_worker(
             _LOGIN_FLOW_STATE.message = "同济统一身份认证已完成，正在自动同步课表与 Canvas"
         else:
             _LOGIN_FLOW_STATE.phase = "failed"
-            _LOGIN_FLOW_STATE.message = (
-                login_result.notice or "尚未完成同济统一身份认证，请在官方认证窗口登录后重试"
-            )
+            raw_notice = login_result.notice or ""
+            if not raw_notice or "校园服务暂未返回有效结构化数据" in raw_notice:
+                _LOGIN_FLOW_STATE.message = (
+                    "认证窗口未返回有效登录状态，请重新点击一键认证并在弹出窗口完成登录。"
+                )
+            else:
+                _LOGIN_FLOW_STATE.message = raw_notice
 
 
 @router.post("/api/v1/auth/tongji/login/start", response_model=TongjiLoginProgressResponse)

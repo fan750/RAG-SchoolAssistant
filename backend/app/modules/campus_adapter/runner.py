@@ -695,10 +695,26 @@ def _map_non_json_failure(stderr: str, stdout: str) -> tuple[CampusServiceStatus
     if (
         "target page, context or browser has been closed" in lowered
         or "browser has been closed" in lowered
+        or "target closed" in lowered
+        or "context closed" in lowered
     ):
         return (
             "unavailable",
             "认证浏览器窗口已关闭或未能完成启动，请重新点击一键认证并保持弹出窗口打开直至登录完成。",
+        )
+    if (
+        "profile is in use" in lowered
+        or "already running" in lowered
+        or "cannot create process singleton" in lowered
+    ):
+        return (
+            "unavailable",
+            "专用认证浏览器正在处理上一条校园查询，请等待几秒后重试。",
+        )
+    if "err_proxy" in lowered or "err_tunnel" in lowered:
+        return (
+            "unavailable",
+            "检测到系统代理阻断了同济站点连接，请将 *.tongji.edu.cn 加入直连规则后重试。",
         )
     if (
         "executable doesn't exist" in lowered
@@ -721,6 +737,16 @@ def _map_non_json_failure(stderr: str, stdout: str) -> tuple[CampusServiceStatus
             "login_required",
             "同济统一身份认证尚未登录或会话已失效，请重新完成认证。",
         )
+    stderr_lines = [line.strip() for line in stderr.splitlines() if line.strip()]
+    if stderr_lines:
+        candidate = redact_sensitive_text(stderr_lines[-1]).strip()
+        if (
+            candidate
+            and not candidate.startswith("Traceback")
+            and not candidate.startswith('File "')
+            and len(candidate) <= 180
+        ):
+            return ("unverified", candidate)
     return (
         "unverified",
         "校园服务暂未返回有效结构化数据，请稍后重试或前往同济官方门户核对。",
@@ -926,7 +952,10 @@ class TongjiCliRunner:
 
         if not is_browser and use_cache and ttl > 0 and result.status in ("ok", "partial"):
             self._write_positive_cache(cmd_tuple, result, ttl, exec_epoch)
-        elif can_negative_cache and result.status == "unavailable":
+        elif can_negative_cache and (
+            result.status == "unavailable"
+            or (prefix[0] == "dorm" and result.status == "unverified")
+        ):
             self._write_negative_cache(cmd_tuple, result, exec_epoch)
 
         return result

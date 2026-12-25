@@ -295,6 +295,23 @@ function handleBuildingBlur(): void {
   }
 }
 
+function waitAbortableMs(ms: number, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) {
+    return Promise.resolve(false);
+  }
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve(true);
+    }, ms);
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 async function handleSaveAndQueryDorm(): Promise<void> {
   const campus = dormCampus.value.trim();
   const building = dormBuilding.value.trim();
@@ -307,22 +324,46 @@ async function handleSaveAndQueryDorm(): Promise<void> {
   dormQueryMessage.value = null;
 
   try {
-    const res = await fetchStudentBoard(
-      {
-        dormCampus: campus,
-        dormBuilding: building,
-        dormFloor: floor,
-        dormRoom: room,
-        demo: studentPrefs.prefs.value.demoMode,
-      },
-      { signal: controller.signal },
-    );
+    const queryParams = {
+      dormCampus: campus,
+      dormBuilding: building,
+      dormFloor: floor,
+      dormRoom: room,
+      demo: studentPrefs.prefs.value.demoMode,
+    } as const;
+
+    let res = await fetchStudentBoard(queryParams, { signal: controller.signal });
     if (!res.ok) {
       dormQueryError.value = res.reason;
       return;
     }
     dormBalance.value = res.value.dormBalance;
-    dormQueryMessage.value = "寝室房间绑定已保存，并已刷新最新水电余额。";
+
+    // Non-blocking SWR backend returns status="syncing" while querying HQC in background.
+    for (
+      let attempt = 0;
+      attempt < 10 && dormBalance.value?.status === "syncing" && !controller.signal.aborted;
+      attempt += 1
+    ) {
+      dormQueryMessage.value = "正在后台查询校内宿舍水电余额（需同济校园网或校内 VPN）...";
+      const keepGoing = await waitAbortableMs(1500, controller.signal);
+      if (!keepGoing) {
+        return;
+      }
+      res = await fetchStudentBoard(queryParams, { signal: controller.signal });
+      if (!res.ok) {
+        break;
+      }
+      dormBalance.value = res.value.dormBalance;
+    }
+
+    if (dormBalance.value?.status === "ok" || dormBalance.value?.status === "partial") {
+      dormQueryMessage.value = "寝室房间绑定已保存，并已刷新最新水电余额。";
+    } else if (dormBalance.value?.status === "syncing") {
+      dormQueryMessage.value = "寝室房间绑定已保存，水电查询仍在后台同步中。";
+    } else {
+      dormQueryMessage.value = "寝室房间绑定已保存。";
+    }
   } finally {
     queryingDorm.value = false;
   }

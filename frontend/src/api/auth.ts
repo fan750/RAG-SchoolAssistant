@@ -319,12 +319,16 @@ export async function cancelTongjiLoginSession(
 export async function fetchTongjiAuthStatus(
   options: FetchOptions & {
     readonly probe?: boolean | undefined;
+    readonly force?: boolean | undefined;
     readonly autoRestore?: boolean | undefined;
   } = {},
 ): Promise<ParseResult<TongjiAuthStatus>> {
   const fetcher = options.fetcher ?? fetch;
   const qs = new URLSearchParams();
   qs.set("probe", options.probe === true ? "true" : "false");
+  if (options.force === true) {
+    qs.set("force", "true");
+  }
   if (options.autoRestore === true) {
     qs.set("auto_restore", "true");
   }

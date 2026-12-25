@@ -6,6 +6,7 @@ from urllib.parse import urljoin
 
 from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
 
+from tongji_cli.browser_session import launch_ephemeral_browser
 from tongji_cli.campus import school_calendar
 from tongji_cli.common import QueryUnavailable, SHANGHAI
 
@@ -63,7 +64,7 @@ def energy(args, today):
         if args.operation == "locations" and args.building and not args.campus:
             raise QueryUnavailable("选择楼栋时也请用 --campus 指定校区")
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(channel="chrome")
+            browser = launch_ephemeral_browser(pw, headless=True)
             try:
                 page = browser.new_page()
                 if meter:
@@ -103,7 +104,7 @@ def energy(args, today):
 
 def energy_guide():
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="chrome")
+        browser = launch_ephemeral_browser(pw, headless=True)
         try:
             page = browser.new_page()
             response = page.goto(GUIDE, wait_until="domcontentloaded")
@@ -123,7 +124,7 @@ def energy_guide():
 
 def energy_entry(page):
     try:
-        directory = page.goto(SERVICES, wait_until="domcontentloaded", timeout=15000)
+        directory = page.goto(SERVICES, wait_until="domcontentloaded", timeout=8000)
     except PlaywrightError:
         raise QueryUnavailable(
             "同济后勤处水电目录页当前无法连接，需连接同济校园网或校内 VPN，若开启代理请将 *.tongji.edu.cn 设为直连"
@@ -137,7 +138,7 @@ def energy_entry(page):
 def open_meter_directory(page):
     entry = energy_entry(page)
     try:
-        response = page.goto(entry, wait_until="domcontentloaded", timeout=15000)
+        response = page.goto(entry, wait_until="domcontentloaded", timeout=8000)
     except PlaywrightError:
         raise QueryUnavailable(
             "同济校内水电查询系统当前无法访问，仅限同济校园网或同济校内 VPN 访问，若开启全局代理请将 *.tongji.edu.cn 设为直连"

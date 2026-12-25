@@ -147,6 +147,34 @@ def _fallback_profile(profile: Path, *, from_channel: str, to_channel: str) -> P
     return profile
 
 
+def launch_ephemeral_browser(engine, *, headless: bool = True):
+    """Launch a short-lived browser respecting TONGJI_BROWSER with Chrome/Chromium fallback."""
+    try:
+        return engine.chromium.launch(channel=CHANNEL, headless=headless)
+    except Exception as primary_error:
+        if not _is_missing_browser_executable(primary_error):
+            raise
+        if CHANNEL == "chromium":
+            fallback_exe = _find_installed_playwright_chromium()
+            if fallback_exe is not None:
+                try:
+                    return engine.chromium.launch(
+                        executable_path=str(fallback_exe), headless=headless
+                    )
+                except Exception as exe_error:
+                    if not _is_missing_browser_executable(exe_error):
+                        raise
+            if _has_system_chrome():
+                return engine.chromium.launch(channel="chrome", headless=headless)
+        else:
+            fallback_exe = _find_installed_playwright_chromium()
+            if fallback_exe is not None:
+                return engine.chromium.launch(
+                    executable_path=str(fallback_exe), headless=headless
+                )
+        raise
+
+
 def open_session(engine, profile, *, interactive=False, no_viewport=False):
     global _ACTIVE_MACOS_APP_TARGET
     launch_args = ["--new-window"] if interactive else ["--restore-last-session"]

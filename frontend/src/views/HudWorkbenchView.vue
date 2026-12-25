@@ -762,6 +762,9 @@ async function loadStudentBoard(options: { readonly forceLive?: boolean } = {}):
     if (res.ok) {
       board.value = res.value;
       selectedCourse.value = null;
+      if (!res.value.isDemoData) {
+        auth.syncSitesFromBoard(res.value.authState.sites, res.value.authState.authenticated);
+      }
       if (
         options.forceLive === true &&
         !res.value.isDemoData &&
@@ -1307,7 +1310,7 @@ onUnmounted(() => {
     <!-- LEFT / CENTER: Student-First Workspace Dashboard -->
     <main
       data-testid="student-dashboard-pane"
-      class="hud-bare-scroll flex-1 min-w-0 overflow-y-auto px-5 py-4 space-y-4"
+      class="@container hud-bare-scroll flex-1 min-w-0 overflow-y-auto px-5 py-4 space-y-4"
     >
       <!-- Sleek Compact Unauthenticated CTA Strip (or Active Demo Preview Strip) -->
       <div
@@ -1399,45 +1402,45 @@ onUnmounted(() => {
       <section
         data-testid="hero-summary-strip"
         aria-label="今日学习生活核心概览"
-        class="grid grid-cols-1 md:grid-cols-4 gap-2.5"
+        class="grid grid-cols-1 sm:grid-cols-2 @[820px]:grid-cols-4 gap-2.5"
       >
         <!-- Card 1: Hero Current / Next Class -->
         <article
           data-testid="hero-card-class"
           :data-class-state="board.currentOrNextClass.state"
           :class="[
-            'hud-spring-card relative flex flex-col justify-between rounded-[11px] border p-3 cursor-pointer',
+            'hud-spring-card relative flex min-w-0 flex-col justify-between rounded-[11px] border p-3 cursor-pointer',
             heroClassCardClasses(),
           ]"
           @click="handleHeroClassClick"
         >
-          <div class="space-y-1.5">
-            <div class="flex items-center justify-between gap-1.5">
+          <div class="space-y-1.5 min-w-0">
+            <div class="flex items-center justify-between gap-1.5 min-w-0">
               <span
                 data-testid="hero-class-status"
                 :class="[
-                  'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none',
+                  'inline-flex max-w-full items-center gap-1 truncate whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none',
                   heroClassPillClasses(),
                 ]"
               >
                 <span
                   v-if="board.currentOrNextClass.state === 'in_progress'"
-                  class="h-1.5 w-1.5 rounded-full bg-[#3ddc84]"
+                  class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3ddc84]"
                   aria-hidden="true"
                 />
                 <span
                   v-else-if="board.currentOrNextClass.state === 'upcoming'"
-                  class="h-1.5 w-1.5 rounded-full bg-[#0a84ff]"
+                  class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#0a84ff]"
                   aria-hidden="true"
                 />
-                {{ board.currentOrNextClass.statusLabel }}
+                <span class="truncate">{{ board.currentOrNextClass.statusLabel }}</span>
               </span>
 
               <span
                 v-if="board.currentOrNextClass.campus.length > 0"
                 data-testid="hero-class-campus"
                 :class="[
-                  'rounded-[5px] px-1.5 py-0.5 text-[10.5px] font-medium leading-none',
+                  'shrink-0 whitespace-nowrap rounded-[5px] px-1.5 py-0.5 text-[10.5px] font-medium leading-none',
                   campusPillClass(board.currentOrNextClass.campus),
                 ]"
               >
@@ -1482,26 +1485,26 @@ onUnmounted(() => {
         <!-- Card 2: Canvas 待办 -->
         <article
           data-testid="hero-card-canvas"
-          class="hud-spring-card flex flex-col justify-between rounded-[11px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-3 hover:bg-[var(--hud-card-hover)]"
+          class="hud-spring-card flex min-w-0 flex-col justify-between rounded-[11px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-3 hover:bg-[var(--hud-card-hover)]"
         >
-          <div class="space-y-1.5">
+          <div class="space-y-1.5 min-w-0">
             <div class="flex items-center justify-between gap-1.5">
-              <span class="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--hud-dim)]">
-                <BookOpen class="h-3.5 w-3.5 text-[#0a84ff]" aria-hidden="true" />
+              <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-[var(--hud-dim)]">
+                <BookOpen class="h-3.5 w-3.5 shrink-0 text-[#0a84ff]" aria-hidden="true" />
                 <span>Canvas 待办</span>
               </span>
 
               <span
                 v-if="board.canvasTodos.overdueCount > 0"
                 data-testid="hero-canvas-overdue"
-                class="hud-tabular rounded-full bg-[#ff453a]/16 px-2 py-0.5 text-[10.5px] font-semibold leading-none text-[#ff6961]"
+                class="hud-tabular shrink-0 whitespace-nowrap rounded-full bg-[#ff453a]/16 px-2 py-0.5 text-[10.5px] font-semibold leading-none text-[#ff6961]"
               >
                 {{ board.canvasTodos.overdueCount }} 项已逾期
               </span>
               <span
                 v-else-if="board.canvasTodos.status !== 'login_required' || isDemoActive"
                 data-testid="hero-canvas-overdue"
-                class="rounded-full bg-[#3ddc84]/14 px-2 py-0.5 text-[10.5px] font-medium leading-none text-[#3ddc84]"
+                class="shrink-0 whitespace-nowrap rounded-full bg-[#3ddc84]/14 px-2 py-0.5 text-[10.5px] font-medium leading-none text-[#3ddc84]"
               >
                 0 逾期
               </span>
@@ -1509,7 +1512,7 @@ onUnmounted(() => {
 
             <p
               data-testid="hero-canvas-count"
-              class="hud-tabular text-[17px] font-bold leading-snug tracking-tight text-[var(--hud-ink)]"
+              class="hud-tabular truncate text-[17px] font-bold leading-snug tracking-tight text-[var(--hud-ink)]"
             >
               {{
                 board.canvasTodos.status === "login_required" && !isDemoActive
@@ -1522,7 +1525,7 @@ onUnmounted(() => {
           <div class="mt-2 flex items-center justify-between gap-2 text-[11.5px]">
             <button
               type="button"
-              class="text-[var(--hud-dim)] transition-colors hover:text-[var(--hud-ink)] cursor-pointer"
+              class="truncate whitespace-nowrap text-[var(--hud-dim)] transition-colors hover:text-[var(--hud-ink)] cursor-pointer"
               @click="viewMode = 'canvas'"
             >
               近 7 日截止清单
@@ -1533,7 +1536,7 @@ onUnmounted(() => {
               :href="board.canvasTodos.officialUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="inline-flex items-center gap-0.5 font-medium text-[#0a84ff] hover:underline"
+              class="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap font-medium text-[#0a84ff] hover:underline"
               @click="handleExternalLinkClick($event, board.canvasTodos.officialUrl)"
             >
               <span>打开 Canvas</span>
@@ -1545,20 +1548,20 @@ onUnmounted(() => {
         <!-- Card 3: 一卡通余额 -->
         <article
           data-testid="hero-card-balance"
-          class="hud-spring-card flex flex-col justify-between rounded-[11px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-3 hover:bg-[var(--hud-card-hover)]"
+          class="hud-spring-card flex min-w-0 flex-col justify-between rounded-[11px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-3 hover:bg-[var(--hud-card-hover)]"
         >
-          <div class="space-y-1.5">
+          <div class="space-y-1.5 min-w-0">
             <div class="flex items-center justify-between gap-1.5">
-              <span class="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--hud-dim)]">
-                <CreditCard class="h-3.5 w-3.5 text-[#3ddc84]" aria-hidden="true" />
+              <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-[var(--hud-dim)]">
+                <CreditCard class="h-3.5 w-3.5 shrink-0 text-[#3ddc84]" aria-hidden="true" />
                 <span>一卡通余额</span>
               </span>
 
-              <div class="flex items-center gap-1">
+              <div class="flex shrink-0 items-center gap-1">
                 <span
                   data-testid="hero-card-status"
                   :class="[
-                    'rounded-full px-2 py-0.5 text-[10.5px] font-medium leading-none',
+                    'shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-medium leading-none',
                     board.cardBalance.status === 'ok'
                       ? 'bg-[#3ddc84]/14 text-[#3ddc84]'
                       : board.cardBalance.status === 'low' || board.cardBalance.status === 'warning'
@@ -1575,7 +1578,7 @@ onUnmounted(() => {
                   aria-label="同步一卡通余额"
                   title="立即同步"
                   :disabled="boardLoading"
-                  class="flex h-5 w-5 items-center justify-center rounded-[5px] text-[var(--hud-dim)] transition-colors hover:bg-white/[0.08] hover:text-[var(--hud-ink)] disabled:opacity-50 cursor-pointer"
+                  class="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] text-[var(--hud-dim)] transition-colors hover:bg-white/[0.08] hover:text-[var(--hud-ink)] disabled:opacity-50 cursor-pointer"
                   @click="loadStudentBoard()"
                 >
                   <RefreshCw :class="['h-3 w-3', boardLoading ? 'animate-spin' : '']" />
@@ -1585,7 +1588,7 @@ onUnmounted(() => {
 
             <p
               data-testid="hero-card-balance-value"
-              class="hud-tabular text-[17px] font-bold leading-snug tracking-tight text-[var(--hud-ink)]"
+              class="hud-tabular truncate text-[17px] font-bold leading-snug tracking-tight text-[var(--hud-ink)]"
             >
               {{ formattedCardBalance }}
             </p>
@@ -1597,7 +1600,7 @@ onUnmounted(() => {
               :href="board.cardBalance.officialUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="shrink-0 text-[var(--hud-dim)] transition-colors hover:text-[var(--hud-ink)]"
+              class="shrink-0 whitespace-nowrap text-[var(--hud-dim)] transition-colors hover:text-[var(--hud-ink)]"
               @click="handleExternalLinkClick($event, board.cardBalance.officialUrl)"
             >
               充值 ↗
@@ -1608,12 +1611,12 @@ onUnmounted(() => {
         <!-- Card 4: 宿舍水电余额 -->
         <article
           data-testid="hero-card-dorm"
-          class="hud-spring-card flex flex-col justify-between rounded-[11px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-3 hover:bg-[var(--hud-card-hover)]"
+          class="hud-spring-card flex min-w-0 flex-col justify-between rounded-[11px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-3 hover:bg-[var(--hud-card-hover)]"
         >
-          <div class="space-y-1.5">
+          <div class="space-y-1.5 min-w-0">
             <div class="flex items-center justify-between gap-1.5">
-              <span class="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--hud-dim)]">
-                <Droplets class="h-3.5 w-3.5 text-[#64a8ff]" aria-hidden="true" />
+              <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-[var(--hud-dim)]">
+                <Droplets class="h-3.5 w-3.5 shrink-0 text-[#64a8ff]" aria-hidden="true" />
                 <span>宿舍水电</span>
               </span>
 
@@ -1621,7 +1624,7 @@ onUnmounted(() => {
                 v-if="isDormConfigured"
                 type="button"
                 data-testid="hero-dorm-edit-btn"
-                class="text-[10.5px] font-medium text-[var(--hud-dim)] transition-colors hover:text-[var(--hud-ink)] cursor-pointer"
+                class="shrink-0 whitespace-nowrap text-[10.5px] font-medium text-[var(--hud-dim)] transition-colors hover:text-[var(--hud-ink)] cursor-pointer"
                 @click="navigateToSettings()"
               >
                 换绑
@@ -1844,9 +1847,9 @@ onUnmounted(() => {
 
         <!-- 7-Day × Per-Section Continuous Timetable Grid (1..11 or 1..12; e.g. 1-3 spans exactly rows 1..3) -->
         <div class="hud-bare-scroll overflow-x-auto">
-          <div class="min-w-[680px]">
+          <div class="min-w-[580px]">
             <!-- Weekday Headers -->
-            <div class="grid grid-cols-[64px_repeat(7,minmax(0,1fr))] border-b border-[var(--hud-hairline)] text-[11.5px]">
+            <div class="grid grid-cols-[52px_repeat(7,minmax(0,1fr))] border-b border-[var(--hud-hairline)] text-[11.5px]">
               <div class="flex items-center justify-center py-2 text-[10.5px] font-medium text-[var(--hud-muted)]">
                 节次
               </div>
@@ -1856,7 +1859,7 @@ onUnmounted(() => {
                 :data-testid="`timetable-day-header-${col.weekday}`"
                 :data-today="col.weekday === board.weekTimetable.todayWeekday ? 'true' : 'false'"
                 :class="[
-                  'flex items-center justify-center gap-1 border-l border-[var(--hud-hairline)] py-2 font-medium',
+                  'flex items-center justify-center gap-1 border-l border-[var(--hud-hairline)] py-2 font-medium whitespace-nowrap',
                   col.weekday === board.weekTimetable.todayWeekday
                     ? 'bg-[#0a84ff]/[0.08] font-semibold text-[#0a84ff]'
                     : 'text-[var(--hud-dim)]',
@@ -1865,7 +1868,7 @@ onUnmounted(() => {
                 <span>{{ col.label }}</span>
                 <span
                   v-if="col.weekday === board.weekTimetable.todayWeekday"
-                  class="rounded-full bg-[#0a84ff]/18 px-1.5 py-[1px] text-[9.5px] font-semibold leading-none text-[#0a84ff]"
+                  class="shrink-0 whitespace-nowrap rounded-full bg-[#0a84ff]/18 px-1.5 py-[1px] text-[9.5px] font-semibold leading-none text-[#0a84ff]"
                 >
                   今天
                 </span>
@@ -1877,7 +1880,7 @@ onUnmounted(() => {
               data-testid="timetable-section-grid"
               class="relative grid"
               :style="{
-                gridTemplateColumns: '64px repeat(7, minmax(0, 1fr))',
+                gridTemplateColumns: '52px repeat(7, minmax(0, 1fr))',
                 gridTemplateRows: `repeat(${visibleTimetableSections.length}, minmax(38px, 1fr))`,
               }"
             >
@@ -1941,7 +1944,7 @@ onUnmounted(() => {
                   :data-current="placed.course.isCurrent ? 'true' : 'false'"
                   :data-next="placed.course.isNext ? 'true' : 'false'"
                   :class="[
-                    'hud-spring-card relative group flex w-full flex-1 flex-col justify-between overflow-hidden rounded-[7px] border px-2 py-1.5 text-left cursor-pointer',
+                    'hud-spring-card relative group flex w-full flex-1 flex-col justify-between overflow-hidden rounded-[7px] border px-1.5 py-1 text-left cursor-pointer',
                     placed.course.isCurrent
                       ? 'hud-glow-card-active border-[#3ddc84]/55 bg-[#3ddc84]/15 ring-1 ring-[#3ddc84]/30'
                       : placed.course.isNext
@@ -1978,14 +1981,14 @@ onUnmounted(() => {
                   </div>
 
                   <div class="mt-1 flex flex-wrap items-center justify-between gap-1">
-                    <div class="flex items-center gap-1 min-w-0">
-                      <span class="hud-tabular rounded-[4px] bg-white/[0.07] px-1 py-[1px] text-[9.5px] font-medium leading-tight text-[var(--hud-dim)]">
+                    <div class="flex flex-wrap items-center gap-1 min-w-0">
+                      <span class="hud-tabular shrink-0 whitespace-nowrap rounded-[4px] bg-white/[0.07] px-1 py-[1px] text-[9.5px] font-medium leading-tight text-[var(--hud-dim)]">
                         {{ formatSectionRange(placed.course) }}
                       </span>
                       <span
                         v-if="placed.course.campus.length > 0"
                         :class="[
-                          'rounded-[4px] px-1 py-[1px] text-[9.5px] font-medium leading-tight',
+                          'shrink-0 whitespace-nowrap rounded-[4px] px-1 py-[1px] text-[9.5px] font-medium leading-tight',
                           campusPillClass(placed.course.campus),
                         ]"
                       >
