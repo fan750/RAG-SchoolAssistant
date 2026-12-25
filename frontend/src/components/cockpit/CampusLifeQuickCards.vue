@@ -227,10 +227,11 @@ onUnmounted(() => {
               variant="ghost"
               color="default"
               size="sm"
+              aria-label="刷新校车与短驳信息"
               :loading="shuttleLoading"
               @click="loadShuttle()"
             >
-              <RefreshCw class="h-3.5 w-3.5" />
+              <RefreshCw class="h-3.5 w-3.5" aria-hidden="true" />
             </HButton>
           </div>
         </template>
@@ -240,6 +241,7 @@ onUnmounted(() => {
 
           <div
             v-else-if="shuttleError !== null || shuttleEnvelope?.status === 'unavailable'"
+            role="alert"
             class="rounded-xl border border-amber-200/80 bg-amber-50/50 p-3.5 text-xs text-zinc-700"
           >
             <p class="font-medium text-amber-900">校车数据暂不可达</p>
@@ -364,10 +366,11 @@ onUnmounted(() => {
               variant="ghost"
               color="default"
               size="sm"
+              aria-label="刷新教学楼与教室信息"
               :loading="roomsLoading"
               @click="loadRooms()"
             >
-              <RefreshCw class="h-3.5 w-3.5" />
+              <RefreshCw class="h-3.5 w-3.5" aria-hidden="true" />
             </HButton>
           </div>
         </template>
@@ -377,11 +380,13 @@ onUnmounted(() => {
           <form class="flex items-center gap-1.5" @submit.prevent="loadRooms()">
             <div class="relative flex-1">
               <Search
+                aria-hidden="true"
                 class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
               />
               <input
                 v-model="roomQuery"
                 type="text"
+                aria-label="搜索教学楼或教室名称"
                 data-testid="rooms-search-input"
                 placeholder="搜索教学楼或教室（如 南楼 / 济事）"
                 class="h-8.5 w-full rounded-xl border border-zinc-200 bg-white pl-8 pr-2.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#006FEE] focus:outline-none focus:ring-2 focus:ring-[#006FEE]/20"
@@ -402,6 +407,7 @@ onUnmounted(() => {
 
           <div
             v-else-if="roomsError !== null || roomsEnvelope?.status === 'unavailable'"
+            role="alert"
             class="rounded-xl border border-amber-200/80 bg-amber-50/50 p-3.5 text-xs text-zinc-700"
           >
             <p class="font-medium text-amber-900">教室状态暂不可达</p>
@@ -529,10 +535,11 @@ onUnmounted(() => {
               variant="ghost"
               color="default"
               size="sm"
+              aria-label="刷新体育场馆开放时段"
               :loading="sportsLoading"
               @click="loadSports()"
             >
-              <RefreshCw class="h-3.5 w-3.5" />
+              <RefreshCw class="h-3.5 w-3.5" aria-hidden="true" />
             </HButton>
           </div>
         </template>
@@ -542,6 +549,7 @@ onUnmounted(() => {
 
           <div
             v-else-if="sportsError !== null || sportsEnvelope?.status === 'unavailable'"
+            role="alert"
             class="rounded-xl border border-amber-200/80 bg-amber-50/50 p-3.5 text-xs text-zinc-700"
           >
             <p class="font-medium text-amber-900">体育场馆数据暂不可达</p>
