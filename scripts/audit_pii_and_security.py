@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Static security, PII, and frontend hygiene auditor for the Tongji Campus Assistant repo.
+"""Static security, PII, and desktop/frontend hygiene auditor for the Tongji Campus Assistant repo.
 
-Scans `backend/app/`, `frontend/src/`, and `docs/` using Python 3.12 stdlib only.
+Scans `backend/app/`, `frontend/src/`, `desktop/`, and `docs/` using Python stdlib only.
 Exits 0 when zero violations are found and 1 when one or more violations exist.
 """
 
@@ -17,11 +17,14 @@ from pathlib import Path
 
 ROOT_DEFAULT = Path(__file__).resolve().parent.parent
 
-IGNORED_DIR_NAMES = frozenset({"__pycache__", ".venv", "node_modules", "dist", ".git"})
+IGNORED_DIR_NAMES = frozenset(
+    {"__pycache__", ".venv", "node_modules", "dist", ".git", "target", "build"}
+)
 TEXT_SUFFIXES = frozenset(
     {".py", ".ts", ".tsx", ".vue", ".js", ".jsx", ".md", ".json", ".css", ".html", ".yml", ".yaml"}
 )
 FRONTEND_CODE_SUFFIXES = frozenset({".ts", ".tsx", ".vue", ".js", ".jsx"})
+DESKTOP_SUFFIXES = frozenset({".swift", ".rs", ".json", ".sh", ".md"})
 
 # Explicit local-loopback default allowed by DES-11 (backend/app/external_gateways/llm_client.py).
 ALLOWED_LOCAL_API_KEY_FILE = Path("backend/app/external_gateways/llm_client.py")
@@ -57,6 +60,18 @@ CONSOLE_LOG_RE = re.compile(r"\bconsole\.log\s*\(")
 JS_UNSAFE_EXEC_RE = re.compile(r"(?:\beval\s*\(|\bnew\s+Function\s*\()")
 JS_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+
+# Desktop (Swift / Rust / Shell) unsafe shell execution & interpolation patterns.
+SWIFT_C_SHELL_CALL_RE = re.compile(r"(?:Darwin\.)?(?<![.\w])(?:system|popen)\s*\(")
+SWIFT_SHELL_FLAG_INTERP_RE = re.compile(r"""["']-c["']\s*,\s*["'][^"']*\\\(""")
+RUST_LIBC_SYSTEM_RE = re.compile(r"\blibc::system\s*\(")
+RUST_SHELL_CMD_RE = re.compile(
+    r"""Command::new\s*\(\s*["'](?:/bin/)?(?:sh|bash|zsh|cmd(?:\.exe)?)["']\s*\)"""
+)
+RUST_FORMAT_INTERP_RE = re.compile(r"\bformat!\s*\(")
+SHELL_EVAL_RE = re.compile(r"(?:^|[;&|]\s*)eval\s+")
+SHELL_DASH_C_INTERP_RE = re.compile(r"""\b(?:sh|bash|zsh)\s+-c\s+"[^"]*\$""")
+SHELL_CURL_PIPE_RE = re.compile(r"\b(?:curl|wget)\b[^|\n]*\|\s*(?:sh|bash|zsh)\b")
 
 
 @dataclass(frozen=True)
@@ -400,10 +415,137 @@ def _check_frontend_code(rel_path: Path, source: str, raw_lines: list[str]) -> l
     return violations
 
 
+def _strip_c_style_comments_preserving_lines(source: str) -> list[str]:
+    def _preserve_newlines(match: re.Match[str]) -> str:
+        return "\n" * match.group(0).count("\n")
+
+    cleaned = JS_BLOCK_COMMENT_RE.sub(_preserve_newlines, source)
+    result_lines: list[str] = []
+    for line in cleaned.splitlines():
+        stripped = re.sub(r"(?<!:)//.*$", "", line)
+        result_lines.append(stripped)
+    return result_lines
+
+
+def _check_desktop_code(
+    rel_path: Path, suffix: str, source: str, raw_lines: list[str]
+) -> list[Violation]:
+    violations: list[Violation] = []
+    rel_str = rel_path.as_posix()
+
+    if suffix == ".swift":
+        code_lines = _strip_c_style_comments_preserving_lines(source)
+        for lineno, code_line in enumerate(code_lines, start=1):
+            raw_line = raw_lines[lineno - 1] if lineno <= len(raw_lines) else code_line
+            if SWIFT_C_SHELL_CALL_RE.search(code_line):
+                violations.append(
+                    Violation(
+                        rule="desktop_unsafe_shell",
+                        path=rel_str,
+                        line=lineno,
+                        message="Disallowed C shell execution call (system/popen) in Swift",
+                        snippet=_mask_snippet(raw_line),
+                    )
+                )
+            if SWIFT_SHELL_FLAG_INTERP_RE.search(code_line):
+                violations.append(
+                    Violation(
+                        rule="desktop_shell_interpolation",
+                        path=rel_str,
+                        line=lineno,
+                        message="Unsafe Swift string interpolation inside shell -c command",
+                        snippet=_mask_snippet(raw_line),
+                    )
+                )
+            elif (
+                re.search(r"""["']-c["']""", code_line)
+                and lineno < len(code_lines)
+                and r"\(" in code_lines[lineno]
+            ):
+                violations.append(
+                    Violation(
+                        rule="desktop_shell_interpolation",
+                        path=rel_str,
+                        line=lineno + 1,
+                        message="Unsafe Swift string interpolation following shell -c flag",
+                        snippet=_mask_snippet(raw_lines[lineno]),
+                    )
+                )
+    elif suffix == ".rs":
+        code_lines = _strip_c_style_comments_preserving_lines(source)
+        for lineno, code_line in enumerate(code_lines, start=1):
+            raw_line = raw_lines[lineno - 1] if lineno <= len(raw_lines) else code_line
+            if RUST_LIBC_SYSTEM_RE.search(code_line):
+                violations.append(
+                    Violation(
+                        rule="desktop_unsafe_shell",
+                        path=rel_str,
+                        line=lineno,
+                        message="Disallowed libc::system() shell execution in Rust",
+                        snippet=_mask_snippet(raw_line),
+                    )
+                )
+            if RUST_SHELL_CMD_RE.search(code_line):
+                window = "\n".join(code_lines[lineno - 1 : min(len(code_lines), lineno + 4)])
+                if RUST_FORMAT_INTERP_RE.search(window):
+                    violations.append(
+                        Violation(
+                            rule="desktop_shell_interpolation",
+                            path=rel_str,
+                            line=lineno,
+                            message="Unsafe format!() interpolation passed to shell Command",
+                            snippet=_mask_snippet(raw_line),
+                        )
+                    )
+    elif suffix == ".sh":
+        for lineno, raw_line in enumerate(raw_lines, start=1):
+            stripped = raw_line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            code_part = re.sub(r"(?<!\$)#.*$", "", raw_line)
+            if SHELL_EVAL_RE.search(code_part):
+                violations.append(
+                    Violation(
+                        rule="desktop_unsafe_shell",
+                        path=rel_str,
+                        line=lineno,
+                        message="Disallowed eval execution in desktop shell script",
+                        snippet=_mask_snippet(raw_line),
+                    )
+                )
+            if SHELL_DASH_C_INTERP_RE.search(code_part):
+                violations.append(
+                    Violation(
+                        rule="desktop_shell_interpolation",
+                        path=rel_str,
+                        line=lineno,
+                        message="Unsafe variable interpolation inside sh/bash/zsh -c command",
+                        snippet=_mask_snippet(raw_line),
+                    )
+                )
+            if SHELL_CURL_PIPE_RE.search(code_part):
+                violations.append(
+                    Violation(
+                        rule="desktop_unsafe_shell",
+                        path=rel_str,
+                        line=lineno,
+                        message="Disallowed remote script piped directly to shell",
+                        snippet=_mask_snippet(raw_line),
+                    )
+                )
+
+    return violations
+
+
 def run_audit(root: Path) -> dict[str, object]:
     root = root.resolve()
     violations: list[Violation] = []
-    scanned_counts: dict[str, int] = {"backend/app": 0, "frontend/src": 0, "docs": 0}
+    scanned_counts: dict[str, int] = {
+        "backend/app": 0,
+        "frontend/src": 0,
+        "desktop": 0,
+        "docs": 0,
+    }
 
     # 1. Backend production source (`backend/app/`)
     backend_files = _iter_files(root / "backend" / "app", TEXT_SUFFIXES)
@@ -429,7 +571,20 @@ def run_audit(root: Path) -> dict[str, object]:
         if file_path.suffix.lower() in FRONTEND_CODE_SUFFIXES:
             violations.extend(_check_frontend_code(rel_path, content, lines))
 
-    # 3. Documentation (`docs/`)
+    # 3. Desktop host source (`desktop/`)
+    desktop_files = _iter_files(root / "desktop", DESKTOP_SUFFIXES)
+    scanned_counts["desktop"] = len(desktop_files)
+    for file_path in desktop_files:
+        rel_path = file_path.relative_to(root)
+        content = file_path.read_text(encoding="utf-8", errors="ignore")
+        lines = content.splitlines()
+        violations.extend(_check_secrets(rel_path, lines))
+        violations.extend(_check_pii(rel_path, lines))
+        suffix = file_path.suffix.lower()
+        if suffix in {".swift", ".rs", ".sh"}:
+            violations.extend(_check_desktop_code(rel_path, suffix, content, lines))
+
+    # 4. Documentation (`docs/`)
     doc_files = _iter_files(root / "docs", TEXT_SUFFIXES)
     scanned_counts["docs"] = len(doc_files)
     for file_path in doc_files:
@@ -478,6 +633,7 @@ def main(argv: list[str] | None = None) -> int:
             f"Security & PII audit: scanned {report['total_scanned']} files "
             f"(backend/app={scanned['backend/app']}, "  # type: ignore[index]
             f"frontend/src={scanned['frontend/src']}, "  # type: ignore[index]
+            f"desktop={scanned['desktop']}, "  # type: ignore[index]
             f"docs={scanned['docs']}), "  # type: ignore[index]
             f"violations={violation_count}."
         )
