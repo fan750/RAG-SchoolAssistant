@@ -13,9 +13,13 @@ import HudSourceDonutAndBars, {
   type HudSourceShareItem,
 } from "../src/components/stats/HudSourceDonutAndBars.vue";
 import HudStatsView, {
+  SPARKLINE_BAR_COUNT,
+  SPARKLINE_BAR_GAP,
+  SPARKLINE_BAR_WIDTH,
   type HudStatsRange,
   fetchHudStatistics,
   parseHudStatistics,
+  upsampleSparklineBars,
 } from "../src/views/HudStatsView.vue";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -260,7 +264,86 @@ function buildValidRawStatistics(range: HudStatsRange = "semester"): RawStatisti
   };
 }
 
-describe("HUD Statistics boundary parser & fetcher", () => {
+function buildValidRawSnapshot(): Record<string, unknown> {
+  return {
+    generated_at: "2026-04-08T08:30:00Z",
+    host_label: "同济校园 HUD · 本机服务",
+    app_authenticated: true,
+    user: {
+      user_id: "00000000-0000-4000-8000-000000000001",
+      display_name: "管理员测试账号",
+      roles: ["kb_admin"],
+    },
+    tongji_iam: {
+      cli_installed: true,
+      sites: {
+        jw: "ready",
+        canvas: "ready",
+        space: "ready",
+        card: "stale",
+      },
+      checked_at: "2026-04-08T08:29:00Z",
+      status_label: "3/4 站点实时在线",
+    },
+    semester_week: {
+      semester: "2025-2026学年第二学期",
+      week: 7,
+      label: "2025-2026学年第二学期 · 第 7 周",
+      date: "2026-04-08",
+    },
+    vital_rings: [
+      {
+        id: "jw_schedule",
+        label: "1系统教务",
+        short_label: "教务",
+        level: "ok",
+        percent: 92,
+        figure: "14 节课",
+        detail: "本周排课已同步",
+        subdetail: "四平校区",
+        official_url: "https://1.tongji.edu.cn",
+      },
+      {
+        id: "canvas_homework",
+        label: "Canvas 作业",
+        short_label: "Canvas",
+        level: "ok",
+        percent: 88,
+        figure: "3 待办",
+        detail: "7 日内截止已校验",
+        subdetail: "canvas.tongji",
+        official_url: "https://canvas.tongji.edu.cn",
+      },
+      {
+        id: "library_space",
+        label: "图书馆空间",
+        short_label: "图书馆",
+        level: "ok",
+        percent: 79,
+        figure: "空位充裕",
+        detail: "四平/嘉定研习室余量实时",
+        subdetail: "lib.tongji",
+        official_url: "https://www.lib.tongji.edu.cn",
+      },
+      {
+        id: "campus_card",
+        label: "校园一卡通",
+        short_label: "一卡通",
+        level: "warning",
+        percent: 64,
+        figure: "¥148.5",
+        detail: "SWR 缓存快照有效",
+        subdetail: "只读",
+        official_url: "https://1.tongji.edu.cn",
+      },
+    ],
+    active_alerts: [],
+    recent_sessions: [],
+    pulse_items: [],
+  };
+}
+
+describe("HUD Statistics boundary parser, fetcher & 48-bar sparkline upsampler", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -281,6 +364,27 @@ describe("HUD Statistics boundary parser & fetcher", () => {
       expect(parsed.value.evalComparison.modes).toHaveLength(3);
       expect(parsed.value.sourceShare).toHaveLength(5);
     }
+  });
+
+  it("upsamples KPI sparklines smoothly into 48 crisp bars with 1.5px gaps", () => {
+    const bars = upsampleSparklineBars([10, 14, 18, 22, 16, 25]);
+    expect(bars).toHaveLength(SPARKLINE_BAR_COUNT);
+    expect(SPARKLINE_BAR_COUNT).toBe(48);
+
+    const bar0 = bars[0];
+    const bar1 = bars[1];
+    const barLast = bars[47];
+    expect(bar0).toBeDefined();
+    expect(bar1).toBeDefined();
+    expect(barLast).toBeDefined();
+    if (bar0 !== undefined && bar1 !== undefined && barLast !== undefined) {
+      expect(bar0.width).toBe(SPARKLINE_BAR_WIDTH);
+      expect(Number((bar1.x - (bar0.x + bar0.width)).toFixed(2))).toBe(SPARKLINE_BAR_GAP);
+      expect(barLast.height).toBeGreaterThan(bar0.height);
+    }
+
+    expect(upsampleSparklineBars([])).toHaveLength(48);
+    expect(upsampleSparklineBars([42])).toHaveLength(48);
   });
 
   it("rejects malformed payloads at every boundary", () => {
@@ -369,7 +473,7 @@ describe("HudSemesterHeatmap component", () => {
     };
   }
 
-  it("renders 126 emerald cells, interactive day readout on hover/click, and 4 summary metrics", async () => {
+  it("renders 126 13px rx=3 emerald squares, weekday/week axes, hover popover, and borderless 4-column footer", async () => {
     const { cells, summary } = getSampleHeatmapProps();
     const wrapper = mount(HudSemesterHeatmap, {
       props: {
@@ -380,38 +484,73 @@ describe("HudSemesterHeatmap component", () => {
       },
     });
 
+    expect(wrapper.find("h2").text()).toBe("校历活跃热力图");
+
     const renderedCells = wrapper.findAll('[data-testid="heatmap-cell"]');
     expect(renderedCells).toHaveLength(126);
-    expect(wrapper.find('[data-testid="heatmap-legend"]').text()).toContain("少");
-    expect(wrapper.find('[data-testid="heatmap-legend"]').text()).toContain("多");
+    expect(renderedCells[0]?.attributes("width")).toBe("13");
+    expect(renderedCells[0]?.attributes("height")).toBe("13");
+    expect(renderedCells[0]?.attributes("rx")).toBe("3");
 
-    // Verify 4 bottom summary metrics
-    expect(wrapper.find('[data-testid="summary-metric-active-days"]').text()).toContain("96");
+    // Top-right Less [5 emerald squares] More legend
+    const legend = wrapper.find('[data-testid="heatmap-legend"]');
+    expect(legend.text()).toContain("少");
+    expect(legend.text()).toContain("多");
+    expect(legend.findAll("button")).toHaveLength(5);
+
+    // Weekday axis (周一, 周三, 周五) and week labels (第1周..第18周)
+    const svgText = wrapper.find('[data-testid="heatmap-svg"]').text();
+    expect(svgText).toContain("周一");
+    expect(svgText).toContain("周三");
+    expect(svgText).toContain("周五");
+    expect(svgText).toContain("第1周");
+    expect(svgText).toContain("第18周");
+    expect(wrapper.findAll('[data-testid="heatmap-week-tick"]')).toHaveLength(18);
+
+    // Borderless 4-column summary below single 1px hairline divider (zero nested boxes)
+    const summaryContainer = wrapper.find('[data-testid="heatmap-summary-metrics"]');
+    expect(summaryContainer.classes()).toContain("border-t");
+
+    const statIds = [
+      "summary-metric-active-days",
+      "summary-metric-daily-avg",
+      "summary-metric-peak",
+      "summary-metric-streak",
+    ] as const;
+    for (const testId of statIds) {
+      const col = wrapper.find(`[data-testid="${testId}"]`);
+      expect(col.exists()).toBe(true);
+      expect(col.classes()).not.toContain("border");
+    }
+
+    expect(wrapper.find('[data-testid="summary-metric-active-days"]').text()).toContain("活跃天数");
+    expect(wrapper.find('[data-testid="summary-metric-active-days"]').text()).toContain("96 / 126");
+    expect(wrapper.find('[data-testid="summary-metric-daily-avg"]').text()).toContain("日均交互");
     expect(wrapper.find('[data-testid="summary-metric-daily-avg"]').text()).toContain("4.3");
+    expect(wrapper.find('[data-testid="summary-metric-peak"]').text()).toContain("峰值教学周");
     expect(wrapper.find('[data-testid="summary-metric-peak"]').text()).toContain("第 7 周 (32 项)");
-    expect(wrapper.find('[data-testid="summary-metric-streak"]').text()).toContain("19");
+    expect(wrapper.find('[data-testid="summary-metric-streak"]').text()).toContain("连续活跃");
+    expect(wrapper.find('[data-testid="summary-metric-streak"]').text()).toContain("19 天");
 
-    // Hover and click a specific day cell (week 10, weekday 4)
+    // Hover and click cell -> rich hover popover + readout
     const targetCell = wrapper.find('[data-week="10"][data-weekday="4"]');
     expect(targetCell.exists()).toBe(true);
     await targetCell.trigger("mouseenter");
-    await targetCell.trigger("click");
 
-    const readout = wrapper.find('[data-testid="heatmap-readout"]');
-    expect(readout.text()).toContain("第 10 周 · 周四");
+    const popover = wrapper.find('[data-testid="heatmap-popover"]');
+    expect(popover.exists()).toBe(true);
+    expect(popover.text()).toContain("第 10 周 · 周四");
+
+    await targetCell.trigger("click");
+    expect(wrapper.find('[data-testid="heatmap-readout"]').text()).toContain("第 10 周 · 周四");
     expect(wrapper.find('[data-testid="heatmap-readout-summary"]').text()).toContain(
       "第10周第4日",
     );
     expect(wrapper.emitted("select-cell")).toBeTruthy();
 
-    // Verify exact emerald palette mapping exists on level-4 cells
-    const level4Cell = wrapper.find('[data-testid="heatmap-cell"][data-level="4"]');
-    expect(level4Cell.exists()).toBe(true);
     expect(HUD_HEATMAP_COLORS[4]).toBe("#39d353");
 
-    // Switch to intensity filter mode
-    await wrapper.find('[data-testid="heatmap-mode-intensity"]').trigger("click");
-    expect(wrapper.find('[data-testid="heatmap-intensity-bar"]').exists()).toBe(true);
+    // Legend square click filters intensity
     await wrapper.find('[data-testid="intensity-filter-4"]').trigger("click");
     expect(wrapper.find('[data-testid="heatmap-intensity-bar"]').text()).toContain("/ 126 天");
   });
@@ -434,7 +573,7 @@ describe("HudSourceDonutAndBars component", () => {
     };
   }
 
-  it("renders stacked bars, switches to 50-question 3-mode eval comparison, and renders clickable SVG donut segments", async () => {
+  it("renders thin bars with dashed gridlines, 3-mode eval toggle + admin trigger, and 132px SVG donut with borderless legend", async () => {
     const { dailyBars, evalComparison, sourceShare } = getSampleBottomProps();
     const wrapper = mount(HudSourceDonutAndBars, {
       props: {
@@ -444,33 +583,54 @@ describe("HudSourceDonutAndBars component", () => {
       },
     });
 
-    // Default: stacked vertical bars
+    // Left 62% card: [ 每日负载 | 3 模式检索评测 ] segmented switcher
+    expect(wrapper.find('[data-testid="chart-mode-daily-bars"]').text()).toBe("每日负载");
+    expect(wrapper.find('[data-testid="chart-mode-eval"]').text()).toBe("3 模式检索评测");
     expect(wrapper.find('[data-testid="daily-bars-chart"]').exists()).toBe(true);
+    expect(wrapper.findAll('[data-testid="daily-bars-gridline"]').length).toBeGreaterThanOrEqual(2);
+
     const barColumns = wrapper.findAll('[data-testid="daily-bar-column"]');
     expect(barColumns).toHaveLength(7);
-
     await barColumns[0]?.trigger("click");
     expect(wrapper.find('[data-testid="daily-bar-readout"]').text()).toContain("04-02");
     expect(wrapper.find('[data-testid="daily-bar-readout"]').text()).toContain("合计 10");
 
-    // Switch to 50-question 3-mode ADR-003 comparison
+    // Switch to 3 模式检索评测
     await wrapper.find('[data-testid="chart-mode-eval"]').trigger("click");
     expect(wrapper.find('[data-testid="eval-comparison-panel"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="eval-mode-card-keyword"]').text()).toContain("Keyword");
     expect(wrapper.find('[data-testid="eval-mode-card-keyword"]').text()).toContain("80.5%");
+    expect(wrapper.find('[data-testid="eval-mode-card-vector"]').text()).toContain("Vector");
     expect(wrapper.find('[data-testid="eval-mode-card-vector"]').text()).toContain("90.2%");
+    expect(wrapper.find('[data-testid="eval-mode-card-hybrid"]').text()).toContain("Hybrid RRF");
     expect(wrapper.find('[data-testid="eval-mode-card-hybrid"]').text()).toContain("100.0%");
     expect(wrapper.find('[data-testid="eval-metric-citation-accuracy"]').text()).toContain("98.5%");
     expect(wrapper.find('[data-testid="eval-metric-refusal-accuracy"]').text()).toContain("100.0%");
     expect(wrapper.find('[data-testid="eval-metric-p95-latency"]').text()).toContain("26 ms");
 
-    // Right card: SVG donut segments + interactive legend
+    // Admin one-click trigger emits trigger-eval
+    const triggerBtn = wrapper.find('[data-testid="eval-run-trigger-btn"]');
+    expect(triggerBtn.exists()).toBe(true);
+    await triggerBtn.trigger("click");
+    expect(wrapper.emitted("trigger-eval")).toHaveLength(1);
+
+    // Right 38% card: 信息来源分布 with 132px SVG Donut (stroke-width="20") + borderless legend rows
+    const donutSvg = wrapper.find('[data-testid="source-donut-svg"]');
+    expect(donutSvg.attributes("width")).toBe("132");
+    expect(donutSvg.attributes("height")).toBe("132");
+
     const segments = wrapper.findAll('[data-testid="donut-segment"]');
     expect(segments).toHaveLength(5);
-    expect(segments[0]?.attributes("stroke-dasharray")).toBeTruthy();
+    expect(segments[0]?.attributes("stroke-width")).toBe("20");
     expect(wrapper.find('[data-testid="donut-center-figure"]').text()).toContain("130");
 
     const legendItems = wrapper.findAll('[data-testid="donut-legend-item"]');
     expect(legendItems).toHaveLength(5);
+    for (const row of legendItems) {
+      expect(row.classes()).not.toContain("border");
+    }
+    expect(wrapper.findAll('[data-testid="donut-legend-dot"]')).toHaveLength(5);
+
     await legendItems[1]?.trigger("click");
     expect(wrapper.find('[data-testid="donut-center-figure"]').text()).toContain("26.9%");
     expect(wrapper.find('[data-testid="donut-selected-detail"]').text()).toContain("校内公告 RAG");
@@ -478,23 +638,68 @@ describe("HudSourceDonutAndBars component", () => {
   });
 });
 
-describe("HudStatsView full view & range switching", () => {
+describe("HudStatsView full view, 48-bar sparklines, 6-card service strip & admin eval run", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
-  it("renders 5 KPI sparkline cards and switches range (semester -> eval) with fresh fetch and zero console errors", async () => {
+  it("renders 48-bar KPI sparklines, 6-card live service strip, range/module controls, and triggers admin 3-mode eval", async () => {
     const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const consoleWarnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
-    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
       const url =
         typeof input === "string"
           ? input
           : input instanceof URL
             ? input.toString()
             : input.url;
+      const method = init?.method ?? "GET";
+
+      if (url.includes("/api/v1/hud/snapshot")) {
+        return jsonResponse(buildValidRawSnapshot());
+      }
+      if (url.includes("/api/v1/admin/eval/runs") && method === "POST") {
+        return jsonResponse({
+          dataset_version: "tongji-eval-v1",
+          runs: [
+            {
+              run_id: "run-kw",
+              dataset_version: "tongji-eval-v1",
+              retrieval_mode: "keyword",
+              total_cases: 50,
+              passed_cases: 41,
+              hit_rate: 0.82,
+              citation_accuracy: 0.94,
+              refusal_accuracy: 0.9,
+              p95_latency_ms: 15,
+            },
+            {
+              run_id: "run-vec",
+              dataset_version: "tongji-eval-v1",
+              retrieval_mode: "vector",
+              total_cases: 50,
+              passed_cases: 46,
+              hit_rate: 0.92,
+              citation_accuracy: 0.96,
+              refusal_accuracy: 0.96,
+              p95_latency_ms: 29,
+            },
+            {
+              run_id: "run-hyb",
+              dataset_version: "tongji-eval-v1",
+              retrieval_mode: "hybrid",
+              total_cases: 50,
+              passed_cases: 50,
+              hit_rate: 1.0,
+              citation_accuracy: 0.99,
+              refusal_accuracy: 1.0,
+              p95_latency_ms: 21,
+            },
+          ],
+        });
+      }
       if (url.includes("range=eval")) {
         return jsonResponse(buildValidRawStatistics("eval"));
       }
@@ -505,53 +710,92 @@ describe("HudStatsView full view & range switching", () => {
     const wrapper = mount(HudStatsView);
     await flushPromises();
 
-    // Verify initial semester fetch
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
-      "/api/v1/hud/statistics?range=semester",
-    );
-
-    // Verify 5 KPI sparkline cards & 7 filter chips
+    // KPI cards + 48-bar vertical micro-histogram sparklines
     const kpiCards = wrapper.findAll('[data-testid="kpi-card"]');
     expect(kpiCards).toHaveLength(5);
-    expect(wrapper.findAll('[data-testid="kpi-sparkline"]')).toHaveLength(5);
+    const sparklines = wrapper.findAll('[data-testid="kpi-sparkline"]');
+    expect(sparklines).toHaveLength(5);
+    for (const card of kpiCards) {
+      expect(card.findAll('[data-testid="kpi-sparkline-bar"]')).toHaveLength(48);
+    }
+
+    // 7 module filter buttons & 4 range buttons
     expect(wrapper.findAll('[data-testid="module-filter-chip"]')).toHaveLength(7);
+    expect(wrapper.find('[data-testid="range-btn-today"]').text()).toBe("今日");
+    expect(wrapper.find('[data-testid="range-btn-7d"]').text()).toBe("近 7 天");
+    expect(wrapper.find('[data-testid="range-btn-semester"]').text()).toBe("本学期");
+    expect(wrapper.find('[data-testid="range-btn-eval"]').text()).toBe("50 题评测");
 
-    // Heatmap and bottom cards mounted
-    expect(wrapper.findAll('[data-testid="heatmap-cell"]')).toHaveLength(126);
-    expect(wrapper.find('[data-testid="daily-bars-chart"]').exists()).toBe(true);
+    // Bottom 6-card service health strip populated from live snapshot
+    const serviceStrip = wrapper.find('[data-testid="hud-service-health-strip"]');
+    expect(serviceStrip.exists()).toBe(true);
+    expect(serviceStrip.text()).toContain("校内系统与检索引擎实时状态");
+    expect(wrapper.find('[data-testid="service-health-source-tag"]').text()).toBe("实时快照已同步");
 
-    // Filter chip interaction
+    const serviceCards = wrapper.findAll('[data-testid="service-health-card"]');
+    expect(serviceCards).toHaveLength(6);
+    expect(wrapper.findAll('[data-testid="service-health-bar"]')).toHaveLength(6);
+
+    const expectedServices = [
+      "1系统教务",
+      "Canvas 课程",
+      "图书馆空间",
+      "校园一卡通",
+      "Hybrid RRF 内存索引",
+      "tongji-cli SWR 缓存",
+    ] as const;
+    for (const title of expectedServices) {
+      expect(serviceStrip.text()).toContain(title);
+    }
+    expect(serviceStrip.text()).toContain("14 节课");
+    expect(serviceStrip.text()).toContain("3/4 就绪");
+
+    // Module filter selection highlights heatmap badge
     await wrapper.find('[data-module-id="rag"]').trigger("click");
-    expect(wrapper.find('[data-testid="heatmap-module-badge"]').text()).toContain("校内公告 RAG");
+    expect(wrapper.find('[data-testid="heatmap-module-badge"]').text()).toContain("知识库");
 
     // Switch range: semester -> eval
     await wrapper.find('[data-testid="range-btn-eval"]').trigger("click");
     await flushPromises();
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(String(fetchMock.mock.calls[1]?.[0])).toContain("/api/v1/hud/statistics?range=eval");
-
-    // KPI updated & left chart automatically switched to 50-question 3-mode comparison
     expect(wrapper.find('[data-kpi-id="teaching_week"] [data-testid="kpi-value"]').text()).toBe(
       "50 题",
     );
     expect(wrapper.find('[data-testid="eval-comparison-panel"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="eval-comparison-panel"]').text()).toContain(
-      "live_eval_runs",
+
+    // Trigger admin one-click 3-mode evaluation
+    await wrapper.find('[data-testid="eval-run-trigger-btn"]').trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="eval-trigger-feedback"]').text()).toContain(
+      "已完成 50 题 × 3 模式实测刷新",
     );
+    expect(wrapper.find('[data-testid="eval-mode-card-hybrid"]').text()).toContain("21 ms");
 
     expect(consoleErrorSpy).not.toHaveBeenCalled();
     expect(consoleWarnSpy).not.toHaveBeenCalled();
   });
 
-  it("displays accessible error banner on network error and recovers on retry", async () => {
+  it("falls back gracefully in the 6-card service strip when /api/v1/hud/snapshot is offline and recovers from statistics errors", async () => {
     const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(jsonResponse({ message: "统计服务暂不可用" }, 500))
-      .mockResolvedValueOnce(jsonResponse(buildValidRawStatistics("semester")));
+    let statsAttempt = 0;
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
+      if (url.includes("/api/v1/hud/snapshot")) {
+        return jsonResponse({ message: "snapshot offline" }, 503);
+      }
+      statsAttempt += 1;
+      if (statsAttempt === 1) {
+        return jsonResponse({ message: "统计服务暂不可用" }, 500);
+      }
+      return jsonResponse(buildValidRawStatistics("semester"));
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     const wrapper = mount(HudStatsView);
@@ -566,7 +810,8 @@ describe("HudStatsView full view & range switching", () => {
     await flushPromises();
 
     expect(wrapper.find('[data-testid="stats-error-banner"]').exists()).toBe(false);
-    expect(wrapper.findAll('[data-testid="kpi-card"]')).toHaveLength(5);
+    expect(wrapper.findAll('[data-testid="service-health-card"]')).toHaveLength(6);
+    expect(wrapper.find('[data-testid="service-health-source-tag"]').text()).toBe("离线基线回退");
     expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
 });
