@@ -270,7 +270,7 @@ describe("useHudTheme & Native WebKit Bridge", () => {
     expect(hud.theme.value).toBe("dark");
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(hud.hudSurfaceMode.value).toBe("notch");
-    expect(hud.floatingHudVisible.value).toBe(true);
+    expect(hud.floatingHudVisible.value).toBe(false);
 
     hud.toggleTheme();
     expect(hud.theme.value).toBe("light");
@@ -285,6 +285,8 @@ describe("useHudTheme & Native WebKit Bridge", () => {
     expect(hud.hudSurfaceMode.value).toBe("edge-right");
     expect(window.localStorage.getItem("tongji-hud:surface-mode")).toBe("edge-right");
 
+    hud.toggleFloatingHud();
+    expect(hud.floatingHudVisible.value).toBe(true);
     hud.toggleFloatingHud();
     expect(hud.floatingHudVisible.value).toBe(false);
   });

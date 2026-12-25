@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   BarChart3,
@@ -49,6 +49,7 @@ const primaryNav = [
 ] as const;
 
 const isChromelessHud = computed(() => route.meta["chromeless"] === true);
+const isWorkbenchRoute = computed(() => route.path === "/workbench");
 const isFullBleedHudRoute = computed(
   () => route.path === "/workbench" || route.path === "/stats",
 );
@@ -110,10 +111,17 @@ function handlePreviewModeChange(nextMode: HudSurfaceMode): void {
 
 function handleToggleFloatingHud(): void {
   hudTheme.toggleFloatingHud();
-  if (hudTheme.floatingHudVisible.value) {
-    void refreshPreviewSnapshot();
-  }
 }
+
+watch(
+  () => [hudTheme.floatingHudVisible.value, auth.authVersion.value] as const,
+  ([visible]) => {
+    if (visible) {
+      void refreshPreviewSnapshot();
+    }
+  },
+  { immediate: true },
+);
 
 onMounted(async () => {
   teardownPaletteShortcut = palette.installGlobalShortcut();
@@ -155,7 +163,10 @@ onUnmounted(() => {
   <div
     v-else
     :data-theme="hudTheme.theme.value"
-    class="min-h-screen flex flex-col bg-[var(--hud-bg)] text-[var(--hud-ink)] transition-colors duration-200"
+    :class="[
+      'flex flex-col bg-[var(--hud-bg)] text-[var(--hud-ink)] transition-colors duration-200',
+      isWorkbenchRoute ? 'h-screen overflow-hidden' : 'min-h-screen',
+    ]"
   >
     <header
       class="sticky top-0 z-40 border-b border-[var(--hud-border)] bg-[var(--hud-sidebar)]/95 backdrop-blur-md"
@@ -303,7 +314,7 @@ onUnmounted(() => {
     <div
       v-if="hudTheme.floatingHudVisible.value"
       data-testid="floating-hud-preview-layer"
-      class="pointer-events-none fixed inset-0 z-50 flex justify-center pt-12"
+      class="pointer-events-none fixed inset-x-0 top-12 z-50 flex justify-center"
     >
       <div class="pointer-events-auto">
         <HudNotchIsland
@@ -319,7 +330,13 @@ onUnmounted(() => {
     </div>
 
     <!-- Full-bleed Workbench / Stats canvas vs Classic HeroUI Light Sheet -->
-    <main v-if="isFullBleedHudRoute" class="flex-1 min-h-0 flex flex-col">
+    <main
+      v-if="isFullBleedHudRoute"
+      :class="[
+        'flex-1 min-h-0 flex flex-col',
+        isWorkbenchRoute ? 'overflow-hidden' : '',
+      ]"
+    >
       <RouterView />
     </main>
     <main

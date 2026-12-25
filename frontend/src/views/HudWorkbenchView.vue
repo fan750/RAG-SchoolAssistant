@@ -1091,8 +1091,8 @@ onUnmounted(() => {
   <div
     data-testid="hud-workbench-shell"
     :class="[
-      'flex min-h-[calc(100vh-4rem)] w-full overflow-hidden rounded-2xl border border-[var(--hud-border,rgba(255,255,255,0.12))] bg-[var(--hud-bg,#282828)] text-[var(--hud-ink,#f5f5f7)] shadow-2xl',
-      isDesktopHost ? 'pt-7' : '',
+      'flex h-full min-h-0 flex-1 w-full overflow-hidden border-t border-[var(--hud-border,rgba(255,255,255,0.12))] bg-[var(--hud-bg,#282828)] text-[var(--hud-ink,#f5f5f7)]',
+      isDesktopHost ? '' : '',
     ]"
   >
     <!-- PANE 1: Left 52px Vital Ring Rail + 256px Collapsible Campus Domain Tree -->

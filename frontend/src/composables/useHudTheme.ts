@@ -104,7 +104,7 @@ function resolveInitialSurfaceMode(): HudSurfaceMode {
 
 const theme = ref<HudTheme>(resolveInitialTheme());
 const hudSurfaceMode = ref<HudSurfaceMode>(resolveInitialSurfaceMode());
-const floatingHudVisible = ref<boolean>(true);
+const floatingHudVisible = ref<boolean>(false);
 const isDesktopApp = ref<boolean>(detectDesktopApp());
 
 applyThemeToDocument(theme.value);
@@ -175,7 +175,7 @@ function resetForTests(): void {
   safeRemoveStorage(SURFACE_MODE_STORAGE_KEY);
   theme.value = "dark";
   hudSurfaceMode.value = "notch";
-  floatingHudVisible.value = true;
+  floatingHudVisible.value = false;
   isDesktopApp.value = detectDesktopApp();
   applyThemeToDocument("dark");
 }

@@ -6,6 +6,7 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [vue(), tailwindcss()],
   build: {
+    chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -14,21 +15,6 @@ export default defineConfig({
           }
           if (id.includes("node_modules/vue") || id.includes("node_modules/@vue")) {
             return "vendor-vue";
-          }
-          if (
-            id.includes("/src/components/stats/") ||
-            id.includes("/src/views/HudStatsView.vue") ||
-            id.includes("/src/components/hud/") ||
-            id.includes("/src/views/HudOverlayView.vue")
-          ) {
-            return "hud-surfaces";
-          }
-          if (
-            id.includes("/src/components/cockpit/") ||
-            id.includes("/src/components/admin/") ||
-            id.includes("/src/components/events/")
-          ) {
-            return "campus-panels";
           }
           return undefined;
         },
