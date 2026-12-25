@@ -127,6 +127,13 @@ async function selectQueueItem(item: AdminVersionDetail): Promise<void> {
 }
 
 async function loadQueue(): Promise<void> {
+  if (!auth.isAuthenticated.value || !isKbAdmin.value) {
+    pendingQueue.value = [];
+    selectedVersion.value = null;
+    queueError.value = null;
+    detailError.value = null;
+    return;
+  }
   queueLoading.value = true;
   queueError.value = null;
   try {
@@ -288,13 +295,27 @@ async function handleImportSubmit(): Promise<void> {
 }
 
 watch(
-  () => auth.authVersion.value,
+  [() => auth.authVersion.value, () => auth.isAuthenticated.value, () => isKbAdmin.value],
   () => {
+    if (!auth.isAuthenticated.value || !isKbAdmin.value) {
+      pendingQueue.value = [];
+      selectedVersion.value = null;
+      queueError.value = null;
+      detailError.value = null;
+      return;
+    }
     void loadQueue();
   },
 );
 
 onMounted(() => {
+  if (!auth.isAuthenticated.value || !isKbAdmin.value) {
+    pendingQueue.value = [];
+    selectedVersion.value = null;
+    queueError.value = null;
+    detailError.value = null;
+    return;
+  }
   void loadQueue();
 });
 
