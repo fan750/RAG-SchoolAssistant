@@ -17,44 +17,35 @@ const props = withDefaults(
   },
 );
 
-const colorClasses = computed(() => {
-  switch (props.color) {
-    case "primary":
-      return "bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-200/70";
-    case "success":
-      return "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200/70";
-    case "warning":
-      return "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200/80";
-    case "danger":
-      return "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/70";
-    case "secondary":
-      return "bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-200/70";
-    case "default":
-    default:
-      return "bg-zinc-100 text-zinc-700 ring-1 ring-inset ring-zinc-200/80";
-  }
-});
+const COLOR_CLASSES: Record<BadgeColor, string> = {
+  primary:
+    "bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)] ring-1 ring-inset ring-[var(--hud-blue-ring)]",
+  success:
+    "bg-[var(--hud-ok-tint)] text-[var(--hud-ok-text)] ring-1 ring-inset ring-[var(--hud-ok-ring)]",
+  warning:
+    "bg-[var(--hud-warn-tint)] text-[var(--hud-warn-text)] ring-1 ring-inset ring-[var(--hud-warn-ring)]",
+  danger:
+    "bg-[var(--hud-crit-tint)] text-[var(--hud-crit-text)] ring-1 ring-inset ring-[var(--hud-crit-ring)]",
+  secondary:
+    "bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)] ring-1 ring-inset ring-[var(--hud-purple-ring)]",
+  default:
+    "bg-[var(--hud-card-hover)] text-[var(--hud-dim)] ring-1 ring-inset ring-[var(--hud-border)]",
+};
 
-const dotClasses = computed(() => {
-  switch (props.color) {
-    case "primary":
-      return "bg-blue-500";
-    case "success":
-      return "bg-emerald-500";
-    case "warning":
-      return "bg-amber-500";
-    case "danger":
-      return "bg-rose-500";
-    case "secondary":
-      return "bg-violet-500";
-    case "default":
-    default:
-      return "bg-zinc-400";
-  }
-});
+const DOT_CLASSES: Record<BadgeColor, string> = {
+  primary: "bg-[var(--hud-blue)]",
+  success: "bg-[var(--hud-ok)]",
+  warning: "bg-[var(--hud-warn)]",
+  danger: "bg-[var(--hud-crit)]",
+  secondary: "bg-[var(--hud-purple)]",
+  default: "bg-[var(--hud-idle)]",
+};
+
+const colorClasses = computed(() => COLOR_CLASSES[props.color]);
+const dotClasses = computed(() => DOT_CLASSES[props.color]);
 
 const sizeClasses = computed(() =>
-  props.size === "sm" ? "px-2 py-0.5 text-[11px] gap-1" : "px-2.5 py-1 text-xs gap-1.5",
+  props.size === "sm" ? "px-2 py-0.5 text-[11px] gap-1" : "px-2.5 py-1 text-[12px] gap-1.5",
 );
 </script>
 

@@ -2,29 +2,81 @@
 
 :root,
 [data-theme="dark"] {
+  color-scheme: dark;
+
+  --hud-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+    "Hiragino Sans GB", sans-serif;
+  --hud-font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+
   --hud-bg: #282828;
   --hud-sidebar: #1f1f1f;
-  --hud-rail: #191919;
+  --hud-rail: #1b1b1b;
   --hud-notch: #000000;
   --hud-panel: #1f1f1f;
-  --hud-card: rgba(255, 255, 255, 0.05);
+  --hud-elevated: #2f2f31;
+  --hud-card: rgba(255, 255, 255, 0.055);
   --hud-card-hover: rgba(255, 255, 255, 0.085);
-  --hud-border: rgba(255, 255, 255, 0.12);
-  --hud-hairline: rgba(255, 255, 255, 0.14);
+  --hud-card-subtle: rgba(255, 255, 255, 0.032);
+  --hud-card-tinted: rgba(10, 132, 255, 0.085);
+  --hud-card-tinted-border: rgba(10, 132, 255, 0.24);
+  --hud-border: rgba(255, 255, 255, 0.11);
+  --hud-border-strong: rgba(255, 255, 255, 0.18);
+  --hud-hairline: rgba(255, 255, 255, 0.08);
   --hud-input: #1c1c1e;
+  --hud-backdrop: rgba(0, 0, 0, 0.56);
+
+  --hud-seg-bg: rgba(0, 0, 0, 0.22);
+  --hud-seg-active: rgba(255, 255, 255, 0.13);
+  --hud-seg-active-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.34),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
+
+  --hud-scroll-thumb: rgba(255, 255, 255, 0.16);
+  --hud-scroll-thumb-hover: rgba(255, 255, 255, 0.28);
 
   --hud-ink: #f5f5f7;
   --hud-dim: #98989d;
   --hud-muted: #6e6e73;
 
   --hud-blue: #0a84ff;
+  --hud-blue-hover: #2190ff;
+  --hud-blue-text: #64a8ff;
+  --hud-blue-tint: rgba(10, 132, 255, 0.16);
+  --hud-blue-tint-hover: rgba(10, 132, 255, 0.24);
+  --hud-blue-ring: rgba(10, 132, 255, 0.32);
+
   --hud-ok: #3ddc84;
+  --hud-ok-ink: #0b1a10;
+  --hud-ok-text: #3ddc84;
+  --hud-ok-tint: rgba(61, 220, 132, 0.14);
+  --hud-ok-tint-hover: rgba(61, 220, 132, 0.22);
+  --hud-ok-ring: rgba(61, 220, 132, 0.3);
+
   --hud-warn: #ffd23f;
+  --hud-warn-ink: #1a1200;
+  --hud-warn-text: #ffb340;
+  --hud-warn-tint: rgba(255, 159, 10, 0.15);
+  --hud-warn-tint-hover: rgba(255, 159, 10, 0.24);
+  --hud-warn-ring: rgba(255, 159, 10, 0.32);
+
   --hud-peach: #e9a16d;
+
   --hud-crit: #ff453a;
+  --hud-crit-text: #ff6961;
+  --hud-crit-tint: rgba(255, 69, 58, 0.14);
+  --hud-crit-tint-hover: rgba(255, 69, 58, 0.22);
+  --hud-crit-ring: rgba(255, 69, 58, 0.3);
+
   --hud-turn: #82aaff;
   --hud-idle: #9a9aa0;
+
   --hud-purple: #b699eb;
+  --hud-purple-ink: #140d21;
+  --hud-purple-text: #c4aaf2;
+  --hud-purple-tint: rgba(182, 153, 235, 0.16);
+  --hud-purple-tint-hover: rgba(182, 153, 235, 0.24);
+  --hud-purple-ring: rgba(182, 153, 235, 0.32);
+
   --hud-pink: #e38ab5;
 
   --hud-ring-track: rgba(255, 255, 255, 0.16);
@@ -36,35 +88,88 @@
 
   --hud-ease-island: cubic-bezier(0.2, 0.8, 0.2, 1);
   --hud-duration-island: 0.4s;
+  --hud-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.22);
+  --hud-shadow-card-hover: 0 4px 14px rgba(0, 0, 0, 0.32);
+  --hud-shadow-modal:
+    0 24px 64px rgba(0, 0, 0, 0.58),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
   --hud-shadow-panel:
     0 20px 50px rgba(0, 0, 0, 0.5),
     0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
 [data-theme="light"] {
+  color-scheme: light;
+
   --hud-bg: #f5f5f7;
-  --hud-sidebar: #ebebed;
-  --hud-rail: #e2e2e5;
+  --hud-sidebar: #ececef;
+  --hud-rail: #e4e4e8;
   --hud-notch: #000000;
   --hud-panel: #ffffff;
+  --hud-elevated: #ffffff;
   --hud-card: #ffffff;
-  --hud-card-hover: #f9f9fb;
+  --hud-card-hover: #fafafa;
+  --hud-card-subtle: rgba(0, 0, 0, 0.028);
+  --hud-card-tinted: rgba(0, 122, 255, 0.055);
+  --hud-card-tinted-border: rgba(0, 122, 255, 0.22);
   --hud-border: rgba(0, 0, 0, 0.09);
-  --hud-hairline: rgba(0, 0, 0, 0.11);
+  --hud-border-strong: rgba(0, 0, 0, 0.16);
+  --hud-hairline: rgba(0, 0, 0, 0.07);
   --hud-input: #ffffff;
+  --hud-backdrop: rgba(15, 23, 42, 0.32);
+
+  --hud-seg-bg: rgba(0, 0, 0, 0.055);
+  --hud-seg-active: #ffffff;
+  --hud-seg-active-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.1),
+    0 0 0 0.5px rgba(0, 0, 0, 0.06);
+
+  --hud-scroll-thumb: rgba(0, 0, 0, 0.16);
+  --hud-scroll-thumb-hover: rgba(0, 0, 0, 0.28);
 
   --hud-ink: #1d1d1f;
   --hud-dim: #6e6e73;
   --hud-muted: #8e8e93;
 
   --hud-blue: #007aff;
+  --hud-blue-hover: #0066d6;
+  --hud-blue-text: #0a64d8;
+  --hud-blue-tint: rgba(0, 122, 255, 0.11);
+  --hud-blue-tint-hover: rgba(0, 122, 255, 0.18);
+  --hud-blue-ring: rgba(0, 122, 255, 0.24);
+
   --hud-ok: #1f9d4c;
+  --hud-ok-ink: #0b1a10;
+  --hud-ok-text: #1e7e34;
+  --hud-ok-tint: rgba(31, 157, 76, 0.12);
+  --hud-ok-tint-hover: rgba(31, 157, 76, 0.19);
+  --hud-ok-ring: rgba(31, 157, 76, 0.26);
+
   --hud-warn: #c08000;
+  --hud-warn-ink: #ffffff;
+  --hud-warn-text: #946300;
+  --hud-warn-tint: rgba(255, 159, 10, 0.15);
+  --hud-warn-tint-hover: rgba(255, 159, 10, 0.24);
+  --hud-warn-ring: rgba(192, 128, 0, 0.28);
+
   --hud-peach: #a8521c;
+
   --hud-crit: #ff3b30;
+  --hud-crit-text: #d70015;
+  --hud-crit-tint: rgba(255, 59, 48, 0.11);
+  --hud-crit-tint-hover: rgba(255, 59, 48, 0.18);
+  --hud-crit-ring: rgba(255, 59, 48, 0.26);
+
   --hud-turn: #2f62d0;
   --hud-idle: #6e6e73;
+
   --hud-purple: #7c5bc4;
+  --hud-purple-ink: #ffffff;
+  --hud-purple-text: #6545ad;
+  --hud-purple-tint: rgba(124, 91, 196, 0.12);
+  --hud-purple-tint-hover: rgba(124, 91, 196, 0.19);
+  --hud-purple-ring: rgba(124, 91, 196, 0.26);
+
   --hud-pink: #c24b85;
 
   --hud-ring-track: rgba(0, 0, 0, 0.1);
@@ -74,9 +179,24 @@
   --hud-heat-3: #30a14e;
   --hud-heat-4: #216e39;
 
+  --hud-shadow-card: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --hud-shadow-card-hover: 0 4px 12px rgba(16, 24, 40, 0.08);
+  --hud-shadow-modal:
+    0 20px 52px rgba(16, 24, 40, 0.18),
+    0 0 0 1px rgba(0, 0, 0, 0.06);
   --hud-shadow-panel:
     0 16px 40px rgba(16, 24, 40, 0.12),
     0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--hud-font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
 }
 
 @keyframes hud-glow-breathe {
@@ -92,34 +212,156 @@
   }
 }
 
-.hud-glow-breathing {
-  animation: hud-glow-breathe 2.6s var(--hud-ease-island) infinite;
-}
+@layer components {
+  .hud-glow-breathing {
+    animation: hud-glow-breathe 2.6s var(--hud-ease-island) infinite;
+  }
 
-.hud-island-transition {
-  transition-property: width, height, transform, opacity, background-color, border-color, box-shadow;
-  transition-duration: var(--hud-duration-island);
-  transition-timing-function: var(--hud-ease-island);
-}
+  .hud-island-transition {
+    transition-property: width, height, transform, opacity, background-color, border-color, box-shadow;
+    transition-duration: var(--hud-duration-island);
+    transition-timing-function: var(--hud-ease-island);
+  }
 
-.hud-tabular {
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1;
-}
+  .hud-tabular {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
 
-.hud-surface {
-  background-color: var(--hud-bg);
-  color: var(--hud-ink);
-}
+  .hud-surface {
+    background-color: var(--hud-bg);
+    color: var(--hud-ink);
+  }
 
-.hud-card-surface {
-  background-color: var(--hud-card);
-  border: 1px solid var(--hud-border);
-  transition: background-color 160ms var(--hud-ease-island), border-color 160ms var(--hud-ease-island);
-}
+  .hud-card-surface {
+    background-color: var(--hud-card);
+    border: 1px solid var(--hud-border);
+    border-radius: 10px;
+    color: var(--hud-ink);
+    transition:
+      background-color 160ms var(--hud-ease-island),
+      border-color 160ms var(--hud-ease-island);
+  }
 
-.hud-card-surface:hover {
-  background-color: var(--hud-card-hover);
+  .hud-card-surface:hover {
+    background-color: var(--hud-card-hover);
+  }
+
+  /* Thin 5px translucent overlay scrollbar with transparent track */
+  .hud-bare-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--hud-scroll-thumb) transparent;
+  }
+
+  .hud-bare-scroll::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+
+  .hud-bare-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .hud-bare-scroll::-webkit-scrollbar-thumb {
+    background-color: var(--hud-scroll-thumb);
+    border-radius: 9999px;
+  }
+
+  .hud-bare-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: var(--hud-scroll-thumb-hover);
+  }
+
+  .hud-bare-scroll::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  /* Authentic macOS 26px segmented control */
+  .hud-seg-track {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 26px;
+    padding: 2px;
+    border-radius: 7px;
+    background-color: var(--hud-seg-bg);
+    border: 1px solid var(--hud-border);
+  }
+
+  .hud-seg-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 20px;
+    min-height: 20px;
+    padding: 0 10px;
+    border-radius: 5px;
+    font-size: 12px;
+    line-height: 1;
+    font-weight: 500;
+    color: var(--hud-dim);
+    background-color: transparent;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition:
+      background-color 140ms var(--hud-ease-island),
+      color 140ms var(--hud-ease-island),
+      box-shadow 140ms var(--hud-ease-island);
+  }
+
+  .hud-seg-pill:hover {
+    color: var(--hud-ink);
+    background-color: var(--hud-card);
+  }
+
+  .hud-seg-pill-active {
+    color: var(--hud-ink);
+    background-color: var(--hud-seg-active);
+    box-shadow: var(--hud-seg-active-shadow);
+  }
+
+  .hud-seg-pill-active:hover {
+    color: var(--hud-ink);
+    background-color: var(--hud-seg-active);
+  }
+
+  /* macOS System Settings card with 10px radius and inset 14px hairline rows */
+  .hud-settings-card {
+    border-radius: 10px;
+    overflow: hidden;
+    background-color: var(--hud-card);
+    border: 1px solid var(--hud-border);
+    color: var(--hud-ink);
+  }
+
+  .hud-settings-card > * {
+    position: relative;
+  }
+
+  .hud-settings-card > * + *::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 14px;
+    right: 14px;
+    height: 1px;
+    background-color: var(--hud-hairline);
+    pointer-events: none;
+  }
+
+  .hud-settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 40px;
+    padding: 9px 14px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--hud-ink);
+    transition: background-color 140ms var(--hud-ease-island);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

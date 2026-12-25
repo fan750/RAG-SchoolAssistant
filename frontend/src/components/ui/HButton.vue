@@ -33,86 +33,61 @@ const emit = defineEmits<{
 
 const isDisabled = computed(() => props.disabled || props.loading);
 
-const sizeClasses = computed(() => {
-  switch (props.size) {
-    case "sm":
-      return "h-8 px-3 text-xs rounded-xl gap-1.5";
-    case "lg":
-      return "h-11 px-5 text-sm rounded-2xl gap-2";
-    case "md":
-    default:
-      return "h-9.5 px-4 text-sm rounded-xl gap-2";
-  }
-});
+const SIZE_CLASSES: Record<ButtonSize, string> = {
+  sm: "h-7 px-2.5 text-[12px] rounded-[6px] gap-1.5",
+  md: "h-8 px-3 text-[12.5px] rounded-[7px] gap-1.5",
+  lg: "h-9 px-4 text-[13px] rounded-[8px] gap-2",
+};
 
-const styleClasses = computed(() => {
-  if (props.variant === "solid") {
-    switch (props.color) {
-      case "primary":
-        return "bg-[#006FEE] text-white hover:bg-[#005BC4] shadow-sm shadow-blue-500/20";
-      case "secondary":
-        return "bg-violet-600 text-white hover:bg-violet-700 shadow-sm shadow-violet-500/20";
-      case "success":
-        return "bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm shadow-emerald-500/20";
-      case "warning":
-        return "bg-amber-500 text-white hover:bg-amber-600 shadow-sm shadow-amber-500/20";
-      case "danger":
-        return "bg-rose-600 text-white hover:bg-rose-700 shadow-sm shadow-rose-500/20";
-      case "default":
-      default:
-        return "bg-zinc-900 text-white hover:bg-zinc-800 shadow-sm";
-    }
-  }
-  if (props.variant === "bordered") {
-    switch (props.color) {
-      case "primary":
-        return "bg-white border border-blue-200 text-blue-700 hover:bg-blue-50/70";
-      case "secondary":
-        return "bg-white border border-violet-200 text-violet-700 hover:bg-violet-50/70";
-      case "success":
-        return "bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-50/70";
-      case "warning":
-        return "bg-white border border-amber-200 text-amber-800 hover:bg-amber-50/70";
-      case "danger":
-        return "bg-white border border-rose-200 text-rose-700 hover:bg-rose-50/70";
-      case "default":
-      default:
-        return "bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-50 hover:border-zinc-300";
-    }
-  }
-  if (props.variant === "flat") {
-    switch (props.color) {
-      case "primary":
-        return "bg-blue-50 text-blue-700 hover:bg-blue-100/80";
-      case "secondary":
-        return "bg-violet-50 text-violet-700 hover:bg-violet-100/80";
-      case "success":
-        return "bg-emerald-50 text-emerald-700 hover:bg-emerald-100/80";
-      case "warning":
-        return "bg-amber-50 text-amber-800 hover:bg-amber-100/80";
-      case "danger":
-        return "bg-rose-50 text-rose-700 hover:bg-rose-100/80";
-      case "default":
-      default:
-        return "bg-zinc-100 text-zinc-800 hover:bg-zinc-200/80";
-    }
-  }
-  switch (props.color) {
-    case "primary":
-      return "bg-transparent text-blue-700 hover:bg-blue-50/80";
-    case "danger":
-      return "bg-transparent text-rose-600 hover:bg-rose-50/80";
-    case "warning":
-      return "bg-transparent text-amber-700 hover:bg-amber-50/80";
-    case "success":
-      return "bg-transparent text-emerald-700 hover:bg-emerald-50/80";
-    case "secondary":
-      return "bg-transparent text-violet-700 hover:bg-violet-50/80";
-    case "default":
+const VARIANT_CLASSES: Record<ButtonVariant, Record<ButtonColor, string>> = {
+  solid: {
+    primary: "bg-[var(--hud-blue)] text-white hover:bg-[var(--hud-blue-hover)] shadow-2xs",
+    secondary:
+      "bg-[var(--hud-purple)] text-[var(--hud-purple-ink)] hover:opacity-90 shadow-2xs",
+    success: "bg-[#3ddc84] text-[#0b1a10] hover:bg-[#32cc77] font-semibold shadow-2xs",
+    warning: "bg-[var(--hud-warn)] text-[var(--hud-warn-ink)] hover:opacity-90 shadow-2xs",
+    danger:
+      "bg-[var(--hud-crit-tint)] border border-[var(--hud-crit-ring)] text-[var(--hud-crit-text)] hover:bg-[var(--hud-crit-tint-hover)]",
     default:
-      return "bg-transparent text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900";
-  }
-});
+      "bg-[var(--hud-elevated)] border border-[var(--hud-border)] text-[var(--hud-ink)] hover:bg-[var(--hud-card-hover)] hover:border-[var(--hud-border-strong)]",
+  },
+  bordered: {
+    primary:
+      "bg-[var(--hud-card)] border border-[var(--hud-blue-ring)] text-[var(--hud-blue-text)] hover:bg-[var(--hud-blue-tint)]",
+    secondary:
+      "bg-[var(--hud-card)] border border-[var(--hud-purple-ring)] text-[var(--hud-purple-text)] hover:bg-[var(--hud-purple-tint)]",
+    success:
+      "bg-[var(--hud-card)] border border-[var(--hud-ok-ring)] text-[var(--hud-ok-text)] hover:bg-[var(--hud-ok-tint)]",
+    warning:
+      "bg-[var(--hud-card)] border border-[var(--hud-warn-ring)] text-[var(--hud-warn-text)] hover:bg-[var(--hud-warn-tint)]",
+    danger:
+      "bg-[var(--hud-crit-tint)] border border-[var(--hud-crit-ring)] text-[var(--hud-crit-text)] hover:bg-[var(--hud-crit-tint-hover)]",
+    default:
+      "bg-[var(--hud-card)] border border-[var(--hud-border)] text-[var(--hud-ink)] hover:bg-[var(--hud-card-hover)] hover:border-[var(--hud-border-strong)]",
+  },
+  flat: {
+    primary: "bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)] hover:bg-[var(--hud-blue-tint-hover)]",
+    secondary:
+      "bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)] hover:bg-[var(--hud-purple-tint-hover)]",
+    success: "bg-[var(--hud-ok-tint)] text-[var(--hud-ok-text)] hover:bg-[var(--hud-ok-tint-hover)]",
+    warning: "bg-[var(--hud-warn-tint)] text-[var(--hud-warn-text)] hover:bg-[var(--hud-warn-tint-hover)]",
+    danger:
+      "bg-[var(--hud-crit-tint)] border border-[var(--hud-crit-ring)] text-[var(--hud-crit-text)] hover:bg-[var(--hud-crit-tint-hover)]",
+    default: "bg-[var(--hud-card)] text-[var(--hud-ink)] hover:bg-[var(--hud-card-hover)]",
+  },
+  ghost: {
+    primary: "bg-transparent text-[var(--hud-blue-text)] hover:bg-[var(--hud-blue-tint)]",
+    secondary: "bg-transparent text-[var(--hud-purple-text)] hover:bg-[var(--hud-purple-tint)]",
+    success: "bg-transparent text-[var(--hud-ok-text)] hover:bg-[var(--hud-ok-tint)]",
+    warning: "bg-transparent text-[var(--hud-warn-text)] hover:bg-[var(--hud-warn-tint)]",
+    danger: "bg-transparent text-[var(--hud-crit-text)] hover:bg-[var(--hud-crit-tint)]",
+    default:
+      "bg-transparent text-[var(--hud-dim)] hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)]",
+  },
+};
+
+const sizeClasses = computed(() => SIZE_CLASSES[props.size]);
+const styleClasses = computed(() => VARIANT_CLASSES[props.variant][props.color]);
 
 function handleClick(event: MouseEvent): void {
   if (!isDisabled.value) {
@@ -128,15 +103,15 @@ function handleClick(event: MouseEvent): void {
     :aria-busy="loading"
     :class="[
       'inline-flex items-center justify-center font-medium cursor-pointer select-none transition-all duration-150',
-      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#006FEE]/40 focus-visible:ring-offset-2',
-      'active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100',
+      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/50 focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--hud-bg)]',
+      'active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100',
       sizeClasses,
       styleClasses,
       fullWidth ? 'w-full' : '',
     ]"
     @click="handleClick"
   >
-    <Loader2 v-if="loading" class="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
+    <Loader2 v-if="loading" class="h-3.5 w-3.5 animate-spin shrink-0" aria-hidden="true" />
     <slot />
   </button>
 </template>

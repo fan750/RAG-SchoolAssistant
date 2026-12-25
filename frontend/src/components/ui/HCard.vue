@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+export type CardTone = "default" | "subtle" | "tinted";
+
 const props = withDefaults(
   defineProps<{
     hoverable?: boolean;
     padded?: boolean;
-    tone?: "default" | "subtle" | "tinted";
+    tone?: CardTone;
   }>(),
   {
     hoverable: false,
@@ -14,39 +16,40 @@ const props = withDefaults(
   },
 );
 
-const surfaceClass = computed(() => {
-  switch (props.tone) {
-    case "subtle":
-      return "bg-zinc-50/80 border-zinc-200/70";
-    case "tinted":
-      return "bg-gradient-to-br from-white via-white to-blue-50/40 border-blue-200/60";
-    case "default":
-    default:
-      return "bg-white border-zinc-200/80";
-  }
-});
+const TONE_CLASSES: Record<CardTone, string> = {
+  default: "bg-[var(--hud-card)] border-[var(--hud-border)] shadow-[var(--hud-shadow-card)]",
+  subtle: "bg-[var(--hud-card-subtle)] border-[var(--hud-hairline)]",
+  tinted: "bg-[var(--hud-card-tinted)] border-[var(--hud-card-tinted-border)]",
+};
+
+const surfaceClass = computed(() => TONE_CLASSES[props.tone]);
 </script>
 
 <template>
   <div
     :class="[
-      'rounded-2xl border heroui-card-shadow transition-all duration-200',
+      'rounded-[10px] border text-[var(--hud-ink)] transition-colors duration-150',
       surfaceClass,
-      hoverable ? 'hover:heroui-card-shadow-hover hover:border-zinc-300/90 hover:-translate-y-0.5' : '',
+      hoverable
+        ? 'hover:bg-[var(--hud-card-hover)] hover:border-[var(--hud-border-strong)] hover:shadow-[var(--hud-shadow-card-hover)]'
+        : '',
     ]"
   >
     <div
       v-if="$slots.header"
-      :class="['border-b border-zinc-100', padded ? 'px-5 py-3.5' : '']"
+      :class="['border-b border-[var(--hud-hairline)]', padded ? 'px-4 py-3' : '']"
     >
       <slot name="header" />
     </div>
-    <div :class="padded ? 'p-5' : ''">
+    <div :class="padded ? 'p-4' : ''">
       <slot />
     </div>
     <div
       v-if="$slots.footer"
-      :class="['border-t border-zinc-100 bg-zinc-50/50 rounded-b-2xl', padded ? 'px-5 py-3' : '']"
+      :class="[
+        'border-t border-[var(--hud-hairline)] bg-[var(--hud-card-subtle)] rounded-b-[10px]',
+        padded ? 'px-4 py-2.5' : '',
+      ]"
     >
       <slot name="footer" />
     </div>
