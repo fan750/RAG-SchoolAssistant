@@ -914,3 +914,36 @@ def test_post_login_spawns_background_personal_warmup_outside_pytest(
     assert ("jw", "timetable", "--week", "this") in seen
     assert ("canvas", "assignments", "--next", "7d") in seen
     assert ("card", "balance") in seen
+
+
+def test_dorm_locations_ttl_cache_and_gzip_compression(
+    board_client: TestClient,
+) -> None:
+    calls: list[tuple[str, ...]] = []
+
+    def handler(cmd: tuple[str, ...], _timeout: float | None) -> CliRunResult:
+        calls.append(cmd)
+        if cmd == ("dorm", "locations"):
+            return _ok_result(
+                cmd,
+                {"dorm": {"status": "ok", "items": [{"campus": "嘉定校区"}, {"campus": "四平路校区"}]}},
+            )
+        return _ok_result(cmd, None, status="unavailable")
+
+    set_runner(StubStudentBoardRunner(handler))
+    r1 = board_client.get("/api/v1/hud/dorm-locations")
+    r2 = board_client.get("/api/v1/hud/dorm-locations")
+    assert r1.status_code == 200 and r2.status_code == 200
+    assert r1.json()["campuses"] == ["嘉定校区", "四平路校区"]
+    assert calls == [("dorm", "locations")]
+
+    # GZipMiddleware compresses responses >= 512 bytes when client accepts gzip
+    gz = board_client.get(
+        "/api/v1/hud/student-board",
+        params={"demo": "true"},
+        headers={"Accept-Encoding": "gzip"},
+    )
+    assert gz.status_code == 200
+    assert gz.headers.get("content-encoding") == "gzip"
+    assert gz.json()["is_demo_data"] is True
+

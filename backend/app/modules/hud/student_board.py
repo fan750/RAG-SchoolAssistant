@@ -26,11 +26,38 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.modules.campus_adapter.deep_queries import (
+from app.modules.campus_adapter.parsing import (
+    LOCATION_HINT_RE as _LOCATION_HINT_RE,
+)
+from app.modules.campus_adapter.parsing import (
     SECTION_TIMES,
     SHANGHAI_TZ,
     WEEKDAY_LABELS,
     infer_campus,
+)
+from app.modules.campus_adapter.parsing import (
+    TEACHER_LABEL_RE as _TEACHER_LABEL_RE,
+)
+from app.modules.campus_adapter.parsing import (
+    clamp_section as _clamp_section,
+)
+from app.modules.campus_adapter.parsing import (
+    clock_to_minutes as _clock_to_minutes,
+)
+from app.modules.campus_adapter.parsing import (
+    extract_items as _extract_items,
+)
+from app.modules.campus_adapter.parsing import (
+    first_non_empty_str as _first_non_empty_str,
+)
+from app.modules.campus_adapter.parsing import (
+    parse_due_datetime as _parse_due_datetime,
+)
+from app.modules.campus_adapter.parsing import (
+    parse_section_bounds as _parse_section_bounds,
+)
+from app.modules.campus_adapter.parsing import (
+    section_time_range as _section_time_range,
 )
 from app.modules.campus_adapter.runner import (
     CliRunResult,
@@ -64,6 +91,8 @@ PERSONAL_SWR_STALE_SECONDS: float = 1800.0
 DORM_SWR_FRESH_SECONDS: float = 300.0
 DORM_SWR_STALE_SECONDS: float = 1800.0
 DORM_NEGATIVE_COOLDOWN_SECONDS: float = 180.0
+DORM_LOCATIONS_OK_TTL_SECONDS: float = 300.0
+DORM_LOCATIONS_FALLBACK_TTL_SECONDS: float = 45.0
 _MAX_L1_ENTRIES: int = 128
 
 _STANDARD_BLOCKS: tuple[tuple[int, int], ...] = (
@@ -74,11 +103,6 @@ _STANDARD_BLOCKS: tuple[tuple[int, int], ...] = (
     (9, 10),
     (11, 12),
 )
-
-_SECTION_RANGE_RE = re.compile(r"(\d{1,2})\s*[-~至到—－]\s*(\d{1,2})")
-_SINGLE_SECTION_RE = re.compile(r"(\d{1,2})")
-_LOCATION_HINT_RE = re.compile(r"(楼|馆|室|中心|校区|场|厅|\d{3})")
-_TEACHER_LABEL_RE = re.compile(r"(?:教师|老师|任课教师)\s*[:：]\s*([^\s,，;；]+)")
 
 
 class StudentAuthState(BaseModel):
@@ -261,6 +285,9 @@ _PERSONAL_CACHE: dict[tuple[int, tuple[str, ...]], _PersonalCacheEntry] = {}
 _PERSONAL_INFLIGHT: set[tuple[int, tuple[str, ...]]] = set()
 _DORM_SWR_CACHE: dict[_DormCacheKey, _DormCacheEntry] = {}
 _DORM_INFLIGHT: set[_DormCacheKey] = set()
+_DORM_LOCATIONS_CACHE: dict[
+    tuple[int, str | None, str | None, str | None], tuple[float, DormLocationsResponse]
+] = {}
 _PERSONAL_CACHE_EPOCH: int = 0
 _PERSONAL_CACHE_VERSION: int = 0
 
@@ -277,6 +304,7 @@ def clear_student_board_cache() -> None:
         _PERSONAL_INFLIGHT.clear()
         _DORM_SWR_CACHE.clear()
         _DORM_INFLIGHT.clear()
+        _DORM_LOCATIONS_CACHE.clear()
 
 
 register_cache_reset_hook(clear_student_board_cache)
@@ -284,21 +312,6 @@ register_cache_reset_hook(clear_student_board_cache)
 
 def _should_skip_background_threads() -> bool:
     return "PYTEST_CURRENT_TEST" in os.environ or not is_live_subprocess()
-
-
-def _clock_to_minutes(clock: str) -> int:
-    hour_str, minute_str = clock.split(":", 1)
-    return int(hour_str) * 60 + int(minute_str)
-
-
-def _clamp_section(value: int) -> int:
-    return max(1, min(12, value))
-
-
-def _section_time_range(start_section: int, end_section: int) -> str:
-    s = _clamp_section(start_section)
-    e = _clamp_section(max(start_section, end_section))
-    return f"{SECTION_TIMES[s][0]}-{SECTION_TIMES[e][1]}"
 
 
 def _section_label(start_section: int, end_section: int) -> str:
@@ -317,86 +330,6 @@ def _abbreviate_course_name(name: str) -> str:
             if len(shortened) <= 6:
                 return shortened
     return cleaned[:6]
-
-
-def _first_non_empty_str(raw: dict[str, Any], keys: tuple[str, ...]) -> str:
-    for key in keys:
-        val = raw.get(key)
-        if isinstance(val, str) and val.strip():
-            return val.strip()
-    return ""
-
-
-def _extract_items(payload: dict[str, Any] | None, key: str) -> list[dict[str, Any]]:
-    if not payload:
-        return []
-    block = payload.get(key)
-    if not isinstance(block, dict):
-        return []
-    items = block.get("items")
-    if not isinstance(items, list):
-        return []
-    return [item for item in items if isinstance(item, dict)]
-
-
-def _parse_section_bounds(raw: dict[str, Any]) -> tuple[int, int]:
-    raw_start = raw.get("start_section")
-    raw_end = raw.get("end_section")
-    if isinstance(raw_start, int) and not isinstance(raw_start, bool):
-        start = _clamp_section(raw_start)
-        if isinstance(raw_end, int) and not isinstance(raw_end, bool):
-            end = _clamp_section(max(start, raw_end))
-        else:
-            end = start
-        return start, end
-
-    period_text = ""
-    for key in ("period", "sections", "section", "slot"):
-        val = raw.get(key)
-        if isinstance(val, str) and val.strip():
-            period_text = val.strip()
-            break
-        if isinstance(val, int) and not isinstance(val, bool):
-            sec = _clamp_section(val)
-            return sec, sec
-
-    if period_text:
-        range_match = _SECTION_RANGE_RE.search(period_text)
-        if range_match:
-            s_val = _clamp_section(int(range_match.group(1)))
-            e_val = _clamp_section(int(range_match.group(2)))
-            return (s_val, e_val) if s_val <= e_val else (e_val, s_val)
-        single_match = _SINGLE_SECTION_RE.search(period_text)
-        if single_match:
-            sec = _clamp_section(int(single_match.group(1)))
-            return sec, sec
-        if "上午" in period_text:
-            return 1, 2
-        if "下午" in period_text:
-            return 5, 6
-        if "晚" in period_text:
-            return 9, 10
-    return 1, 2
-
-
-def _parse_due_datetime(raw_due: str | None) -> dt.datetime | None:
-    if not raw_due or not raw_due.strip():
-        return None
-    text = raw_due.strip()
-    if len(text) == 10:
-        try:
-            day = dt.date.fromisoformat(text)
-            return dt.datetime.combine(day, dt.time(23, 59, 0), tzinfo=SHANGHAI_TZ)
-        except ValueError:
-            return None
-    normalized = text.replace("Z", "+00:00").replace(" ", "T")
-    try:
-        parsed = dt.datetime.fromisoformat(normalized)
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=SHANGHAI_TZ)
-    return parsed.astimezone(SHANGHAI_TZ)
 
 
 def _derive_semester_meta(today: dt.date, week_mode: TimetableWeekMode) -> tuple[str, int]:
@@ -1702,7 +1635,7 @@ def fetch_dorm_locations(
     floor: str | None = None,
     runner: TongjiCliRunner | None = None,
 ) -> DormLocationsResponse:
-    """Fetch SWR-cached Tongji dorm campuses/buildings/floors/rooms with graceful offline fallback."""
+    """Fetch TTL-cached Tongji dorm campuses/buildings/floors/rooms with graceful offline fallback."""
     cli = runner or get_runner()
     c = (campus or "").strip() or None
     b = (building or "").strip() or None
@@ -1737,6 +1670,13 @@ def fetch_dorm_locations(
             notice="未检测到 tongji CLI，已提供同济四大校区供选择",
         )
 
+    cache_key = (id(cli), c, b, f)
+    now_mono = time.monotonic()
+    with _PERSONAL_LOCK:
+        cached = _DORM_LOCATIONS_CACHE.get(cache_key)
+        if cached is not None and now_mono < cached[0]:
+            return cached[1]
+
     args = ["dorm", "locations"]
     if c is not None:
         args.extend(["--campus", c])
@@ -1752,95 +1692,81 @@ def fetch_dorm_locations(
         res = None
 
     items = _extract_items(res.payload if res else None, "dorm")
+    cli_ok = res is not None and res.status in ("ok", "partial")
+    clean_notice = _clean_dorm_notice(res.notice if res else None)
 
     if c is None:
-        campuses = _dedupe_non_empty(
-            [_first_non_empty_str(item, ("campus", "name")) for item in items]
-        )
-        if res is not None and res.status in ("ok", "partial") and campuses:
-            return DormLocationsResponse(
-                status="ok",
-                campuses=campuses,
+        vals = _dedupe_non_empty([_first_non_empty_str(i, ("campus", "name")) for i in items])
+        result = (
+            DormLocationsResponse(status="ok", campuses=vals, buildings=[], floors=[], rooms=[])
+            if cli_ok and vals
+            else DormLocationsResponse(
+                status="fallback",
+                campuses=list(DEFAULT_TONGJI_CAMPUSES),
                 buildings=[],
                 floors=[],
                 rooms=[],
-                notice=None,
+                notice=clean_notice
+                or "校内宿舍目录暂不可达（仅限同济校园网或校内 VPN），已提供同济四大校区",
             )
-        return DormLocationsResponse(
-            status="fallback",
-            campuses=list(DEFAULT_TONGJI_CAMPUSES),
-            buildings=[],
-            floors=[],
-            rooms=[],
-            notice=_clean_dorm_notice(res.notice if res else None)
-            or "校内宿舍目录暂不可达（仅限同济校园网或校内 VPN），已提供同济四大校区",
         )
-
-    if b is None:
-        buildings = _dedupe_non_empty(
-            [_first_non_empty_str(item, ("dorm_building", "building", "name")) for item in items]
+    elif b is None:
+        vals = _dedupe_non_empty(
+            [_first_non_empty_str(i, ("dorm_building", "building", "name")) for i in items]
         )
-        if res is not None and res.status in ("ok", "partial") and buildings:
-            return DormLocationsResponse(
-                status="ok",
-                campuses=[c],
-                buildings=buildings,
+        result = (
+            DormLocationsResponse(status="ok", campuses=[c], buildings=vals, floors=[], rooms=[])
+            if cli_ok and vals
+            else DormLocationsResponse(
+                status="fallback",
+                campuses=list(DEFAULT_TONGJI_CAMPUSES),
+                buildings=[],
                 floors=[],
                 rooms=[],
-                notice=None,
+                notice=clean_notice or "校内楼栋目录暂不可达（仅限同济校园网或校内 VPN）",
             )
-        return DormLocationsResponse(
-            status="fallback",
-            campuses=list(DEFAULT_TONGJI_CAMPUSES),
-            buildings=[],
-            floors=[],
-            rooms=[],
-            notice=_clean_dorm_notice(res.notice if res else None)
-            or "校内楼栋目录暂不可达（仅限同济校园网或校内 VPN）",
         )
-
-    if f is None:
-        floors = _dedupe_non_empty([_first_non_empty_str(item, ("floor", "name")) for item in items])
-        if res is not None and res.status in ("ok", "partial") and floors:
-            return DormLocationsResponse(
-                status="ok",
-                campuses=[c],
-                buildings=[b],
-                floors=floors,
+    elif f is None:
+        vals = _dedupe_non_empty([_first_non_empty_str(i, ("floor", "name")) for i in items])
+        result = (
+            DormLocationsResponse(status="ok", campuses=[c], buildings=[b], floors=vals, rooms=[])
+            if cli_ok and vals
+            else DormLocationsResponse(
+                status="fallback",
+                campuses=list(DEFAULT_TONGJI_CAMPUSES),
+                buildings=[],
+                floors=[],
                 rooms=[],
-                notice=None,
+                notice=clean_notice or "校内楼层目录暂不可达（仅限同济校园网或校内 VPN）",
             )
-        return DormLocationsResponse(
-            status="fallback",
-            campuses=list(DEFAULT_TONGJI_CAMPUSES),
-            buildings=[],
-            floors=[],
-            rooms=[],
-            notice=_clean_dorm_notice(res.notice if res else None)
-            or "校内楼层目录暂不可达（仅限同济校园网或校内 VPN）",
+        )
+    else:
+        vals = _dedupe_non_empty(
+            [_first_non_empty_str(i, ("dorm_room", "room", "name")) for i in items]
+        )
+        result = (
+            DormLocationsResponse(status="ok", campuses=[c], buildings=[b], floors=[f], rooms=vals)
+            if cli_ok and vals
+            else DormLocationsResponse(
+                status="fallback",
+                campuses=list(DEFAULT_TONGJI_CAMPUSES),
+                buildings=[],
+                floors=[],
+                rooms=[],
+                notice=clean_notice or "校内房号目录暂不可达（仅限同济校园网或校内 VPN）",
+            )
         )
 
-    rooms = _dedupe_non_empty(
-        [_first_non_empty_str(item, ("dorm_room", "room", "name")) for item in items]
+    ttl = (
+        DORM_LOCATIONS_OK_TTL_SECONDS
+        if result.status == "ok"
+        else DORM_LOCATIONS_FALLBACK_TTL_SECONDS
     )
-    if res is not None and res.status in ("ok", "partial") and rooms:
-        return DormLocationsResponse(
-            status="ok",
-            campuses=[c],
-            buildings=[b],
-            floors=[f],
-            rooms=rooms,
-            notice=None,
-        )
-    return DormLocationsResponse(
-        status="fallback",
-        campuses=list(DEFAULT_TONGJI_CAMPUSES),
-        buildings=[],
-        floors=[],
-        rooms=[],
-        notice=_clean_dorm_notice(res.notice if res else None)
-        or "校内房号目录暂不可达（仅限同济校园网或校内 VPN）",
-    )
+    with _PERSONAL_LOCK:
+        if len(_DORM_LOCATIONS_CACHE) >= _MAX_L1_ENTRIES:
+            _DORM_LOCATIONS_CACHE.clear()
+        _DORM_LOCATIONS_CACHE[cache_key] = (time.monotonic() + ttl, result)
+    return result
 
 
 def build_student_board(

@@ -14,19 +14,18 @@ import datetime as dt
 import threading
 import time
 import uuid
-import weakref
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import Request
-from sqlalchemy import Engine, func, select
-from sqlalchemy import event as sa_event
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.modules.auth.router import UserProfile
+from app.persistence.db_version import EngineWriteTracker, resolve_session_engine
 from app.modules.campus_adapter.runner import (
     CORE_SITE_KEYS,
     TongjiCliRunner,
@@ -277,8 +276,7 @@ _HUD_L1_CACHE_LOCK = threading.RLock()
 _HUD_L1_CACHE: dict[_HudL1CacheKey, _HudL1CacheEntry] = {}
 _HUD_SESSION_CACHE: dict[_HudSessionCacheKey, _HudSessionCacheEntry] = {}
 _HUD_SNAPSHOT_STAMP_STATE: dict[int, _HudSnapshotStampState] = {}
-_HUD_ENGINE_WRITE_GEN: dict[int, int] = {}
-_HUD_WATCHED_ENGINE_IDS: set[int] = set()
+_HUD_ENGINE_TRACKER = EngineWriteTracker("hud")
 
 
 def reset_hud_caches() -> None:
@@ -294,107 +292,26 @@ def reset_hud_caches() -> None:
 
 def _evict_hud_engine_state(bind_id: int) -> None:
     with _HUD_L1_CACHE_LOCK:
-        _HUD_WATCHED_ENGINE_IDS.discard(bind_id)
-        _HUD_ENGINE_WRITE_GEN.pop(bind_id, None)
         _HUD_SNAPSHOT_STAMP_STATE.pop(bind_id, None)
-        stale_keys = [key for key in _HUD_L1_CACHE if key[0] == bind_id]
-        for key in stale_keys:
+        for key in [k for k in _HUD_L1_CACHE if k[0] == bind_id]:
             _HUD_L1_CACHE.pop(key, None)
-        stale_sessions = [s_key for s_key in _HUD_SESSION_CACHE if s_key[0] == bind_id]
-        for session_key in stale_sessions:
-            _HUD_SESSION_CACHE.pop(session_key, None)
-
-
-def _resolve_hud_engine(db: Session) -> Engine:
-    bind = db.get_bind()
-    if isinstance(bind, Engine):
-        return bind
-    return bind.engine
-
-
-def _ensure_hud_engine_listener(engine: Engine) -> int:
-    bind_id = id(engine)
-    with _HUD_L1_CACHE_LOCK:
-        if bind_id in _HUD_WATCHED_ENGINE_IDS:
-            return bind_id
-        _HUD_WATCHED_ENGINE_IDS.add(bind_id)
-        _HUD_ENGINE_WRITE_GEN.setdefault(bind_id, 0)
-
-    is_sqlite = engine.dialect.name == "sqlite"
-
-    def _on_commit(conn: Any) -> None:
-        if is_sqlite:
-            if getattr(conn, "closed", False) or getattr(conn, "invalidated", False):
-                return
-            dbapi_proxy = conn.connection
-            raw = getattr(dbapi_proxy, "driver_connection", None)
-            if raw is None:
-                return
-            tc = int(getattr(raw, "total_changes", 0))
-            rec_info = dbapi_proxy.info
-            prev_tc = rec_info.get("_hud_last_tc")
-            rec_info["_hud_last_tc"] = tc
-            if (prev_tc is None and tc > 0) or (prev_tc is not None and tc != prev_tc):
-                with _HUD_L1_CACHE_LOCK:
-                    _HUD_ENGINE_WRITE_GEN[bind_id] = _HUD_ENGINE_WRITE_GEN.get(bind_id, 0) + 1
-        else:
-            with _HUD_L1_CACHE_LOCK:
-                _HUD_ENGINE_WRITE_GEN[bind_id] = _HUD_ENGINE_WRITE_GEN.get(bind_id, 0) + 1
-
-    def _on_rollback(conn: Any) -> None:
-        if is_sqlite:
-            if getattr(conn, "closed", False) or getattr(conn, "invalidated", False):
-                return
-            dbapi_proxy = conn.connection
-            raw = getattr(dbapi_proxy, "driver_connection", None)
-            if raw is not None:
-                dbapi_proxy.info["_hud_last_tc"] = int(getattr(raw, "total_changes", 0))
-
-    sa_event.listen(engine, "commit", _on_commit)
-    sa_event.listen(engine, "rollback", _on_rollback)
-    weakref.finalize(engine, _evict_hud_engine_state, bind_id)
-    return bind_id
+        for s_key in [sk for sk in _HUD_SESSION_CACHE if sk[0] == bind_id]:
+            _HUD_SESSION_CACHE.pop(s_key, None)
 
 
 def _read_hud_raw_db_state(db: Session) -> tuple[int, int, int, Any | None] | None:
     """Return `(bind_id, sqlite_dv, write_gen, raw_sqlite_conn)` or `None` if session is dirty."""
     if db.new or db.dirty or db.deleted:
         return None
-    engine = _resolve_hud_engine(db)
-    bind_id = _ensure_hud_engine_listener(engine)
-
+    engine = resolve_session_engine(db)
+    bind_id = _HUD_ENGINE_TRACKER.ensure_watched(engine, on_evict=_evict_hud_engine_state)
     if engine.dialect.name != "sqlite":
-        with _HUD_L1_CACHE_LOCK:
-            write_gen = _HUD_ENGINE_WRITE_GEN.get(bind_id, 0)
-        return bind_id, 0, write_gen, None
+        return bind_id, 0, _HUD_ENGINE_TRACKER.write_gen(bind_id), None
 
-    conn = db.connection()
-    dbapi_proxy = conn.connection
-    raw = getattr(dbapi_proxy, "driver_connection", None)
-    if raw is None:
+    state = _HUD_ENGINE_TRACKER.read_sqlite_state(db, on_evict=_evict_hud_engine_state)
+    if state is None or state.has_uncommitted:
         return None
-    rec_info = dbapi_proxy.info
-    tc = int(getattr(raw, "total_changes", 0))
-    prev_tc = rec_info.get("_hud_last_tc")
-    if prev_tc is None:
-        rec_info["_hud_last_tc"] = tc
-    elif tc != prev_tc:
-        # Uncommitted flushed writes exist on this connection; bypass shared L1 cache.
-        return None
-
-    cur = raw.execute("PRAGMA data_version")
-    try:
-        row = cur.fetchone()
-    finally:
-        cur.close()
-    dv = int(row[0]) if row else 0
-    prev_dv = rec_info.get("_hud_last_dv")
-    with _HUD_L1_CACHE_LOCK:
-        if prev_dv is not None and dv != prev_dv:
-            _HUD_ENGINE_WRITE_GEN[bind_id] = _HUD_ENGINE_WRITE_GEN.get(bind_id, 0) + 1
-        rec_info["_hud_last_dv"] = dv
-        write_gen = _HUD_ENGINE_WRITE_GEN.get(bind_id, 0)
-    return bind_id, dv, write_gen, raw
+    return state.bind_id, state.data_version, state.write_gen, state.raw_conn
 
 
 def _query_hud_snapshot_stamp(raw_conn: Any) -> tuple[Any, ...]:
@@ -451,7 +368,7 @@ def _read_hud_db_version(
 
     new_stamp = _query_hud_snapshot_stamp(raw_conn)
     with _HUD_L1_CACHE_LOCK:
-        current_write_gen = _HUD_ENGINE_WRITE_GEN.get(bind_id, 0)
+        current_write_gen = _HUD_ENGINE_TRACKER.write_gen(bind_id)
         if write_gen < current_write_gen:
             return None
         state = _HUD_SNAPSHOT_STAMP_STATE.get(bind_id)
@@ -604,7 +521,7 @@ def resolve_optional_user(
             verified_auth_stamp = _query_sqlite_session_auth_stamp(raw_conn, session_uuid)
             if verified_auth_stamp == cached_entry.auth_stamp:
                 with _HUD_L1_CACHE_LOCK:
-                    current_write_gen = _HUD_ENGINE_WRITE_GEN.get(bind_id, 0)
+                    current_write_gen = _HUD_ENGINE_TRACKER.write_gen(bind_id)
                     if write_gen >= current_write_gen:
                         if write_gen > cached_entry.last_write_gen:
                             cached_entry.last_write_gen = write_gen
@@ -652,7 +569,7 @@ def resolve_optional_user(
             verified_auth_stamp = _query_sqlite_session_auth_stamp(raw_conn, session_uuid)
         store_mono = time.monotonic()
         with _HUD_L1_CACHE_LOCK:
-            if write_gen >= _HUD_ENGINE_WRITE_GEN.get(bind_id, 0):
+            if write_gen >= _HUD_ENGINE_TRACKER.write_gen(bind_id):
                 if len(_HUD_SESSION_CACHE) >= _MAX_HUD_SESSION_CACHE_ENTRIES:
                     expired_session_keys = [
                         k for k, v in _HUD_SESSION_CACHE.items() if store_mono >= v.cache_expires_at

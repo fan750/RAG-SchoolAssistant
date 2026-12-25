@@ -87,31 +87,15 @@ def _require_identifier(raw_id: str, label: str) -> str:
     return cleaned
 
 
-def _extract_block(payload: dict[str, Any] | None, key: str) -> dict[str, Any]:
-    if not payload:
-        return {}
-    block = payload.get(key)
-    return block if isinstance(block, dict) else {}
-
-
-def _extract_items(payload: dict[str, Any] | None, key: str) -> list[dict[str, Any]]:
-    block = _extract_block(payload, key)
-    raw_items = block.get("items")
-    if not isinstance(raw_items, list):
-        return []
-    return [item for item in raw_items if isinstance(item, dict)]
-
-
-def _record_observed_sites(payload: dict[str, Any] | None, checked_at: str) -> None:
-    if not payload:
-        return
-    updates: dict[str, str] = {}
-    for site_key in ("jw", "canvas", "space", "card", "library"):
-        block = payload.get(site_key)
-        if isinstance(block, dict) and isinstance(block.get("status"), str):
-            updates[site_key] = block["status"]
-    if updates:
-        record_site_statuses(updates, checked_at=checked_at)
+from app.modules.campus_adapter.parsing import (
+    extract_block as _extract_block,
+)
+from app.modules.campus_adapter.parsing import (
+    extract_items as _extract_items,
+)
+from app.modules.campus_adapter.parsing import (
+    record_observed_sites as _record_observed_sites,
+)
 
 
 def _normalize_day_type(raw_label: str | None, day: dt.date) -> tuple[DayTypeCode, str]:

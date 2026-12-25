@@ -7,9 +7,11 @@ from contextlib import asynccontextmanager
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI
+from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from starlette.types import Receive, Scope, Send
 
 from app.core.config import Settings, get_settings
 from app.core.errors import register_error_handlers
@@ -78,6 +80,16 @@ def _combined_tongji_tool_runner(
     return combined
 
 
+class _NonStreamingGZipMiddleware(GZipMiddleware):
+    """Compress JSON/static payloads >= 512 B while keeping SSE `/turns` unbuffered."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and str(scope.get("path", "")).endswith("/turns"):
+            await self.app(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
+
+
 class HealthStatusResponse(BaseModel):
     status: Literal["ok", "degraded"]
     app_version: str
@@ -104,6 +116,7 @@ def create_app(*, enable_campus_tools: bool = True) -> FastAPI:
         lifespan=_lifespan,
     )
     register_error_handlers(app)
+    app.add_middleware(_NonStreamingGZipMiddleware, minimum_size=512)
 
     if enable_campus_tools:
         set_campus_tool_runner(_combined_tongji_tool_runner)

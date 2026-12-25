@@ -7,8 +7,9 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.types import Scope
 
 from app.core.errors import AppError
 
@@ -77,6 +78,16 @@ def _resolve_safe_static_file(resolved_dist: Path, relative_path: str) -> Path |
     return None
 
 
+class _ImmutableStaticFiles(StaticFiles):
+    """Serve Vite content-hashed `/assets/*` bundles with immutable long-term caching."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+        return response
+
+
 def mount_spa_static(app: FastAPI, dist_dir: Path | None = None) -> bool:
     """Mount built Vue SPA assets and history-mode fallback on `app` without altering OpenAPI."""
     resolved_dist = resolve_frontend_dist_dir(dist_dir)
@@ -86,7 +97,7 @@ def mount_spa_static(app: FastAPI, dist_dir: Path | None = None) -> bool:
     index_html = resolved_dist / "index.html"
     assets_dir = resolved_dist / "assets"
     if assets_dir.is_dir():
-        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="spa-assets")
+        app.mount("/assets", _ImmutableStaticFiles(directory=str(assets_dir)), name="spa-assets")
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def serve_spa_or_static(full_path: str, request: Request) -> FileResponse:
@@ -102,6 +113,6 @@ def mount_spa_static(app: FastAPI, dist_dir: Path | None = None) -> bool:
         if static_file is not None:
             return FileResponse(static_file)
 
-        return FileResponse(index_html)
+        return FileResponse(index_html, headers={"Cache-Control": "no-cache"})
 
     return True
