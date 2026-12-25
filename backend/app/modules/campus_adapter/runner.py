@@ -74,6 +74,10 @@ HTTP_WHITELIST: frozenset[tuple[str, ...]] = frozenset(
         ("bus", "shuttle"),
         ("calendar", "week"),
         ("calendar", "range"),
+        ("dorm", "electricity"),
+        ("dorm", "guide"),
+        ("dorm", "locations"),
+        ("dorm", "water"),
         ("library", "hours"),
         ("library", "search"),
         ("clinic", "guide"),
@@ -89,6 +93,7 @@ HTTP_WHITELIST: frozenset[tuple[str, ...]] = frozenset(
         ("yourtj", "courses"),
         ("yourtj", "course"),
         ("yourtj", "pk"),
+        ("yourtj", "topics"),
         ("yourtj", "wiki"),
         ("yourtj", "search"),
     }
@@ -145,7 +150,6 @@ _ALLOWED_STATUS_SITES: frozenset[str] = frozenset(
         "all",
         "jw",
         "canvas",
-        "chaoxing",
         "service",
         "library",
         "space",
@@ -155,6 +159,16 @@ _ALLOWED_STATUS_SITES: frozenset[str] = frozenset(
         "yourtj",
     }
 )
+
+_ALLOWED_FLAGS_BY_PREFIX: dict[tuple[str, ...], frozenset[str]] = {
+    ("today",): frozenset(),
+    ("week",): frozenset(),
+    ("yourtj", "topics"): frozenset({"--sort", "--category", "--page"}),
+    ("dorm", "locations"): frozenset({"--campus", "--building"}),
+    ("dorm", "electricity"): frozenset({"--meter"}),
+    ("dorm", "water"): frozenset({"--meter"}),
+    ("dorm", "guide"): frozenset(),
+}
 
 _SENSITIVE_TEXT_RE = re.compile(
     r"(?i)(cookie|set-cookie|authorization|password|passwd|pwd|token|jsessionid|sessionid)"
@@ -500,11 +514,24 @@ def classify_whitelisted_command(args: Sequence[str]) -> tuple[tuple[str, ...], 
             attempted = " ".join(cleaned[:3])
             raise CommandNotAllowedError(f"子操作不在只读白名单中: {attempted}")
 
+    allowed_prefix_flags = _ALLOWED_FLAGS_BY_PREFIX.get(prefix)
     for idx, token in enumerate(cleaned):
         if token.startswith("-"):
             flag_name = token.split("=", 1)[0].lower()
-            if flag_name in _FORBIDDEN_FLAGS:
+            if flag_name in _FORBIDDEN_FLAGS or flag_name.startswith("--include-"):
                 raise CommandNotAllowedError(f"禁止使用写入或导出参数: {flag_name}")
+            if allowed_prefix_flags is not None and flag_name not in allowed_prefix_flags:
+                raise CommandNotAllowedError(f"命令不支持该参数: {flag_name}")
+            if prefix in {("dorm", "electricity"), ("dorm", "water")} and flag_name == "--meter":
+                if "=" in token or idx + 4 >= len(cleaned):
+                    raise CommandNotAllowedError(
+                        "--meter 需要依次提供校区、楼栋、楼层、房号 4 个参数"
+                    )
+                meter_values = cleaned[idx + 1 : idx + 5]
+                if any(val.startswith("-") or not val.strip() for val in meter_values):
+                    raise CommandNotAllowedError(
+                        "--meter 需要依次提供校区、楼栋、楼层、房号 4 个参数"
+                    )
             if prefix in {("status",), ("login",)} and flag_name == "--site":
                 site_value: str | None = None
                 if "=" in token:
