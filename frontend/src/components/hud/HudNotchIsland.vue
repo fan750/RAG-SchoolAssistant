@@ -1841,7 +1841,7 @@ onUnmounted(() => {
         role="button"
         tabindex="0"
         :aria-label="`${state1AriaCourseText} · ${state1AriaDetailText}`"
-        class="hud-state1-pill relative z-10 w-[40px] h-[196px] shrink-0 overflow-hidden bg-[#111216]/95 backdrop-blur-2xl border border-white/[0.15] shadow-[0_10px_28px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.14)] flex flex-col items-center justify-between py-2.5 px-1 cursor-grab active:cursor-grabbing hover:brightness-110 active:scale-[0.985] transition-[filter,transform] duration-150"
+        class="hud-state1-pill relative z-10 w-[40px] h-[196px] shrink-0 overflow-hidden bg-[#111216]/95 backdrop-blur-2xl border border-white/[0.15] shadow-[0_10px_28px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.14)] flex flex-col items-center justify-between py-2.5 px-0.5 cursor-grab active:cursor-grabbing hover:brightness-110 active:scale-[0.985] transition-[filter,transform] duration-150"
         :class="
           edgeSide === 'edge-left'
             ? 'rounded-r-[16px] border-l-0 hud-origin-left'
@@ -1900,7 +1900,7 @@ onUnmounted(() => {
         <!-- Bottom Micro Status Badge -->
         <span
           data-testid="hud-state1-course-detail"
-          class="text-[9px] font-semibold leading-none px-1 py-0.5 rounded-[5px] hud-tabular shrink-0 whitespace-nowrap overflow-hidden"
+          class="text-[8.5px] tracking-tight font-semibold leading-none px-[3px] py-0.5 rounded-[5px] hud-tabular shrink-0 whitespace-nowrap overflow-hidden"
           :class="state1BadgeTintClass"
         >
           {{ state1MicroBadgeText }}
