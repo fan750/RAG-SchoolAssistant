@@ -4,16 +4,18 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import func, select, update
+from sqlalchemy import insert, select, update
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
@@ -22,6 +24,8 @@ from app.core.privacy import SanitizedQuestion, sanitize_question
 from app.external_gateways.interfaces import ModelGateway
 from app.external_gateways.llm_client import (
     can_fast_synthesize_verified_facts,
+    is_using_default_httpx_post,
+    stream_grounded_response,
     synthesize_grounded_response,
 )
 from app.modules.auth.guard import AuthenticatedActor, require_authenticated_actor
@@ -706,13 +710,30 @@ def _verify_claims(
     )
 
 
-def _reserve_repair_once(db: Session, turn_id: uuid.UUID) -> bool:
+def _persist_turn_if_needed(db: Session, turn: QaTurn) -> None:
+    """Attach an in-memory QaTurn to db before committing on terminal or hooked paths."""
+    state = sa_inspect(turn)
+    if state.transient or state.detached or turn not in db:
+        db.add(turn)
+
+
+def _reserve_repair_once(db: Session, turn: QaTurn) -> bool:
     """Atomically increment QaTurn.repair_count from 0 to 1 (BR / #74 §4.3)."""
-    result = db.execute(
-        update(QaTurn).where(QaTurn.id == turn_id, QaTurn.repair_count == 0).values(repair_count=1)
-    )
-    db.commit()
-    return isinstance(result, CursorResult) and result.rowcount == 1
+    if turn.repair_count != 0:
+        return False
+    state = sa_inspect(turn)
+    if state.persistent:
+        result = db.execute(
+            update(QaTurn)
+            .where(QaTurn.id == turn.id, QaTurn.repair_count == 0)
+            .values(repair_count=1)
+        )
+        if isinstance(result, CursorResult) and result.rowcount == 1:
+            turn.repair_count = 1
+            return True
+        return False
+    turn.repair_count = 1
+    return True
 
 
 def _collect_forbidden_for_entries(
@@ -722,39 +743,69 @@ def _collect_forbidden_for_entries(
     entry_views: dict[uuid.UUID, EntryView] | None = None,
 ) -> dict[uuid.UUID, list[str]]:
     forbidden_map: dict[uuid.UUID, list[str]] = {}
+    candidate_ids: list[uuid.UUID] = []
     for entry_id in entry_ids:
         if entry_views is not None:
             cached_view = entry_views.get(entry_id)
             if cached_view is not None and not cached_view.pending_fields:
                 forbidden_map[entry_id] = []
                 continue
-        entry = db.get(KnowledgeEntry, entry_id)
+        candidate_ids.append(entry_id)
+
+    if not candidate_ids:
+        return forbidden_map
+
+    entries = list(
+        db.scalars(select(KnowledgeEntry).where(KnowledgeEntry.id.in_(candidate_ids))).all()
+    )
+    entries_by_id = {entry.id: entry for entry in entries}
+    pending_entries: list[KnowledgeEntry] = []
+    missing_cur_ver_ids: set[uuid.UUID] = set()
+
+    for entry_id in candidate_ids:
+        entry = entries_by_id.get(entry_id)
         if entry is None or not entry.pending_fields:
             forbidden_map[entry_id] = []
             continue
+        pending_entries.append(entry)
+        if entry.current_version_id is not None and entry.current_version_id not in version_map:
+            missing_cur_ver_ids.add(entry.current_version_id)
+
+    if not pending_entries:
+        return forbidden_map
+
+    if missing_cur_ver_ids:
+        for ver in db.scalars(
+            select(EntryVersion).where(EntryVersion.id.in_(missing_cur_ver_ids))
+        ).all():
+            version_map[ver.id] = ver
+
+    pending_entry_ids = [entry.id for entry in pending_entries]
+    pending_versions_by_entry: dict[uuid.UUID, list[EntryVersion]] = {}
+    for pver in db.scalars(
+        select(EntryVersion).where(
+            EntryVersion.entry_id.in_(pending_entry_ids),
+            EntryVersion.review_status == "pending",
+        )
+    ).all():
+        pending_versions_by_entry.setdefault(pver.entry_id, []).append(pver)
+
+    for entry in pending_entries:
         pending_set = set(entry.pending_fields)
         bad_vals: list[str] = []
         if entry.current_version_id is not None:
-            cur_ver = version_map.get(entry.current_version_id) or db.get(
-                EntryVersion, entry.current_version_id
-            )
+            cur_ver = version_map.get(entry.current_version_id)
             if cur_ver is not None:
                 for key in pending_set:
                     val = extract_public_structured_fields(cur_ver.structured_fields).get(key)
                     if isinstance(val, str) and val.strip():
                         bad_vals.append(val.strip())
-        pending_versions = db.scalars(
-            select(EntryVersion).where(
-                EntryVersion.entry_id == entry.id,
-                EntryVersion.review_status == "pending",
-            )
-        ).all()
-        for pver in pending_versions:
+        for pver in pending_versions_by_entry.get(entry.id, ()):
             for key in pending_set:
                 val = extract_public_structured_fields(pver.structured_fields).get(key)
                 if isinstance(val, str) and val.strip() and val.strip() not in bad_vals:
                     bad_vals.append(val.strip())
-        forbidden_map[entry_id] = bad_vals
+        forbidden_map[entry.id] = bad_vals
     return forbidden_map
 
 
@@ -783,24 +834,52 @@ class _TurnExecutionSnapshot:
     entry_state_snapshot: dict[uuid.UUID, tuple[uuid.UUID, frozenset[str]]]
 
 
-def _build_fast_grounded_summary(
+_SENTENCE_ENDINGS: tuple[str, ...] = ("。", "！", "？", ".", "!", "?", "）", ")")
+_REDUNDANT_YOURTJ_PREFIX = "【社区经验 · YourTJ】[学生社区参考 · YourTJ]"
+
+
+def _format_fast_grounded_summary(
     confirmed_facts: list[ConfirmedFactItem],
-    all_forbidden: list[str],
+    all_forbidden: Sequence[str] = (),
 ) -> str | None:
-    """Synthesize concise deduplicated Chinese summary directly from verified KB facts."""
-    parts: list[str] = []
-    seen: set[str] = set()
+    """Deduplicate and format verified KB + tool facts into concise Chinese prose (<0.08ms)."""
+    kb_parts: list[str] = []
+    tool_parts: list[str] = []
+    seen_keys: set[str] = set()
+
     for fact in confirmed_facts:
-        stmt = fact.statement.strip()
-        if not stmt or stmt in seen:
+        raw_stmt = fact.statement.strip()
+        if not raw_stmt:
             continue
-        if any(_contains_forbidden_value(stmt, bad) for bad in all_forbidden):
+        if any(_contains_forbidden_value(raw_stmt, bad) for bad in all_forbidden):
             continue
-        seen.add(stmt)
-        parts.append(stmt)
-    if not parts:
+
+        normalized = " ".join(raw_stmt.split())
+        if normalized.startswith(_REDUNDANT_YOURTJ_PREFIX):
+            rest = normalized[len(_REDUNDANT_YOURTJ_PREFIX) :].lstrip()
+            normalized = f"【社区经验 · YourTJ】{rest}"
+
+        dedup_key = normalized.rstrip("。！？.!? ")
+        if not dedup_key or dedup_key in seen_keys:
+            continue
+        seen_keys.add(dedup_key)
+
+        sentence = normalized if normalized.endswith(_SENTENCE_ENDINGS) else f"{normalized}。"
+        if fact.fact_key.startswith("tool."):
+            tool_parts.append(sentence)
+        else:
+            kb_parts.append(sentence)
+
+    if not kb_parts and not tool_parts:
         return None
-    candidate = " ".join(parts)
+
+    blocks: list[str] = []
+    if kb_parts:
+        blocks.append("".join(kb_parts))
+    if tool_parts:
+        blocks.append("\n".join(tool_parts))
+
+    candidate = "\n".join(blocks)
     if any(_contains_forbidden_value(candidate, bad) for bad in all_forbidden):
         return None
     return candidate
@@ -831,15 +910,20 @@ def _run_retrieval_and_verification(
         entry_views[view.entry_id] = view
         version_map[ver.id] = ver
 
+    missing_version_ids: set[uuid.UUID] = set()
     for ev in evidences:
         if ev.entry_id not in entry_views:
             cur_view = read_service.current(ev.entry_id, scope)
             if cur_view is not None:
                 entry_views[ev.entry_id] = cur_view
         if ev.version_id not in version_map:
-            ver_obj = db.get(EntryVersion, ev.version_id)
-            if ver_obj is not None:
-                version_map[ver_obj.id] = ver_obj
+            missing_version_ids.add(ev.version_id)
+
+    if missing_version_ids:
+        for ver_obj in db.scalars(
+            select(EntryVersion).where(EntryVersion.id.in_(missing_version_ids))
+        ).all():
+            version_map[ver_obj.id] = ver_obj
 
     # Identify pending fields ONLY for matched entries relevant to this query (#74 §2.2)
     pending_keys: set[str] = set()
@@ -914,7 +998,7 @@ def _run_retrieval_and_verification(
         cited_entry_ids.update(verified.cited_entry_ids)
 
         if verified.gaps and repair_count == 0:
-            if _reserve_repair_once(db, turn.id):
+            if _reserve_repair_once(db, turn):
                 repair_count = 1
                 repaired_claims = drafter(
                     rewritten_query,
@@ -978,6 +1062,7 @@ def _run_retrieval_and_verification(
         if not help_entry_url and not defer_help_channel_error:
             turn.verification_status = "failed"
             turn.completed_at = utcnow()
+            _persist_turn_if_needed(db, turn)
             db.commit()
             raise AppError(
                 503,
@@ -997,15 +1082,28 @@ def _run_retrieval_and_verification(
             bool(live_tool_summaries),
             total_fact_chars,
         ):
-            summary_text = _build_fast_grounded_summary(confirmed_facts, all_forbidden)
+            summary_text = _format_fast_grounded_summary(confirmed_facts, all_forbidden)
         else:
             kb_snippets = [c.excerpt for c in citations]
             llm_called_at = utcnow()
-            synthesized = synthesize_grounded_response(
-                sanitized_question,
-                kb_snippets,
-                live_tool_summaries,
-            )
+            if (
+                os.environ.get("LLM_ALWAYS_REMOTE", "").strip() == "1"
+                and is_using_default_httpx_post()
+            ):
+                streamed_chunks = list(
+                    stream_grounded_response(
+                        sanitized_question,
+                        kb_snippets,
+                        live_tool_summaries,
+                    )
+                )
+                synthesized = "".join(streamed_chunks).strip() or None
+            else:
+                synthesized = synthesize_grounded_response(
+                    sanitized_question,
+                    kb_snippets,
+                    live_tool_summaries,
+                )
             llm_responded_at = utcnow()
 
             if synthesized and not any(
@@ -1013,7 +1111,7 @@ def _run_retrieval_and_verification(
             ):
                 summary_text = synthesized
             else:
-                summary_text = _build_fast_grounded_summary(confirmed_facts, all_forbidden)
+                summary_text = _format_fast_grounded_summary(confirmed_facts, all_forbidden)
 
     tracked_entry_ids = cited_entry_ids | pending_entry_ids
     entry_state_snapshot: dict[uuid.UUID, tuple[uuid.UUID, frozenset[str]]] = {}
@@ -1120,45 +1218,36 @@ def _prepare_turn(
     scope = _build_read_scope(actor, conv_scene_filter)
     read_service = KnowledgeReadService(db, model_gateway=gateway)
 
-    recent_turns = list(
-        reversed(
-            list(
-                db.scalars(
-                    select(QaTurn)
-                    .where(
-                        QaTurn.conversation_id == conv_id,
-                        QaTurn.verification_status == "completed",
-                    )
-                    .order_by(QaTurn.turn_index.desc())
-                    .limit(5)
-                ).all()
-            )
-        )
+    latest_turns = list(
+        db.scalars(
+            select(QaTurn)
+            .where(QaTurn.conversation_id == conv_id)
+            .order_by(QaTurn.turn_index.desc())
+            .limit(6)
+        ).all()
     )
-
-    max_index = db.scalar(
-        select(func.coalesce(func.max(QaTurn.turn_index), 0)).where(
-            QaTurn.conversation_id == conv_id
-        )
+    max_index = latest_turns[0].turn_index if latest_turns else 0
+    recent_turns = list(
+        reversed([row for row in latest_turns if row.verification_status == "completed"][:5])
     )
     rewritten_query = _rewrite_query_with_history(sanitized.sanitized_text, recent_turns, db=db)
 
     turn = QaTurn(
         id=uuid.uuid4(),
         conversation_id=conv_id,
-        turn_index=int(max_index or 0) + 1,
+        turn_index=max_index + 1,
         sanitized_question=sanitized.sanitized_text,
         rewritten_query=rewritten_query,
         verification_status="processing",
         repair_count=0,
         received_at=started_at,
     )
-    db.add(turn)
-    db.commit()
 
     if _hits_moderation_rule(sanitized.sanitized_text):
         turn.verification_status = "pending_moderation"
         turn.completed_at = utcnow()
+        _persist_turn_if_needed(db, turn)
+        db.flush()
         db.add(
             ModerationTicket(
                 turn_id=turn.id,
@@ -1234,6 +1323,7 @@ def _retrieve_with_kb_first_and_tools(
         elif exec_result.result_type == "refused" and not exec_result.help_entry_url:
             prepared.turn.verification_status = "failed"
             prepared.turn.completed_at = utcnow()
+            _persist_turn_if_needed(db, prepared.turn)
             db.commit()
             raise AppError(
                 503,
@@ -1256,6 +1346,8 @@ def _finalize_and_commit_turn(
     current_repair_count = exec_result.repair_count
 
     if _PRE_COMMIT_HOOK is not None:
+        _persist_turn_if_needed(db, turn)
+        db.flush()
         _PRE_COMMIT_HOOK(db)
 
     # Pre-commit re-check: verify conversation not deleted & entry states unchanged (#74 §4.4)
@@ -1263,6 +1355,7 @@ def _finalize_and_commit_turn(
     if fresh_conv is None or fresh_conv.deleted_at is not None:
         turn.verification_status = "cancelled"
         turn.completed_at = utcnow()
+        _persist_turn_if_needed(db, turn)
         db.commit()
         raise AppError(404, "SESSION_CANCELLED", "当前会话已被删除，本轮问答已取消")
 
@@ -1285,6 +1378,7 @@ def _finalize_and_commit_turn(
         ):
             turn.verification_status = "failed"
             turn.completed_at = utcnow()
+            _persist_turn_if_needed(db, turn)
             db.commit()
             raise AppError(
                 409,
@@ -1295,6 +1389,8 @@ def _finalize_and_commit_turn(
     if exec_result.summary_text and _hits_moderation_rule(exec_result.summary_text):
         turn.verification_status = "pending_moderation"
         turn.completed_at = utcnow()
+        _persist_turn_if_needed(db, turn)
+        db.flush()
         db.add(
             ModerationTicket(
                 turn_id=turn.id,
@@ -1311,33 +1407,64 @@ def _finalize_and_commit_turn(
         )
 
     completed_at = utcnow()
-    answer = QaAnswer(
-        turn_id=turn.id,
-        result_type=exec_result.result_type,
-        confirmed_facts=[f.model_dump() for f in exec_result.confirmed_facts],
-        unconfirmed_items=exec_result.unconfirmed_items,
-        pending_notices=[p.model_dump() for p in exec_result.pending_notices],
-        help_entry_url=exec_result.help_entry_url,
-    )
-    db.add(answer)
-    db.flush()
-
-    for citation in exec_result.citations:
-        db.add(
-            AnswerCitation(
-                answer_id=answer.id,
-                chunk_id=citation.chunk_id,
-                fact_key=citation.fact_key,
-                excerpt=citation.excerpt[:200],
-                source_locator=citation.source_locator[:128],
-            )
-        )
-
     turn.verification_status = "completed"
     turn.repair_count = exec_result.repair_count
     turn.llm_called_at = exec_result.llm_called_at
     turn.llm_responded_at = exec_result.llm_responded_at
     turn.completed_at = completed_at
+
+    answer_id = uuid.uuid4()
+    confirmed_facts_payload = [f.model_dump() for f in exec_result.confirmed_facts]
+    pending_notices_payload = [p.model_dump() for p in exec_result.pending_notices]
+
+    # Single atomic commit in parent -> child FK order (zero intermediate flush on fast path)
+    if sa_inspect(turn).transient:
+        db.execute(
+            insert(QaTurn).values(
+                id=turn.id,
+                conversation_id=turn.conversation_id,
+                turn_index=turn.turn_index,
+                sanitized_question=turn.sanitized_question,
+                rewritten_query=turn.rewritten_query,
+                verification_status=turn.verification_status,
+                repair_count=turn.repair_count,
+                received_at=turn.received_at,
+                llm_called_at=turn.llm_called_at,
+                llm_responded_at=turn.llm_responded_at,
+                completed_at=turn.completed_at,
+            )
+        )
+    else:
+        _persist_turn_if_needed(db, turn)
+        db.flush()
+
+    db.execute(
+        insert(QaAnswer).values(
+            id=answer_id,
+            turn_id=turn.id,
+            result_type=exec_result.result_type,
+            confirmed_facts=confirmed_facts_payload,
+            unconfirmed_items=exec_result.unconfirmed_items,
+            pending_notices=pending_notices_payload,
+            help_entry_url=exec_result.help_entry_url,
+        )
+    )
+    if exec_result.citations:
+        db.execute(
+            insert(AnswerCitation),
+            [
+                {
+                    "id": uuid.uuid4(),
+                    "answer_id": answer_id,
+                    "chunk_id": citation.chunk_id,
+                    "fact_key": citation.fact_key,
+                    "excerpt": citation.excerpt[:200],
+                    "source_locator": citation.source_locator[:128],
+                }
+                for citation in exec_result.citations
+            ],
+        )
+
     db.commit()
 
     end_to_end_ms = max(0, int((completed_at - prepared.started_at).total_seconds() * 1000))
@@ -1353,7 +1480,7 @@ def _finalize_and_commit_turn(
 
     return TurnAnswerResponse(
         turn_id=turn.id,
-        answer_id=answer.id,
+        answer_id=answer_id,
         result_type=exec_result.result_type,
         confirmed_facts=exec_result.confirmed_facts,
         unconfirmed_items=exec_result.unconfirmed_items,
@@ -1529,45 +1656,58 @@ def list_conversation_turns(
 ) -> list[TurnHistoryItem]:
     """Return owned conversation history with live citation source_status (UC-10 / #74 §5.1 ⑥)."""
     conv = _load_owned_conversation(db, conversation_id, actor.user_id)
-    turns = db.scalars(
-        select(QaTurn).where(QaTurn.conversation_id == conv.id).order_by(QaTurn.turn_index.asc())
-    ).all()
+    turns = list(
+        db.scalars(
+            select(QaTurn)
+            .where(QaTurn.conversation_id == conv.id)
+            .order_by(QaTurn.turn_index.asc())
+        ).all()
+    )
+
+    completed_turn_ids = [turn.id for turn in turns if turn.verification_status == "completed"]
+    answers_by_turn: dict[uuid.UUID, QaAnswer] = {}
+    citations_by_answer: dict[uuid.UUID, list[CitationItem]] = {}
+
+    if completed_turn_ids:
+        answers_by_turn = {
+            ans.turn_id: ans
+            for ans in db.scalars(
+                select(QaAnswer).where(QaAnswer.turn_id.in_(completed_turn_ids))
+            ).all()
+        }
+        answer_ids = [ans.id for ans in answers_by_turn.values()]
+        if answer_ids:
+            citation_rows = db.execute(
+                select(AnswerCitation, DocumentChunk, EntryVersion, KnowledgeEntry)
+                .join(DocumentChunk, DocumentChunk.id == AnswerCitation.chunk_id)
+                .join(EntryVersion, EntryVersion.id == DocumentChunk.version_id)
+                .join(KnowledgeEntry, KnowledgeEntry.id == EntryVersion.entry_id)
+                .where(AnswerCitation.answer_id.in_(answer_ids))
+            ).all()
+            for crow, chunk, version, entry in citation_rows:
+                citations_by_answer.setdefault(crow.answer_id, []).append(
+                    CitationItem(
+                        fact_key=crow.fact_key,
+                        chunk_id=chunk.id,
+                        version_id=version.id,
+                        source_title=version.title,
+                        publisher_unit=version.publisher_unit,
+                        published_at=version.source_published_at,
+                        valid_until=entry.valid_until,
+                        excerpt=crow.excerpt,
+                        source_url=entry.source_url,
+                        source_locator=crow.source_locator,
+                        source_status=KnowledgeReadService.resolve_source_status(entry),
+                    )
+                )
 
     history: list[TurnHistoryItem] = []
     for turn in turns:
         answer_resp: TurnAnswerResponse | None = None
         if turn.verification_status == "completed":
-            answer = db.scalar(select(QaAnswer).where(QaAnswer.turn_id == turn.id))
+            answer = answers_by_turn.get(turn.id)
             if answer is not None:
-                citation_rows = db.scalars(
-                    select(AnswerCitation).where(AnswerCitation.answer_id == answer.id)
-                ).all()
-                citations: list[CitationItem] = []
-                for crow in citation_rows:
-                    chunk = db.get(DocumentChunk, crow.chunk_id)
-                    if chunk is None:
-                        continue
-                    version = db.get(EntryVersion, chunk.version_id)
-                    if version is None:
-                        continue
-                    entry = db.get(KnowledgeEntry, version.entry_id)
-                    if entry is None:
-                        continue
-                    citations.append(
-                        CitationItem(
-                            fact_key=crow.fact_key,
-                            chunk_id=chunk.id,
-                            version_id=version.id,
-                            source_title=version.title,
-                            publisher_unit=version.publisher_unit,
-                            published_at=version.source_published_at,
-                            valid_until=entry.valid_until,
-                            excerpt=crow.excerpt,
-                            source_url=entry.source_url,
-                            source_locator=crow.source_locator,
-                            source_status=KnowledgeReadService.resolve_source_status(entry),
-                        )
-                    )
+                citations = citations_by_answer.get(answer.id, [])
 
                 end_ms = (
                     max(

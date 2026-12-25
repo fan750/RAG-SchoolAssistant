@@ -508,16 +508,18 @@ def test_synthesis_lru_cache_hit_under_1ms_and_monkeypatch_bypass(
     get_settings.cache_clear()
     clear_llm_synthesis_cache()
 
-    # Validate fast-synthesis gate boundaries with unpatched httpx.post
+    # Validate Wave-8 fast-synthesis gate boundaries with unpatched httpx.post
     assert can_fast_synthesize_verified_facts(1, False, 40) is True
-    assert can_fast_synthesize_verified_facts(3, False, 260) is True
-    assert can_fast_synthesize_verified_facts(4, False, 100) is False
-    assert can_fast_synthesize_verified_facts(1, True, 40) is False
-    assert can_fast_synthesize_verified_facts(1, False, 261) is False
+    assert can_fast_synthesize_verified_facts(8, False, 900) is True
+    assert can_fast_synthesize_verified_facts(1, True, 40) is True
+    assert can_fast_synthesize_verified_facts(8, True, 900) is True
+    assert can_fast_synthesize_verified_facts(9, False, 100) is False
+    assert can_fast_synthesize_verified_facts(1, False, 901) is False
     assert can_fast_synthesize_verified_facts(0, False, 0) is False
 
     monkeypatch.setenv("LLM_ALWAYS_REMOTE", "1")
     assert can_fast_synthesize_verified_facts(1, False, 40) is False
+    assert can_fast_synthesize_verified_facts(1, True, 40) is False
     monkeypatch.delenv("LLM_ALWAYS_REMOTE", raising=False)
 
     # Keep httpx.post unpatched -> uses _SHARED_HTTPX_CLIENT + _SYNTHESIS_CACHE
