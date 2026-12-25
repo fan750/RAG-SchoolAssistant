@@ -117,20 +117,56 @@ describe("TurnOutcome exhaustiveness and SPA router", () => {
   });
 
   it("navigates across /portal, /chat, /organizer, and /admin routes", async () => {
-    const router = buildRouter(true);
-    await router.push("/portal");
-    await router.isReady();
-    const wrapper = mount(App, { global: { plugins: [router] } });
-    expect(wrapper.text()).toContain("校园公开信息浏览");
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (input: RequestInfo | URL): Promise<Response> => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/v1/auth/tongji/status")) {
+        return new Response(
+          JSON.stringify({
+            app_authenticated: false,
+            user: null,
+            cli_installed: true,
+            sites: { jw: "unverified", canvas: "unverified" },
+            checked_at: "2026-12-25T00:00:00Z",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("/api/v1/public/entries")) {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          status: "login_required",
+          fetched_at: "2026-12-25T00:00:00Z",
+          official_portal_url: "https://1.tongji.edu.cn",
+          data: null,
+          notice: null,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    };
+    try {
+      const router = buildRouter(true);
+      await router.push("/portal");
+      await router.isReady();
+      const wrapper = mount(App, { global: { plugins: [router] } });
+      expect(wrapper.text()).toContain("校园公开信息浏览");
 
-    await router.push("/chat");
-    expect(wrapper.text()).toContain("校园问答工作台");
+      await router.push("/chat");
+      expect(wrapper.text()).toContain("校园问答工作台");
 
-    await router.push("/organizer");
-    expect(wrapper.text()).toContain("活动组织者管理");
+      await router.push("/organizer");
+      expect(wrapper.text()).toContain("活动组织者管理");
 
-    await router.push("/admin");
-    expect(wrapper.text()).toContain("知识审核与系统治理");
-    wrapper.unmount();
+      await router.push("/admin");
+      expect(wrapper.text()).toContain("知识审核与系统治理");
+      wrapper.unmount();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

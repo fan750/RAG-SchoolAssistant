@@ -6,7 +6,7 @@ import datetime as dt
 import uuid
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import AliasChoices, BaseModel, Field, StringConstraints
 
 SceneCode = Literal["lecture", "competition", "venue", "daily", "guide", "notice"]
 VisibilityCode = Literal["public", "campus_only", "internal"]
@@ -50,7 +50,10 @@ class IngestNoticeItem(BaseModel):
     title: NonBlankTitle
     scene: SceneCode = "notice"
     visibility: VisibilityCode = "public"
-    body_text: str = ""
+    body_text: str = Field(
+        default="",
+        validation_alias=AliasChoices("body_text", "raw_text", "content"),
+    )
     publisher_unit: str | None = Field(default=None, max_length=128)
     source_published_at: dt.datetime | None = None
     valid_until: dt.datetime | None = None
@@ -90,7 +93,10 @@ class ImportDocumentItem(BaseModel):
     scene: SceneCode = "notice"
     visibility: VisibilityCode = "public"
     media_type: str = "text/markdown"
-    body_text: str = ""
+    body_text: str = Field(
+        default="",
+        validation_alias=AliasChoices("body_text", "raw_text", "content"),
+    )
     has_text_layer: bool = True
     publisher_unit: str | None = Field(default=None, max_length=128)
     source_published_at: dt.datetime | None = None

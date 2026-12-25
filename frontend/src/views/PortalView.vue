@@ -102,35 +102,57 @@ const publicEntriesLoading = ref(false);
 const publicEntriesError = ref<string | null>(null);
 const selectedScene = ref<SceneCode | "all">("all");
 
+function makeLoginRequiredEnvelope<T>(portalUrl: string): CampusServiceEnvelope<T> {
+  return {
+    status: "login_required",
+    fetchedAt: new Date().toISOString(),
+    officialPortalUrl: portalUrl,
+    data: null,
+    notice: "请先完成同济统一身份认证后查看个人校务数据。",
+  };
+}
+
 // 3. Today & Timetable & Assignments (Tab 1)
-const todayEnvelope = ref<CampusServiceEnvelope<TodayAgendaData> | null>(null);
+const todayEnvelope = ref<CampusServiceEnvelope<TodayAgendaData> | null>(
+  makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench"),
+);
 const todayLoading = ref(false);
 const todayError = ref<string | null>(null);
 
 const timetableWeek = ref<"this" | "next">("this");
-const timetableEnvelope = ref<CampusServiceEnvelope<TimetableData> | null>(null);
+const timetableEnvelope = ref<CampusServiceEnvelope<TimetableData> | null>(
+  makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench"),
+);
 const timetableLoading = ref(false);
 const timetableError = ref<string | null>(null);
 
 const assignmentScope = ref<"upcoming" | "overdue">("upcoming");
-const assignmentsEnvelope = ref<CampusServiceEnvelope<readonly AssignmentItem[]> | null>(null);
+const assignmentsEnvelope = ref<CampusServiceEnvelope<readonly AssignmentItem[]> | null>(
+  makeLoginRequiredEnvelope("https://canvas.tongji.edu.cn/courses"),
+);
 const assignmentsLoading = ref(false);
 const assignmentsError = ref<string | null>(null);
 
 // 4. Academics & Privacy Mask (Tab 2)
-const academicsEnvelope = ref<CampusServiceEnvelope<AcademicsData> | null>(null);
+const academicsEnvelope = ref<CampusServiceEnvelope<AcademicsData> | null>(
+  makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench"),
+);
 const academicsLoading = ref(false);
 const academicsError = ref<string | null>(null);
 const academicsLoaded = ref(false);
 const gradesMasked = ref(true);
 
 // 5. Library & Campus Life (Tab 3)
-const librarySeatsEnvelope = ref<CampusServiceEnvelope<LibrarySeatsData> | null>(null);
+const librarySeatsEnvelope = ref<CampusServiceEnvelope<LibrarySeatsData> | null>(
+  makeLoginRequiredEnvelope("https://space.tongji.edu.cn/"),
+);
 const librarySeatsLoading = ref(false);
 const librarySeatsError = ref<string | null>(null);
 const librarySeatsLoaded = ref(false);
 
-const cardEnvelope = ref<CampusServiceEnvelope<CampusCardData> | null>(null);
+const cardEnvelope = ref<CampusServiceEnvelope<CampusCardData> | null>(
+  makeLoginRequiredEnvelope("https://yikatong.tongji.edu.cn/"),
+);
 const cardLoading = ref(false);
 const cardError = ref<string | null>(null);
 
@@ -471,6 +493,7 @@ async function handleYourTjWikiSearch(preset?: string): Promise<void> {
 }
 
 watch(activeTab, (tab) => {
+  if (!auth.isAuthenticated.value) return;
   if (tab === "academics" && !academicsLoaded.value) {
     void loadAcademics();
   }
@@ -486,6 +509,17 @@ watch(selectedScene, () => {
 watch(
   () => auth.authVersion.value,
   () => {
+    if (!auth.isAuthenticated.value) {
+      todayEnvelope.value = makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench");
+      timetableEnvelope.value = makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench");
+      assignmentsEnvelope.value = makeLoginRequiredEnvelope("https://canvas.tongji.edu.cn/courses");
+      academicsEnvelope.value = makeLoginRequiredEnvelope("https://1.tongji.edu.cn/workbench");
+      librarySeatsEnvelope.value = makeLoginRequiredEnvelope("https://space.tongji.edu.cn/");
+      cardEnvelope.value = makeLoginRequiredEnvelope("https://yikatong.tongji.edu.cn/");
+      academicsLoaded.value = false;
+      librarySeatsLoaded.value = false;
+      return;
+    }
     void Promise.allSettled([
       loadToday(),
       loadTimetable(timetableWeek.value),
@@ -498,14 +532,16 @@ watch(
 );
 
 onMounted(() => {
-  void Promise.allSettled([
-    loadOverview(),
-    loadPublicEntries(),
-    loadToday(),
-    loadTimetable("this"),
-    loadAssignments("upcoming"),
-    loadCard(),
-  ]);
+  const initialTasks: Array<Promise<unknown>> = [loadOverview(), loadPublicEntries()];
+  if (auth.isAuthenticated.value) {
+    initialTasks.push(
+      loadToday(),
+      loadTimetable("this"),
+      loadAssignments("upcoming"),
+      loadCard(),
+    );
+  }
+  void Promise.allSettled(initialTasks);
 });
 
 onUnmounted(() => {

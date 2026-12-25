@@ -19,6 +19,7 @@ from app.modules.campus_adapter import (
 from app.modules.campus_adapter import (
     router as campus_adapter_router,
 )
+from app.modules.events import router as events_router
 from app.modules.knowledge.ingest import router as ingest_router
 from app.modules.knowledge.publish import router as publish_router
 from app.modules.public_portal.router import router as public_portal_router
@@ -69,6 +70,7 @@ def create_app(*, enable_campus_tools: bool = True) -> FastAPI:
     app.include_router(tongji_iam_router)
     app.include_router(public_portal_router)
     app.include_router(campus_adapter_router)
+    app.include_router(events_router)
     app.include_router(ingest_router)
     app.include_router(publish_router)
     app.include_router(conversations_router)

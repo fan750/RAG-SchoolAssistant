@@ -35,8 +35,7 @@ export interface AdminImportItemPayload {
   readonly source_url: string;
   readonly publisher_unit?: string | undefined;
   readonly source_published_at?: string | null | undefined;
-  readonly raw_text: string;
-  readonly content: string;
+  readonly body_text: string;
   readonly has_text_layer: boolean;
   readonly structured_fields: Readonly<Record<string, string>>;
   readonly poster_confidences?: Readonly<Record<string, number>> | undefined;

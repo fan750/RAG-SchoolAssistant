@@ -1189,6 +1189,7 @@ def create_conversation_turn(
             "evidence.retrieved",
             {
                 "citation_count": len(result.citations),
+                "evidence_count": len(result.citations),
                 "has_pending_change": bool(result.pending_notices),
             },
         )

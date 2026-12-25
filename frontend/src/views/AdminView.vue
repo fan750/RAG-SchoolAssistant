@@ -257,8 +257,7 @@ async function handleImportSubmit(): Promise<void> {
       source_url: sourceUrl,
       publisher_unit: importPublisher.value.trim() || undefined,
       source_published_at: new Date().toISOString(),
-      raw_text: rawText,
-      content: rawText,
+      body_text: rawText,
       has_text_layer: true,
       structured_fields: structured,
       poster_confidences: importSimulateLowConfidence.value

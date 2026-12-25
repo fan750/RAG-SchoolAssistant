@@ -10,7 +10,7 @@ import {
   Sparkles,
 } from "lucide-vue-next";
 
-import { submitAdminImport } from "../api/admin";
+import { createCampusEvent } from "../api/events";
 import { fetchPublicEntries } from "../api/client";
 import HBadge from "../components/ui/HBadge.vue";
 import HButton from "../components/ui/HButton.vue";
@@ -80,28 +80,23 @@ async function handleSubmitNotice(): Promise<void> {
 
   submitting.value = true;
   try {
-    const safeUrl =
-      sourceUrlInput.value.trim() ||
-      `https://events.tongji.edu.cn/notice/${Date.now()}`;
-    const res = await submitAdminImport([
-      {
-        file_name: `${title.slice(0, 20)}.md`,
-        title,
-        scene: "lecture",
-        source_url: safeUrl,
-        publisher_unit: auth.currentUser.value?.displayName ?? "校内活动组织者",
-        source_published_at: new Date().toISOString(),
-        raw_text: body,
-        content: body,
-        has_text_layer: true,
-        structured_fields: {
-          time: startsAt || "详见活动正文",
-          location,
-        },
-      },
-    ]);
+    const now = new Date();
+    const startsIso = startsAt.length > 0 ? new Date(startsAt).toISOString() : now.toISOString();
+    const fallbackValid = new Date(now.getTime() + 7 * 24 * 3600 * 1000).toISOString();
+    const validIso =
+      validUntil.length > 0 ? new Date(validUntil).toISOString() : fallbackValid;
+    const safeUrl = sourceUrlInput.value.trim() || undefined;
+    const res = await createCampusEvent({
+      title,
+      event_type: "lecture",
+      starts_at: startsIso,
+      valid_until: validIso,
+      location_text: location,
+      body_text: body,
+      source_url: safeUrl,
+    });
     if (res.ok) {
-      formNotice.value = `活动「${title}」已提交入库审核，可在「知识治理」页面核验并发布。`;
+      formNotice.value = `活动「${title}」已直接发布并同步有效期至知识库，师生现可检索查阅。`;
       titleInput.value = "";
       locationInput.value = "";
       bodyInput.value = "";

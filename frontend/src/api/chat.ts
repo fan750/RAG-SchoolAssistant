@@ -336,7 +336,7 @@ export function parseSseEvent(eventName: string, dataText: string): TurnStreamEv
     }
     case "evidence.retrieved": {
       const count = isRecord(payload)
-        ? pickFirstNumber(payload, ["count", "evidence_count", "chunk_count"]) ??
+        ? pickFirstNumber(payload, ["count", "evidence_count", "citation_count", "chunk_count"]) ??
           (Array.isArray(payload["citations"]) ? payload["citations"].length : 0)
         : 0;
       return { type: "evidence.retrieved", count };
@@ -550,6 +550,56 @@ function processSseBuffer(
     }
   }
   return remainder;
+}
+
+export interface ConversationTurnHistoryItem {
+  readonly turnId: TurnId;
+  readonly turnIndex: number;
+  readonly question: string;
+  readonly verificationStatus: string;
+  readonly answer: TurnAnswer | null;
+}
+
+export async function listConversationTurns(
+  conversationId: ConversationId,
+  options: FetchOptions = {},
+): Promise<ParseResult<readonly ConversationTurnHistoryItem[]>> {
+  const fetcher = options.fetcher ?? fetch;
+  const response = await fetcher(
+    `/api/v1/conversations/${encodeURIComponent(conversationId)}/turns`,
+    buildRequestInit({ signal: options.signal }),
+  );
+  if (!response.ok) {
+    return { ok: false, reason: await readHttpErrorMessage(response) };
+  }
+  const raw: unknown = await response.json();
+  if (!Array.isArray(raw)) {
+    return { ok: false, reason: "Expected array from /turns" };
+  }
+  const items: ConversationTurnHistoryItem[] = [];
+  for (const row of raw) {
+    if (!isRecord(row)) continue;
+    const rawTurnId = row["turn_id"];
+    if (typeof rawTurnId !== "string" || !isTurnId(rawTurnId)) continue;
+    const turnIndex = pickFirstNumber(row, ["turn_index"]) ?? items.length + 1;
+    const question = pickFirstString(row, ["sanitized_question", "question"]) ?? "";
+    const verificationStatus = pickFirstString(row, ["verification_status"]) ?? "completed";
+    let answer: TurnAnswer | null = null;
+    if (row["answer"] !== null && row["answer"] !== undefined) {
+      const parsedAns = parseTurnAnswer(row["answer"]);
+      if (parsedAns.ok) {
+        answer = parsedAns.value;
+      }
+    }
+    items.push({
+      turnId: rawTurnId,
+      turnIndex,
+      question,
+      verificationStatus,
+      answer,
+    });
+  }
+  return { ok: true, value: items };
 }
 
 export async function submitAnswerFeedback(

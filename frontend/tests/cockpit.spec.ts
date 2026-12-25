@@ -11,6 +11,7 @@ import {
 import TongjiAuthModal from "../src/components/TongjiAuthModal.vue";
 import { useAuthStore } from "../src/composables/useAuthStore";
 import { buildRouter } from "../src/router";
+import { isUserId } from "../src/types/domain";
 import PortalView from "../src/views/PortalView.vue";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -260,9 +261,34 @@ describe("TongjiAuthModal & PortalView Cockpit", () => {
     const wrapper = mount(PortalView, { global: { plugins: [router] } });
     await flushPromises();
 
-    // 1. Focus strip & login_required gate
+    // 1. Focus strip & login_required gate (zero unauthenticated 401 calls on mount)
     expect(wrapper.text()).toContain("第 8 教学周");
     expect(wrapper.text()).toContain("连接同济统一认证");
+    const calledUrls = fetchMock.mock.calls.map((c) => String(c[0]));
+    expect(calledUrls.some((u) => u.includes("/api/v1/campus-services/today"))).toBe(false);
+    expect(calledUrls.some((u) => u.includes("/api/v1/campus-services/timetable"))).toBe(false);
+
+    // Authenticate session before accessing personal academics tab
+    const rawUserId = "00000000-0000-4000-8000-000000000001";
+    expect(isUserId(rawUserId)).toBe(true);
+    if (isUserId(rawUserId)) {
+      useAuthStore().authStatus.value = {
+        appAuthenticated: true,
+        user: {
+          userId: rawUserId,
+          displayName: "测试同学",
+          roles: ["user"],
+        },
+        cliInstalled: true,
+        sites: {
+          jw: "authenticated",
+          canvas: "authenticated",
+          space: "unverified",
+          card: "unverified",
+        },
+        checkedAt: "2026-04-01T09:00:00Z",
+      };
+    }
 
     // 2. Academics tab: grades blurred by default, unblurred on toggle
     const academicsTab = wrapper

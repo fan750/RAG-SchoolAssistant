@@ -15,6 +15,7 @@ import {
   createConversation,
   deleteConversation,
   listConversations,
+  listConversationTurns,
   streamConversationTurn,
   submitAnswerCorrection,
   submitAnswerFeedback,
@@ -92,6 +93,44 @@ function showToast(text: string): void {
     }
   }, 3500);
 }
+
+async function loadConversationTurns(convId: ConversationId): Promise<void> {
+  if (!auth.isAuthenticated.value) return;
+  try {
+    const res = await listConversationTurns(convId);
+    if (!res.ok) return;
+    const existing = messagesByConversation.value[convId] ?? [];
+    if (existing.some((m) => m.streaming)) return;
+    const hydrated: AssistantMessageState[] = res.value.map((turn) => ({
+      localId: `turn-${turn.turnId}`,
+      question: turn.question,
+      streaming: false,
+      aborted: false,
+      streamText: "",
+      liveTraces: turn.answer?.toolTraces ?? [],
+      evidenceCount: turn.answer !== null ? turn.answer.citations.length : null,
+      errorMessage: turn.answer === null ? "该轮次未生成完整答复" : null,
+      answer: turn.answer,
+      feedback: null,
+      consultationSubmitted: false,
+    }));
+    messagesByConversation.value = {
+      ...messagesByConversation.value,
+      [convId]: hydrated,
+    };
+  } catch {
+    // Ignore transient reload error so user can still send new turns
+  }
+}
+
+watch(
+  activeConversationId,
+  (convId) => {
+    if (convId !== null && auth.isAuthenticated.value) {
+      void loadConversationTurns(convId);
+    }
+  },
+);
 
 async function loadConversations(): Promise<void> {
   if (!auth.isAuthenticated.value) {
@@ -649,7 +688,7 @@ onUnmounted(() => {
         </div>
 
         <!-- Composer -->
-        <HCard :padded="false" class="sticky bottom-4 z-20">
+        <HCard :padded="false" class="mt-2">
           <form class="p-3.5 space-y-2.5" @submit.prevent="sendQuestion()">
             <textarea
               v-model="inputQuestion"
