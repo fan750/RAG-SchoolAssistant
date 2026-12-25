@@ -29,6 +29,7 @@ SRS v1.0 之前直接改 `docs/02-SRS/`。之后的需求改动一律先开变�
 - REQ-F / REQ-N 是需求，UC / UNF 是用例，DES 是设计条目，TC 是测试用例，Q 是待确认事项。规则见 [docs/README.md](docs/README.md)。
 - 改 `docs/02-SRS/SRS-*.md` 时同步更新 `docs/02-SRS/追溯矩阵-v1.md`，并在文档末尾的变更记录登记。
 - 每份新文档末尾加「AI 使用声明」：工具、用途、人工审定人。
+- 测试计划与用例目录放 `docs/05-测试/`，沿用已分配的 TC 编号，执行结果另行记录。
 - 模型图源放 `models/`。PlantUML 加 `!pragma layout smetana`，不依赖 Graphviz。
 - 分析类图源和 SVG 放 `models/类图/`；`python models/类图/render_analysis.py` 生成固定分区预览，PlantUML 校验命令见 `docs/03-需求分析/分析类图-v1.0.md` §7，提交前运行 `git diff --check`。
 - 第 13 周分析模型定稿：`docs/03-需求分析/分析类图-v1.0.md`；`知识条目状态图-v1.0.md`、`问答轮次状态图-v1.0.md`；`公告采集审核顺序图-v1.0.md`、`讲座问答顺序图-v1.0.md`、`访客浏览顺序图-v1.0.md`；`活动发布活动图-v1.0.md`、`信息纠错活动图-v1.0.md`、`自然语言提问活动图-v1.0.md`。统一口径与第 14 周交接见 `docs/03-需求分析/需求分析规约-v1.0.md`，全链路追溯见 `docs/02-SRS/追溯矩阵-v1.md`。
