@@ -38,7 +38,12 @@ SRS v1.0 之前直接改 `docs/02-SRS/`。之后的需求改动一律先开变�
 
 ## 代码约定
 
-骨架尚未搭建。第一个可运行版本落地后在本节补：目录结构、安装与运行命令、测试命令与覆盖率要求、lint 与 format、本地和 CI 的检查命令。技术栈以 [README.md](README.md) §7 为准：Vue 3 + TypeScript，FastAPI，PostgreSQL + pgvector，大模型与 Embedding 走 API。目录规划见 README §13。
+技术栈以 [README.md](README.md) §7 为准：Vue 3 + TypeScript，FastAPI，PostgreSQL + pgvector，大模型与 Embedding 走 API。目录与检查命令如下：
+
+- `backend/`：Python 3.12 + FastAPI 模块化单体，按 `app/modules/` 划分 `DES-01` 至 `DES-12`，32 表 ORM 与首版迁移位于 `app/persistence/` 与 `alembic/`。安装依赖 `uv --directory backend sync`，迁移 `uv --directory backend run alembic upgrade head`，初始化固定角色 `uv --directory backend run python -m app.cli seed`，本地检查 `uv --directory backend run ruff check app tests alembic`、`uv --directory backend run ruff format --check app tests alembic`、`uv --directory backend run mypy app`、`uv --directory backend run pytest`。
+- `frontend/`：Vue 3 + TypeScript 严格模式客户端，包含 `/portal`、`/chat`、`/organizer`、`/admin` 路由。安装依赖 `npm --prefix frontend ci`，本地检查 `npm --prefix frontend run typecheck`、`npm --prefix frontend run test`、`npm --prefix frontend run build`。
+- `deploy/`：单机 Docker Compose 编排与 Nginx TLS、SSE 配置，说明见 `deploy/README.md`。
+- 文档与契约门禁：`python3 scripts/check_docs_and_contracts.py` 与 `git diff --check`。CI 工作流位于 `.github/workflows/ci.yml`，推送与 PR 自动在真实 `pgvector/pgvector:pg16` 容器上执行迁移与测试。
 
 现在就生效的几条：
 

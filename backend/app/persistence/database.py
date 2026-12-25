@@ -1,0 +1,63 @@
+"""Database engine and session lifecycle management."""
+
+from __future__ import annotations
+
+from collections.abc import Generator
+from typing import Any
+
+from sqlalchemy import Engine, create_engine, event
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.core.config import Settings, get_settings
+
+
+def build_engine(database_url: str) -> Engine:
+    connect_args: dict[str, Any] = {}
+    if database_url.startswith("sqlite"):
+        connect_args["check_same_thread"] = False
+
+    engine = create_engine(
+        database_url,
+        future=True,
+        pool_pre_ping=True,
+        connect_args=connect_args,
+    )
+
+    if database_url.startswith("sqlite"):
+
+        @event.listens_for(engine, "connect")
+        def _enable_sqlite_fks(dbapi_connection: Any, _connection_record: Any) -> None:
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+
+    return engine
+
+
+def build_session_factory(settings: Settings | None = None) -> sessionmaker[Session]:
+    cfg = settings or get_settings()
+    engine = build_engine(cfg.database_url)
+    return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+_DEFAULT_SESSION_FACTORY: sessionmaker[Session] | None = None
+
+
+def get_session_factory() -> sessionmaker[Session]:
+    global _DEFAULT_SESSION_FACTORY
+    if _DEFAULT_SESSION_FACTORY is None:
+        _DEFAULT_SESSION_FACTORY = build_session_factory()
+    return _DEFAULT_SESSION_FACTORY
+
+
+def reset_session_factory(factory: sessionmaker[Session] | None = None) -> None:
+    global _DEFAULT_SESSION_FACTORY
+    _DEFAULT_SESSION_FACTORY = factory
+
+
+def get_db() -> Generator[Session, None, None]:
+    session = get_session_factory()()
+    try:
+        yield session
+    finally:
+        session.close()

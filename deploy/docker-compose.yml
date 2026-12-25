@@ -1,0 +1,77 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-campus}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-campus_dev_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-campus_rag}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-campus} -d ${POSTGRES_DB:-campus_rag}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  objects:
+    image: minio/minio:RELEASE.2025-02-18T16-25-55Z
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-campus_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-campus_minio_dev_pass}
+    volumes:
+      - snapshots:/data
+    networks:
+      - internal
+
+  api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+      objects:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-campus}:${POSTGRES_PASSWORD:-campus_dev_pass}@db:5432/${POSTGRES_DB:-campus_rag}
+      AUTH_MODE: ${AUTH_MODE:-mock}
+      CAMPUS_UID_HASH_SALT: ${CAMPUS_UID_HASH_SALT:-dev-only-replace-in-prod}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      OBJECT_STORAGE_ENDPOINT: http://objects:9000
+      OBJECT_STORAGE_BUCKET: campus-snapshots
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+    command: >
+      sh -c "alembic upgrade head &&
+             python -m app.cli seed &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1"
+    networks:
+      - ingress
+      - internal
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/nginx/Dockerfile
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:8443:443"
+    volumes:
+      - ./certs:/etc/nginx/certs:ro
+    networks:
+      - ingress
+
+networks:
+  ingress:
+    driver: bridge
+  internal:
+    driver: bridge
+    internal: true
+
+volumes:
+  pgdata:
+  snapshots:
