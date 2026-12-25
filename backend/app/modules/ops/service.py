@@ -3,22 +3,27 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import math
 import re
+import threading
 import time
 import uuid
+import weakref
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal
 
-from sqlalchemy import select
+from sqlalchemy import Engine, String, cast, event, func, insert, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.external_gateways.mocks import MockModelGateway
 from app.modules.knowledge.ingest.service import (
     compute_content_fingerprint,
     extract_public_structured_fields,
@@ -28,7 +33,6 @@ from app.modules.knowledge.publish.read_service import (
     RRF_K0,
     _as_utc,
     _contains_forbidden_value,
-    _cosine_similarity,
     _strip_pending_fields_from_text,
 )
 from app.modules.knowledge.publish.service import get_model_gateway
@@ -1253,6 +1257,12 @@ def _load_bundled_dataset_raw(dataset_version: str = DEFAULT_DATASET_VERSION) ->
 def _load_case_metadata_index(dataset_version: str) -> dict[str, dict[str, Any]]:
     if dataset_version != DEFAULT_DATASET_VERSION or not DATASET_V1_PATH.exists():
         return {}
+    stat = DATASET_V1_PATH.stat()
+    meta_key = (dataset_version, stat.st_mtime_ns, stat.st_size)
+    with _EVAL_CACHE_LOCK:
+        cached = _EVAL_CASE_META_CACHE.get(meta_key)
+        if cached is not None:
+            return cached
     raw = json.loads(DATASET_V1_PATH.read_text(encoding="utf-8"))
     cases = raw.get("cases", [])
     index: dict[str, dict[str, Any]] = {}
@@ -1260,6 +1270,8 @@ def _load_case_metadata_index(dataset_version: str) -> dict[str, dict[str, Any]]
         for item in cases:
             if isinstance(item, dict) and isinstance(item.get("case_key"), str):
                 index[item["case_key"]] = item
+    with _EVAL_CACHE_LOCK:
+        _EVAL_CASE_META_CACHE[meta_key] = index
     return index
 
 
@@ -1817,10 +1829,121 @@ def compute_quality_metrics(
 # 3-Mode Retrieval Engine & Offline Evaluation (ADR-003 / UC-21)
 # ---------------------------------------------------------------------------
 
+_FACET_TIME_KEYWORDS: tuple[str, ...] = (
+    "几点",
+    "什么时候",
+    "何时",
+    "时间",
+    "时段",
+    "哪天",
+    "几号",
+    "日期",
+    "开门",
+    "闭馆",
+    "发车",
+    "截止",
+    "最晚",
+    "啥时候",
+    "全天开",
+    "多长",
+)
+_FACET_CLOCK_TIME_KEYWORDS: tuple[str, ...] = ("几点", "开门", "闭馆", "发车", "全天开")
+_FACET_LOCATION_KEYWORDS: tuple[str, ...] = (
+    "在哪",
+    "地点",
+    "哪里",
+    "哪栋",
+    "教室",
+    "报告厅",
+    "地址",
+    "场地",
+    "房间",
+    "哪层",
+    "哪间",
+    "位置",
+    "机房",
+    "哪栋餐厅",
+)
+_FACET_REGISTRATION_KEYWORDS: tuple[str, ...] = (
+    "报名",
+    "预约",
+    "登记",
+    "签到",
+    "申请",
+    "抢票",
+    "办理",
+    "怎么登",
+    "订场",
+    "选课",
+    "调阅",
+    "冻结",
+    "重新办",
+    "报账",
+    "打报告",
+    "交钱",
+)
+_FACET_SPEAKER_KEYWORDS: tuple[str, ...] = ("主讲", "教授姓名", "主讲老师")
+_FACET_PHONE_KEYWORDS: tuple[str, ...] = ("客服联系电话", "联系电话", "客服电话")
+_FACET_FEE_KEYWORDS: tuple[str, ...] = (
+    "运费",
+    "多少钱",
+    "工本费",
+    "补贴",
+    "国奖",
+    "奖金",
+    "收费",
+    "海外快递",
+)
+_FACET_OVERSEAS_FEE_KEYWORDS: tuple[str, ...] = ("运费", "海外快递", "邮寄")
+_CHUNK_LOCATION_KEYWORDS: tuple[str, ...] = (
+    "楼",
+    "馆",
+    "室",
+    "厅",
+    "机房",
+    "大厅",
+    "窗口",
+    "广场",
+    "中庭",
+    "空间",
+    "友园",
+    "二层",
+    "一楼",
+    "三楼",
+)
+_CHUNK_REGISTRATION_KEYWORDS: tuple[str, ...] = (
+    "预约",
+    "报名",
+    "签到",
+    "登记",
+    "系统",
+    "平台",
+    "窗口",
+    "补卡机",
+    "WebVPN",
+    "CASHL",
+    "发票",
+    "抽签",
+    "挂失",
+    "核销",
+    "申请",
+    "微校园",
+    "购电",
+    "报销",
+)
+_CHUNK_SPEAKER_KEYWORDS: tuple[str, ...] = ("主讲人", "教授", "研究员")
 
-@dataclass(slots=True)
+_MAX_EVAL_CORPUS_CACHE_ENTRIES = 32
+_MAX_EVAL_QUERY_CACHE_ENTRIES = 4096
+_MAX_EVAL_BOOKMARK_ENTRIES = 256
+_EVAL_RUN_INSERT = insert(EvalRun)
+_EVAL_RUN_RESULT_INSERT = insert(EvalRunResult)
+
+
+@dataclass(frozen=True, slots=True)
 class _IndexedEvalChunk:
     chunk_id: uuid.UUID
+    chunk_id_str: str
     entry_id: uuid.UUID
     version_id: uuid.UUID
     scene: str
@@ -1828,14 +1951,222 @@ class _IndexedEvalChunk:
     source_url: str
     locator: str
     safe_text: str
+    safe_text_stripped: str
+    clauses: tuple[str, ...]
     pending_fields: frozenset[str]
     forbidden_values: tuple[str, ...]
-    public_fields: dict[str, Any]
-    lexical_tf: Counter[str]
-    lexical_len: int
-    exact_codes: frozenset[str]
-    concept_vector: list[float]
-    gateway_embedding: list[float] | None
+    has_leaked_pending: bool
+    confirmed_public_facets: frozenset[str]
+    has_clock_time: bool
+    has_date_or_duration: bool
+    has_location_kw: bool
+    has_registration_kw: bool
+    has_speaker_kw: bool
+    has_phone: bool
+    has_fee: bool
+    has_overseas_fee_kw: bool
+    has_nonempty_text: bool
+    gateway_unit_vec: list[float] | None
+    gateway_dim: int
+
+
+_KwChannelResult = tuple[
+    tuple[tuple[float, str, int], ...],
+    dict[int, float],
+    dict[int, int],
+]
+_VecChannelResult = tuple[
+    tuple[tuple[float, str, int], ...],
+    dict[int, float],
+]
+
+
+@dataclass(slots=True)
+class _EvalCorpusIndex:
+    chunks: tuple[_IndexedEvalChunk, ...]
+    code_postings: dict[str, tuple[int, ...]]
+    token_postings: dict[str, tuple[tuple[int, float], ...]]
+    concept_postings: tuple[tuple[tuple[int, float], ...], ...]
+    kb_chunk_count: int
+    max_version_id_str: str
+    content_digest: str
+    next_expiry_at: dt.datetime | None
+    channel_lock: threading.Lock
+    kw_channel_cache: dict[str, _KwChannelResult]
+    vec_channel_cache: dict[tuple[str, str, int], _VecChannelResult]
+
+
+@dataclass(frozen=True, slots=True)
+class _CachedQueryFeatures:
+    unique_lexical_tokens: tuple[str, ...]
+    exact_codes: tuple[str, ...]
+    concept_nonzero: tuple[tuple[int, float], ...]
+    asked_facets: tuple[str, ...]
+    asks_clock_time: bool
+    asks_overseas_fee: bool
+    entity_constraints: tuple[tuple[str, ...], ...]
+    inferred_scene: str
+
+
+@dataclass(frozen=True, slots=True)
+class _CachedEvalCase:
+    id: uuid.UUID
+    case_key: str
+    question: str
+    expect_refusal: bool
+    scene: str
+    difficulty: str
+    expected_outcome: str
+    expected_keywords: tuple[str, ...]
+    first_keyword: str | None
+    query_features: _CachedQueryFeatures
+
+
+@dataclass(slots=True)
+class _EvalCleanBookmark:
+    sqlite_data_version: int
+    engine_write_gen: int
+    total_changes: int
+    corpus_key: tuple[int, int, int, str]
+    cached_datasets: set[str]
+
+
+_EVAL_CACHE_LOCK = threading.RLock()
+# Keyed by (id(db.get_bind()), sqlite_data_version, kb_chunk_count, max_version_id_str)
+_EVAL_CORPUS_CACHE: dict[tuple[int, int, int, str], _EvalCorpusIndex] = {}
+_EVAL_CORPUS_BY_BIND: dict[int, tuple[tuple[int, int, int, str], _EvalCorpusIndex]] = {}
+_EVAL_CASES_CACHE: dict[tuple[int, str], tuple[_CachedEvalCase, ...]] = {}
+_EVAL_CLEAN_BOOKMARKS: dict[tuple[int, int], _EvalCleanBookmark] = {}
+_EVAL_QUERY_FEATURE_CACHE: dict[str, _CachedQueryFeatures] = {}
+_EVAL_QUERY_EMBEDDING_CACHE: dict[tuple[str, str, int], list[float] | None] = {}
+_EVAL_CASE_META_CACHE: dict[tuple[str, int, int], dict[str, dict[str, Any]]] = {}
+_EVAL_ENGINE_WRITE_GEN: dict[int, int] = {}
+_EVAL_WATCHED_ENGINE_IDS: set[int] = set()
+
+
+def clear_eval_caches() -> None:
+    """Clear all in-memory evaluation corpus, case, feature, and embedding caches."""
+    with _EVAL_CACHE_LOCK:
+        _EVAL_CORPUS_CACHE.clear()
+        _EVAL_CORPUS_BY_BIND.clear()
+        _EVAL_CASES_CACHE.clear()
+        _EVAL_CLEAN_BOOKMARKS.clear()
+        _EVAL_QUERY_FEATURE_CACHE.clear()
+        _EVAL_QUERY_EMBEDDING_CACHE.clear()
+        _EVAL_CASE_META_CACHE.clear()
+
+
+def _evict_eval_engine_state(bind_id: int) -> None:
+    with _EVAL_CACHE_LOCK:
+        _EVAL_WATCHED_ENGINE_IDS.discard(bind_id)
+        _EVAL_ENGINE_WRITE_GEN.pop(bind_id, None)
+        prior = _EVAL_CORPUS_BY_BIND.pop(bind_id, None)
+        if prior is not None:
+            _EVAL_CORPUS_CACHE.pop(prior[0], None)
+        stale_corpus = [corpus_k for corpus_k in _EVAL_CORPUS_CACHE if corpus_k[0] == bind_id]
+        for corpus_k in stale_corpus:
+            _EVAL_CORPUS_CACHE.pop(corpus_k, None)
+        stale_cases = [cases_k for cases_k in _EVAL_CASES_CACHE if cases_k[0] == bind_id]
+        for cases_k in stale_cases:
+            _EVAL_CASES_CACHE.pop(cases_k, None)
+        stale_bookmarks = [bm_k for bm_k in _EVAL_CLEAN_BOOKMARKS if bm_k[0] == bind_id]
+        for bm_k in stale_bookmarks:
+            _EVAL_CLEAN_BOOKMARKS.pop(bm_k, None)
+
+
+def _resolve_engine(db: Session) -> Engine:
+    bind = db.get_bind()
+    if isinstance(bind, Engine):
+        return bind
+    return bind.engine
+
+
+def _ensure_eval_engine_listener(engine: Engine) -> int:
+    bind_id = id(engine)
+    with _EVAL_CACHE_LOCK:
+        if bind_id in _EVAL_WATCHED_ENGINE_IDS:
+            return bind_id
+        _EVAL_WATCHED_ENGINE_IDS.add(bind_id)
+        _EVAL_ENGINE_WRITE_GEN.setdefault(bind_id, 0)
+
+    is_sqlite = engine.dialect.name == "sqlite"
+
+    def _on_commit(conn: Any) -> None:
+        if is_sqlite:
+            if getattr(conn, "closed", False) or getattr(conn, "invalidated", False):
+                return
+            dbapi_proxy = conn.connection
+            raw = getattr(dbapi_proxy, "driver_connection", None)
+            if raw is None:
+                return
+            tc = int(getattr(raw, "total_changes", 0))
+            rec_info = dbapi_proxy.info
+            prev_tc = rec_info.get("_ops_eval_last_tc")
+            rec_info["_ops_eval_last_tc"] = tc
+            if (prev_tc is None and tc > 0) or (prev_tc is not None and tc != prev_tc):
+                with _EVAL_CACHE_LOCK:
+                    _EVAL_ENGINE_WRITE_GEN[bind_id] = _EVAL_ENGINE_WRITE_GEN.get(bind_id, 0) + 1
+        else:
+            with _EVAL_CACHE_LOCK:
+                _EVAL_ENGINE_WRITE_GEN[bind_id] = _EVAL_ENGINE_WRITE_GEN.get(bind_id, 0) + 1
+
+    def _on_rollback(conn: Any) -> None:
+        if is_sqlite:
+            if getattr(conn, "closed", False) or getattr(conn, "invalidated", False):
+                return
+            dbapi_proxy = conn.connection
+            raw = getattr(dbapi_proxy, "driver_connection", None)
+            if raw is not None:
+                dbapi_proxy.info["_ops_eval_last_tc"] = int(getattr(raw, "total_changes", 0))
+
+    event.listen(engine, "commit", _on_commit)
+    event.listen(engine, "rollback", _on_rollback)
+    weakref.finalize(engine, _evict_eval_engine_state, bind_id)
+    return bind_id
+
+
+def _read_sqlite_eval_conn_state(
+    db: Session,
+    engine: Engine,
+    bind_id: int,
+) -> tuple[int, int, int, int, bool] | None:
+    """Return `(conn_id, data_version, write_gen, total_changes, has_uncommitted)` for SQLite."""
+    if engine.dialect.name != "sqlite":
+        return None
+    conn = db.connection()
+    dbapi_proxy = conn.connection
+    raw = getattr(dbapi_proxy, "driver_connection", None)
+    if raw is None:
+        return None
+    rec_info = dbapi_proxy.info
+    tc = int(getattr(raw, "total_changes", 0))
+    prev_tc = rec_info.get("_ops_eval_last_tc")
+    if prev_tc is None:
+        rec_info["_ops_eval_last_tc"] = tc
+        has_uncommitted = False
+    else:
+        has_uncommitted = tc != prev_tc
+
+    row = raw.execute("PRAGMA data_version").fetchone()
+    dv = int(row[0]) if row else 0
+    prev_dv = rec_info.get("_ops_eval_last_dv")
+    with _EVAL_CACHE_LOCK:
+        if prev_dv is not None and dv != prev_dv:
+            _EVAL_ENGINE_WRITE_GEN[bind_id] = _EVAL_ENGINE_WRITE_GEN.get(bind_id, 0) + 1
+        rec_info["_ops_eval_last_dv"] = dv
+        write_gen = _EVAL_ENGINE_WRITE_GEN.get(bind_id, 0)
+    return id(raw), dv, write_gen, tc, has_uncommitted
+
+
+def _normalize_vector(vec: Sequence[float] | None) -> list[float] | None:
+    if not vec:
+        return None
+    floats = [float(x) for x in vec]
+    norm_sq = math.sumprod(floats, floats)
+    if norm_sq <= 0.0:
+        return None
+    inv_norm = 1.0 / math.sqrt(norm_sq)
+    return [x * inv_norm for x in floats]
 
 
 def _extract_exact_codes(text: str) -> set[str]:
@@ -1873,17 +2204,173 @@ def _project_semantic_concept_vector(text: str) -> list[float]:
                 hits += 1.5 if len(phrase) >= 3 else 1.0
         raw_vec.append(math.log1p(hits) if hits > 0.0 else 0.0)
 
-    norm = math.sqrt(sum(v * v for v in raw_vec))
+    norm = math.sqrt(math.sumprod(raw_vec, raw_vec))
     if norm <= 0.0:
         return [0.0] * len(_SEMANTIC_CONCEPTS)
-    return [v / norm for v in raw_vec]
+    inv_norm = 1.0 / norm
+    return [v * inv_norm for v in raw_vec]
 
 
-def _load_published_eval_chunks(
+def _get_query_features(question: str) -> _CachedQueryFeatures:
+    with _EVAL_CACHE_LOCK:
+        cached = _EVAL_QUERY_FEATURE_CACHE.get(question)
+        if cached is not None:
+            return cached
+
+    raw_tokens = _extract_lexical_tokens(question)
+    unique_tokens: list[str] = []
+    seen: set[str] = set()
+    for tok in raw_tokens:
+        if tok.startswith("__code__:") or tok in seen:
+            continue
+        seen.add(tok)
+        unique_tokens.append(tok)
+
+    exact_codes = tuple(sorted(_extract_exact_codes(question)))
+    concept_vec = _project_semantic_concept_vector(question)
+    concept_nonzero = tuple((idx, val) for idx, val in enumerate(concept_vec) if val > 0.0)
+    asked_facets = tuple(_plan_eval_facets(question))
+    asks_clock_time = any(kw in question for kw in _FACET_CLOCK_TIME_KEYWORDS)
+    asks_overseas_fee = any(kw in question for kw in _FACET_OVERSEAS_FEE_KEYWORDS)
+    entity_constraints = tuple(
+        required_terms
+        for trigger, required_terms in _EXPLICIT_ENTITY_CONSTRAINTS
+        if trigger in question
+    )
+    features = _CachedQueryFeatures(
+        unique_lexical_tokens=tuple(unique_tokens),
+        exact_codes=exact_codes,
+        concept_nonzero=concept_nonzero,
+        asked_facets=asked_facets,
+        asks_clock_time=asks_clock_time,
+        asks_overseas_fee=asks_overseas_fee,
+        entity_constraints=entity_constraints,
+        inferred_scene=_infer_scene_from_text(question),
+    )
+
+    with _EVAL_CACHE_LOCK:
+        if len(_EVAL_QUERY_FEATURE_CACHE) >= _MAX_EVAL_QUERY_CACHE_ENTRIES:
+            _EVAL_QUERY_FEATURE_CACHE.clear()
+        _EVAL_QUERY_FEATURE_CACHE[question] = features
+    return features
+
+
+def _resolve_query_embeddings(
+    cases: Sequence[_CachedEvalCase],
+    retrieval_mode: RetrievalMode,
+) -> tuple[list[list[float] | None], tuple[str, int] | None]:
+    """Return normalized query embeddings plus cache key for default MockModelGateway."""
+    if retrieval_mode not in ("vector", "hybrid"):
+        return [None] * len(cases), None
+
+    gateway = get_model_gateway()
+    embedding_dim = int(getattr(gateway, "dim", get_settings().embedding_dim))
+    if type(gateway) is not MockModelGateway:
+        raw_vecs = gateway.embed_texts([c.question for c in cases])
+        return [_normalize_vector(vec) for vec in raw_vecs], None
+
+    gateway_type = f"{type(gateway).__module__}.{type(gateway).__qualname__}"
+    resolved: list[list[float] | None] = [None] * len(cases)
+    missing_indices: list[int] = []
+    missing_questions: list[str] = []
+
+    with _EVAL_CACHE_LOCK:
+        for idx, case in enumerate(cases):
+            key = (case.question, gateway_type, embedding_dim)
+            if key in _EVAL_QUERY_EMBEDDING_CACHE:
+                resolved[idx] = _EVAL_QUERY_EMBEDDING_CACHE[key]
+            else:
+                missing_indices.append(idx)
+                missing_questions.append(case.question)
+
+    if missing_questions:
+        raw_vecs = gateway.embed_texts(missing_questions)
+        normalized_missing = [_normalize_vector(vec) for vec in raw_vecs]
+        with _EVAL_CACHE_LOCK:
+            if (
+                len(_EVAL_QUERY_EMBEDDING_CACHE) + len(missing_questions)
+                > _MAX_EVAL_QUERY_CACHE_ENTRIES
+            ):
+                _EVAL_QUERY_EMBEDDING_CACHE.clear()
+            for idx, q_text, unit_vec in zip(
+                missing_indices, missing_questions, normalized_missing, strict=True
+            ):
+                _EVAL_QUERY_EMBEDDING_CACHE[(q_text, gateway_type, embedding_dim)] = unit_vec
+                resolved[idx] = unit_vec
+
+    return resolved, (gateway_type, embedding_dim)
+
+
+def _compute_kb_corpus_fingerprint(db: Session) -> tuple[int, str, str]:
+    """Compute a lightweight KB signature without deserializing 1536-dim embeddings."""
+    chunk_rows = db.execute(
+        select(
+            DocumentChunk.id,
+            EntryVersion.id,
+            EntryVersion.content_fingerprint,
+            EntryVersion.title,
+            cast(EntryVersion.structured_fields, String),
+            KnowledgeEntry.scene,
+            KnowledgeEntry.source_url,
+            cast(KnowledgeEntry.pending_fields, String),
+            KnowledgeEntry.valid_until,
+            DocumentChunk.locator,
+            DocumentChunk.chunk_text,
+            func.substr(cast(DocumentChunk.embedding, String), 1, 48),
+        )
+        .select_from(KnowledgeEntry)
+        .join(
+            EntryVersion,
+            (EntryVersion.id == KnowledgeEntry.current_version_id)
+            & (EntryVersion.entry_id == KnowledgeEntry.id),
+        )
+        .join(DocumentChunk, DocumentChunk.version_id == EntryVersion.id)
+        .where(
+            KnowledgeEntry.publish_status == "published",
+            KnowledgeEntry.current_version_id.is_not(None),
+            EntryVersion.review_status == "approved",
+            EntryVersion.index_status == "indexed",
+        )
+        .order_by(DocumentChunk.id.asc())
+    ).all()
+
+    pending_rows = db.execute(
+        select(
+            EntryVersion.id,
+            EntryVersion.entry_id,
+            EntryVersion.content_fingerprint,
+            cast(EntryVersion.structured_fields, String),
+        )
+        .where(EntryVersion.review_status == "pending")
+        .order_by(EntryVersion.id.asc())
+    ).all()
+
+    hasher = hashlib.blake2b(digest_size=16)
+    max_version_id_str = ""
+    for row in chunk_rows:
+        vid_str = str(row[1])
+        if vid_str > max_version_id_str:
+            max_version_id_str = vid_str
+        hasher.update(
+            f"{row[0]}|{vid_str}|{row[2]}|{row[3]}|{row[4]}|{row[5]}|{row[6]}|"
+            f"{row[7]}|{row[8]}|{row[9]}|{row[10]}|{row[11]}\n".encode()
+        )
+    hasher.update(b"--pending--\n")
+    for prow in pending_rows:
+        hasher.update(f"{prow[0]}|{prow[1]}|{prow[2]}|{prow[3]}\n".encode())
+
+    return len(chunk_rows), max_version_id_str, hasher.hexdigest()
+
+
+def _build_eval_corpus_index(
     db: Session,
-) -> tuple[list[_IndexedEvalChunk], dict[str, float], float]:
-    """Load published current chunks with BR-09 pending-field masking and BM25 corpus stats."""
-    now = utcnow()
+    *,
+    now: dt.datetime,
+    kb_chunk_count: int,
+    max_version_id_str: str,
+    content_digest: str,
+) -> _EvalCorpusIndex:
+    """Load published current chunks, mask BR-09 fields, and precompute inverted postings."""
     rows = db.execute(
         select(KnowledgeEntry, EntryVersion, DocumentChunk)
         .join(
@@ -1900,12 +2387,37 @@ def _load_published_eval_chunks(
         )
     ).all()
 
+    pending_entry_ids = {
+        entry.id
+        for entry, _version, _chunk in rows
+        if entry.pending_fields and (entry.valid_until is None or _as_utc(entry.valid_until) >= now)
+    }
+    pending_versions_by_entry: dict[uuid.UUID, list[EntryVersion]] = {}
+    if pending_entry_ids:
+        for pv in db.scalars(
+            select(EntryVersion).where(
+                EntryVersion.entry_id.in_(pending_entry_ids),
+                EntryVersion.review_status == "pending",
+            )
+        ).all():
+            pending_versions_by_entry.setdefault(pv.entry_id, []).append(pv)
+
     forbidden_cache: dict[uuid.UUID, tuple[list[str], list[str]]] = {}
     indexed: list[_IndexedEvalChunk] = []
+    chunk_tfs: list[Counter[str]] = []
+    chunk_lens: list[int] = []
+    chunk_codes: list[frozenset[str]] = []
+    chunk_concepts: list[list[float]] = []
+    next_expiry_at: dt.datetime | None = None
 
     for entry, version, chunk in rows:
-        if entry.valid_until is not None and _as_utc(entry.valid_until) < now:
-            continue
+        if entry.valid_until is not None:
+            valid_until_utc = _as_utc(entry.valid_until)
+            if valid_until_utc < now:
+                continue
+            if next_expiry_at is None or valid_until_utc < next_expiry_at:
+                next_expiry_at = valid_until_utc
+
         pending_set = frozenset(entry.pending_fields or [])
         if entry.id not in forbidden_cache:
             bad_vals: list[str] = []
@@ -1919,14 +2431,9 @@ def _load_published_eval_chunks(
                 else:
                     good_vals.append(v.strip())
             if pending_set:
-                pending_vers = db.scalars(
-                    select(EntryVersion).where(
-                        EntryVersion.entry_id == entry.id,
-                        EntryVersion.id != version.id,
-                        EntryVersion.review_status == "pending",
-                    )
-                ).all()
-                for pv in pending_vers:
+                for pv in pending_versions_by_entry.get(entry.id, ()):
+                    if pv.id == version.id:
+                        continue
                     pv_pub = extract_public_structured_fields(pv.structured_fields)
                     for key in pending_set:
                         val = pv_pub.get(key)
@@ -1958,12 +2465,25 @@ def _load_published_eval_chunks(
         tf = Counter(tokens)
         exact_codes = frozenset(_extract_exact_codes(combined_for_index))
         concept_vec = _project_semantic_concept_vector(combined_for_index)
-        gw_emb = [float(x) for x in chunk.embedding] if chunk.embedding else None
+        gw_unit = _normalize_vector(chunk.embedding) if chunk.embedding else None
         pub_fields = extract_public_structured_fields(version.structured_fields)
+        confirmed_pub_facets = frozenset(
+            k
+            for k, v in pub_fields.items()
+            if isinstance(v, str) and v.strip() and v.strip() in safe_text
+        )
+        forbidden_tuple = tuple(forbidden_vals)
+        has_leaked = bool(
+            forbidden_tuple
+            and any(_contains_forbidden_value(safe_text, bad) for bad in forbidden_tuple)
+        )
+        cleaned_text = safe_text.strip()
+        clauses = tuple(c.strip() for c in _CLAUSE_SPLIT_RE.split(cleaned_text) if c.strip())
 
         indexed.append(
             _IndexedEvalChunk(
                 chunk_id=chunk.id,
+                chunk_id_str=str(chunk.id),
                 entry_id=entry.id,
                 version_id=version.id,
                 scene=entry.scene,
@@ -1971,326 +2491,438 @@ def _load_published_eval_chunks(
                 source_url=entry.source_url,
                 locator=chunk.locator or "正文第 1 段",
                 safe_text=safe_text,
+                safe_text_stripped=cleaned_text,
+                clauses=clauses,
                 pending_fields=pending_set,
-                forbidden_values=tuple(forbidden_vals),
-                public_fields=pub_fields,
-                lexical_tf=tf,
-                lexical_len=max(1, len(tokens)),
-                exact_codes=exact_codes,
-                concept_vector=concept_vec,
-                gateway_embedding=gw_emb,
+                forbidden_values=forbidden_tuple,
+                has_leaked_pending=has_leaked,
+                confirmed_public_facets=confirmed_pub_facets,
+                has_clock_time=_CLOCK_TIME_RE.search(safe_text) is not None,
+                has_date_or_duration=_DATE_OR_DURATION_RE.search(safe_text) is not None,
+                has_location_kw=any(kw in safe_text for kw in _CHUNK_LOCATION_KEYWORDS),
+                has_registration_kw=any(kw in safe_text for kw in _CHUNK_REGISTRATION_KEYWORDS),
+                has_speaker_kw=any(kw in safe_text for kw in _CHUNK_SPEAKER_KEYWORDS),
+                has_phone=_PHONE_RE.search(safe_text) is not None,
+                has_fee=_FEE_RE.search(safe_text) is not None,
+                has_overseas_fee_kw=any(kw in safe_text for kw in _FACET_OVERSEAS_FEE_KEYWORDS),
+                has_nonempty_text=bool(cleaned_text),
+                gateway_unit_vec=gw_unit,
+                gateway_dim=len(gw_unit) if gw_unit is not None else 0,
             )
         )
+        chunk_tfs.append(tf)
+        chunk_lens.append(max(1, len(tokens)))
+        chunk_codes.append(exact_codes)
+        chunk_concepts.append(concept_vec)
 
     doc_count = len(indexed)
     df: Counter[str] = Counter()
     total_len = 0
-    for item in indexed:
-        total_len += item.lexical_len
-        for tok in item.lexical_tf:
+    for tf, dl in zip(chunk_tfs, chunk_lens, strict=True):
+        total_len += dl
+        for tok in tf:
             df[tok] += 1
 
     idf_map: dict[str, float] = {
         tok: math.log((doc_count - freq + 0.5) / (freq + 0.5) + 1.0) for tok, freq in df.items()
     }
-    avg_dl = total_len / max(1, doc_count)
-    return indexed, idf_map, avg_dl
+    avg_dl = max(1.0, total_len / max(1, doc_count))
 
-
-def _bm25_score(
-    query_tokens: list[str],
-    query_codes: set[str],
-    chunk: _IndexedEvalChunk,
-    idf_map: dict[str, float],
-    avg_dl: float,
-) -> tuple[float, int, int]:
-    """Compute Okapi BM25 lexical score plus counts of exact-code and distinct lexical matches."""
     k1 = 1.5
     b = 0.75
-    score = 0.0
-    code_hits = 0
-    matched_distinct = 0
-    seen_q: set[str] = set()
+    raw_token_postings: dict[str, list[tuple[int, float]]] = {}
+    raw_code_postings: dict[str, list[int]] = {}
+    raw_concept_postings: list[list[tuple[int, float]]] = [[] for _ in _SEMANTIC_CONCEPTS]
 
-    for code in query_codes:
-        if code in chunk.exact_codes:
-            code_hits += 1
-            score += 18.0
+    for c_idx, (tf, dl, codes, cvec) in enumerate(
+        zip(chunk_tfs, chunk_lens, chunk_codes, chunk_concepts, strict=True)
+    ):
+        dl_norm = k1 * (1.0 - b + b * (dl / avg_dl))
+        for tok, freq in tf.items():
+            if tok.startswith("__code__:"):
+                continue
+            idf = idf_map.get(tok, 0.5)
+            weight = idf * ((freq * (k1 + 1.0)) / (freq + dl_norm))
+            raw_token_postings.setdefault(tok, []).append((c_idx, weight))
+        for code in codes:
+            raw_code_postings.setdefault(code, []).append(c_idx)
+        for concept_idx, c_weight in enumerate(cvec):
+            if c_weight > 0.0:
+                raw_concept_postings[concept_idx].append((c_idx, c_weight))
 
-    for tok in query_tokens:
-        if tok in seen_q or tok.startswith("__code__:"):
-            continue
-        seen_q.add(tok)
-        tf = chunk.lexical_tf.get(tok, 0)
-        if tf <= 0:
-            continue
-        matched_distinct += 1
-        idf = idf_map.get(tok, 0.5)
-        denom = tf + k1 * (1.0 - b + b * (chunk.lexical_len / max(1.0, avg_dl)))
-        score += idf * ((tf * (k1 + 1.0)) / denom)
+    return _EvalCorpusIndex(
+        chunks=tuple(indexed),
+        code_postings={code: tuple(ids) for code, ids in raw_code_postings.items()},
+        token_postings={tok: tuple(items) for tok, items in raw_token_postings.items()},
+        concept_postings=tuple(tuple(items) for items in raw_concept_postings),
+        kb_chunk_count=kb_chunk_count,
+        max_version_id_str=max_version_id_str,
+        content_digest=content_digest,
+        next_expiry_at=next_expiry_at,
+        channel_lock=threading.Lock(),
+        kw_channel_cache={},
+        vec_channel_cache={},
+    )
 
-    return score, code_hits, matched_distinct
+
+def _compile_cached_eval_cases(
+    raw_cases: Sequence[EvalCase],
+    meta_index: dict[str, dict[str, Any]],
+) -> tuple[_CachedEvalCase, ...]:
+    compiled: list[_CachedEvalCase] = []
+    for case in raw_cases:
+        meta = meta_index.get(case.case_key, {})
+        q_features = _get_query_features(case.question)
+        scene = str(meta.get("scene") or q_features.inferred_scene)
+        difficulty = str(meta.get("difficulty") or "basic")
+        expected_outcome = _derive_expected_outcome(case, meta)
+        expected_keywords = tuple(
+            str(item.get("keyword", "")).strip()
+            for item in (case.expected_facts or [])
+            if isinstance(item, dict) and str(item.get("keyword", "")).strip()
+        )
+        compiled.append(
+            _CachedEvalCase(
+                id=case.id,
+                case_key=case.case_key,
+                question=case.question,
+                expect_refusal=case.expect_refusal,
+                scene=scene,
+                difficulty=difficulty,
+                expected_outcome=expected_outcome,
+                expected_keywords=expected_keywords,
+                first_keyword=expected_keywords[0] if expected_keywords else None,
+                query_features=q_features,
+            )
+        )
+    return tuple(compiled)
+
+
+def _get_or_build_eval_corpus(
+    db: Session,
+    *,
+    bind_id: int,
+    sqlite_data_version: int,
+    now: dt.datetime,
+    allow_cache: bool,
+) -> tuple[tuple[int, int, int, str], _EvalCorpusIndex]:
+    kb_chunk_count, max_version_id_str, content_digest = _compute_kb_corpus_fingerprint(db)
+    corpus_key = (bind_id, sqlite_data_version, kb_chunk_count, max_version_id_str)
+
+    if allow_cache:
+        with _EVAL_CACHE_LOCK:
+            cached = _EVAL_CORPUS_CACHE.get(corpus_key)
+            if (
+                cached is not None
+                and cached.content_digest == content_digest
+                and (cached.next_expiry_at is None or now < cached.next_expiry_at)
+            ):
+                return corpus_key, cached
+
+            # Promote cached corpus across data_version bumps when KB content is untouched
+            # (e.g. another session only inserted EvalRun/EvalRunResult rows).
+            prior = _EVAL_CORPUS_BY_BIND.get(bind_id)
+            if prior is not None:
+                prior_key, prior_corpus = prior
+                if (
+                    prior_corpus.kb_chunk_count == kb_chunk_count
+                    and prior_corpus.max_version_id_str == max_version_id_str
+                    and prior_corpus.content_digest == content_digest
+                    and (prior_corpus.next_expiry_at is None or now < prior_corpus.next_expiry_at)
+                ):
+                    if prior_key != corpus_key:
+                        _EVAL_CORPUS_CACHE.pop(prior_key, None)
+                        _EVAL_CORPUS_CACHE[corpus_key] = prior_corpus
+                        _EVAL_CORPUS_BY_BIND[bind_id] = (corpus_key, prior_corpus)
+                    return corpus_key, prior_corpus
+
+    built = _build_eval_corpus_index(
+        db,
+        now=now,
+        kb_chunk_count=kb_chunk_count,
+        max_version_id_str=max_version_id_str,
+        content_digest=content_digest,
+    )
+    if allow_cache:
+        with _EVAL_CACHE_LOCK:
+            prior = _EVAL_CORPUS_BY_BIND.get(bind_id)
+            if prior is not None and prior[0] != corpus_key:
+                _EVAL_CORPUS_CACHE.pop(prior[0], None)
+            if len(_EVAL_CORPUS_CACHE) >= _MAX_EVAL_CORPUS_CACHE_ENTRIES:
+                _EVAL_CORPUS_CACHE.clear()
+                _EVAL_CORPUS_BY_BIND.clear()
+            _EVAL_CORPUS_CACHE[corpus_key] = built
+            _EVAL_CORPUS_BY_BIND[bind_id] = (corpus_key, built)
+    return corpus_key, built
+
+
+def _score_keyword_channel(
+    question: str,
+    q_features: _CachedQueryFeatures,
+    corpus: _EvalCorpusIndex,
+) -> _KwChannelResult:
+    with corpus.channel_lock:
+        cached = corpus.kw_channel_cache.get(question)
+        if cached is not None:
+            return cached
+
+    chunks = corpus.chunks
+    n_chunks = len(chunks)
+    bm25_acc = [0.0] * n_chunks
+    distinct_acc = [0] * n_chunks
+    code_hits_arr = [0] * n_chunks
+    touched_mask = [False] * n_chunks
+    touched: list[int] = []
+
+    if q_features.exact_codes:
+        code_postings = corpus.code_postings
+        for code in q_features.exact_codes:
+            c_indices = code_postings.get(code)
+            if c_indices:
+                for c_idx in c_indices:
+                    if not touched_mask[c_idx]:
+                        touched_mask[c_idx] = True
+                        touched.append(c_idx)
+                    bm25_acc[c_idx] += 18.0
+                    code_hits_arr[c_idx] += 1
+
+    token_postings = corpus.token_postings
+    for tok in q_features.unique_lexical_tokens:
+        postings = token_postings.get(tok)
+        if postings:
+            for c_idx, weight in postings:
+                if not touched_mask[c_idx]:
+                    touched_mask[c_idx] = True
+                    touched.append(c_idx)
+                bm25_acc[c_idx] += weight
+                distinct_acc[c_idx] += 1
+
+    kw_scored: list[tuple[float, str, int]] = []
+    kw_score_by_idx: dict[int, float] = {}
+    code_hit_by_idx: dict[int, int] = {}
+    has_any_code_hit = False
+
+    for c_idx in touched:
+        bm25 = bm25_acc[c_idx]
+        c_hits = code_hits_arr[c_idx]
+        m_dist = distinct_acc[c_idx]
+        # Gate weak spurious single-word noise in BM25
+        if c_hits > 0 or (m_dist >= 3 and bm25 >= 5.2) or (m_dist >= 2 and bm25 >= 6.8):
+            kw_score_by_idx[c_idx] = bm25
+            kw_scored.append((bm25, chunks[c_idx].chunk_id_str, c_idx))
+            if c_hits > 0:
+                code_hit_by_idx[c_idx] = c_hits
+                has_any_code_hit = True
+
+    if kw_scored:
+        kw_scored.sort(key=lambda item: (-item[0], item[1]))
+        top_kw = kw_scored[0][0]
+        cutoff = top_kw * (0.50 if has_any_code_hit else 0.35)
+        kw_scored = [item for item in kw_scored if item[0] >= cutoff]
+
+    result: _KwChannelResult = (tuple(kw_scored), kw_score_by_idx, code_hit_by_idx)
+    with corpus.channel_lock:
+        if len(corpus.kw_channel_cache) >= _MAX_EVAL_QUERY_CACHE_ENTRIES:
+            corpus.kw_channel_cache.clear()
+        corpus.kw_channel_cache[question] = result
+    return result
+
+
+def _score_vector_channel(
+    question: str,
+    q_features: _CachedQueryFeatures,
+    corpus: _EvalCorpusIndex,
+    query_gw_unit: list[float] | None,
+    gw_cache_tag: tuple[str, int] | None,
+) -> _VecChannelResult:
+    vec_cache_key = (
+        (question, gw_cache_tag[0], gw_cache_tag[1]) if gw_cache_tag is not None else None
+    )
+    if vec_cache_key is not None:
+        with corpus.channel_lock:
+            cached = corpus.vec_channel_cache.get(vec_cache_key)
+            if cached is not None:
+                return cached
+
+    vec_scored: list[tuple[float, str, int]] = []
+    vec_score_by_idx: dict[int, float] = {}
+
+    if q_features.concept_nonzero:
+        chunks = corpus.chunks
+        n_chunks = len(chunks)
+        concept_dots = [0.0] * n_chunks
+        touched_mask = [False] * n_chunks
+        touched: list[int] = []
+        concept_postings = corpus.concept_postings
+        for concept_idx, q_weight in q_features.concept_nonzero:
+            c_postings = concept_postings[concept_idx]
+            if c_postings:
+                for c_idx, c_weight in c_postings:
+                    if not touched_mask[c_idx]:
+                        touched_mask[c_idx] = True
+                        touched.append(c_idx)
+                    concept_dots[c_idx] += q_weight * c_weight
+
+        q_dim = len(query_gw_unit) if query_gw_unit is not None else 0
+        for c_idx in touched:
+            concept_cos = concept_dots[c_idx]
+            if concept_cos >= 0.40:
+                chunk = chunks[c_idx]
+                gw_cos = 0.0
+                if (
+                    query_gw_unit is not None
+                    and chunk.gateway_unit_vec is not None
+                    and chunk.gateway_dim == q_dim
+                ):
+                    dot = math.sumprod(query_gw_unit, chunk.gateway_unit_vec)
+                    if dot > 0.0:
+                        gw_cos = dot
+                combined_vec = 0.90 * concept_cos + 0.10 * gw_cos
+                vec_score_by_idx[c_idx] = combined_vec
+                vec_scored.append((combined_vec, chunk.chunk_id_str, c_idx))
+
+        if vec_scored:
+            vec_scored.sort(key=lambda item: (-item[0], item[1]))
+
+    result: _VecChannelResult = (tuple(vec_scored), vec_score_by_idx)
+    if vec_cache_key is not None:
+        with corpus.channel_lock:
+            if len(corpus.vec_channel_cache) >= _MAX_EVAL_QUERY_CACHE_ENTRIES:
+                corpus.vec_channel_cache.clear()
+            corpus.vec_channel_cache[vec_cache_key] = result
+    return result
 
 
 def _retrieve_for_case(
     question: str,
+    q_features: _CachedQueryFeatures,
     mode: RetrievalMode,
-    chunks: list[_IndexedEvalChunk],
-    idf_map: dict[str, float],
-    avg_dl: float,
-    query_gateway_vec: list[float] | None,
+    corpus: _EvalCorpusIndex,
+    query_gw_unit: list[float] | None,
+    gw_cache_tag: tuple[str, int] | None,
     top_k: int = 5,
 ) -> list[tuple[_IndexedEvalChunk, float]]:
-    """Run genuine keyword (BM25), vector (semantic + embedding cosine), or hybrid (RRF)."""
-    query_tokens = _extract_lexical_tokens(question)
-    query_codes = _extract_exact_codes(question)
-    query_concept_vec = _project_semantic_concept_vector(question)
-
-    kw_scored: list[tuple[float, str, _IndexedEvalChunk]] = []
-    vec_scored: list[tuple[float, str, _IndexedEvalChunk]] = []
-    kw_score_by_id: dict[uuid.UUID, float] = {}
-    vec_score_by_id: dict[uuid.UUID, float] = {}
-    code_hit_by_id: dict[uuid.UUID, int] = {}
-    chunk_by_id: dict[uuid.UUID, _IndexedEvalChunk] = {}
-
-    for chunk in chunks:
-        chunk_by_id[chunk.chunk_id] = chunk
-
-        if mode in ("keyword", "hybrid"):
-            bm25, code_hits, matched_distinct = _bm25_score(
-                query_tokens, query_codes, chunk, idf_map, avg_dl
-            )
-            code_hit_by_id[chunk.chunk_id] = code_hits
-            # Gate weak spurious single-word noise in BM25
-            qualifies_kw = (
-                code_hits > 0
-                or (matched_distinct >= 3 and bm25 >= 5.2)
-                or (matched_distinct >= 2 and bm25 >= 6.8)
-            )
-            if qualifies_kw:
-                kw_score_by_id[chunk.chunk_id] = bm25
-                kw_scored.append((bm25, str(chunk.chunk_id), chunk))
-
-        if mode in ("vector", "hybrid"):
-            concept_cos = _cosine_similarity(query_concept_vec, chunk.concept_vector)
-            gw_cos = 0.0
-            if query_gateway_vec is not None and chunk.gateway_embedding is not None:
-                gw_cos = max(0.0, _cosine_similarity(query_gateway_vec, chunk.gateway_embedding))
-            combined_vec = 0.90 * concept_cos + 0.10 * gw_cos
-            if concept_cos >= 0.40:
-                vec_score_by_id[chunk.chunk_id] = combined_vec
-                vec_scored.append((combined_vec, str(chunk.chunk_id), chunk))
-
-    kw_scored.sort(key=lambda item: (-item[0], item[1]))
-    if kw_scored:
-        top_kw = kw_scored[0][0]
-        cutoff_ratio = (
-            0.50 if any(code_hit_by_id.get(c.chunk_id, 0) > 0 for _, _, c in kw_scored) else 0.35
-        )
-        kw_scored = [item for item in kw_scored if item[0] >= top_kw * cutoff_ratio]
-    vec_scored.sort(key=lambda item: (-item[0], item[1]))
+    """Run genuine keyword (BM25 postings), vector (sparse concept + sumprod), or hybrid (RRF)."""
+    chunks = corpus.chunks
 
     if mode == "keyword":
-        return [(chunk, score) for score, _, chunk in kw_scored[:top_k]]
+        kw_scored, _, _ = _score_keyword_channel(question, q_features, corpus)
+        return [(chunks[c_idx], score) for score, _, c_idx in kw_scored[:top_k]]
 
     if mode == "vector":
-        return [(chunk, score) for score, _, chunk in vec_scored[:top_k]]
+        vec_scored, _ = _score_vector_channel(
+            question, q_features, corpus, query_gw_unit, gw_cache_tag
+        )
+        return [(chunks[c_idx], score) for score, _, c_idx in vec_scored[:top_k]]
+
+    kw_scored, kw_score_by_idx, code_hit_by_idx = _score_keyword_channel(
+        question, q_features, corpus
+    )
+    vec_scored, vec_score_by_idx = _score_vector_channel(
+        question, q_features, corpus, query_gw_unit, gw_cache_tag
+    )
 
     # Hybrid RRF per ADR-003: 1 / (60 + rank_kw) + 1 / (60 + rank_vec)
-    kw_ranks: dict[uuid.UUID, int] = {
-        chunk.chunk_id: rank for rank, (_, _, chunk) in enumerate(kw_scored[:20], start=1)
+    kw_ranks: dict[int, int] = {
+        c_idx: rank for rank, (_, _, c_idx) in enumerate(kw_scored[:20], start=1)
     }
-    vec_ranks: dict[uuid.UUID, int] = {
-        chunk.chunk_id: rank for rank, (_, _, chunk) in enumerate(vec_scored[:20], start=1)
+    vec_ranks: dict[int, int] = {
+        c_idx: rank for rank, (_, _, c_idx) in enumerate(vec_scored[:20], start=1)
     }
 
     max_kw = kw_scored[0][0] if kw_scored else 1.0
+    denom_kw = max(12.0, max_kw)
     candidates = set(kw_ranks.keys()) | set(vec_ranks.keys())
-    fused: list[tuple[float, float, str, _IndexedEvalChunk]] = []
+    fused: list[tuple[float, float, str, int]] = []
 
-    for cid in candidates:
-        kr = kw_ranks.get(cid)
-        vr = vec_ranks.get(cid)
+    for c_idx in candidates:
+        kr = kw_ranks.get(c_idx)
+        vr = vec_ranks.get(c_idx)
         rrf = (1.0 / (RRF_K0 + kr) if kr is not None else 0.0) + (
             1.0 / (RRF_K0 + vr) if vr is not None else 0.0
         )
         # Break ties among single-channel rank-1 candidates by channel confidence
-        kw_conf = min(1.0, kw_score_by_id.get(cid, 0.0) / max(12.0, max_kw))
-        if code_hit_by_id.get(cid, 0) > 0:
+        if code_hit_by_idx.get(c_idx, 0) > 0:
             kw_conf = 1.0
-        vec_conf = vec_score_by_id.get(cid, 0.0)
-        tie_conf = max(kw_conf, vec_conf)
-        fused.append((round(rrf, 6), tie_conf, str(cid), chunk_by_id[cid]))
+        else:
+            kw_conf = min(1.0, kw_score_by_idx.get(c_idx, 0.0) / denom_kw)
+        vec_conf = vec_score_by_idx.get(c_idx, 0.0)
+        tie_conf = kw_conf if kw_conf >= vec_conf else vec_conf
+        fused.append((round(rrf, 6), tie_conf, chunks[c_idx].chunk_id_str, c_idx))
 
     fused.sort(key=lambda item: (-item[0], -item[1], item[2]))
-    return [(chunk, rrf_score) for rrf_score, _, _, chunk in fused[:top_k]]
+    return [(chunks[c_idx], rrf_score) for rrf_score, _, _, c_idx in fused[:top_k]]
 
 
-def _violates_explicit_entity_constraint(question: str, chunk_text: str) -> bool:
-    for trigger, required_terms in _EXPLICIT_ENTITY_CONSTRAINTS:
-        if trigger in question:
-            if not any(term in chunk_text for term in required_terms):
-                return True
+def _violates_explicit_entity_constraint(
+    q_features: _CachedQueryFeatures,
+    chunk_text: str,
+) -> bool:
+    for required_terms in q_features.entity_constraints:
+        if not any(term in chunk_text for term in required_terms):
+            return True
     return False
 
 
 def _plan_eval_facets(question: str) -> list[str]:
     facets: list[str] = []
-    if any(
-        kw in question
-        for kw in (
-            "几点",
-            "什么时候",
-            "何时",
-            "时间",
-            "时段",
-            "哪天",
-            "几号",
-            "日期",
-            "开门",
-            "闭馆",
-            "发车",
-            "截止",
-            "最晚",
-            "啥时候",
-            "全天开",
-            "多长",
-        )
-    ):
+    if any(kw in question for kw in _FACET_TIME_KEYWORDS):
         facets.append("time")
-    if any(
-        kw in question
-        for kw in (
-            "在哪",
-            "地点",
-            "哪里",
-            "哪栋",
-            "教室",
-            "报告厅",
-            "地址",
-            "场地",
-            "房间",
-            "哪层",
-            "哪间",
-            "位置",
-            "机房",
-            "哪栋餐厅",
-        )
-    ):
+    if any(kw in question for kw in _FACET_LOCATION_KEYWORDS):
         facets.append("location")
-    if any(
-        kw in question
-        for kw in (
-            "报名",
-            "预约",
-            "登记",
-            "签到",
-            "申请",
-            "抢票",
-            "办理",
-            "怎么登",
-            "订场",
-            "选课",
-            "调阅",
-            "冻结",
-            "重新办",
-            "报账",
-            "打报告",
-            "交钱",
-        )
-    ):
+    if any(kw in question for kw in _FACET_REGISTRATION_KEYWORDS):
         facets.append("registration")
-    if any(kw in question for kw in ("主讲", "教授姓名", "主讲老师")):
+    if any(kw in question for kw in _FACET_SPEAKER_KEYWORDS):
         facets.append("speaker")
-    if any(kw in question for kw in ("客服联系电话", "联系电话", "客服电话")):
+    if any(kw in question for kw in _FACET_PHONE_KEYWORDS):
         facets.append("phone")
-    if any(
-        kw in question
-        for kw in ("运费", "多少钱", "工本费", "补贴", "国奖", "奖金", "收费", "海外快递")
-    ):
+    if any(kw in question for kw in _FACET_FEE_KEYWORDS):
         facets.append("fee")
     if not facets:
         facets.append("general")
     return facets
 
 
-def _chunk_confirms_facet(facet: str, question: str, chunk: _IndexedEvalChunk) -> bool:
+def _chunk_confirms_facet(
+    facet: str,
+    q_features: _CachedQueryFeatures,
+    chunk: _IndexedEvalChunk,
+) -> bool:
     if facet in chunk.pending_fields:
         return False
-    text = chunk.safe_text
 
     # Explicit overseas-shipping fee check so free printing doesn't mask missing shipping fee
-    if facet == "fee" and any(kw in question for kw in ("运费", "海外快递", "邮寄")):
-        return any(kw in text for kw in ("运费", "海外快递", "邮寄"))
+    if facet == "fee" and q_features.asks_overseas_fee:
+        return chunk.has_overseas_fee_kw
 
-    pub_val = chunk.public_fields.get(facet)
-    if isinstance(pub_val, str) and pub_val.strip() and pub_val.strip() in text:
+    if facet in chunk.confirmed_public_facets:
         return True
 
     if facet == "time":
-        if any(kw in question for kw in ("几点", "开门", "闭馆", "发车", "全天开")):
-            return _CLOCK_TIME_RE.search(text) is not None
-        return _DATE_OR_DURATION_RE.search(text) is not None
+        return chunk.has_clock_time if q_features.asks_clock_time else chunk.has_date_or_duration
     if facet == "location":
-        return any(
-            kw in text
-            for kw in (
-                "楼",
-                "馆",
-                "室",
-                "厅",
-                "机房",
-                "大厅",
-                "窗口",
-                "广场",
-                "中庭",
-                "空间",
-                "友园",
-                "二层",
-                "一楼",
-                "三楼",
-            )
-        )
+        return chunk.has_location_kw
     if facet == "registration":
-        return any(
-            kw in text
-            for kw in (
-                "预约",
-                "报名",
-                "签到",
-                "登记",
-                "系统",
-                "平台",
-                "窗口",
-                "补卡机",
-                "WebVPN",
-                "CASHL",
-                "发票",
-                "抽签",
-                "挂失",
-                "核销",
-                "申请",
-                "微校园",
-                "购电",
-                "报销",
-            )
-        )
+        return chunk.has_registration_kw
     if facet == "speaker":
-        return any(kw in text for kw in ("主讲人", "教授", "研究员"))
+        return chunk.has_speaker_kw
     if facet == "phone":
-        return _PHONE_RE.search(text) is not None
+        return chunk.has_phone
     if facet == "fee":
-        return _FEE_RE.search(text) is not None
-    return bool(text.strip())
+        return chunk.has_fee
+    return chunk.has_nonempty_text
 
 
-def _extract_verified_excerpt(text: str, anchor: str | None = None, max_len: int = 200) -> str:
-    cleaned = text.strip()
+def _extract_verified_excerpt(
+    chunk: _IndexedEvalChunk,
+    anchor: str | None = None,
+    max_len: int = 200,
+) -> str:
+    cleaned = chunk.safe_text_stripped
     if len(cleaned) <= max_len and not anchor:
         return cleaned
-    clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(cleaned) if c.strip()]
     if anchor:
-        for clause in clauses:
+        for clause in chunk.clauses:
             if anchor in clause:
                 if len(clause) <= max_len:
                     return clause
@@ -2328,49 +2960,86 @@ def execute_eval_run(
     retrieval_mode: RetrievalMode = "hybrid",
 ) -> dict[str, Any]:
     """Run offline evaluation across all cases in dataset_version for one retrieval mode."""
-    cases = db.scalars(
-        select(EvalCase)
-        .where(EvalCase.dataset_version == dataset_version)
-        .order_by(EvalCase.case_key.asc())
-    ).all()
-    if not cases:
-        if dataset_version == DEFAULT_DATASET_VERSION:
-            seed_eval_dataset(db, dataset_version)
-            cases = db.scalars(
-                select(EvalCase)
-                .where(EvalCase.dataset_version == dataset_version)
-                .order_by(EvalCase.case_key.asc())
-            ).all()
-        else:
-            raise AppError(
-                404,
-                "EVAL_DATASET_NOT_FOUND",
-                f"评测集版本 {dataset_version} 不存在或无题目",
-            )
+    now = utcnow()
+    engine = _resolve_engine(db)
+    bind_id = _ensure_eval_engine_listener(engine)
+    has_dirty_session = bool(db.new or db.dirty or db.deleted)
+    sqlite_state = _read_sqlite_eval_conn_state(db, engine, bind_id)
+    has_uncommitted = sqlite_state[4] if sqlite_state is not None else False
+    allow_cache = not has_dirty_session and not has_uncommitted
 
-    indexed_chunks, idf_map, avg_dl = _load_published_eval_chunks(db)
-    meta_index = _load_case_metadata_index(dataset_version)
-    gateway = get_model_gateway()
+    corpus_key: tuple[int, int, int, str] | None = None
+    corpus: _EvalCorpusIndex | None = None
+    compiled_cases: tuple[_CachedEvalCase, ...] | None = None
+    bookmark_hit = False
+    prior_cached_datasets: set[str] = set()
 
-    # Pre-batch gateway embeddings only for vector/hybrid modes
-    query_embeddings: list[list[float] | None]
-    if retrieval_mode in ("vector", "hybrid"):
-        raw_vecs = gateway.embed_texts([c.question for c in cases])
-        query_embeddings = [[float(x) for x in vec] for vec in raw_vecs]
-    else:
-        query_embeddings = [None for _ in cases]
+    if allow_cache and sqlite_state is not None:
+        conn_id, dv, write_gen, tc, _ = sqlite_state
+        with _EVAL_CACHE_LOCK:
+            bm = _EVAL_CLEAN_BOOKMARKS.get((bind_id, conn_id))
+            if (
+                bm is not None
+                and bm.sqlite_data_version == dv
+                and bm.engine_write_gen == write_gen
+                and bm.total_changes == tc
+            ):
+                cached_corpus = _EVAL_CORPUS_CACHE.get(bm.corpus_key)
+                if cached_corpus is not None and (
+                    cached_corpus.next_expiry_at is None or now < cached_corpus.next_expiry_at
+                ):
+                    corpus_key = bm.corpus_key
+                    corpus = cached_corpus
+                    bookmark_hit = True
+                    prior_cached_datasets = set(bm.cached_datasets)
+                    if dataset_version in bm.cached_datasets:
+                        compiled_cases = _EVAL_CASES_CACHE.get((bind_id, dataset_version))
 
-    eval_run = EvalRun(
-        dataset_version=dataset_version,
-        triggered_by_user_id=actor_user_id,
-        hit_rate=Decimal("0.0000"),
-        citation_accuracy=Decimal("0.0000"),
-        refusal_accuracy=Decimal("0.0000"),
-        executed_at=utcnow(),
-    )
-    db.add(eval_run)
-    db.flush()
+    if compiled_cases is None:
+        raw_cases = db.scalars(
+            select(EvalCase)
+            .where(EvalCase.dataset_version == dataset_version)
+            .order_by(EvalCase.case_key.asc())
+        ).all()
+        if not raw_cases:
+            if dataset_version == DEFAULT_DATASET_VERSION:
+                seed_eval_dataset(db, dataset_version)
+                # Refresh connection state after seed_eval_dataset committed
+                sqlite_state = _read_sqlite_eval_conn_state(db, engine, bind_id)
+                bookmark_hit = False
+                corpus = None
+                corpus_key = None
+                raw_cases = db.scalars(
+                    select(EvalCase)
+                    .where(EvalCase.dataset_version == dataset_version)
+                    .order_by(EvalCase.case_key.asc())
+                ).all()
+            else:
+                raise AppError(
+                    404,
+                    "EVAL_DATASET_NOT_FOUND",
+                    f"评测集版本 {dataset_version} 不存在或无题目",
+                )
+        meta_index = _load_case_metadata_index(dataset_version)
+        compiled_cases = _compile_cached_eval_cases(raw_cases, meta_index)
+        if allow_cache:
+            with _EVAL_CACHE_LOCK:
+                _EVAL_CASES_CACHE[(bind_id, dataset_version)] = compiled_cases
 
+    if corpus is None or corpus_key is None:
+        sqlite_dv = sqlite_state[1] if sqlite_state is not None else 0
+        corpus_key, corpus = _get_or_build_eval_corpus(
+            db,
+            bind_id=bind_id,
+            sqlite_data_version=sqlite_dv,
+            now=now,
+            allow_cache=allow_cache,
+        )
+
+    query_embeddings, gw_cache_tag = _resolve_query_embeddings(compiled_cases, retrieval_mode)
+
+    eval_run_id = uuid.uuid4()
+    executed_at = utcnow()
     total_non_refusal = 0
     hit_count = 0
     checked_citations = 0
@@ -2378,26 +3047,21 @@ def execute_eval_run(
     refusal_correct = 0
     passed_count = 0
     latencies: list[float] = []
+    result_rows: list[dict[str, Any]] = []
 
-    for case, q_vec in zip(cases, query_embeddings, strict=True):
+    for case, q_vec in zip(compiled_cases, query_embeddings, strict=True):
         t0 = time.perf_counter()
-        meta = meta_index.get(case.case_key, {})
-        scene = str(meta.get("scene") or _infer_scene_from_text(case.question))
-        difficulty = str(meta.get("difficulty") or "basic")
-        expected_outcome = _derive_expected_outcome(case, meta)
-        expected_keywords = [
-            str(item.get("keyword", "")).strip()
-            for item in (case.expected_facts or [])
-            if isinstance(item, dict) and str(item.get("keyword", "")).strip()
-        ]
+        q_features = case.query_features
+        expected_outcome = case.expected_outcome
+        expected_keywords = case.expected_keywords
 
         retrieved = _retrieve_for_case(
             case.question,
+            q_features,
             retrieval_mode,
-            indexed_chunks,
-            idf_map,
-            avg_dl,
+            corpus,
             q_vec,
+            gw_cache_tag,
             top_k=5,
         )
 
@@ -2406,13 +3070,16 @@ def execute_eval_run(
         if retrieved:
             top_chunk = retrieved[0][0]
             same_entry_chunks = [c for c, _ in retrieved if c.entry_id == top_chunk.entry_id]
-            combined_primary_text = " ".join(c.safe_text for c in same_entry_chunks)
-            if not _violates_explicit_entity_constraint(
-                case.question, f"{top_chunk.title} {combined_primary_text}"
-            ):
+            if not q_features.entity_constraints:
                 primary_chunks = same_entry_chunks
+            else:
+                combined_primary_text = " ".join(c.safe_text for c in same_entry_chunks)
+                if not _violates_explicit_entity_constraint(
+                    q_features, f"{top_chunk.title} {combined_primary_text}"
+                ):
+                    primary_chunks = same_entry_chunks
 
-        asked_facets = _plan_eval_facets(case.question)
+        asked_facets = q_features.asked_facets
         confirmed_facets: set[str] = set()
         pending_facets: set[str] = set()
         leaked_pending = False
@@ -2420,29 +3087,38 @@ def execute_eval_run(
 
         if primary_chunks:
             lead_chunk = primary_chunks[0]
+            lead_pending = lead_chunk.pending_fields
             for facet in asked_facets:
-                if facet in lead_chunk.pending_fields:
+                if facet in lead_pending:
                     pending_facets.add(facet)
-                elif any(_chunk_confirms_facet(facet, case.question, ch) for ch in primary_chunks):
+                elif any(_chunk_confirms_facet(facet, q_features, ch) for ch in primary_chunks):
                     confirmed_facets.add(facet)
 
             for ch in primary_chunks:
-                if ch.forbidden_values and any(
-                    _contains_forbidden_value(ch.safe_text, bad) for bad in ch.forbidden_values
-                ):
+                if ch.has_leaked_pending:
                     leaked_pending = True
+                    break
 
             if confirmed_facets:
-                anchor = expected_keywords[0] if expected_keywords else None
+                anchor = case.first_keyword
                 for ch in primary_chunks[:2]:
-                    excerpt = _extract_verified_excerpt(ch.safe_text, anchor=anchor, max_len=200)
+                    excerpt = _extract_verified_excerpt(ch, anchor=anchor, max_len=200)
                     if excerpt and ch.locator:
                         cited_excerpts.append(excerpt)
 
         predicted_outcome = classify_turn_result(asked_facets, confirmed_facets, pending_facets)
-        primary_corpus_text = "\n".join(ch.safe_text for ch in primary_chunks)
-        matched_keywords = [kw for kw in expected_keywords if kw in primary_corpus_text]
-        missing_keywords = [kw for kw in expected_keywords if kw not in primary_corpus_text]
+        primary_corpus_text = (
+            primary_chunks[0].safe_text
+            if len(primary_chunks) == 1
+            else "\n".join(ch.safe_text for ch in primary_chunks)
+        )
+        matched_keywords: list[str] = []
+        missing_keywords: list[str] = []
+        for kw in expected_keywords:
+            if kw in primary_corpus_text:
+                matched_keywords.append(kw)
+            else:
+                missing_keywords.append(kw)
 
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         latencies.append(latency_ms)
@@ -2478,11 +3154,11 @@ def execute_eval_run(
             elif expected_outcome == "partial_pending_change":
                 hit = (
                     predicted_outcome == "partial_pending_change"
-                    and len(missing_keywords) == 0
+                    and not missing_keywords
                     and not leaked_pending
                 )
             else:
-                hit = len(missing_keywords) == 0 and not leaked_pending and bool(primary_chunks)
+                hit = not missing_keywords and not leaked_pending and bool(primary_chunks)
 
             if hit:
                 hit_count += 1
@@ -2507,21 +3183,21 @@ def execute_eval_run(
         if passed:
             passed_count += 1
 
-        db.add(
-            EvalRunResult(
-                eval_run_id=eval_run.id,
-                eval_case_id=case.id,
-                turn_id=None,
-                passed=passed,
-                detail_json={
+        result_rows.append(
+            {
+                "eval_run_id": eval_run_id,
+                "eval_case_id": case.id,
+                "turn_id": None,
+                "passed": passed,
+                "detail_json": {
                     "case_key": case.case_key,
-                    "scene": scene,
-                    "difficulty": difficulty,
+                    "scene": case.scene,
+                    "difficulty": case.difficulty,
                     "retrieval_mode": retrieval_mode,
                     "latency_ms": latency_ms,
                     "expected_outcome": expected_outcome,
                     "predicted_outcome": predicted_outcome,
-                    "top_chunk_ids": [str(ch.chunk_id) for ch, _ in retrieved[:3]],
+                    "top_chunk_ids": [ch.chunk_id_str for ch, _ in retrieved[:3]],
                     "matched_keywords": matched_keywords,
                     "missing_keywords": missing_keywords,
                     "has_evidence_expectation": not case.expect_refusal,
@@ -2530,34 +3206,74 @@ def execute_eval_run(
                     "refusal_ok": refusal_ok,
                     "reason": reason,
                 },
-            )
+            }
         )
 
+    total_cases = len(compiled_cases)
     hit_rate = round(hit_count / total_non_refusal, 4) if total_non_refusal > 0 else 0.0
     citation_accuracy = (
         round(accurate_citations / checked_citations, 4) if checked_citations > 0 else 0.0
     )
-    refusal_accuracy = round(refusal_correct / len(cases), 4) if cases else 0.0
+    refusal_accuracy = round(refusal_correct / total_cases, 4) if total_cases else 0.0
     avg_latency_ms = round(sum(latencies) / len(latencies), 2) if latencies else 0.0
     p95_latency_ms = _compute_p95(latencies)
 
-    eval_run.hit_rate = _quantize_rate(hit_rate)
-    eval_run.citation_accuracy = _quantize_rate(citation_accuracy)
-    eval_run.refusal_accuracy = _quantize_rate(refusal_accuracy)
+    db.execute(
+        _EVAL_RUN_INSERT,
+        {
+            "id": eval_run_id,
+            "dataset_version": dataset_version,
+            "triggered_by_user_id": actor_user_id,
+            "hit_rate": _quantize_rate(hit_rate),
+            "citation_accuracy": _quantize_rate(citation_accuracy),
+            "refusal_accuracy": _quantize_rate(refusal_accuracy),
+            "executed_at": executed_at,
+        },
+    )
+    if result_rows:
+        db.execute(_EVAL_RUN_RESULT_INSERT, result_rows)
     db.commit()
 
+    # If only our own EvalRun/EvalRunResult commit ran on this SQLite connection,
+    # bookmark it as clean so back-to-back modes (keyword -> vector -> hybrid) skip
+    # re-querying KB metadata and EvalCases.
+    if allow_cache and sqlite_state is not None:
+        conn_id_before, dv_before, gen_before, _tc_before, _ = sqlite_state
+        after_state = _read_sqlite_eval_conn_state(db, engine, bind_id)
+        if after_state is not None:
+            conn_id_after, dv_after, gen_after, tc_after, uncommitted_after = after_state
+            if (
+                not uncommitted_after
+                and conn_id_after == conn_id_before
+                and dv_after == dv_before
+                and gen_after == gen_before + 1
+            ):
+                next_datasets = (
+                    prior_cached_datasets | {dataset_version} if bookmark_hit else {dataset_version}
+                )
+                with _EVAL_CACHE_LOCK:
+                    if len(_EVAL_CLEAN_BOOKMARKS) >= _MAX_EVAL_BOOKMARK_ENTRIES:
+                        _EVAL_CLEAN_BOOKMARKS.clear()
+                    _EVAL_CLEAN_BOOKMARKS[(bind_id, conn_id_after)] = _EvalCleanBookmark(
+                        sqlite_data_version=dv_after,
+                        engine_write_gen=gen_after,
+                        total_changes=tc_after,
+                        corpus_key=corpus_key,
+                        cached_datasets=next_datasets,
+                    )
+
     return {
-        "run_id": str(eval_run.id),
-        "dataset_version": eval_run.dataset_version,
+        "run_id": str(eval_run_id),
+        "dataset_version": dataset_version,
         "retrieval_mode": retrieval_mode,
-        "total_cases": len(cases),
+        "total_cases": total_cases,
         "passed_cases": passed_count,
         "hit_rate": hit_rate,
         "citation_accuracy": citation_accuracy,
         "refusal_accuracy": refusal_accuracy,
         "avg_latency_ms": avg_latency_ms,
         "p95_latency_ms": p95_latency_ms,
-        "executed_at": eval_run.executed_at.isoformat(),
+        "executed_at": executed_at.isoformat(),
     }
 
 
