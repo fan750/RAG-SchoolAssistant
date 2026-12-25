@@ -1,10 +1,12 @@
 <script lang="ts">
 import { buildRequestInit, isRecord } from "../api/guards";
 import {
+  type HudPillShape,
   type HudSnapshotData,
   type HudSurfaceMode,
   createFallbackHudSnapshot,
   isHudAppearance,
+  isHudPillShape,
   isHudSurfaceMode,
   parseHudSnapshot,
 } from "../components/hud/HudNotchIsland.vue";
@@ -16,6 +18,10 @@ export type NativeHudBridgeMessage =
       readonly width: number;
       readonly height: number;
       readonly mode: HudSurfaceMode;
+    }
+  | {
+      readonly action: "hudHoverChanged";
+      readonly expanded: boolean;
     }
   | {
       readonly action: "setKeyboardFocus";
@@ -31,6 +37,11 @@ export type NativeHudBridgeMessage =
     }
   | {
       readonly action: "openTongjiAuth";
+    }
+  | {
+      readonly action: "openQuickAsk";
+      readonly question: string;
+      readonly contextLabel: string;
     };
 
 export function resolveNativeHudPoster():
@@ -109,11 +120,13 @@ import { useCommandPalette } from "../composables/useCommandPalette";
 const props = withDefaults(
   defineProps<{
     readonly initialMode?: HudSurfaceMode | undefined;
+    readonly initialPillShape?: HudPillShape | undefined;
     readonly initialTheme?: HudAppearance | undefined;
     readonly pollIntervalMs?: number | undefined;
   }>(),
   {
     initialMode: undefined,
+    initialPillShape: undefined,
     initialTheme: undefined,
     pollIntervalMs: 30_000,
   },
@@ -126,6 +139,7 @@ const palette = useCommandPalette();
 const snapshot = ref<HudSnapshotData>(createFallbackHudSnapshot());
 const snapshotLoadedFromServer = ref(false);
 const surfaceMode = ref<HudSurfaceMode>(resolveInitialMode());
+const pillShape = ref<HudPillShape>(resolveInitialPillShape());
 const appearance = ref<HudAppearance>(resolveInitialTheme());
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -145,6 +159,30 @@ function resolveInitialMode(): HudSurfaceMode {
       const fromQuery = params.get("mode");
       if (isHudSurfaceMode(fromQuery)) {
         return fromQuery;
+      }
+      if (fromQuery === "island") {
+        return "notch";
+      }
+    } catch {
+      // Ignore malformed location search.
+    }
+  }
+  return "notch";
+}
+
+function resolveInitialPillShape(): HudPillShape {
+  if (props.initialPillShape !== undefined) {
+    return props.initialPillShape;
+  }
+  if (typeof window !== "undefined") {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const pillParam = params.get("pill");
+      if (isHudPillShape(pillParam)) {
+        return pillParam;
+      }
+      if (params.get("mode") === "island") {
+        return "island";
       }
     } catch {
       // Ignore malformed location search.
@@ -216,6 +254,13 @@ function handleResizeNative(
   });
 }
 
+function handleHoverChange(expanded: boolean): void {
+  postNativeHudMessage({
+    action: "hudHoverChanged",
+    expanded,
+  });
+}
+
 function handleKeyboardFocus(enabled: boolean): void {
   postNativeHudMessage({
     action: "setKeyboardFocus",
@@ -259,7 +304,9 @@ function handleOpenExternal(url: string): void {
 }
 
 function handleOpenQuickAsk(question: string, contextLabel: string): void {
-  palette.recordQuery(question);
+  if (question.trim().length > 0) {
+    palette.recordQuery(question);
+  }
   if (resolveNativeHudPoster() !== null) {
     try {
       window.sessionStorage.setItem(
@@ -270,7 +317,7 @@ function handleOpenQuickAsk(question: string, contextLabel: string): void {
       // Ignore restricted storage in sandboxed WebViews.
     }
     postNativeHudMessage({ action: "setKeyboardFocus", enabled: false });
-    postNativeHudMessage({ action: "openRoute", path: "/workbench" });
+    postNativeHudMessage({ action: "openQuickAsk", question, contextLabel });
     return;
   }
   palette.openQuickAsk(question, contextLabel);
@@ -280,13 +327,40 @@ function handleChangeMode(nextMode: HudSurfaceMode): void {
   surfaceMode.value = nextMode;
 }
 
+function handleChangePillShape(nextShape: HudPillShape): void {
+  pillShape.value = nextShape;
+}
+
+function applyExternalModeValue(rawMode: unknown): void {
+  if (isHudSurfaceMode(rawMode)) {
+    surfaceMode.value = rawMode;
+  } else if (rawMode === "island") {
+    surfaceMode.value = "notch";
+    pillShape.value = "island";
+  }
+}
+
 function handleCustomSetMode(event: Event): void {
   if ("detail" in event) {
     const detail: unknown = event.detail;
-    if (isHudSurfaceMode(detail)) {
-      surfaceMode.value = detail;
-    } else if (isRecord(detail) && isHudSurfaceMode(detail["mode"])) {
-      surfaceMode.value = detail["mode"];
+    if (isRecord(detail)) {
+      applyExternalModeValue(detail["mode"]);
+      if (isHudPillShape(detail["pillShape"])) {
+        pillShape.value = detail["pillShape"];
+      }
+    } else {
+      applyExternalModeValue(detail);
+    }
+  }
+}
+
+function handleCustomSetPillShape(event: Event): void {
+  if ("detail" in event) {
+    const detail: unknown = event.detail;
+    if (isHudPillShape(detail)) {
+      pillShape.value = detail;
+    } else if (isRecord(detail) && isHudPillShape(detail["pillShape"])) {
+      pillShape.value = detail["pillShape"];
     }
   }
 }
@@ -319,6 +393,8 @@ onMounted(() => {
 
   if (typeof window !== "undefined") {
     window.addEventListener("tongji-hud:set-mode", handleCustomSetMode);
+    window.addEventListener("tongji-hud:mode-change", handleCustomSetMode);
+    window.addEventListener("tongji-hud:set-pill-shape", handleCustomSetPillShape);
     window.addEventListener("tongji-hud:set-theme", handleCustomSetTheme);
     window.addEventListener("tongji-hud:refresh", handleCustomRefresh);
   }
@@ -344,6 +420,8 @@ onUnmounted(() => {
   }
   if (typeof window !== "undefined") {
     window.removeEventListener("tongji-hud:set-mode", handleCustomSetMode);
+    window.removeEventListener("tongji-hud:mode-change", handleCustomSetMode);
+    window.removeEventListener("tongji-hud:set-pill-shape", handleCustomSetPillShape);
     window.removeEventListener("tongji-hud:set-theme", handleCustomSetTheme);
     window.removeEventListener("tongji-hud:refresh", handleCustomRefresh);
   }
@@ -366,14 +444,17 @@ onUnmounted(() => {
     <HudNotchIsland
       :snapshot="snapshot"
       :mode="surfaceMode"
+      :pill-shape="pillShape"
       :theme="appearance"
       @resize-native="handleResizeNative"
+      @hover-change="handleHoverChange"
       @keyboard-focus="handleKeyboardFocus"
       @open-route="handleOpenRoute"
       @open-auth="handleOpenAuth"
       @open-external="handleOpenExternal"
       @open-quick-ask="handleOpenQuickAsk"
       @change-mode="handleChangeMode"
+      @change-pill-shape="handleChangePillShape"
     />
   </div>
 </template>
