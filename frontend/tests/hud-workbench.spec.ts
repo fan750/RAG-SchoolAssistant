@@ -61,7 +61,7 @@ function makeSnapshot(authenticated: boolean) {
         short_label: "教务",
         level: authenticated ? "ok" : "idle",
         percent: authenticated ? 60 : null,
-        figure: authenticated ? "3节" : "待登录",
+        figure: authenticated ? "15周" : "待登录",
         detail: "今日 3 节课程",
         subdetail: "1.tongji.edu.cn",
         official_url: "https://1.tongji.edu.cn/workbench",
@@ -72,7 +72,7 @@ function makeSnapshot(authenticated: boolean) {
         short_label: "作业",
         level: authenticated ? "warning" : "idle",
         percent: authenticated ? 75 : null,
-        figure: authenticated ? "2项" : "未认证",
+        figure: authenticated ? "83%" : "未认证",
         detail: "48h 内到期 1 项",
         subdetail: "canvas.tongji.edu.cn",
         official_url: "https://canvas.tongji.edu.cn/courses",
@@ -94,7 +94,7 @@ function makeSnapshot(authenticated: boolean) {
         short_label: "¥一卡通",
         level: authenticated ? "ok" : "idle",
         percent: authenticated ? 82 : null,
-        figure: authenticated ? "¥128" : "未认证",
+        figure: authenticated ? "¥42" : "未认证",
         detail: "本地只读同步",
         subdetail: "yikatong.tongji.edu.cn",
         official_url: "https://yikatong.tongji.edu.cn/",
@@ -203,7 +203,7 @@ describe("HudWorkbenchView — Pixel-Authentic Agent HUD 3-Pane Local Workbench"
     vi.restoreAllMocks();
   });
 
-  it("renders 3 panes on unauthenticated snapshot with 0 401 calls, 5 vital rings, BR-09 & IAM cards, and SVG timeline", async () => {
+  it("renders 3 panes on unauthenticated snapshot with 0 401 calls, 28px icon+figure vital rings, BR-09 & IAM cards, and borderless SVG timeline", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/api/v1/hud/snapshot")) {
@@ -226,13 +226,28 @@ describe("HudWorkbenchView — Pixel-Authentic Agent HUD 3-Pane Local Workbench"
     const calledUrls = fetchMock.mock.calls.map((c) => String(c[0]));
     expect(calledUrls).toEqual(["/api/v1/hud/snapshot"]);
 
-    // 2. All 3 panes present
+    // 2. All 3 panes + single-line 34px thread bar + compact "+ 新问答" button present
     expect(wrapper.find("[data-testid='hud-left-rail']").exists()).toBe(true);
     expect(wrapper.find("[data-testid='hud-domain-tree']").exists()).toBe(true);
+    expect(wrapper.find("[data-testid='tree-new-session-btn']").text()).toContain("新问答");
+    expect(wrapper.find("[data-testid='workbench-thread-bar']").exists()).toBe(true);
     expect(wrapper.find("[data-testid='hud-branch-timeline']").exists()).toBe(true);
 
-    // 3. 5 circular SVG Vital Rings in rail
-    expect(wrapper.findAll("[data-testid='rail-vital-ring']")).toHaveLength(5);
+    // 3. 5 circular 28px SVG Vital Rings: Lucide icon centered inside + compact tabular figure underneath (zero text crammed inside ring)
+    const rings = wrapper.findAll("[data-testid='rail-vital-ring']");
+    expect(rings).toHaveLength(5);
+    for (const ring of rings) {
+      const iconInside = ring.find("[data-testid='rail-vital-ring-icon']");
+      expect(iconInside.exists()).toBe(true);
+      expect(iconInside.find("svg").exists()).toBe(true);
+      expect(iconInside.text().trim()).toBe("");
+      const valueBelow = ring.find("[data-testid='rail-vital-ring-value']");
+      expect(valueBelow.exists()).toBe(true);
+      expect(valueBelow.text().trim().length).toBeGreaterThan(0);
+      expect(valueBelow.text().trim().length).toBeLessThanOrEqual(4);
+    }
+    expect(rings[0]?.find("[data-testid='rail-vital-ring-value']").text()).toBe("待连");
+    expect(rings[2]?.find("[data-testid='rail-vital-ring-value']").text()).toBe("开放");
 
     // 4. BR-09 & Tongji IAM action cards rendered in center stream
     const actionCards = wrapper.findAll("[data-testid='hud-action-stream-card']");
@@ -241,12 +256,13 @@ describe("HudWorkbenchView — Pixel-Authentic Agent HUD 3-Pane Local Workbench"
     expect(wrapper.text()).toContain("BR-09 核实");
     expect(wrapper.text()).toContain("$ tongji login --site jw --json");
 
-    // 5. Branching SVG timeline rendered with paths and baseline nodes
+    // 5. Borderless branching SVG timeline rendered with Bezier paths, 18px circular badges, and duration capsules
     const timeline = wrapper.find("[data-testid='timeline-svg-graph']");
     expect(timeline.exists()).toBe(true);
     expect(timeline.find("svg").exists()).toBe(true);
     expect(timeline.findAll("svg path").length).toBeGreaterThanOrEqual(2);
-    expect(timeline.findAll("[data-testid='timeline-node-row']").length).toBe(3);
+    expect(timeline.findAll("[data-testid='timeline-node-row']")).toHaveLength(3);
+    expect(timeline.findAll("[data-testid='timeline-duration-capsule']")).toHaveLength(3);
 
     // Clicking primary CTA on auth card opens Tongji Auth modal
     const authCardBtn = actionCards[0]?.find("[data-testid='action-card-primary-btn']");
@@ -327,7 +343,7 @@ describe("HudWorkbenchView — Pixel-Authentic Agent HUD 3-Pane Local Workbench"
     wrapper.unmount();
   });
 
-  it("streams an authenticated SSE turn rendering user bubble, +confirmed/-pending counters, branching SVG nodes, and citations", async () => {
+  it("deduplicates verified facts already covered by borderless prose, expands inset citation disclosure, and renders Turn Pipeline Swimlane with zero BR-09 leak", async () => {
     const rawUserId = "00000000-0000-4000-8000-000000000001";
     expect(isUserId(rawUserId)).toBe(true);
     if (isUserId(rawUserId)) {
@@ -341,9 +357,13 @@ describe("HudWorkbenchView — Pixel-Authentic Agent HUD 3-Pane Local Workbench"
     }
 
     const convId = "00000000-0000-4000-8000-000000000201";
-    const turnId = "00000000-0000-4000-8000-000000000301";
-    const answerId = "00000000-0000-4000-8000-000000000401";
+    const turnId1 = "00000000-0000-4000-8000-000000000301";
+    const answerId1 = "00000000-0000-4000-8000-000000000401";
+    const turnId2 = "00000000-0000-4000-8000-000000000302";
+    const answerId2 = "00000000-0000-4000-8000-000000000402";
     const chunkId = "00000000-0000-4000-8000-000000000501";
+
+    let turnCallCount = 0;
 
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -360,8 +380,54 @@ describe("HudWorkbenchView — Pixel-Authentic Agent HUD 3-Pane Local Workbench"
         });
       }
       if (url.includes(`/api/v1/conversations/${convId}/turns`) && method === "POST") {
+        turnCallCount += 1;
+        if (turnCallCount === 1) {
+          // Turn 1: Complete library hours response where summaryText already states the confirmedFact
+          return sseResponse([
+            { event: "turn.started", data: { turn_id: turnId1 } },
+            {
+              event: "answer.delta",
+              data: { delta: "同济大学四平路校区图书馆开放时间为 每日 08:00-22:30。" },
+            },
+            {
+              event: "turn.completed",
+              data: {
+                turn_id: turnId1,
+                answer_id: answerId1,
+                result_type: "complete",
+                answer_text: "同济大学四平路校区图书馆开放时间为 每日 08:00-22:30。",
+                confirmed_facts: [
+                  { fact_key: "opening_hours", statement: "时间为 每日 08:00-22:30。" },
+                ],
+                unconfirmed_items: [],
+                pending_notices: [],
+                expired_notices: [],
+                citations: [
+                  {
+                    fact_key: "opening_hours",
+                    chunk_id: chunkId,
+                    source_title: "同济大学图书馆开馆时间公告",
+                    publisher_unit: "图书馆",
+                    published_at: "2026-04-01T08:00:00Z",
+                    valid_until: null,
+                    excerpt: "四平路校区总馆开放时间为每日 08:00-22:30。",
+                    source_url: "https://lib.tongji.edu.cn/hours",
+                    source_locator: "第 1 条",
+                    source_status: "published",
+                  },
+                ],
+                tool_traces: [],
+                pii_sanitized_warning: false,
+                repair_count: 0,
+                timing_ms: { app_processing_ms: 2.5, llm_wait_ms: 1.5, end_to_end_ms: 4 },
+              },
+            },
+          ]);
+        }
+
+        // Turn 2: BR-09 partial_pending_change lecture query with tool trace
         return sseResponse([
-          { event: "turn.started", data: { turn_id: turnId } },
+          { event: "turn.started", data: { turn_id: turnId2 } },
           {
             event: "tool.executed",
             data: {
@@ -378,12 +444,15 @@ describe("HudWorkbenchView — Pixel-Authentic Agent HUD 3-Pane Local Workbench"
             },
           },
           { event: "evidence.retrieved", data: { count: 1 } },
-          { event: "answer.delta", data: { delta: "周五学术讲座时间为 14:00，地点存在待审变更请核对原公告。" } },
+          {
+            event: "answer.delta",
+            data: { delta: "周五学术讲座时间为 14:00，地点存在待审变更请核对原公告。" },
+          },
           {
             event: "turn.completed",
             data: {
-              turn_id: turnId,
-              answer_id: answerId,
+              turn_id: turnId2,
+              answer_id: answerId2,
               result_type: "partial_pending_change",
               answer_text: "周五学术讲座时间为 14:00，地点存在待审变更请核对原公告。",
               confirmed_facts: [
@@ -442,31 +511,83 @@ describe("HudWorkbenchView — Pixel-Authentic Agent HUD 3-Pane Local Workbench"
     });
     await flushPromises();
 
-    // Send a question via bottom Agent HUD composer
+    // Check authenticated compact vital ring figures ("15周", "83%", "开放", "¥42", "1待核")
+    const ringValues = wrapper
+      .findAll("[data-testid='rail-vital-ring-value']")
+      .map((node) => node.text());
+    expect(ringValues).toEqual(["15周", "83%", "开放", "¥42", "1待核"]);
+
+    // --- TURN 1: Complete verified answer -> deduplicated borderless prose + 4 ms swimlane ---
     const textarea = wrapper.find("[data-testid='workbench-composer-input']");
-    await textarea.setValue("周五学术讲座几点、在哪举行？");
+    await textarea.setValue("同济大学图书馆开放时间是几点？");
     await wrapper.find("form").trigger("submit");
     await flushPromises();
 
-    // 1. User bubble rendered
-    const userBubble = wrapper.find("[data-testid='workbench-user-bubble']");
-    expect(userBubble.exists()).toBe(true);
-    expect(userBubble.text()).toContain("周五学术讲座几点、在哪举行？");
+    const turn1Node = wrapper.findAll("[data-testid='workbench-assistant-turn']")[0];
+    expect(turn1Node?.exists()).toBe(true);
+    // Prose deduplication: "时间为 每日 08:00-22:30。" appears ONLY ONCE in prose, zero distinct-fact duplicates!
+    const turn1Occurrences = (turn1Node?.text().match(/每日 08:00-22:30/g) ?? []).length;
+    expect(turn1Occurrences).toBe(1);
+    expect(turn1Node?.find("[data-testid='distinct-facts-list']").exists()).toBe(false);
+    // Zero HudActionStreamCard spawned inside a normal complete turn (only the 1 snapshot BR-09 alert exists)
+    expect(turn1Node?.find("[data-testid='hud-action-stream-card']").exists()).toBe(false);
 
-    // 2. Assistant card renders +1 已核实 / -1 待核实 counters and tool trace
-    expect(wrapper.find("[data-testid='confirmed-counter']").text()).toContain("+1 已核实");
-    expect(wrapper.find("[data-testid='pending-counter']").text()).toContain("-1 待核实");
-    expect(wrapper.text()).toContain("calendar week");
-    expect(wrapper.text()).toContain("57ms");
+    // Understated disclosure toggle ("1 条校方原文依据 · 端到端 4 ms") expands inset #1c1c1e citation card
+    const turn1Disclosure = turn1Node?.find("[data-testid='citation-disclosure-toggle']");
+    expect(turn1Disclosure?.text()).toContain("1 条校方原文依据");
+    expect(turn1Disclosure?.text()).toContain("端到端 4 ms");
+    expect(turn1Node?.find("[data-testid='inline-citation-drawer']").exists()).toBe(false);
+    await turn1Disclosure?.trigger("click");
+    expect(turn1Node?.find("[data-testid='inline-citation-card']").text()).toContain(
+      "同济大学图书馆开馆时间公告",
+    );
 
-    // 3. Branching SVG timeline shows turn spine + tool + RRF + BR-09 guard nodes
+    // Turn Pipeline Swimlane shows sub-10ms 4 ms breakdown across all 5 pipeline stages
+    const swimlane1 = wrapper.find("[data-testid='turn-pipeline-swimlane']");
+    expect(swimlane1.exists()).toBe(true);
+    expect(swimlane1.find("[data-testid='swimlane-total-ms']").text()).toContain("端到端 4 ms");
+    const stageLabels = swimlane1
+      .findAll("[data-testid='swimlane-stage-row']")
+      .map((row) => row.text());
+    expect(stageLabels).toHaveLength(5);
+    expect(swimlane1.text()).toContain("输入脱敏");
+    expect(swimlane1.text()).toContain("tongji-cli 缓存");
+    expect(swimlane1.text()).toContain("RRF 内存检索");
+    expect(swimlane1.text()).toContain("BR-09 引用核验");
+    expect(swimlane1.text()).toContain("流式合成");
+
+    // --- TURN 2: BR-09 partial_pending_change -> actionable BR-09 card + zero location leak ---
+    const textarea2 = wrapper.find("[data-testid='workbench-composer-input']");
+    await textarea2.setValue("周五学术讲座几点、在哪举行？");
+    await textarea2.trigger("keydown", { key: "Enter", shiftKey: false });
+    await flushPromises();
+
+    const userBubbles = wrapper.findAll("[data-testid='workbench-user-bubble']");
+    expect(userBubbles).toHaveLength(2);
+    expect(userBubbles[1]?.text()).toContain("周五学术讲座几点、在哪举行？");
+
+    const turn2Node = wrapper.findAll("[data-testid='workbench-assistant-turn']")[1];
+    expect(turn2Node?.find("[data-testid='confirmed-counter']").text()).toContain("+1 已核实");
+    expect(turn2Node?.find("[data-testid='pending-counter']").text()).toContain("-1 待核实");
+    expect(turn2Node?.find("[data-testid='inline-tool-trace']").text()).toContain("calendar week");
+    // Only 1 actionable HudActionStreamCard in turn2 (strictly for BR-09 pending_change, NOT for tool_trace)
+    const turn2ActionCards = turn2Node?.findAll("[data-testid='hud-action-stream-card']") ?? [];
+    expect(turn2ActionCards).toHaveLength(1);
+    expect(turn2ActionCards[0]?.attributes("data-alert-kind")).toBe("pending_change");
+    // BR-09 zero leak check: neither old nor unverified venue names leak
+    expect(turn2Node?.text()).not.toContain("逸夫楼");
+    expect(turn2Node?.text()).not.toContain("衷和楼");
+
+    // Branching SVG timeline shows turn spine + tool + RRF + BR-09 guard nodes and updated 57 ms swimlane
     const timelineText = wrapper.find("[data-testid='timeline-svg-graph']").text();
     expect(timelineText).toContain("tongji-cli · calendar week");
     expect(timelineText).toContain("RRF 混合检索召回");
     expect(timelineText).toContain("BR-09 变更字段保护触发");
+    expect(timelineText).toContain("57ms");
+    expect(wrapper.find("[data-testid='swimlane-total-ms']").text()).toContain("端到端 57 ms");
     expect(wrapper.findAll("[data-testid='timeline-svg-graph'] svg path").length).toBeGreaterThanOrEqual(3);
 
-    // 4. Right inspector Citations tab displays verified citation & BR-09 notice
+    // Right inspector Citations tab displays verified citation & BR-09 notice
     await wrapper.find("[data-testid='inspector-tab-citations']").trigger("click");
     const citationCards = wrapper.findAll("[data-testid='inspector-citation-card']");
     expect(citationCards).toHaveLength(1);
@@ -474,6 +595,135 @@ describe("HudWorkbenchView — Pixel-Authentic Agent HUD 3-Pane Local Workbench"
     expect(wrapper.find("[data-testid='inspector-citations-panel']").text()).toContain(
       "公告有更新，地点待核实",
     );
+
+    wrapper.unmount();
+  });
+
+  it("renders distinct multi-facet facts cleanly when not verbatim in prose, masks sensitive vital ring figures, and escalates refused turns", async () => {
+    const rawUserId = "00000000-0000-4000-8000-000000000001";
+    if (isUserId(rawUserId)) {
+      useAuthStore().authStatus.value = {
+        appAuthenticated: true,
+        user: { userId: rawUserId, displayName: "四平路同学", roles: ["user"] },
+        cliInstalled: true,
+        sites: { jw: "authenticated", canvas: "authenticated", space: "ok", card: "authenticated" },
+        checkedAt: "2026-04-08T09:15:00Z",
+      };
+    }
+
+    const convId = "00000000-0000-4000-8000-000000000209";
+    const turnIdA = "00000000-0000-4000-8000-000000000309";
+    const answerIdA = "00000000-0000-4000-8000-000000000409";
+    const turnIdB = "00000000-0000-4000-8000-000000000310";
+    const answerIdB = "00000000-0000-4000-8000-000000000410";
+    let callIdx = 0;
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (url.includes("/api/v1/hud/snapshot")) {
+        return jsonResponse(makeSnapshot(true));
+      }
+      if (url.endsWith("/api/v1/conversations") && method === "POST") {
+        return jsonResponse({
+          conversation_id: convId,
+          scene_filter: null,
+          created_at: "2026-04-08T09:20:00Z",
+          turn_count: 0,
+        });
+      }
+      if (url.includes(`/api/v1/conversations/${convId}/turns`) && method === "POST") {
+        callIdx += 1;
+        if (callIdx === 1) {
+          return sseResponse([
+            {
+              event: "turn.completed",
+              data: {
+                turn_id: turnIdA,
+                answer_id: answerIdA,
+                result_type: "complete",
+                answer_text: "已汇总两校区今日公开服务时段如下：",
+                confirmed_facts: [
+                  { fact_key: "library", statement: "四平总馆 08:00-22:30 开放" },
+                  { fact_key: "shuttle", statement: "嘉定专线 13:30 准点发车" },
+                ],
+                unconfirmed_items: [],
+                pending_notices: [],
+                expired_notices: [],
+                citations: [],
+                tool_traces: [],
+                pii_sanitized_warning: false,
+                repair_count: 0,
+                timing_ms: { app_processing_ms: 2, llm_wait_ms: 1, end_to_end_ms: 3 },
+              },
+            },
+          ]);
+        }
+        return sseResponse([
+          {
+            event: "turn.completed",
+            data: {
+              turn_id: turnIdB,
+              answer_id: answerIdB,
+              result_type: "refused",
+              answer_text: "未检索到可靠校方公告依据。",
+              confirmed_facts: [],
+              unconfirmed_items: [],
+              pending_notices: [],
+              expired_notices: [],
+              help_entry_url: "https://all.tongji.edu.cn/help",
+              citations: [],
+              tool_traces: [],
+              pii_sanitized_warning: false,
+              repair_count: 0,
+              timing_ms: { app_processing_ms: 2, llm_wait_ms: 0, end_to_end_ms: 2 },
+            },
+          },
+        ]);
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const router = makeTestRouter();
+    await router.push("/workbench");
+    await router.isReady();
+
+    const wrapper = mount(HudWorkbenchView, {
+      global: { plugins: [router], stubs: { Teleport: true } },
+    });
+    await flushPromises();
+
+    // Privacy toggle masks jw_schedule and campus_card compact figures
+    await wrapper.find("[data-testid='rail-privacy-toggle']").trigger("click");
+    const maskedValues = wrapper
+      .findAll("[data-testid='rail-vital-ring-value']")
+      .map((node) => node.text());
+    expect(maskedValues[0]).toBe("•••");
+    expect(maskedValues[3]).toBe("•••");
+
+    // Distinct multi-facet facts render in inset list when prose is only a lead-in
+    const textarea = wrapper.find("[data-testid='workbench-composer-input']");
+    await textarea.setValue("汇总今日图书馆和校车时段");
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+
+    const turnA = wrapper.findAll("[data-testid='workbench-assistant-turn']")[0];
+    expect(turnA?.findAll("[data-testid='distinct-fact-row']")).toHaveLength(2);
+    expect(turnA?.text()).toContain("四平总馆 08:00-22:30 开放");
+    expect(turnA?.text()).toContain("嘉定专线 13:30 准点发车");
+
+    // Refused turn renders actionable escalation HudActionStreamCard
+    const textareaB = wrapper.find("[data-testid='workbench-composer-input']");
+    await textareaB.setValue("明年暑假未发布的施工封路几点开始？");
+    await textareaB.trigger("keydown", { key: "Enter", shiftKey: false });
+    await flushPromises();
+
+    const turnB = wrapper.findAll("[data-testid='workbench-assistant-turn']")[1];
+    const refusedCard = turnB?.find("[data-testid='hud-action-stream-card']");
+    expect(refusedCard?.exists()).toBe(true);
+    expect(refusedCard?.attributes("data-alert-kind")).toBe("refused");
+    expect(refusedCard?.text()).toContain("转人工咨询");
 
     wrapper.unmount();
   });

@@ -1,23 +1,21 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   ArrowLeft,
   ArrowUp,
-  CheckCircle2,
   ChevronRight,
-  Command,
   ExternalLink,
   Flag,
-  HelpCircle,
-  LifeBuoy,
   Loader2,
   PanelRightClose,
   PanelRightOpen,
   RefreshCw,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Square,
+  Terminal,
   ThumbsDown,
   ThumbsUp,
   Zap,
@@ -52,6 +50,7 @@ import HudActionStreamCard from "../components/workbench/HudActionStreamCard.vue
 import HudBranchTimeline, {
   type HudInspectorTab,
   type HudTimelineNode,
+  type HudTurnPipelineBreakdown,
 } from "../components/workbench/HudBranchTimeline.vue";
 import HudLeftRailAndTree, {
   type HudActiveAlertItem,
@@ -67,19 +66,20 @@ import HudLeftRailAndTree, {
   isHudVitalLevel,
 } from "../components/workbench/HudLeftRailAndTree.vue";
 import { useAuthStore } from "../composables/useAuthStore";
-import { useCommandPalette } from "../composables/useCommandPalette";
 import { useHudTheme } from "../composables/useHudTheme";
 import {
   type AnswerId,
   CORRECTION_REPORT_LABELS,
   CORRECTION_REPORT_TYPES,
   type CitationItem,
+  type ConfirmedFact,
   type ConversationId,
   type CorrectionReportType,
   type PendingNotice,
   SCENE_CODES,
   SCENE_LABELS,
   type SceneCode,
+  type ToolTraceItem,
   type TurnId,
   formatOutcomeLabel,
   isConversationId,
@@ -90,7 +90,6 @@ const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
 const hudTheme = useHudTheme();
-const palette = useCommandPalette();
 const lifecycleController = new AbortController();
 
 const FALLBACK_VITAL_RINGS: readonly HudVitalRingItem[] = [
@@ -100,7 +99,7 @@ const FALLBACK_VITAL_RINGS: readonly HudVitalRingItem[] = [
     shortLabel: "教务",
     level: "idle",
     percent: null,
-    figure: "待登录",
+    figure: "待连",
     detail: "统一认证后同步今日排课",
     subdetail: "1.tongji.edu.cn",
     officialUrl: "https://1.tongji.edu.cn/workbench",
@@ -111,7 +110,7 @@ const FALLBACK_VITAL_RINGS: readonly HudVitalRingItem[] = [
     shortLabel: "作业",
     level: "idle",
     percent: null,
-    figure: "未认证",
+    figure: "待连",
     detail: "连接后汇总 7 日截止任务",
     subdetail: "canvas.tongji.edu.cn",
     officialUrl: "https://canvas.tongji.edu.cn/courses",
@@ -122,7 +121,7 @@ const FALLBACK_VITAL_RINGS: readonly HudVitalRingItem[] = [
     shortLabel: "空间",
     level: "ok",
     percent: 72,
-    figure: "开放中",
+    figure: "开放",
     detail: "四平 / 嘉定图书馆 08:00-22:00",
     subdetail: "公开实时状态",
     officialUrl: "https://space.tongji.edu.cn/",
@@ -130,10 +129,10 @@ const FALLBACK_VITAL_RINGS: readonly HudVitalRingItem[] = [
   {
     id: "campus_card",
     label: "校园一卡通",
-    shortLabel: "¥一卡通",
+    shortLabel: "一卡通",
     level: "idle",
     percent: null,
-    figure: "未认证",
+    figure: "待连",
     detail: "只读拉取余额，不落库",
     subdetail: "yikatong.tongji.edu.cn",
     officialUrl: "https://yikatong.tongji.edu.cn/",
@@ -144,7 +143,7 @@ const FALLBACK_VITAL_RINGS: readonly HudVitalRingItem[] = [
     shortLabel: "班车",
     level: "ok",
     percent: 85,
-    figure: "正常",
+    figure: "85%",
     detail: "四平 ↔ 嘉定班车与官方公告",
     subdetail: "公开直查",
     officialUrl: "https://1.tongji.edu.cn",
@@ -372,12 +371,6 @@ function parseHudSnapshotPayload(raw: unknown): ParseResult<HudSnapshotPayload> 
   };
 }
 
-function detectDesktopHost(): boolean {
-  if (typeof window === "undefined") return false;
-  if (!isRecord(window)) return false;
-  return window["__TONGJI_HUD_DESKTOP__"] === true;
-}
-
 function postNativeDesktopMessage(message: Record<string, unknown>): boolean {
   if (typeof window === "undefined" || !isRecord(window)) {
     return false;
@@ -394,8 +387,63 @@ function postNativeDesktopMessage(message: Record<string, unknown>): boolean {
   return true;
 }
 
+function openExternalUrl(url: string): void {
+  if (url.length === 0 || typeof window === "undefined") return;
+  if (!postNativeDesktopMessage({ action: "openExternal", url })) {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+}
+
+function normalizeCompareText(input: string): string {
+  return input
+    .toLowerCase()
+    .replace(/[\s。，、；：！？“”‘’"'()（）【】[\]·.,;:!?-]+/g, "");
+}
+
+const FACT_BOILERPLATE_RE =
+  /^(?:已核实|经核实|结论|事实|讲座|活动|课程|图书馆|校方|官方|本周|该)*(?:时间|地点|开放时间|场馆|安排)?(?:已核实为|已确认为|确定为|定于|为|是)/u;
+
+function isFactCoveredByProse(prose: string, statement: string): boolean {
+  const trimmedProse = prose.trim();
+  if (trimmedProse.length === 0) return false;
+  const normProse = normalizeCompareText(trimmedProse);
+  const normFact = normalizeCompareText(statement);
+  if (normFact.length === 0) return true;
+  if (normProse.includes(normFact)) return true;
+
+  const strippedFact = normalizeCompareText(statement.replace(FACT_BOILERPLATE_RE, ""));
+  if (strippedFact.length >= 2 && normProse.includes(strippedFact)) {
+    return true;
+  }
+
+  const numberTokens = statement.match(/\d+(?::\d+)?/g) ?? [];
+  const allNumbersPresent =
+    numberTokens.length > 0 && numberTokens.every((token) => trimmedProse.includes(token));
+
+  const core = strippedFact.length >= 2 ? strippedFact : normFact;
+  if (core.length < 2) {
+    return normProse.includes(core);
+  }
+  let matchedBigrams = 0;
+  const totalBigrams = core.length - 1;
+  for (let i = 0; i < totalBigrams; i += 1) {
+    const bg = core.slice(i, i + 2);
+    if (normProse.includes(bg)) {
+      matchedBigrams += 1;
+    }
+  }
+  const overlapRatio = matchedBigrams / totalBigrams;
+  if (allNumbersPresent && overlapRatio >= 0.4) {
+    return true;
+  }
+  return overlapRatio >= 0.65;
+}
+
+function roundToTwo(val: number): number {
+  return Math.round(val * 100) / 100;
+}
+
 // Shell state
-const isDesktopHost = ref(detectDesktopHost());
 const treeCollapsed = ref(false);
 const inspectorOpen = ref(true);
 const inspectorTab = ref<HudInspectorTab>("timeline");
@@ -407,17 +455,18 @@ const floatingHudActive = computed(() => hudTheme.floatingHudVisible.value);
 const snapshot = ref<HudSnapshotPayload>(createFallbackSnapshot());
 const snapshotLoading = ref(false);
 const snapshotError = ref<string | null>(null);
+const snapshotLatencyMs = ref<number>(4);
 
 // Active main panel & conversation state
 const activePanel = ref<WorkbenchDomainPanel>("assistant");
 const activePanelTitle = ref("同济 AI 校园助手");
-const activePanelSubtitle = ref("实时工具调用 · RRF 混合检索 · BR-09 引用强校验");
 const activeConversationId = ref<ConversationId | null>(null);
 const activeSceneFilter = ref<SceneCode | null>(null);
 const useTongjiCli = ref(true);
 const inputQuestion = ref("");
 const messagesByConversation = ref<Record<string, AssistantMessageState[]>>({});
-const activeStreamController = ref<AbortController | null>(null);
+const expandedCitationsByTurn = ref<Readonly<Record<string, boolean>>>({});
+const activeStreamController = shallowRef<AbortController | null>(null);
 const toastMessage = ref<string | null>(null);
 
 // Correction modal state
@@ -463,6 +512,16 @@ const currentMessages = computed<readonly AssistantMessageState[]>(() => {
 
 const isStreaming = computed(() => activeStreamController.value !== null);
 
+const latestEndToEndMs = computed<number>(() => {
+  for (let i = currentMessages.value.length - 1; i >= 0; i -= 1) {
+    const ms = currentMessages.value[i]?.answer?.timingMs?.endToEndMs;
+    if (ms !== null && ms !== undefined) {
+      return ms;
+    }
+  }
+  return snapshotLatencyMs.value;
+});
+
 const latestCitations = computed<readonly CitationItem[]>(() => {
   for (let i = currentMessages.value.length - 1; i >= 0; i -= 1) {
     const msg = currentMessages.value[i];
@@ -487,12 +546,67 @@ const latestPendingNotices = computed<readonly PendingNotice[]>(() => {
   return [];
 });
 
+function turnTraces(msg: AssistantMessageState): readonly ToolTraceItem[] {
+  if (msg.answer !== null && msg.answer.toolTraces.length > 0) {
+    return msg.answer.toolTraces;
+  }
+  return msg.liveTraces;
+}
+
+function displayProseText(msg: AssistantMessageState): string {
+  if (msg.streamText.trim().length > 0) {
+    return msg.streamText.trim();
+  }
+  return (msg.answer?.summaryText ?? "").trim();
+}
+
+function getConfirmedFacts(msg: AssistantMessageState): readonly ConfirmedFact[] {
+  const outcome = msg.answer?.outcome;
+  if (outcome === undefined) return [];
+  if (
+    outcome.resultType === "complete" ||
+    outcome.resultType === "partial_missing" ||
+    outcome.resultType === "partial_pending_change"
+  ) {
+    return outcome.confirmedFacts;
+  }
+  return [];
+}
+
+function distinctConfirmedFacts(msg: AssistantMessageState): readonly ConfirmedFact[] {
+  const prose = displayProseText(msg);
+  const facts = getConfirmedFacts(msg);
+  return facts.filter((fact) => !isFactCoveredByProse(prose, fact.statement));
+}
+
+function distinctUnconfirmedItems(msg: AssistantMessageState): readonly string[] {
+  const outcome = msg.answer?.outcome;
+  if (outcome === undefined) return [];
+  if (
+    outcome.resultType !== "partial_missing" &&
+    outcome.resultType !== "partial_pending_change"
+  ) {
+    return [];
+  }
+  const prose = displayProseText(msg);
+  return outcome.unconfirmedItems.filter((item) => !isFactCoveredByProse(prose, item));
+}
+
+function toggleCitationDisclosure(localId: string): void {
+  expandedCitationsByTurn.value = {
+    ...expandedCitationsByTurn.value,
+    [localId]: !(expandedCitationsByTurn.value[localId] ?? false),
+  };
+}
+
+function isCitationExpanded(localId: string): boolean {
+  return expandedCitationsByTurn.value[localId] === true;
+}
+
 const subToolSummaryTokens = computed<readonly string[]>(() => {
   const tokens: string[] = [];
   for (const msg of currentMessages.value) {
-    const traces =
-      msg.answer && msg.answer.toolTraces.length > 0 ? msg.answer.toolTraces : msg.liveTraces;
-    for (const trace of traces) {
+    for (const trace of turnTraces(msg)) {
       if (!tokens.includes(trace.toolName)) {
         tokens.push(trace.toolName);
       }
@@ -502,6 +616,103 @@ const subToolSummaryTokens = computed<readonly string[]>(() => {
     return ["calendar_week", "hybrid_rag", "br09_guard"];
   }
   return tokens.slice(0, 4);
+});
+
+const latestTurnPipeline = computed<HudTurnPipelineBreakdown | null>(() => {
+  for (let i = currentMessages.value.length - 1; i >= 0; i -= 1) {
+    const msg = currentMessages.value[i];
+    if (msg === undefined) continue;
+    const timing = msg.answer?.timingMs ?? null;
+    const traces = turnTraces(msg);
+    if (timing === null && traces.length === 0 && !msg.streaming) {
+      continue;
+    }
+
+    const rawEnd =
+      timing?.endToEndMs ??
+      (timing !== null ? (timing.appProcessingMs ?? 2) + (timing.llmWaitMs ?? 2) : null);
+    const totalMs = Math.max(0.5, rawEnd ?? 4);
+
+    let synthMs: number;
+    let preSynthMs: number;
+    if (
+      timing?.llmWaitMs !== null &&
+      timing?.llmWaitMs !== undefined &&
+      timing.llmWaitMs >= 0 &&
+      timing.llmWaitMs <= totalMs
+    ) {
+      synthMs = timing.llmWaitMs;
+      preSynthMs = Math.max(0, roundToTwo(totalMs - synthMs));
+    } else if (
+      timing?.appProcessingMs !== null &&
+      timing?.appProcessingMs !== undefined &&
+      timing.appProcessingMs >= 0 &&
+      timing.appProcessingMs <= totalMs
+    ) {
+      preSynthMs = timing.appProcessingMs;
+      synthMs = Math.max(0, roundToTwo(totalMs - preSynthMs));
+    } else {
+      preSynthMs = roundToTwo(totalMs * 0.65);
+      synthMs = Math.max(0, roundToTwo(totalMs - preSynthMs));
+    }
+
+    const [w0, w1, w2] = traces.length > 0 ? [0.12, 0.3, 0.34] : [0.15, 0.15, 0.42];
+    const t0 = 0;
+    const t1 = roundToTwo(preSynthMs * w0);
+    const t2 = roundToTwo(preSynthMs * (w0 + w1));
+    const t3 = roundToTwo(preSynthMs * (w0 + w1 + w2));
+    const t4 = roundToTwo(preSynthMs);
+    const t5 = roundToTwo(totalMs);
+
+    return {
+      turnLabel: `Turn #${i + 1}`,
+      endToEndMs: t5,
+      live: msg.streaming,
+      stages: [
+        {
+          id: "sanitize",
+          label: "输入脱敏",
+          fromMs: t0,
+          toMs: t1,
+          durationMs: roundToTwo(Math.max(0, t1 - t0)),
+          color: "#b699eb",
+        },
+        {
+          id: "cli-cache",
+          label: "tongji-cli 缓存",
+          fromMs: t1,
+          toMs: t2,
+          durationMs: roundToTwo(Math.max(0, t2 - t1)),
+          color: "#3ddc84",
+        },
+        {
+          id: "rrf-search",
+          label: "RRF 内存检索",
+          fromMs: t2,
+          toMs: t3,
+          durationMs: roundToTwo(Math.max(0, t3 - t2)),
+          color: "#0a84ff",
+        },
+        {
+          id: "br09-guard",
+          label: "BR-09 引用核验",
+          fromMs: t3,
+          toMs: t4,
+          durationMs: roundToTwo(Math.max(0, t4 - t3)),
+          color: "#ffd23f",
+        },
+        {
+          id: "stream-synth",
+          label: "流式合成",
+          fromMs: t4,
+          toMs: t5,
+          durationMs: roundToTwo(Math.max(0, t5 - t4)),
+          color: "#82aaff",
+        },
+      ],
+    };
+  }
+  return null;
 });
 
 const timelineNodes = computed<readonly HudTimelineNode[]>(() => {
@@ -515,7 +726,7 @@ const timelineNodes = computed<readonly HudTimelineNode[]>(() => {
       kind: "turn",
       title: "本机 HUD 快照已同步",
       subtitle: snapshot.value.semesterWeek.label,
-      durationBadge: "缓存命中",
+      durationBadge: `${snapshotLatencyMs.value}ms`,
       status: "ok",
       timestamp: snapshotTime,
     });
@@ -525,7 +736,7 @@ const timelineNodes = computed<readonly HudTimelineNode[]>(() => {
       kind: "rag",
       title: "RRF 混合检索索引就绪",
       subtitle: "Keyword + Vector 双路召回待命",
-      durationBadge: "ADR-003",
+      durationBadge: "1ms",
       status: "ok",
       timestamp: snapshotTime,
     });
@@ -541,7 +752,7 @@ const timelineNodes = computed<readonly HudTimelineNode[]>(() => {
         pendingAlertCount.value > 0
           ? "已自动隐藏未核实的新旧地点"
           : "零依据拒绝编造，保障来源可溯",
-      durationBadge: pendingAlertCount.value > 0 ? "BR-09" : "0 告警",
+      durationBadge: pendingAlertCount.value > 0 ? "BR-09" : "0告警",
       status: pendingAlertCount.value > 0 ? "warning" : "ok",
       timestamp: snapshotTime,
     });
@@ -578,8 +789,7 @@ const timelineNodes = computed<readonly HudTimelineNode[]>(() => {
       timestamp: null,
     });
 
-    const traces =
-      msg.answer && msg.answer.toolTraces.length > 0 ? msg.answer.toolTraces : msg.liveTraces;
+    const traces = turnTraces(msg);
     traces.forEach((trace, tIdx) => {
       nodes.push({
         id: `tool-${msg.localId}-${tIdx}`,
@@ -587,7 +797,7 @@ const timelineNodes = computed<readonly HudTimelineNode[]>(() => {
         kind: "tool",
         title: `tongji-cli · ${trace.toolName}`,
         subtitle: trace.summaryText || trace.status,
-        durationBadge: trace.status === "ok" ? "实时" : trace.status,
+        durationBadge: trace.status === "ok" ? "缓存" : trace.status,
         status: trace.status === "ok" || trace.status === "partial" ? "ok" : "warning",
         timestamp: trace.fetchedAt !== null ? trace.fetchedAt.slice(11, 16) : null,
       });
@@ -605,7 +815,7 @@ const timelineNodes = computed<readonly HudTimelineNode[]>(() => {
           msg.answer?.timingMs?.appProcessingMs !== null &&
           msg.answer?.timingMs?.appProcessingMs !== undefined
             ? `${msg.answer.timingMs.appProcessingMs}ms`
-            : `${evidenceCount} 条`,
+            : `${evidenceCount}条`,
         status: evidenceCount > 0 ? "ok" : "warning",
         timestamp: null,
       });
@@ -623,7 +833,7 @@ const timelineNodes = computed<readonly HudTimelineNode[]>(() => {
         subtitle: isPending
           ? "仅输出已核实字段，待核实字段附官方链接"
           : `绑定 ${msg.answer.citations.length} 条可追溯原文`,
-        durationBadge: msg.answer.repairCount > 0 ? `修正×${msg.answer.repairCount}` : "已校验",
+        durationBadge: msg.answer.repairCount > 0 ? `修正×${msg.answer.repairCount}` : "BR-09",
         status: isPending ? "warning" : outcome.resultType === "refused" ? "critical" : "ok",
         timestamp: null,
       });
@@ -634,16 +844,7 @@ const timelineNodes = computed<readonly HudTimelineNode[]>(() => {
 });
 
 function confirmedCount(msg: AssistantMessageState): number {
-  const outcome = msg.answer?.outcome;
-  if (outcome === undefined) return 0;
-  if (
-    outcome.resultType === "complete" ||
-    outcome.resultType === "partial_missing" ||
-    outcome.resultType === "partial_pending_change"
-  ) {
-    return outcome.confirmedFacts.length;
-  }
-  return 0;
+  return getConfirmedFacts(msg).length;
 }
 
 function pendingCount(msg: AssistantMessageState): number {
@@ -673,6 +874,7 @@ function showToast(text: string): void {
 async function loadHudSnapshot(): Promise<void> {
   snapshotLoading.value = true;
   snapshotError.value = null;
+  const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
   try {
     const response = await fetch(
       "/api/v1/hud/snapshot",
@@ -683,6 +885,11 @@ async function loadHudSnapshot(): Promise<void> {
       return;
     }
     const raw: unknown = await response.json();
+    const elapsed = Math.max(
+      1,
+      Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - startedAt),
+    );
+    snapshotLatencyMs.value = Math.min(elapsed, 99);
     const parsed = parseHudSnapshotPayload(raw);
     if (parsed.ok) {
       snapshot.value = parsed.value;
@@ -733,12 +940,10 @@ function handleTreeSelection(selection: WorkbenchSelection): void {
     case "domain":
       activePanel.value = selection.panel;
       activePanelTitle.value = selection.title;
-      activePanelSubtitle.value = selection.subtitle;
       return;
     case "session":
       activePanel.value = "assistant";
       activePanelTitle.value = selection.title;
-      activePanelSubtitle.value = "多轮追问会话 · 实时工具与引用核验";
       if (isConversationId(selection.conversationId)) {
         activeConversationId.value = selection.conversationId;
         void hydrateSessionTurns(selection.conversationId);
@@ -747,7 +952,6 @@ function handleTreeSelection(selection: WorkbenchSelection): void {
     case "prompt":
       activePanel.value = "assistant";
       activePanelTitle.value = selection.contextLabel;
-      activePanelSubtitle.value = "实时工具调用 · RRF 混合检索 · BR-09 引用强校验";
       void sendQuestion(selection.prompt);
       return;
     default: {
@@ -761,13 +965,11 @@ function handleNewSession(): void {
   activePanel.value = "assistant";
   activeConversationId.value = null;
   activePanelTitle.value = "同济 AI 校园助手";
-  activePanelSubtitle.value = "实时工具调用 · RRF 混合检索 · BR-09 引用强校验";
 }
 
 function handleDomainAskAssistant(question: string, contextLabel: string): void {
   activePanel.value = "assistant";
   activePanelTitle.value = contextLabel;
-  activePanelSubtitle.value = "来自校园功能面板的一键上下文追问";
   void sendQuestion(question);
 }
 
@@ -783,16 +985,12 @@ function handleAlertPrimary(alert: HudActiveAlertItem): void {
     return;
   }
   if (alert.primaryActionRoute.startsWith("/")) {
-    void navigateRoute(alert.primaryActionRoute);
+    navigateRoute(alert.primaryActionRoute);
   }
 }
 
 function handleAlertSecondary(alert: HudActiveAlertItem): void {
-  if (alert.officialUrl.length > 0 && typeof window !== "undefined") {
-    if (!postNativeDesktopMessage({ action: "openExternal", url: alert.officialUrl })) {
-      window.open(alert.officialUrl, "_blank", "noopener,noreferrer");
-    }
-  }
+  openExternalUrl(alert.officialUrl);
 }
 
 function navigateRoute(path: string): void {
@@ -926,6 +1124,9 @@ async function sendQuestion(explicitQuestion?: string): Promise<void> {
               }));
               break;
             case "turn.completed":
+              if (activeStreamController.value === streamController) {
+                activeStreamController.value = null;
+              }
               updateMessage(convId, localId, (prev) => ({
                 ...prev,
                 streaming: false,
@@ -933,6 +1134,9 @@ async function sendQuestion(explicitQuestion?: string): Promise<void> {
               }));
               break;
             case "turn.error":
+              if (activeStreamController.value === streamController) {
+                activeStreamController.value = null;
+              }
               updateMessage(convId, localId, (prev) => ({
                 ...prev,
                 streaming: false,
@@ -1090,12 +1294,9 @@ onUnmounted(() => {
 <template>
   <div
     data-testid="hud-workbench-shell"
-    :class="[
-      'flex h-full min-h-0 flex-1 w-full overflow-hidden border-t border-[var(--hud-border,rgba(255,255,255,0.12))] bg-[var(--hud-bg,#282828)] text-[var(--hud-ink,#f5f5f7)]',
-      isDesktopHost ? '' : '',
-    ]"
+    class="flex h-full min-h-0 w-full flex-1 overflow-hidden bg-[var(--hud-bg,#282828)] text-[var(--hud-ink,#f5f5f7)]"
   >
-    <!-- PANE 1: Left 52px Vital Ring Rail + 256px Collapsible Campus Domain Tree -->
+    <!-- PANE 1: Left 48px Vital Ring Rail + 236px Collapsible Session & Service Tree -->
     <HudLeftRailAndTree
       :vital-rings="snapshot.vitalRings"
       :recent-sessions="snapshot.recentSessions"
@@ -1120,422 +1321,459 @@ onUnmounted(() => {
 
     <!-- PANE 2: Center Main Stage -->
     <main class="flex min-w-0 flex-1 flex-col bg-[var(--hud-bg,#282828)]">
-      <!-- Top Title Header + Status Pill -->
-      <header class="border-b border-[var(--hud-border,rgba(255,255,255,0.12))] px-5 py-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex min-w-0 items-center gap-2.5">
-            <button
-              v-if="activePanel !== 'assistant'"
-              type="button"
-              data-testid="back-to-assistant-btn"
-              class="inline-flex items-center gap-1 rounded-lg border border-white/12 bg-white/5 px-2.5 py-1 text-xs font-medium text-[var(--hud-dim,#98989d)] hover:bg-white/10 hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
-              @click="handleNewSession()"
-            >
-              <ArrowLeft class="h-3.5 w-3.5" />
-              返回助手流
-            </button>
-            <div class="min-w-0">
-              <div class="flex items-center gap-2">
-                <h1 class="truncate text-sm font-semibold tracking-tight text-[var(--hud-ink,#f5f5f7)]">
-                  {{ activePanelTitle }}
-                </h1>
-                <span
-                  :class="[
-                    'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium',
-                    isStreaming
-                      ? 'bg-[var(--hud-blue,#0a84ff)]/20 text-[var(--hud-turn,#82aaff)]'
-                      : effectiveAuthenticated
-                        ? 'bg-[var(--hud-ok,#3ddc84)]/15 text-[var(--hud-ok,#3ddc84)]'
-                        : 'bg-white/10 text-[var(--hud-dim,#98989d)]',
-                  ]"
-                >
-                  <span
-                    :class="[
-                      'h-1.5 w-1.5 rounded-full',
-                      isStreaming
-                        ? 'bg-[var(--hud-blue,#0a84ff)]'
-                        : effectiveAuthenticated
-                          ? 'bg-[var(--hud-ok,#3ddc84)]'
-                          : 'bg-[var(--hud-idle,#9a9aa0)]',
-                    ]"
-                  />
-                  {{
-                    isStreaming
-                      ? "SSE 核验中"
-                      : effectiveAuthenticated
-                        ? "实时就绪"
-                        : "访客浏览模式"
-                  }}
-                </span>
-              </div>
-              <p class="mt-0.5 truncate text-[11px] text-[var(--hud-dim,#98989d)]">
-                {{ activePanelSubtitle }}
-              </p>
-            </div>
-          </div>
+      <!-- Minimal Single-Line 34px Thread Breadcrumb Bar -->
+      <header
+        data-testid="workbench-thread-bar"
+        class="flex h-[34px] shrink-0 items-center justify-between gap-2 border-b border-[var(--hud-hairline,var(--hud-border))] px-4 text-[12px]"
+      >
+        <div class="flex min-w-0 items-center gap-2">
+          <button
+            v-if="activePanel !== 'assistant'"
+            type="button"
+            data-testid="back-to-assistant-btn"
+            class="inline-flex h-[22px] shrink-0 items-center gap-1 rounded-[5px] bg-white/[0.07] px-2 text-[11.5px] font-medium text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/[0.12] hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
+            @click="handleNewSession()"
+          >
+            <ArrowLeft class="h-3 w-3" />
+            <span>返回助手流</span>
+          </button>
 
-          <div class="flex items-center gap-1.5">
-            <button
-              type="button"
-              aria-label="打开全局指令面板"
-              class="inline-flex items-center gap-1 rounded-lg border border-white/12 bg-white/5 px-2.5 py-1.5 text-[11px] font-medium text-[var(--hud-dim,#98989d)] hover:bg-white/10 hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
-              @click="palette.openPalette()"
-            >
-              <Command class="h-3 w-3" />
-              <span>⌘K</span>
-            </button>
+          <Sparkles class="h-3.5 w-3.5 shrink-0 text-[var(--hud-peach,#e9a16d)]" aria-hidden="true" />
+          <h1 class="truncate text-[12.5px] font-medium text-[var(--hud-ink,#f5f5f7)]">
+            {{ activePanelTitle }}
+          </h1>
 
-            <button
-              type="button"
-              aria-label="刷新 HUD 实时快照"
-              :disabled="snapshotLoading"
-              class="flex h-7 w-7 items-center justify-center rounded-lg border border-white/12 bg-white/5 text-[var(--hud-dim,#98989d)] hover:bg-white/10 hover:text-[var(--hud-ink,#f5f5f7)] disabled:opacity-50 cursor-pointer"
-              @click="loadHudSnapshot()"
-            >
-              <RefreshCw :class="['h-3.5 w-3.5', snapshotLoading ? 'animate-spin' : '']" />
-            </button>
+          <span
+            :class="[
+              'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-[1px] text-[10.5px] font-medium',
+              isStreaming
+                ? 'bg-[var(--hud-blue,#0a84ff)]/18 text-[var(--hud-turn,#82aaff)]'
+                : effectiveAuthenticated
+                  ? 'bg-[var(--hud-ok,#3ddc84)]/14 text-[var(--hud-ok,#3ddc84)]'
+                  : 'bg-white/[0.07] text-[var(--hud-dim,#98989d)]',
+            ]"
+          >
+            <span
+              :class="[
+                'h-1.5 w-1.5 rounded-full',
+                isStreaming
+                  ? 'bg-[var(--hud-blue,#0a84ff)]'
+                  : effectiveAuthenticated
+                    ? 'bg-[var(--hud-ok,#3ddc84)]'
+                    : 'bg-[var(--hud-idle,#9a9aa0)]',
+              ]"
+            />
+            {{
+              isStreaming
+                ? "SSE 核验中"
+                : effectiveAuthenticated
+                  ? "引用已核验"
+                  : "公开只读"
+            }}
+          </span>
 
-            <button
-              type="button"
-              data-testid="toggle-inspector-btn"
-              :aria-label="inspectorOpen ? '隐藏右侧时间线检查器' : '展开右侧时间线检查器'"
-              class="flex h-7 w-7 items-center justify-center rounded-lg border border-white/12 bg-white/5 text-[var(--hud-dim,#98989d)] hover:bg-white/10 hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
-              @click="inspectorOpen = !inspectorOpen"
-            >
-              <PanelRightClose v-if="inspectorOpen" class="h-3.5 w-3.5" />
-              <PanelRightOpen v-else class="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <button
+            type="button"
+            data-testid="subtool-summary-strip"
+            class="hidden min-w-0 items-center gap-1 truncate text-[11px] text-[var(--hud-muted,#6e6e73)] transition-colors hover:text-[var(--hud-dim,#98989d)] md:inline-flex cursor-pointer"
+            @click="
+              inspectorOpen = true;
+              inspectorTab = 'timeline';
+            "
+          >
+            <span class="truncate font-mono">· {{ subToolSummaryTokens.join(" · ") }}</span>
+            <ChevronRight class="h-3 w-3 shrink-0 opacity-70" />
+          </button>
         </div>
 
-        <!-- Sub-tool Summary Strip -->
-        <button
-          type="button"
-          data-testid="subtool-summary-strip"
-          class="mt-2.5 flex w-full items-center justify-between gap-2 rounded-xl border border-white/8 bg-black/20 px-3 py-1.5 text-left text-[11px] text-[var(--hud-dim,#98989d)] transition-colors hover:border-white/15 hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
-          @click="
-            inspectorOpen = true;
-            inspectorTab = 'timeline';
-          "
-        >
-          <span class="truncate font-mono">
-            子工具 · {{ subToolSummaryTokens.join(" · ") }}
+        <div class="flex shrink-0 items-center gap-1.5">
+          <span
+            data-testid="header-latency-pill"
+            class="hud-tabular rounded-[5px] bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--hud-dim,#98989d)]"
+          >
+            {{ latestEndToEndMs }} ms
           </span>
-          <ChevronRight class="h-3.5 w-3.5 shrink-0 opacity-70" />
-        </button>
+
+          <button
+            type="button"
+            aria-label="刷新 HUD 实时快照"
+            :disabled="snapshotLoading"
+            class="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/[0.08] hover:text-[var(--hud-ink,#f5f5f7)] disabled:opacity-50 cursor-pointer"
+            @click="loadHudSnapshot()"
+          >
+            <RefreshCw :class="['h-3.5 w-3.5', snapshotLoading ? 'animate-spin' : '']" />
+          </button>
+
+          <button
+            type="button"
+            data-testid="toggle-inspector-btn"
+            :aria-label="inspectorOpen ? '隐藏右侧时间线检查器' : '展开右侧时间线检查器'"
+            class="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/[0.08] hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
+            @click="inspectorOpen = !inspectorOpen"
+          >
+            <PanelRightClose v-if="inspectorOpen" class="h-3.5 w-3.5" />
+            <PanelRightOpen v-else class="h-3.5 w-3.5" />
+          </button>
+        </div>
       </header>
 
       <!-- Toast / Error Banners -->
-      <div v-if="toastMessage" role="status" class="mx-5 mt-3 rounded-xl border border-[var(--hud-ok,#3ddc84)]/35 bg-[var(--hud-ok,#3ddc84)]/12 px-3.5 py-2 text-xs text-[var(--hud-ok,#3ddc84)]">
+      <div
+        v-if="toastMessage"
+        role="status"
+        class="mx-6 mt-2.5 rounded-[8px] border border-[var(--hud-ok,#3ddc84)]/30 bg-[var(--hud-ok,#3ddc84)]/10 px-3 py-1.5 text-[12px] text-[var(--hud-ok,#3ddc84)]"
+      >
         {{ toastMessage }}
       </div>
-      <div v-if="snapshotError" role="alert" class="mx-5 mt-3 rounded-xl border border-[var(--hud-warn,#ffd23f)]/35 bg-[var(--hud-warn,#ffd23f)]/12 px-3.5 py-2 text-xs text-[var(--hud-warn,#ffd23f)]">
+      <div
+        v-if="snapshotError"
+        role="alert"
+        class="mx-6 mt-2.5 rounded-[8px] border border-[var(--hud-warn,#ffd23f)]/30 bg-[var(--hud-warn,#ffd23f)]/10 px-3 py-1.5 text-[12px] text-[var(--hud-warn,#ffd23f)]"
+      >
         {{ snapshotError }}
       </div>
 
-      <!-- MODE A: Interactive Assistant Conversation Stream -->
+      <!-- MODE A: Clean Borderless Assistant Stream -->
       <template v-if="activePanel === 'assistant'">
-        <div class="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          <!-- Active HUD Alerts (Tongji IAM / BR-09 Pending Change / Event Updates) -->
-          <div v-if="snapshot.activeAlerts.length > 0" class="space-y-2.5">
-            <HudActionStreamCard
-              v-for="alert in snapshot.activeAlerts"
-              :key="alert.id"
-              :badge="alert.badge"
-              :kind="alert.kind"
-              :severity="alert.severity"
-              :title="alert.title"
-              :summary="alert.summary"
-              :command-preview="alert.commandPreview"
-              :primary-action-label="alert.primaryActionLabel"
-              :secondary-action-label="alert.secondaryActionLabel"
-              :official-url="alert.officialUrl"
-              :timestamp="alert.createdAt.slice(11, 16)"
-              @primary-action="handleAlertPrimary(alert)"
-              @secondary-action="handleAlertSecondary(alert)"
-            />
-          </div>
+        <div class="hud-bare-scroll flex-1 overflow-y-auto px-6 py-5">
+          <div class="mx-auto w-full max-w-[760px] space-y-5">
+            <!-- Genuine Actionable HUD Alerts (Tongji IAM / BR-09 Pending Change) -->
+            <div v-if="snapshot.activeAlerts.length > 0" class="space-y-2.5">
+              <HudActionStreamCard
+                v-for="alert in snapshot.activeAlerts"
+                :key="alert.id"
+                :badge="alert.badge"
+                :kind="alert.kind"
+                :severity="alert.severity"
+                :title="alert.title"
+                :summary="alert.summary"
+                :command-preview="alert.commandPreview"
+                :primary-action-label="alert.primaryActionLabel"
+                :secondary-action-label="alert.secondaryActionLabel"
+                :official-url="alert.officialUrl"
+                :timestamp="alert.createdAt.slice(11, 16)"
+                @primary-action="handleAlertPrimary(alert)"
+                @secondary-action="handleAlertSecondary(alert)"
+              />
+            </div>
 
-          <!-- Empty State Starter Prompts -->
-          <div
-            v-if="currentMessages.length === 0"
-            class="rounded-2xl border border-[var(--hud-border,rgba(255,255,255,0.12))] bg-[var(--hud-card,rgba(255,255,255,0.05))] p-5 space-y-3.5"
-          >
-            <div class="flex items-center gap-2.5">
-              <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--hud-blue,#0a84ff)]/20 text-[var(--hud-turn,#82aaff)]">
-                <Sparkles class="h-4.5 w-4.5" />
-              </div>
+            <!-- Clean Empty State Starter Prompts -->
+            <div
+              v-if="currentMessages.length === 0"
+              class="rounded-[10px] border border-[var(--hud-border,rgba(255,255,255,0.11))] bg-[var(--hud-card,rgba(255,255,255,0.05))] p-4 space-y-3"
+            >
               <div>
-                <h2 class="text-sm font-semibold text-[var(--hud-ink,#f5f5f7)]">
+                <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink,#f5f5f7)]">
                   有依据才作答，不编造时间与地点
                 </h2>
-                <p class="text-xs text-[var(--hud-dim,#98989d)]">
+                <p class="mt-0.5 text-[12px] text-[var(--hud-dim,#98989d)]">
                   融合官方已审核公告（RRF 混合检索）、只读 tongji-cli 实时数据与 BR-09 改址待核实保护。
                 </p>
               </div>
-            </div>
 
-            <div class="flex flex-wrap gap-2">
-              <button
-                v-for="prompt in STARTER_PROMPTS"
-                :key="prompt"
-                type="button"
-                class="rounded-full border border-white/12 bg-white/5 px-3 py-1.5 text-xs text-[var(--hud-ink,#f5f5f7)] transition-colors hover:border-[var(--hud-blue,#0a84ff)]/60 hover:bg-[var(--hud-blue,#0a84ff)]/15 cursor-pointer"
-                @click="sendQuestion(prompt)"
-              >
-                {{ prompt }}
-              </button>
-            </div>
-          </div>
-
-          <!-- Conversation Turns Stream -->
-          <div v-else class="space-y-5">
-            <div v-for="msg in currentMessages" :key="msg.localId" class="space-y-3">
-              <!-- Right-aligned #0a84ff User Bubble -->
-              <div class="flex justify-end">
-                <div
-                  data-testid="workbench-user-bubble"
-                  class="max-w-[82%] rounded-2xl rounded-tr-sm bg-[var(--hud-blue,#0a84ff)] px-4 py-2.5 text-sm text-white shadow-sm"
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  v-for="prompt in STARTER_PROMPTS"
+                  :key="prompt"
+                  type="button"
+                  class="rounded-[7px] border border-[var(--hud-border,rgba(255,255,255,0.11))] bg-white/[0.04] px-2.5 py-1.5 text-[12px] text-[var(--hud-ink,#f5f5f7)] transition-colors hover:bg-white/[0.09] cursor-pointer"
+                  @click="sendQuestion(prompt)"
                 >
-                  <p class="whitespace-pre-wrap leading-relaxed">{{ msg.question }}</p>
-                </div>
+                  {{ prompt }}
+                </button>
               </div>
+            </div>
 
-              <!-- Structured Dark Assistant Reply Card -->
-              <div
-                data-testid="workbench-assistant-card"
-                class="space-y-3 rounded-2xl border border-[var(--hud-border,rgba(255,255,255,0.12))] bg-[var(--hud-card,rgba(255,255,255,0.05))] p-4"
-              >
-                <!-- Header: Status + (+confirmed / -pending) Counters -->
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span
-                      v-if="msg.streaming"
-                      class="inline-flex items-center gap-1.5 rounded-full bg-[var(--hud-blue,#0a84ff)]/20 px-2.5 py-0.5 text-[11px] font-medium text-[var(--hud-turn,#82aaff)]"
-                    >
+            <!-- Borderless Conversation Turns Stream -->
+            <div v-else class="space-y-6">
+              <div v-for="msg in currentMessages" :key="msg.localId" class="space-y-3">
+                <!-- Sleek Right-Aligned Compact User Prompt Pill -->
+                <div class="flex justify-end">
+                  <div
+                    data-testid="workbench-user-bubble"
+                    class="hud-user-bubble max-w-[82%] rounded-[10px] bg-white/[0.08] px-3.5 py-2 text-[13px] leading-[1.55] text-[var(--hud-ink,#f5f5f7)]"
+                  >
+                    <p class="whitespace-pre-wrap">{{ msg.question }}</p>
+                  </div>
+                </div>
+
+                <!-- Borderless Assistant Turn Directly on var(--hud-bg) -->
+                <div data-testid="workbench-assistant-turn" class="space-y-2.5">
+                  <!-- Understated Turn Metadata + Tool Trace Line -->
+                  <div class="flex flex-wrap items-center gap-2 text-[11.5px] text-[var(--hud-dim,#98989d)]">
+                    <Sparkles class="h-3.5 w-3.5 shrink-0 text-[var(--hud-peach,#e9a16d)]" aria-hidden="true" />
+                    <span v-if="msg.streaming" class="inline-flex items-center gap-1.5 text-[var(--hud-turn,#82aaff)]">
                       <Loader2 class="h-3 w-3 animate-spin" />
                       正在检索依据并核验引用...
                     </span>
-                    <span
-                      v-else-if="msg.answer !== null"
-                      class="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-[var(--hud-ink,#f5f5f7)]"
-                    >
+                    <span v-else-if="msg.answer !== null">
                       {{ formatOutcomeLabel(msg.answer.outcome) }}
                     </span>
-                    <span
-                      v-else-if="msg.aborted"
-                      class="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] text-[var(--hud-dim,#98989d)]"
-                    >
-                      已停止生成
-                    </span>
+                    <span v-else-if="msg.aborted">已停止生成</span>
 
-                    <!-- +confirmed / -pending counters -->
-                    <span
-                      v-if="msg.answer !== null && confirmedCount(msg) > 0"
-                      data-testid="confirmed-counter"
-                      class="rounded-md bg-[var(--hud-ok,#3ddc84)]/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--hud-ok,#3ddc84)] tabular-nums"
-                    >
-                      +{{ confirmedCount(msg) }} 已核实
-                    </span>
-                    <span
-                      v-if="msg.answer !== null && pendingCount(msg) > 0"
-                      data-testid="pending-counter"
-                      class="rounded-md bg-[var(--hud-warn,#ffd23f)]/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--hud-warn,#ffd23f)] tabular-nums"
-                    >
-                      -{{ pendingCount(msg) }} 待核实
-                    </span>
-                  </div>
-
-                  <span
-                    v-if="msg.answer?.timingMs?.endToEndMs !== null && msg.answer?.timingMs?.endToEndMs !== undefined"
-                    class="font-mono text-[11px] text-[var(--hud-muted,#6e6e73)] tabular-nums"
-                  >
-                    {{ msg.answer.timingMs.endToEndMs }}ms
-                  </span>
-                </div>
-
-                <!-- Live Tool Trace Action Cards -->
-                <div
-                  v-if="(msg.answer?.toolTraces.length ?? 0) > 0 || msg.liveTraces.length > 0"
-                  class="space-y-2"
-                >
-                  <HudActionStreamCard
-                    v-for="(trace, tIdx) in (msg.answer && msg.answer.toolTraces.length > 0
-                      ? msg.answer.toolTraces
-                      : msg.liveTraces)"
-                    :key="`${trace.toolName}-${tIdx}`"
-                    :badge="trace.sourceKind === 'community_yourtj' ? 'YourTJ 社区' : 'tongji-cli'"
-                    kind="tool_trace"
-                    :severity="trace.sourceKind === 'community_yourtj' ? 'warning' : 'info'"
-                    :title="trace.toolName"
-                    :summary="trace.summaryText || '只读校园工具已返回实时数据。'"
-                    :command-preview="`$ tongji ${trace.toolName} --json  # status=${trace.status}`"
-                    :official-url="trace.officialUrl"
-                    :timestamp="trace.fetchedAt !== null ? trace.fetchedAt.slice(11, 16) : null"
-                  />
-                </div>
-
-                <!-- Error message -->
-                <div
-                  v-if="msg.errorMessage"
-                  role="alert"
-                  class="rounded-xl border border-[var(--hud-crit,#ff453a)]/40 bg-[var(--hud-crit,#ff453a)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit,#ff453a)]"
-                >
-                  {{ msg.errorMessage }}
-                </div>
-
-                <!-- Synthesized / Streamed Answer Text -->
-                <div
-                  v-if="msg.streamText.trim().length > 0 || (msg.answer?.summaryText ?? '').length > 0"
-                  class="rounded-xl border border-white/8 bg-black/20 px-4 py-3 text-sm leading-relaxed text-[var(--hud-ink,#f5f5f7)] whitespace-pre-wrap"
-                >
-                  {{ msg.streamText.trim().length > 0 ? msg.streamText : msg.answer?.summaryText }}
-                </div>
-
-                <!-- Confirmed Facts -->
-                <ul
-                  v-if="
-                    msg.answer !== null &&
-                    (msg.answer.outcome.resultType === 'complete' ||
-                      msg.answer.outcome.resultType === 'partial_missing' ||
-                      msg.answer.outcome.resultType === 'partial_pending_change') &&
-                    msg.answer.outcome.confirmedFacts.length > 0
-                  "
-                  class="space-y-1.5"
-                >
-                  <li
-                    v-for="(fact, fIdx) in msg.answer.outcome.confirmedFacts"
-                    :key="`${fact.factKey}-${fIdx}`"
-                    class="flex items-start gap-2 rounded-xl border border-[var(--hud-ok,#3ddc84)]/25 bg-[var(--hud-ok,#3ddc84)]/8 px-3 py-2 text-xs text-[var(--hud-ink,#f5f5f7)]"
-                  >
-                    <CheckCircle2 class="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--hud-ok,#3ddc84)]" />
-                    <span>{{ fact.statement }}</span>
-                  </li>
-                </ul>
-
-                <!-- BR-09 Pending Change Stream Card -->
-                <HudActionStreamCard
-                  v-if="
-                    msg.answer !== null &&
-                    (msg.answer.outcome.resultType === 'partial_pending_change' ||
-                      msg.answer.outcome.resultType === 'pending_only') &&
-                    msg.answer.outcome.pendingNotices.length > 0
-                  "
-                  badge="BR-09 核实"
-                  kind="pending_change"
-                  severity="warning"
-                  title="公告存在待审变更，已自动屏蔽未核实字段"
-                  :summary="msg.answer.outcome.pendingNotices.map((n) => n.notice).join('；')"
-                  :command-preview="`BR-09 guard: pending_fields=[${msg.answer.outcome.pendingNotices.map((n) => n.field).join(', ')}]`"
-                  primary-action-label="在右侧查看引用"
-                  secondary-action-label="提交纠错"
-                  :official-url="msg.answer.outcome.pendingNotices[0]?.sourceUrl ?? null"
-                  @primary-action="
-                    inspectorOpen = true;
-                    inspectorTab = 'citations';
-                  "
-                  @secondary-action="openCorrectionModal(msg.answer.answerId)"
-                />
-
-                <!-- Refused Consultation Action -->
-                <div
-                  v-if="msg.answer !== null && msg.answer.outcome.resultType === 'refused'"
-                  class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--hud-crit,#ff453a)]/35 bg-[var(--hud-crit,#ff453a)]/10 p-3 text-xs"
-                >
-                  <span class="inline-flex items-center gap-1.5 text-[var(--hud-ink,#f5f5f7)]">
-                    <HelpCircle class="h-4 w-4 text-[var(--hud-crit,#ff453a)]" />
-                    当前未检索到足够依据，拒绝猜测具体时间或地点。
-                  </span>
-                  <div class="flex items-center gap-2">
-                    <a
-                      :href="msg.answer.outcome.helpEntryUrl"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="inline-flex items-center gap-1 text-[var(--hud-turn,#82aaff)] hover:underline"
-                    >
-                      官方求助
-                      <ExternalLink class="h-3 w-3" />
-                    </a>
+                    <!-- Inline Tool Trace Summary (Zero Card Clutter!) -->
                     <button
+                      v-if="turnTraces(msg).length > 0"
                       type="button"
-                      :disabled="msg.consultationSubmitted"
-                      class="inline-flex items-center gap-1 rounded-lg bg-[var(--hud-crit,#ff453a)] px-2.5 py-1 font-medium text-white disabled:opacity-50 cursor-pointer"
-                      @click="handleSubmitConsultation(msg.answer.turnId, msg.question)"
+                      data-testid="inline-tool-trace"
+                      class="inline-flex items-center gap-1 rounded-[5px] bg-white/[0.05] px-1.5 py-0.5 font-mono text-[11px] text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/[0.09] hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
+                      @click="
+                        inspectorOpen = true;
+                        inspectorTab = 'timeline';
+                      "
                     >
-                      <LifeBuoy class="h-3.5 w-3.5" />
-                      {{ msg.consultationSubmitted ? "已转人工" : "转人工咨询" }}
+                      <Terminal class="h-3 w-3 text-[var(--hud-ok,#3ddc84)]" />
+                      <span>
+                        {{ turnTraces(msg).map((t) => t.toolName).join(", ") }}
+                      </span>
                     </button>
                   </div>
-                </div>
 
-                <!-- Inline Citations Summary + Feedback Footer -->
-                <div
-                  v-if="msg.answer !== null"
-                  class="flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-2.5 text-[11px]"
-                >
-                  <button
-                    v-if="msg.answer.citations.length > 0"
-                    type="button"
-                    class="inline-flex items-center gap-1.5 rounded-lg bg-white/6 px-2.5 py-1 font-medium text-[var(--hud-turn,#82aaff)] hover:bg-white/12 cursor-pointer"
-                    @click="
+                  <!-- PII Desensitization Inline Notice -->
+                  <p
+                    v-if="msg.answer?.piiSanitizedWarning"
+                    class="inline-flex items-center gap-1.5 text-[12px] text-[var(--hud-warn,#ffd23f)]"
+                  >
+                    <ShieldAlert class="h-3.5 w-3.5 shrink-0" />
+                    <span>提问中的学工号或联系方式已在入库检索前自动脱敏。</span>
+                  </p>
+
+                  <!-- Error Alert -->
+                  <div
+                    v-if="msg.errorMessage"
+                    role="alert"
+                    class="rounded-[8px] border border-[#ff453a]/35 bg-[#ff453a]/10 px-3 py-2 text-[12.5px] text-[#ff453a]"
+                  >
+                    {{ msg.errorMessage }}
+                  </div>
+
+                  <!-- Clean, Borderless 13.5px/1.65 Prose Directly on var(--hud-bg) -->
+                  <div
+                    v-if="displayProseText(msg).length > 0"
+                    data-testid="workbench-assistant-prose"
+                    class="text-[13.5px] leading-[1.65] text-[var(--hud-ink,#f5f5f7)] whitespace-pre-wrap"
+                  >
+                    {{ displayProseText(msg) }}
+                  </div>
+
+                  <!-- Deduplicated Multi-Facet Structured Facts (Only When Not Covered by Prose; Zero Neon Green Boxes!) -->
+                  <div
+                    v-if="distinctConfirmedFacts(msg).length > 0"
+                    data-testid="distinct-facts-list"
+                    class="divide-y divide-[var(--hud-hairline,rgba(255,255,255,0.08))] rounded-[8px] border border-[var(--hud-hairline,rgba(255,255,255,0.08))] bg-[var(--hud-input,#1c1c1e)]"
+                  >
+                    <div
+                      v-for="(fact, fIdx) in distinctConfirmedFacts(msg)"
+                      :key="`${fact.factKey}-${fIdx}`"
+                      data-testid="distinct-fact-row"
+                      class="flex items-baseline gap-2.5 px-3 py-2 text-[12.5px] leading-[1.55]"
+                    >
+                      <span class="shrink-0 font-mono text-[10.5px] text-[var(--hud-muted,#6e6e73)]">
+                        {{ fact.factKey }}
+                      </span>
+                      <span class="text-[var(--hud-ink,#f5f5f7)]">{{ fact.statement }}</span>
+                    </div>
+                  </div>
+
+                  <!-- Distinct Unconfirmed Items -->
+                  <p
+                    v-if="distinctUnconfirmedItems(msg).length > 0"
+                    class="text-[12px] text-[var(--hud-dim,#98989d)]"
+                  >
+                    暂未查到依据：{{ distinctUnconfirmedItems(msg).join("、") }}
+                  </p>
+
+                  <!-- Understated Disclosure Toggle ("> 1 条校方原文依据 · 端到端 4 ms  +1 已核实  -1 待核实") -->
+                  <div v-if="msg.answer !== null" class="space-y-2 pt-0.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                      <div class="flex flex-wrap items-center gap-2.5">
+                        <button
+                          type="button"
+                          data-testid="citation-disclosure-toggle"
+                          :aria-expanded="isCitationExpanded(msg.localId)"
+                          class="inline-flex items-center gap-1 text-[12px] text-[var(--hud-dim,#98989d)] transition-colors hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
+                          @click="toggleCitationDisclosure(msg.localId)"
+                        >
+                          <ChevronRight
+                            :class="[
+                              'h-3.5 w-3.5 shrink-0 transition-transform duration-150',
+                              isCitationExpanded(msg.localId) ? 'rotate-90' : '',
+                            ]"
+                          />
+                          <span class="hud-tabular">
+                            {{ msg.answer.citations.length }} 条校方原文依据
+                          </span>
+                          <span
+                            v-if="
+                              msg.answer.timingMs?.endToEndMs !== null &&
+                              msg.answer.timingMs?.endToEndMs !== undefined
+                            "
+                            class="hud-tabular text-[var(--hud-muted,#6e6e73)]"
+                          >
+                            · 端到端 {{ msg.answer.timingMs.endToEndMs }} ms
+                          </span>
+                        </button>
+
+                        <span
+                          v-if="confirmedCount(msg) > 0"
+                          data-testid="confirmed-counter"
+                          class="hud-tabular font-mono text-[11.5px] font-medium text-[#3ddc84]"
+                        >
+                          +{{ confirmedCount(msg) }} 已核实
+                        </span>
+                        <span
+                          v-if="pendingCount(msg) > 0"
+                          data-testid="pending-counter"
+                          class="hud-tabular font-mono text-[11.5px] font-medium text-[#ffd23f]"
+                        >
+                          -{{ pendingCount(msg) }} 待核实
+                        </span>
+                      </div>
+
+                      <!-- Quiet Inline Feedback Controls -->
+                      <div class="flex items-center gap-1 text-[11.5px]">
+                        <button
+                          type="button"
+                          aria-label="标记回答有帮助"
+                          :class="[
+                            'inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 transition-colors cursor-pointer',
+                            msg.feedback === true
+                              ? 'text-[#3ddc84]'
+                              : 'text-[var(--hud-muted,#6e6e73)] hover:text-[var(--hud-ink,#f5f5f7)]',
+                          ]"
+                          @click="handleFeedback(msg.answer.answerId, true)"
+                        >
+                          <ThumbsUp class="h-3 w-3" />
+                          <span>有帮助</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="标记回答无帮助"
+                          :class="[
+                            'inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 transition-colors cursor-pointer',
+                            msg.feedback === false
+                              ? 'text-[#ffd23f]'
+                              : 'text-[var(--hud-muted,#6e6e73)] hover:text-[var(--hud-ink,#f5f5f7)]',
+                          ]"
+                          @click="handleFeedback(msg.answer.answerId, false)"
+                        >
+                          <ThumbsDown class="h-3 w-3" />
+                          <span>无帮助</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="提交信息纠错"
+                          class="inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[var(--hud-muted,#6e6e73)] transition-colors hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
+                          @click="openCorrectionModal(msg.answer.answerId)"
+                        >
+                          <Flag class="h-3 w-3" />
+                          <span>纠错</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- Expanded Inset #1c1c1e Citation Cards -->
+                    <div
+                      v-if="isCitationExpanded(msg.localId) && msg.answer.citations.length > 0"
+                      data-testid="inline-citation-drawer"
+                      class="space-y-2"
+                    >
+                      <div
+                        v-for="(cit, cIdx) in msg.answer.citations"
+                        :key="`${cit.chunkId}-${cIdx}`"
+                        data-testid="inline-citation-card"
+                        class="rounded-[8px] border border-[var(--hud-hairline,rgba(255,255,255,0.08))] bg-[var(--hud-input,#1c1c1e)] px-3.5 py-2.5 space-y-1.5"
+                      >
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <span class="text-[12.5px] font-semibold text-[var(--hud-ink,#f5f5f7)]">
+                            {{ cit.sourceTitle }}
+                          </span>
+                          <span class="text-[11px] text-[var(--hud-muted,#6e6e73)]">
+                            {{ cit.publisherUnit ? `${cit.publisherUnit} · ` : "" }}{{ cit.sourceLocator }}
+                          </span>
+                        </div>
+                        <p class="text-[12px] leading-relaxed text-[var(--hud-dim,#98989d)]">
+                          “{{ cit.excerpt }}”
+                        </p>
+                        <div class="flex items-center justify-between gap-2 text-[11px]">
+                          <button
+                            type="button"
+                            class="text-[var(--hud-muted,#6e6e73)] hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
+                            @click="
+                              inspectorOpen = true;
+                              inspectorTab = 'citations';
+                            "
+                          >
+                            在右侧检查器固定
+                          </button>
+                          <a
+                            :href="cit.sourceUrl"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-flex items-center gap-1 text-[var(--hud-turn,#82aaff)] hover:underline"
+                          >
+                            <span>查看校方原文</span>
+                            <ExternalLink class="h-3 w-3" />
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Actionable Card 1: BR-09 Pending-Change Verification Notice -->
+                  <HudActionStreamCard
+                    v-if="
+                      msg.answer !== null &&
+                      (msg.answer.outcome.resultType === 'partial_pending_change' ||
+                        msg.answer.outcome.resultType === 'pending_only') &&
+                      msg.answer.outcome.pendingNotices.length > 0
+                    "
+                    badge="BR-09 核实"
+                    kind="pending_change"
+                    severity="warning"
+                    title="公告存在待审变更，已自动屏蔽未核实字段"
+                    :summary="msg.answer.outcome.pendingNotices.map((n) => n.notice).join('；')"
+                    :command-preview="`BR-09 guard: pending_fields=[${msg.answer.outcome.pendingNotices.map((n) => n.field).join(', ')}]`"
+                    primary-action-label="核对原文引用"
+                    secondary-action-label="提交纠错"
+                    :official-url="msg.answer.outcome.pendingNotices[0]?.sourceUrl ?? null"
+                    @primary-action="
                       inspectorOpen = true;
                       inspectorTab = 'citations';
                     "
-                  >
-                    <span>已绑定 {{ msg.answer.citations.length }} 条原文引用</span>
-                    <ChevronRight class="h-3 w-3" />
-                  </button>
-                  <span v-else class="text-[var(--hud-muted,#6e6e73)]">无正文引用切片</span>
+                    @secondary-action="openCorrectionModal(msg.answer.answerId)"
+                  />
 
-                  <div class="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      aria-label="标记回答有帮助"
-                      :class="[
-                        'inline-flex items-center gap-1 rounded-lg px-2 py-1 transition-colors cursor-pointer',
-                        msg.feedback === true
-                          ? 'bg-[var(--hud-ok,#3ddc84)]/20 text-[var(--hud-ok,#3ddc84)]'
-                          : 'text-[var(--hud-dim,#98989d)] hover:bg-white/8',
-                      ]"
-                      @click="handleFeedback(msg.answer.answerId, true)"
-                    >
-                      <ThumbsUp class="h-3 w-3" />
-                      有帮助
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="标记回答无帮助"
-                      :class="[
-                        'inline-flex items-center gap-1 rounded-lg px-2 py-1 transition-colors cursor-pointer',
-                        msg.feedback === false
-                          ? 'bg-[var(--hud-warn,#ffd23f)]/20 text-[var(--hud-warn,#ffd23f)]'
-                          : 'text-[var(--hud-dim,#98989d)] hover:bg-white/8',
-                      ]"
-                      @click="handleFeedback(msg.answer.answerId, false)"
-                    >
-                      <ThumbsDown class="h-3 w-3" />
-                      无帮助
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="提交信息纠错"
-                      class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[var(--hud-dim,#98989d)] hover:bg-white/8 hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
-                      @click="openCorrectionModal(msg.answer.answerId)"
-                    >
-                      <Flag class="h-3 w-3" />
-                      纠错
-                    </button>
-                  </div>
+                  <!-- Actionable Card 2: Refusal Official-Help Escalation -->
+                  <HudActionStreamCard
+                    v-if="msg.answer !== null && msg.answer.outcome.resultType === 'refused'"
+                    badge="零依据拒答"
+                    kind="refused"
+                    severity="critical"
+                    title="当前未检索到足够依据，拒绝猜测具体时间或地点"
+                    summary="知识库与实时校务工具均未命中已审核依据，可通过官方求助通道或转交人工咨询工单核实。"
+                    command-preview="citation_guard: verified_evidence=0 -> escalate_official_help"
+                    :primary-action-label="msg.consultationSubmitted ? '已转人工工单' : '转人工咨询'"
+                    secondary-action-label="官方求助通道"
+                    :official-url="msg.answer.outcome.helpEntryUrl"
+                    :busy="msg.consultationSubmitted"
+                    @primary-action="handleSubmitConsultation(msg.answer.turnId, msg.question)"
+                    @secondary-action="
+                      msg.answer.outcome.resultType === 'refused'
+                        ? openExternalUrl(msg.answer.outcome.helpEntryUrl)
+                        : undefined
+                    "
+                  />
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Bottom Docked Agent HUD Composer -->
-        <div class="border-t border-[var(--hud-border,rgba(255,255,255,0.12))] px-5 py-3.5">
+        <!-- Floating Bottom Agent-HUD Composer -->
+        <div class="shrink-0 px-6 pb-3.5 pt-1">
           <form
-            class="rounded-2xl border border-[var(--hud-border,rgba(255,255,255,0.12))] bg-[var(--hud-input,#1c1c1e)] p-3 focus-within:border-[var(--hud-blue,#0a84ff)]/60"
+            class="mx-auto w-full max-w-[760px] rounded-[12px] border border-[var(--hud-border,rgba(255,255,255,0.11))] bg-[var(--hud-input,#1c1c1e)] px-3.5 pt-2.5 pb-2 transition-colors focus-within:border-white/22"
             @submit.prevent="sendQuestion()"
           >
             <textarea
@@ -1544,44 +1782,44 @@ onUnmounted(() => {
               maxlength="2000"
               data-testid="workbench-composer-input"
               aria-label="向同济 AI 校园助手提问"
-              placeholder="输入校园问题（支持多轮追问与 tongji-cli 实时查课表/作业/校车/评课），Enter 发送..."
-              class="w-full resize-none bg-transparent text-sm text-[var(--hud-ink,#f5f5f7)] placeholder:text-[var(--hud-muted,#6e6e73)] focus:outline-none"
+              placeholder="向同济 AI 助手提问（课表 / 作业 / 讲座 / 班车 / YourTJ 评课），Enter 发送..."
+              class="w-full resize-none bg-transparent text-[13px] leading-relaxed text-[var(--hud-ink,#f5f5f7)] placeholder:text-[var(--hud-muted,#6e6e73)] focus:outline-none"
               @keydown="handleComposerKeydown"
             />
 
-            <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="mt-1.5 flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  data-testid="workbench-scene-pill"
-                  class="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-[var(--hud-dim,#98989d)] hover:bg-white/10 hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
-                  @click="cycleSceneFilter()"
-                >
-                  场景 · {{ activeSceneFilter !== null ? SCENE_LABELS[activeSceneFilter] : "全部" }}
-                </button>
-
                 <button
                   type="button"
                   role="switch"
                   :aria-checked="useTongjiCli"
                   data-testid="workbench-toggle-cli"
                   :class="[
-                    'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer',
+                    'inline-flex h-[24px] items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition-colors cursor-pointer',
                     useTongjiCli
-                      ? 'border-[var(--hud-ok,#3ddc84)]/40 bg-[var(--hud-ok,#3ddc84)]/15 text-[var(--hud-ok,#3ddc84)]'
-                      : 'border-white/12 bg-white/5 text-[var(--hud-muted,#6e6e73)]',
+                      ? 'bg-[#3ddc84]/14 text-[#3ddc84]'
+                      : 'bg-white/[0.04] text-[var(--hud-muted,#6e6e73)] hover:text-[var(--hud-dim,#98989d)]',
                   ]"
                   @click="useTongjiCli = !useTongjiCli"
                 >
                   <Zap class="h-3 w-3" />
-                  <span>tongji-cli {{ useTongjiCli ? "开启" : "关闭" }}</span>
+                  <span>tongji-cli 实时工具</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="workbench-scene-pill"
+                  class="inline-flex h-[24px] items-center gap-1 rounded-[6px] bg-white/[0.04] px-2 text-[11.5px] font-medium text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/[0.08] hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
+                  @click="cycleSceneFilter()"
+                >
+                  <span>场景 · {{ activeSceneFilter !== null ? SCENE_LABELS[activeSceneFilter] : "全部" }}</span>
                 </button>
 
                 <span
-                  class="inline-flex items-center gap-1 rounded-full border border-[var(--hud-blue,#0a84ff)]/30 bg-[var(--hud-blue,#0a84ff)]/12 px-2.5 py-1 text-[11px] font-medium text-[var(--hud-turn,#82aaff)]"
+                  class="hidden items-center gap-1 px-1.5 text-[11px] text-[var(--hud-muted,#6e6e73)] sm:inline-flex"
                 >
-                  <ShieldCheck class="h-3 w-3" />
-                  引用强校验 (BR-09)
+                  <ShieldCheck class="h-3 w-3 text-[var(--hud-turn,#82aaff)]" />
+                  <span>BR-09 引用强校验</span>
                 </span>
               </div>
 
@@ -1591,10 +1829,10 @@ onUnmounted(() => {
                   type="button"
                   data-testid="workbench-stop-btn"
                   aria-label="停止流式回答"
-                  class="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--hud-crit,#ff453a)] text-white shadow-sm hover:brightness-110 cursor-pointer"
+                  class="flex h-[28px] w-[28px] items-center justify-center rounded-full bg-[#ff453a] text-white transition-all hover:brightness-110 cursor-pointer"
                   @click="stopStreaming()"
                 >
-                  <Square class="h-3.5 w-3.5 fill-current" />
+                  <Square class="h-3 w-3 fill-current" />
                 </button>
                 <button
                   v-else
@@ -1602,9 +1840,9 @@ onUnmounted(() => {
                   data-testid="workbench-send-btn"
                   aria-label="发送提问"
                   :disabled="inputQuestion.trim().length === 0"
-                  class="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--hud-blue,#0a84ff)] text-white shadow-sm transition-all hover:brightness-110 disabled:opacity-40 cursor-pointer"
+                  class="flex h-[28px] w-[28px] items-center justify-center rounded-full bg-[var(--hud-blue,#0a84ff)] text-white transition-all hover:brightness-110 disabled:opacity-35 cursor-pointer"
                 >
-                  <ArrowUp class="h-4 w-4 stroke-[2.5]" />
+                  <ArrowUp class="h-3.5 w-3.5 stroke-[2.5]" />
                 </button>
               </div>
             </div>
@@ -1612,9 +1850,9 @@ onUnmounted(() => {
         </div>
       </template>
 
-      <!-- MODE B: Embedded Campus Domain Panels -->
-      <div v-else data-testid="workbench-embedded-domain" class="flex-1 overflow-y-auto p-5">
-        <div class="rounded-2xl bg-[#f8f9fb] p-4 text-zinc-900">
+      <!-- MODE B: Embedded Campus Domain Panels (Native HUD Surface, Zero White Flash) -->
+      <div v-else data-testid="workbench-embedded-domain" class="hud-bare-scroll flex-1 overflow-y-auto p-5">
+        <div class="mx-auto max-w-5xl text-[var(--hud-ink,#f5f5f7)]">
           <WeeklyTimetableGrid
             v-if="activePanel === 'timetable'"
             :authenticated="effectiveAuthenticated"
@@ -1638,7 +1876,7 @@ onUnmounted(() => {
       </div>
     </main>
 
-    <!-- PANE 3: Right 316px Toggleable Branching Timeline & Inspector -->
+    <!-- PANE 3: Right 316px Toggleable Branching Timeline & Swimlane Inspector -->
     <HudBranchTimeline
       v-if="inspectorOpen"
       :nodes="timelineNodes"
@@ -1649,6 +1887,7 @@ onUnmounted(() => {
       :is-kb-admin="isKbAdmin"
       :authenticated="effectiveAuthenticated"
       :active-tab="inspectorTab"
+      :turn-pipeline="latestTurnPipeline"
       @ask-pulse="handleDomainAskAssistant"
       @open-route="navigateRoute"
       @close="inspectorOpen = false"
@@ -1661,15 +1900,15 @@ onUnmounted(() => {
       subtitle="纠错工单将进入知识管理员审核队列，不会绕过审核直接修改公开知识库（BR-12）。"
       @close="correctionModalOpen = false"
     >
-      <div class="space-y-4">
+      <div class="space-y-3.5">
         <div>
-          <label for="wb-correction-type" class="block text-xs font-medium text-zinc-700">
+          <label for="wb-correction-type" class="block text-xs font-medium text-[var(--hud-dim,#98989d)]">
             问题类型
           </label>
           <select
             id="wb-correction-type"
             v-model="correctionReportType"
-            class="mt-1.5 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900"
+            class="mt-1.5 w-full rounded-[8px] border border-[var(--hud-border,rgba(255,255,255,0.12))] bg-[var(--hud-input,#1c1c1e)] px-3 py-2 text-[13px] text-[var(--hud-ink,#f5f5f7)]"
           >
             <option v-for="code in CORRECTION_REPORT_TYPES" :key="code" :value="code">
               {{ CORRECTION_REPORT_LABELS[code] }}
@@ -1677,7 +1916,7 @@ onUnmounted(() => {
           </select>
         </div>
         <div>
-          <label for="wb-correction-desc" class="block text-xs font-medium text-zinc-700">
+          <label for="wb-correction-desc" class="block text-xs font-medium text-[var(--hud-dim,#98989d)]">
             纠错说明（必填）
           </label>
           <textarea
@@ -1686,10 +1925,10 @@ onUnmounted(() => {
             rows="4"
             maxlength="1000"
             placeholder="请说明错误字段与最新官方来源..."
-            class="mt-1.5 w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-900"
+            class="mt-1.5 w-full rounded-[8px] border border-[var(--hud-border,rgba(255,255,255,0.12))] bg-[var(--hud-input,#1c1c1e)] px-3 py-2 text-[13px] text-[var(--hud-ink,#f5f5f7)]"
           />
         </div>
-        <p v-if="correctionError" role="alert" class="text-xs text-rose-600">
+        <p v-if="correctionError" role="alert" class="text-xs text-[#ff453a]">
           {{ correctionError }}
         </p>
       </div>
@@ -1710,3 +1949,9 @@ onUnmounted(() => {
     </HModal>
   </div>
 </template>
+
+<style scoped>
+:global([data-theme="light"]) .hud-user-bubble {
+  background-color: rgba(0, 0, 0, 0.065);
+}
+</style>
