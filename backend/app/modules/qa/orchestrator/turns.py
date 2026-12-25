@@ -874,10 +874,16 @@ def _run_retrieval_and_verification(
                 confirmed_facets.update(repaired.confirmed_facets)
                 cited_entry_ids.update(repaired.cited_entry_ids)
 
-    # Surface live tongji-cli tool answers cleanly without polluting KB tables (ADR-004)
+    # Surface live tongji-cli tool answers cleanly without polluting KB tables (ADR-004).
+    # Skip 0-result empty summaries so they do not masquerade as confirmed facts (#39).
+    _empty_tool_markers = ("未找到", "暂未检索到", "暂无匹配", "0 条", "0 项")
     live_tool_summaries: list[str] = []
     for trace in tool_traces:
-        if trace.status in ("ok", "partial") and trace.summary_text:
+        if (
+            trace.status in ("ok", "partial")
+            and trace.summary_text
+            and not any(marker in trace.summary_text for marker in _empty_tool_markers)
+        ):
             prefix = (
                 "【社区经验 · YourTJ】"
                 if trace.source_kind == "community_yourtj"
@@ -1056,10 +1062,12 @@ def _execute_turn(
             "该问题触发内容安全复核规则，已转入管理员复核队列",
         )
 
+    # Plan tongji-cli intents strictly from current sanitized_question so carried KB titles
+    # never false-trigger unrelated CLI subprocesses on follow-up turns (#39).
     tool_traces: list[ToolTraceItem] = []
     if payload.use_tongji_cli and _CAMPUS_TOOL_RUNNER is not None:
         try:
-            raw_traces = _CAMPUS_TOOL_RUNNER(rewritten_query, True)
+            raw_traces = _CAMPUS_TOOL_RUNNER(sanitized.sanitized_text, True)
             for raw in raw_traces or []:
                 normalized = _normalize_tool_trace(raw)
                 if normalized is not None:

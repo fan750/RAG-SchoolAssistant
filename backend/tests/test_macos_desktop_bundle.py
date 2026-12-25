@@ -69,6 +69,8 @@ def test_macos_info_plist_and_scripts_metadata() -> None:
     reason="Native macOS TongjiHUD.app compilation requires macOS swiftc",
 )
 def test_build_macos_app_bundle_and_headless_verify(tmp_path: Path) -> None:
+    default_build_dir = REPO_ROOT / "desktop" / "macos" / "build"
+    default_build_existed_before = default_build_dir.exists()
     env = os.environ.copy()
     env["OUT_DIR"] = str(tmp_path)
 
@@ -123,4 +125,5 @@ def test_build_macos_app_bundle_and_headless_verify(tmp_path: Path) -> None:
         ],
         "default_port": 8765,
     }
-    assert not (REPO_ROOT / "desktop" / "macos" / "build").exists()
+    if not default_build_existed_before:
+        assert not default_build_dir.exists()

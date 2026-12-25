@@ -68,6 +68,7 @@ import HudLeftRailAndTree, {
 } from "../components/workbench/HudLeftRailAndTree.vue";
 import { useAuthStore } from "../composables/useAuthStore";
 import { useCommandPalette } from "../composables/useCommandPalette";
+import { useHudTheme } from "../composables/useHudTheme";
 import {
   type AnswerId,
   CORRECTION_REPORT_LABELS,
@@ -88,6 +89,7 @@ import {
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
+const hudTheme = useHudTheme();
 const palette = useCommandPalette();
 const lifecycleController = new AbortController();
 
@@ -398,8 +400,8 @@ const treeCollapsed = ref(false);
 const inspectorOpen = ref(true);
 const inspectorTab = ref<HudInspectorTab>("timeline");
 const privacyMasked = ref(false);
-const darkTheme = ref(true);
-const floatingHudActive = ref(false);
+const darkTheme = computed(() => hudTheme.theme.value === "dark");
+const floatingHudActive = computed(() => hudTheme.floatingHudVisible.value);
 
 // Snapshot state
 const snapshot = ref<HudSnapshotPayload>(createFallbackSnapshot());
@@ -801,19 +803,16 @@ function navigateRoute(path: string): void {
 }
 
 function toggleTheme(): void {
-  darkTheme.value = !darkTheme.value;
-  if (typeof document !== "undefined") {
-    document.documentElement.dataset.theme = darkTheme.value ? "dark" : "light";
-  }
+  hudTheme.toggleTheme();
 }
 
 function toggleFloatingHud(): void {
-  floatingHudActive.value = !floatingHudActive.value;
+  hudTheme.toggleFloatingHud();
   if (!postNativeDesktopMessage({ action: "toggleHud" })) {
     showToast(
-      floatingHudActive.value
-        ? "已切换悬浮 HUD 状态（桌面端 TongjiHUD.app 支持刘海/侧边环悬浮）。"
-        : "已收起悬浮 HUD。",
+      hudTheme.floatingHudVisible.value
+        ? "已开启顶部刘海悬浮 HUD 预览，支持在刘海与侧边圆环间切换。"
+        : "已收起顶部刘海悬浮 HUD 预览。",
     );
   }
 }

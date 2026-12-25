@@ -29,6 +29,10 @@ deploy/certs/*.pem
 *.db
 *.sqlite3
 
+# Desktop native build outputs
+desktop/macos/build/
+desktop/tauri/target/
+
 # Local render scratch
 .render/
 .render-tmp/

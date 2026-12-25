@@ -454,6 +454,15 @@ async function submitEditEvent(event: EventItemSummary): Promise<void> {
   }
 }
 
+function formatDisplayTime(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) {
+    return iso.replace("T", " ").slice(0, 16);
+  }
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} ${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+}
+
 async function refreshPanel(): Promise<void> {
   const tasks: Promise<void>[] = [loadPublicEvents(), loadVenues()];
   if (props.authenticated) {
@@ -766,7 +775,7 @@ onUnmounted(() => {
           <div class="space-y-1.5 text-xs text-zinc-600">
             <p class="flex items-center gap-1.5">
               <Calendar class="h-3.5 w-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
-              <span>开始：{{ ev.startsAt }}</span>
+              <span>开始：{{ formatDisplayTime(ev.startsAt) }}</span>
             </p>
             <p class="flex items-center gap-1.5">
               <MapPin class="h-3.5 w-3.5 text-zinc-400 shrink-0" aria-hidden="true" />

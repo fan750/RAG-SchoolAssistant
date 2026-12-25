@@ -2,11 +2,17 @@ import { createMemoryHistory, createRouter, createWebHistory, type Router } from
 
 import AdminView from "../views/AdminView.vue";
 import ChatView from "../views/ChatView.vue";
+import HudOverlayView from "../views/HudOverlayView.vue";
+import HudStatsView from "../views/HudStatsView.vue";
+import HudWorkbenchView from "../views/HudWorkbenchView.vue";
 import OrganizerView from "../views/OrganizerView.vue";
 import PortalView from "../views/PortalView.vue";
 
 export const routes = [
-  { path: "/", redirect: "/portal" },
+  { path: "/", redirect: "/workbench" },
+  { path: "/workbench", name: "workbench", component: HudWorkbenchView },
+  { path: "/stats", name: "stats", component: HudStatsView },
+  { path: "/hud", name: "hud", component: HudOverlayView, meta: { chromeless: true } },
   { path: "/portal", name: "portal", component: PortalView },
   { path: "/chat", name: "chat", component: ChatView },
   { path: "/organizer", name: "organizer", component: OrganizerView },

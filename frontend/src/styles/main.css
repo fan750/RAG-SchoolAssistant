@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./hud-tokens.css";
 
 @theme {
   --color-brand-50: #eef6ff;
@@ -6,23 +7,21 @@
   --color-brand-500: #006fee;
   --color-brand-600: #005bc4;
   --color-brand-700: #004493;
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
-    "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    overscroll-behavior: none;
   }
 
   body {
-    background-color: #f8f9fb;
-    background-image:
-      radial-gradient(at 10% 0%, rgba(0, 111, 238, 0.045) 0px, transparent 42%),
-      radial-gradient(at 92% 4%, rgba(120, 40, 200, 0.035) 0px, transparent 38%);
-    background-attachment: fixed;
-    color: #18181b;
+    background-color: var(--hud-bg, #282828);
+    color: var(--hud-ink, #f5f5f7);
+    -webkit-font-smoothing: antialiased;
   }
 }
 

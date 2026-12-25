@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.errors import register_error_handlers
+from app.core.spa_static import mount_spa_static
 from app.modules.auth.router import router as auth_router
 from app.modules.auth.tongji_iam import router as tongji_iam_router
 from app.modules.campus_adapter import (
@@ -24,6 +25,7 @@ from app.modules.campus_adapter.deep_router import router as campus_deep_router
 from app.modules.campus_adapter.tools import MAX_TOOLS_PER_QUESTION
 from app.modules.events import router as events_router
 from app.modules.events.navigation_and_subs import router as events_v2_router
+from app.modules.hud.router import router as hud_router
 from app.modules.knowledge.ingest import router as ingest_router
 from app.modules.knowledge.publish import router as publish_router
 from app.modules.ops.router import router as ops_router
@@ -115,6 +117,8 @@ def create_app(*, enable_campus_tools: bool = True) -> FastAPI:
     app.include_router(turns_router)
     app.include_router(feedback_support_router)
     app.include_router(ops_router)
+    app.include_router(hud_router)
+    mount_spa_static(app)
     return app
 
 
