@@ -22,6 +22,7 @@ import {
 } from "../api/studentBoard";
 import MagpieIcon from "../components/ui/MagpieIcon.vue";
 import { useAuthStore } from "../composables/useAuthStore";
+import { vSlidingPill } from "../composables/useSlidingIndicator";
 
 type CanvasFilterMode = "all" | "upcoming" | "overdue";
 
@@ -1221,7 +1222,12 @@ onUnmounted(() => {
                   </span>
                 </div>
 
-                <div class="hud-seg-track" role="group" aria-label="课表教学周切换">
+                <div
+                  v-sliding-pill="weekMode"
+                  class="hud-seg-track"
+                  role="group"
+                  aria-label="课表教学周切换"
+                >
                   <button
                     type="button"
                     data-testid="timetable-week-this"
@@ -1506,7 +1512,12 @@ onUnmounted(() => {
                   </span>
                 </div>
 
-                <div class="hud-seg-track" role="tablist" aria-label="Canvas 待办筛选">
+                <div
+                  v-sliding-pill="canvasFilter"
+                  class="hud-seg-track"
+                  role="tablist"
+                  aria-label="Canvas 待办筛选"
+                >
                   <button
                     v-for="filter in CANVAS_FILTER_PILLS"
                     :key="filter.id"

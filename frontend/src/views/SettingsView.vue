@@ -23,6 +23,7 @@ import {
   postNativeHudMessage,
   useHudTheme,
 } from "../composables/useHudTheme";
+import { vSlidingPill } from "../composables/useSlidingIndicator";
 import { ROLE_LABELS } from "../types/domain";
 
 const auth = useAuthStore();
@@ -1072,7 +1073,12 @@ onUnmounted(() => {
             <span>停靠边缘</span>
           </div>
 
-          <div role="radiogroup" aria-label="边栏停靠方向" class="hud-seg-track">
+          <div
+            v-sliding-pill="activeEdgeSide"
+            role="radiogroup"
+            aria-label="边栏停靠方向"
+            class="hud-seg-track"
+          >
             <button
               type="button"
               role="radio"
@@ -1109,7 +1115,12 @@ onUnmounted(() => {
             <span>外观主题</span>
           </div>
 
-          <div role="radiogroup" aria-label="外观主题" class="hud-seg-track">
+          <div
+            v-sliding-pill="hudTheme.theme.value"
+            role="radiogroup"
+            aria-label="外观主题"
+            class="hud-seg-track"
+          >
             <button
               type="button"
               role="radio"
@@ -1158,7 +1169,12 @@ onUnmounted(() => {
 
         <div v-if="activeGlowEnabled" class="hud-settings-row flex-wrap">
           <span class="pl-6 text-[13px] font-medium text-[var(--hud-ink)]">光效样式</span>
-          <div role="radiogroup" aria-label="光效样式" class="hud-seg-track flex-wrap">
+          <div
+            v-sliding-pill="activeGlowStyle"
+            role="radiogroup"
+            aria-label="光效样式"
+            class="hud-seg-track flex-wrap"
+          >
             <button
               v-for="opt in GLOW_STYLE_OPTIONS"
               :key="opt.value"
@@ -1179,7 +1195,12 @@ onUnmounted(() => {
 
         <div v-if="activeGlowEnabled" class="hud-settings-row flex-wrap">
           <span class="pl-6 text-[13px] font-medium text-[var(--hud-ink)]">光效动效</span>
-          <div role="radiogroup" aria-label="光效动效" class="hud-seg-track flex-wrap">
+          <div
+            v-sliding-pill="activeGlowEffect"
+            role="radiogroup"
+            aria-label="光效动效"
+            class="hud-seg-track flex-wrap"
+          >
             <button
               v-for="opt in GLOW_EFFECT_OPTIONS"
               :key="opt.value"

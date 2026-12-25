@@ -143,4 +143,42 @@ describe("HeroUI v3 native Vue 3 UI primitives", () => {
     expect(wrapper.emitted("close")).toHaveLength(2);
     wrapper.unmount();
   });
+
+  it("mounts aria-hidden sliding pill on HTabs and restores trigger focus on HModal close", async () => {
+    const tabs = mount(HTabs, {
+      props: {
+        modelValue: "a",
+        items: [
+          { id: "a", label: "选项A" },
+          { id: "b", label: "选项B" },
+        ],
+      },
+    });
+    const pill = tabs.find('[data-hud-sliding-pill="true"]');
+    expect(pill.exists()).toBe(true);
+    expect(pill.attributes("aria-hidden")).toBe("true");
+    tabs.unmount();
+
+    const trigger = document.createElement("button");
+    trigger.textContent = "打开弹窗";
+    document.body.appendChild(trigger);
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+
+    const modal = mount(HModal, {
+      props: { open: false, title: "焦点回退验证" },
+      slots: { default: '<button type="button" id="modal-inner-btn">确定</button>' },
+      attachTo: document.body,
+      global: { stubs: { Teleport: true } },
+    });
+
+    await modal.setProps({ open: true });
+    expect(document.activeElement).not.toBe(trigger);
+
+    await modal.setProps({ open: false });
+    expect(document.activeElement).toBe(trigger);
+
+    modal.unmount();
+    trigger.remove();
+  });
 });

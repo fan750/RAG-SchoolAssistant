@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vSlidingPill } from "../../composables/useSlidingIndicator";
 import MagpieIcon, { type MagpieIconName } from "./MagpieIcon.vue";
 
 export interface TabItem {
@@ -34,6 +35,7 @@ function selectTab(id: string): void {
 
 <template>
   <div
+    v-sliding-pill="modelValue"
     role="tablist"
     :aria-label="ariaLabel"
     class="tabs__list-container inline-flex flex-wrap items-center gap-0.5 rounded-full bg-fill p-1"

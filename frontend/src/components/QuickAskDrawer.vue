@@ -10,6 +10,7 @@ import {
 } from "../api/chat";
 import { useAuthStore } from "../composables/useAuthStore";
 import { useCommandPalette } from "../composables/useCommandPalette";
+import { captureActiveElement, restoreFocusSafely } from "../composables/useSlidingIndicator";
 import type { AnswerId, ConversationId, TurnId } from "../types/domain";
 import MagpieIcon from "./ui/MagpieIcon.vue";
 import AssistantMessageCard, { type AssistantMessageState } from "./AssistantMessageCard.vue";
@@ -47,6 +48,7 @@ const streamStage = ref<StreamStage>({ kind: "idle" });
 const noticeBanner = ref<string | null>(null);
 const inputRef = ref<HTMLTextAreaElement | null>(null);
 let teardownShortcut: (() => void) | null = null;
+let previousFocusedEl: HTMLElement | null = null;
 
 const isStreaming = computed(() => activeController.value !== null);
 
@@ -104,11 +106,15 @@ watch(
 
 watch(
   () => palette.isQuickAskOpen.value,
-  async (open) => {
+  async (open, wasOpen) => {
     if (open) {
+      previousFocusedEl = captureActiveElement();
       noticeBanner.value = null;
       await nextTick();
       inputRef.value?.focus();
+    } else if (wasOpen) {
+      restoreFocusSafely(previousFocusedEl);
+      previousFocusedEl = null;
     }
   },
 );
@@ -374,26 +380,28 @@ onUnmounted(() => {
 
 <template>
   <Teleport to="body">
-    <div
-      v-if="palette.isQuickAskOpen.value"
-      class="fixed inset-0 z-50 flex justify-end"
-      role="dialog"
-      aria-modal="true"
-      aria-label="同济 AI 快捷提问抽屉"
-      data-testid="quick-ask-drawer"
-    >
-      <!-- Backdrop -->
+    <Transition name="hud-drawer-right">
       <div
-        class="fixed inset-0 bg-black/50 backdrop-blur-[2px] transition-opacity"
-        aria-hidden="true"
-        data-testid="quick-ask-backdrop"
-        @click="palette.closeQuickAsk()"
-      />
-
-      <!-- Slide-over Drawer Panel -->
-      <aside
-        class="relative z-10 flex h-full w-full max-w-lg flex-col bg-[var(--hud-panel)]/95 text-[var(--hud-ink)] shadow-[var(--hud-shadow-panel)] backdrop-blur-xl"
+        v-if="palette.isQuickAskOpen.value"
+        class="fixed inset-0 z-50 flex justify-end"
+        role="dialog"
+        aria-modal="true"
+        aria-label="同济 AI 快捷提问抽屉"
+        data-testid="quick-ask-drawer"
       >
+        <!-- Backdrop -->
+        <div
+          class="fixed inset-0 bg-black/50 backdrop-blur-[2px]"
+          aria-hidden="true"
+          data-testid="quick-ask-backdrop"
+          @click="palette.closeQuickAsk()"
+        />
+
+        <!-- Slide-over Drawer Panel -->
+        <aside
+          data-hud-drawer-panel
+          class="relative z-10 flex h-full w-full max-w-lg flex-col bg-[var(--hud-panel)]/95 text-[var(--hud-ink)] shadow-[var(--hud-shadow-panel)] backdrop-blur-xl"
+        >
         <!-- Header -->
         <div class="flex items-start justify-between gap-3 border-b border-[var(--hud-hairline)] px-5 py-3.5">
           <div class="min-w-0">
@@ -643,6 +651,7 @@ onUnmounted(() => {
           </form>
         </div>
       </aside>
-    </div>
+      </div>
+    </Transition>
   </Teleport>
 </template>

@@ -192,6 +192,7 @@ export function buildHourlyHeatmapCells(
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { vSlidingPill } from "../../composables/useSlidingIndicator";
 
 const props = withDefaults(
   defineProps<{
@@ -612,6 +613,7 @@ function handleLegendLevelClick(level: HudHeatmapLevel): void {
 
       <!-- Top-Right 24px Segmented Toggle (matching [ By day | By hour ] in mac-statistics.webp) -->
       <div
+        v-sliding-pill="viewMode"
         data-testid="heatmap-view-toggle"
         role="tablist"
         aria-label="热力图维度切换"

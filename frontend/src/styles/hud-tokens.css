@@ -526,9 +526,161 @@
     background-color: var(--hud-pill-hover);
   }
 
+  /* Shared GPU-only sliding capsule for all segmented controls & tab bars */
+  .hud-sliding-track {
+    position: relative;
+  }
+
+  .hud-sliding-track > :not([data-hud-sliding-pill]) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .hud-sliding-pill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 0;
+    opacity: 0;
+    pointer-events: none;
+    background-color: var(--segment);
+    box-shadow: var(--hud-seg-active-shadow);
+    transform-origin: left center;
+    will-change: transform;
+  }
+
+  .hud-sliding-track[data-sliding-ready="true"] > .hud-seg-pill-active,
+  .hud-sliding-track[data-sliding-ready="true"] > .hud-seg-pill-active:hover,
+  .hud-sliding-track[data-sliding-ready="true"] > .hud-seg-btn[aria-selected="true"] {
+    background-color: transparent !important;
+    box-shadow: none !important;
+  }
+
   .magpie-view-enter {
     animation: magpie-view-in 220ms var(--hud-ease-out);
   }
+}
+
+/* ---- UI Continuity: Directional Route Transitions (a/g) ---- */
+.hud-route-fwd-enter-active,
+.hud-route-back-enter-active,
+.hud-route-fade-enter-active {
+  transition:
+    opacity 170ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 210ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: opacity, transform;
+}
+
+.hud-route-fwd-leave-active,
+.hud-route-back-leave-active,
+.hud-route-fade-leave-active {
+  transition:
+    opacity 110ms ease-out,
+    transform 120ms ease-out;
+  will-change: opacity, transform;
+}
+
+.hud-route-fwd-enter-from {
+  opacity: 0;
+  transform: translate3d(12px, 0, 0);
+}
+
+.hud-route-fwd-leave-to {
+  opacity: 0;
+  transform: translate3d(-8px, 0, 0);
+}
+
+.hud-route-back-enter-from {
+  opacity: 0;
+  transform: translate3d(-12px, 0, 0);
+}
+
+.hud-route-back-leave-to {
+  opacity: 0;
+  transform: translate3d(8px, 0, 0);
+}
+
+.hud-route-fade-enter-from,
+.hud-route-fade-leave-to {
+  opacity: 0;
+}
+
+/* ---- UI Continuity: Modal, Command Palette & Slide-Over Drawer (b/d/f) ---- */
+.hud-modal-enter-active,
+.hud-modal-leave-active {
+  transition: opacity 180ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.hud-modal-enter-active [data-hud-modal-card],
+.hud-modal-leave-active [data-hud-modal-card] {
+  transition:
+    transform 220ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 180ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: transform, opacity;
+}
+
+.hud-modal-enter-from,
+.hud-modal-leave-to {
+  opacity: 0;
+}
+
+.hud-modal-enter-from [data-hud-modal-card] {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0) scale(0.96);
+}
+
+.hud-modal-leave-to [data-hud-modal-card] {
+  opacity: 0;
+  transform: translate3d(0, 6px, 0) scale(0.97);
+}
+
+.hud-palette-enter-active,
+.hud-palette-leave-active {
+  transition: opacity 150ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.hud-palette-enter-active [data-hud-palette-panel],
+.hud-palette-leave-active [data-hud-palette-panel] {
+  transition:
+    transform 190ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 150ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: transform, opacity;
+}
+
+.hud-palette-enter-from,
+.hud-palette-leave-to {
+  opacity: 0;
+}
+
+.hud-palette-enter-from [data-hud-palette-panel],
+.hud-palette-leave-to [data-hud-palette-panel] {
+  opacity: 0;
+  transform: translate3d(0, -10px, 0) scale(0.98);
+}
+
+.hud-drawer-right-enter-active,
+.hud-drawer-right-leave-active {
+  transition: opacity 200ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.hud-drawer-right-enter-active [data-hud-drawer-panel],
+.hud-drawer-right-leave-active [data-hud-drawer-panel] {
+  transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: transform;
+}
+
+.hud-drawer-right-leave-active [data-hud-drawer-panel] {
+  transition-duration: 180ms;
+}
+
+.hud-drawer-right-enter-from,
+.hud-drawer-right-leave-to {
+  opacity: 0;
+}
+
+.hud-drawer-right-enter-from [data-hud-drawer-panel],
+.hud-drawer-right-leave-to [data-hud-drawer-panel] {
+  transform: translate3d(100%, 0, 0);
 }
 
 @keyframes magpie-view-in {
@@ -547,6 +699,43 @@
   .magpie-view-enter {
     transition-duration: 0.01ms;
     animation: none;
+  }
+
+  .hud-route-fwd-enter-active,
+  .hud-route-back-enter-active,
+  .hud-route-fade-enter-active,
+  .hud-route-fwd-leave-active,
+  .hud-route-back-leave-active,
+  .hud-route-fade-leave-active,
+  .hud-modal-enter-active,
+  .hud-modal-leave-active,
+  .hud-palette-enter-active,
+  .hud-palette-leave-active,
+  .hud-drawer-right-enter-active,
+  .hud-drawer-right-leave-active {
+    transition: opacity 140ms ease !important;
+  }
+
+  .hud-route-fwd-enter-from,
+  .hud-route-fwd-leave-to,
+  .hud-route-back-enter-from,
+  .hud-route-back-leave-to,
+  .hud-modal-enter-from [data-hud-modal-card],
+  .hud-modal-leave-to [data-hud-modal-card],
+  .hud-palette-enter-from [data-hud-palette-panel],
+  .hud-palette-leave-to [data-hud-palette-panel],
+  .hud-drawer-right-enter-from [data-hud-drawer-panel],
+  .hud-drawer-right-leave-to [data-hud-drawer-panel] {
+    transform: none !important;
+  }
+
+  .hud-modal-enter-active [data-hud-modal-card],
+  .hud-modal-leave-active [data-hud-modal-card],
+  .hud-palette-enter-active [data-hud-palette-panel],
+  .hud-palette-leave-active [data-hud-palette-panel],
+  .hud-drawer-right-enter-active [data-hud-drawer-panel],
+  .hud-drawer-right-leave-active [data-hud-drawer-panel] {
+    transition: opacity 140ms ease !important;
   }
 
   ::view-transition-group(*),

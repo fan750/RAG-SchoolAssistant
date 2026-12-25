@@ -203,6 +203,7 @@ export function expandHighDensityBars(
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { vSlidingPill } from "../../composables/useSlidingIndicator";
 import MagpieIcon from "../ui/MagpieIcon.vue";
 
 const props = withDefaults(
@@ -624,6 +625,7 @@ function toggleSourceSelection(sourceId: string): void {
 
           <div class="flex items-center gap-2.5 shrink-0">
             <div
+              v-sliding-pill="activeChartMode"
               data-testid="chart-mode-toggle"
               role="tablist"
               aria-label="左侧统计图表模式"

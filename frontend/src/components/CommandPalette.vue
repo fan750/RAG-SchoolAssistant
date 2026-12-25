@@ -3,6 +3,7 @@ import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from "
 import { routerKey } from "vue-router";
 
 import { useCommandPalette } from "../composables/useCommandPalette";
+import { captureActiveElement, restoreFocusSafely } from "../composables/useSlidingIndicator";
 import HBadge from "./ui/HBadge.vue";
 import MagpieIcon from "./ui/MagpieIcon.vue";
 
@@ -60,6 +61,7 @@ const searchQuery = ref("");
 const activeIndex = ref(0);
 const searchInputRef = ref<HTMLInputElement | null>(null);
 let teardownShortcut: (() => void) | null = null;
+let previousFocusedEl: HTMLElement | null = null;
 
 const GROUP_LABELS: Readonly<Record<CommandGroupId, string>> = {
   navigation: "校园页面导航",
@@ -316,12 +318,16 @@ watch(searchQuery, () => {
 
 watch(
   () => palette.isPaletteOpen.value,
-  async (open) => {
+  async (open, wasOpen) => {
     if (open) {
+      previousFocusedEl = captureActiveElement();
       searchQuery.value = "";
       activeIndex.value = 0;
       await nextTick();
       searchInputRef.value?.focus();
+    } else if (wasOpen && !palette.isQuickAskOpen.value) {
+      restoreFocusSafely(previousFocusedEl);
+      previousFocusedEl = null;
     }
   },
 );
@@ -407,27 +413,29 @@ onUnmounted(() => {
 
 <template>
   <Teleport to="body">
-    <div
-      v-if="palette.isPaletteOpen.value"
-      class="fixed inset-0 z-[60] flex items-start justify-center px-4 pt-[11vh] sm:pt-[14vh]"
-      role="dialog"
-      aria-modal="true"
-      aria-label="同济校园全局指令面板"
-      data-testid="command-palette-dialog"
-    >
-      <!-- Backdrop -->
+    <Transition name="hud-palette">
       <div
-        class="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity"
-        aria-hidden="true"
-        data-testid="command-palette-backdrop"
-        @click="palette.closePalette()"
-      />
-
-      <!-- Spotlight / Raycast Panel -->
-      <div
-        class="relative z-10 flex w-full max-w-2xl flex-col overflow-hidden rounded-[12px] bg-[var(--hud-panel)]/95 text-[var(--hud-ink)] shadow-[var(--hud-shadow-panel)] backdrop-blur-xl"
-        @keydown="handlePaletteKeydown"
+        v-if="palette.isPaletteOpen.value"
+        class="fixed inset-0 z-[60] flex items-start justify-center px-4 pt-[11vh] sm:pt-[14vh]"
+        role="dialog"
+        aria-modal="true"
+        aria-label="同济校园全局指令面板"
+        data-testid="command-palette-dialog"
       >
+        <!-- Backdrop -->
+        <div
+          class="fixed inset-0 bg-black/50 backdrop-blur-xs"
+          aria-hidden="true"
+          data-testid="command-palette-backdrop"
+          @click="palette.closePalette()"
+        />
+
+        <!-- Spotlight / Raycast Panel -->
+        <div
+          data-hud-palette-panel
+          class="relative z-10 flex w-full max-w-2xl flex-col overflow-hidden rounded-[12px] bg-[var(--hud-panel)]/95 text-[var(--hud-ink)] shadow-[var(--hud-shadow-panel)] backdrop-blur-xl"
+          @keydown="handlePaletteKeydown"
+        >
         <!-- Search Bar -->
         <div class="flex items-center gap-2.5 border-b border-[var(--hud-hairline)] px-4 py-3">
           <MagpieIcon name="search" :size="15" class="text-muted" />
@@ -561,7 +569,8 @@ onUnmounted(() => {
             </kbd>
           </span>
         </div>
+        </div>
       </div>
-    </div>
+    </Transition>
   </Teleport>
 </template>

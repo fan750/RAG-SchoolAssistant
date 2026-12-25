@@ -127,6 +127,21 @@ const isFullBleedHudRoute = computed(
 );
 const isSidebarMode = computed(() => magpieNav.isSidebarMode.value);
 
+const ROUTE_ORDER: readonly string[] = [
+  "/workbench",
+  "/chat",
+  "/portal",
+  "/stats",
+  "/settings",
+  "/organizer",
+  "/admin",
+];
+const routeTransitionName = ref<string>("hud-route-fade");
+
+function resolveRouteRank(path: string): number {
+  return ROUTE_ORDER.findIndex((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+}
+
 const activeNavItem = computed<PrimaryNavItem | null>(() => {
   const path = route.path;
   return (
@@ -434,7 +449,14 @@ watch(
 
 watch(
   () => route.path,
-  async () => {
+  async (nextPath, prevPath) => {
+    const nextRank = resolveRouteRank(nextPath);
+    const prevRank = typeof prevPath === "string" ? resolveRouteRank(prevPath) : -1;
+    if (nextRank >= 0 && prevRank >= 0 && nextRank !== prevRank) {
+      routeTransitionName.value = nextRank > prevRank ? "hud-route-fwd" : "hud-route-back";
+    } else {
+      routeTransitionName.value = "hud-route-fade";
+    }
     await nextTick();
     syncNavIndicators(true);
   },
@@ -874,24 +896,32 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Unified Quiet Content Surface -->
+      <!-- Unified Quiet Content Surface with Directional Route Continuity -->
       <main
         v-if="isFullBleedHudRoute"
         data-vt-name="page"
         :class="[
-          'magpie-view-enter flex-1 min-h-0 flex flex-col',
+          'flex-1 min-h-0 flex flex-col',
           isViewportLockedRoute ? 'overflow-hidden' : '',
         ]"
       >
-        <RouterView />
+        <RouterView v-slot="{ Component, route: currentRoute }">
+          <Transition :name="routeTransitionName" mode="out-in">
+            <component :is="Component" :key="currentRoute.path" />
+          </Transition>
+        </RouterView>
       </main>
       <main
         v-else
         data-vt-name="page"
-        class="magpie-view-enter flex-1 w-full bg-[var(--hud-bg)] text-[var(--hud-ink)]"
+        class="flex-1 w-full bg-[var(--hud-bg)] text-[var(--hud-ink)]"
       >
         <div class="mx-auto w-full max-w-[1160px] px-5 py-5">
-          <RouterView />
+          <RouterView v-slot="{ Component, route: currentRoute }">
+            <Transition :name="routeTransitionName" mode="out-in">
+              <component :is="Component" :key="currentRoute.path" />
+            </Transition>
+          </RouterView>
         </div>
       </main>
     </div>
