@@ -45,3 +45,33 @@ class Claim:
     fact_key: str
     statement: str
     candidate_chunk_ids: tuple[uuid.UUID, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ChunkDraft:
+    chunk_index: int
+    chunk_text: str
+    locator: str
+    table_payload: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class EmbeddedChunk:
+    chunk_index: int
+    chunk_text: str
+    locator: str
+    table_payload: dict[str, Any] | None
+    search_tsv: str
+    embedding: list[float]
+
+
+@dataclass(frozen=True, slots=True)
+class SearchHit:
+    chunk_id: uuid.UUID
+    entry_id: uuid.UUID
+    version_id: uuid.UUID
+    rrf_score: float
+    keyword_score: float
+    vector_score: float
+    keyword_rank: int | None
+    vector_rank: int | None
