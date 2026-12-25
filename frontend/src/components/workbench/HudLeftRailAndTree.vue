@@ -77,6 +77,12 @@ export interface HudRecentSessionItem {
   readonly updatedAt: string;
 }
 
+export interface HudActiveFollowUpSummary {
+  readonly conversationId: string | null;
+  readonly latestQuestion: string;
+  readonly turnCount: number;
+}
+
 export interface HudPulseItem {
   readonly id: string;
   readonly category: HudPulseCategory;
@@ -183,12 +189,14 @@ const props = withDefaults(
     semesterLabel: string;
     authenticated: boolean;
     activeSelectionKey: string;
+    activeFollowUp?: HudActiveFollowUpSummary | null;
     treeCollapsed?: boolean;
     privacyMasked?: boolean;
     darkTheme?: boolean;
     floatingHudActive?: boolean;
   }>(),
   {
+    activeFollowUp: null,
     treeCollapsed: false,
     privacyMasked: false,
     darkTheme: true,
@@ -207,11 +215,11 @@ const emit = defineEmits<{
 }>();
 
 const FILTER_PILLS = [
-  { id: "all", label: "全部" },
-  { id: "session", label: "会话" },
-  { id: "jw", label: "教务" },
-  { id: "life", label: "生活" },
-  { id: "notice", label: "公告" },
+  { id: "all", label: "全部", tooltip: "全部会话与校务分类" },
+  { id: "session", label: "会话", tooltip: "活跃会话与多轮追问" },
+  { id: "jw", label: "教务", tooltip: "教务课表与 Canvas 截止" },
+  { id: "life", label: "生活", tooltip: "选课口碑与校园生活速览" },
+  { id: "notice", label: "公告", tooltip: "活动订阅与 BR-09 公告" },
 ] as const;
 
 type TreeFilterId = (typeof FILTER_PILLS)[number]["id"];
@@ -236,7 +244,7 @@ function isFolderVisible(folderId: Exclude<TreeFilterId, "all">): boolean {
   return activeFilter.value === "all" || activeFilter.value === folderId;
 }
 
-const RING_RADIUS = 11.2;
+const RING_RADIUS = 9.6;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 type VitalRingIconKind = "calendar" | "book" | "library" | "wallet" | "bus";
@@ -299,21 +307,56 @@ function ringDashOffset(percent: number | null, level: HudVitalLevel): number {
   return RING_CIRCUMFERENCE * (1 - clamped / 100);
 }
 
+function isRingMasked(ring: HudVitalRingItem): boolean {
+  return props.privacyMasked && (ring.id === "campus_card" || ring.id === "jw_schedule");
+}
+
 function formatCompactRingValue(ring: HudVitalRingItem): string {
-  if (props.privacyMasked && (ring.id === "campus_card" || ring.id === "jw_schedule")) {
+  if (isRingMasked(ring)) {
     return "•••";
   }
   const raw = ring.figure.trim();
-  if (raw === "待登录" || raw === "未认证" || raw === "未连接") {
-    return "待连";
-  }
-  if (raw === "开放中") {
-    return "开放";
-  }
   if (raw.length === 0) {
     return ring.percent !== null ? `${Math.round(ring.percent)}%` : "--";
   }
-  return raw.length > 4 ? raw.slice(0, 4) : raw;
+
+  // 1. Teaching week: "第15周" / "15周" -> "15w"
+  const weekMatch = /^第?\s*(\d+)\s*周$/u.exec(raw);
+  if (weekMatch !== null && weekMatch[1] !== undefined) {
+    return `${weekMatch[1]}w`;
+  }
+
+  // 2. Currency balance: "¥42" / "¥42.5" -> "¥42"
+  const currencyMatch = /^[¥￥]\s*(\d+(?:\.\d+)?)/u.exec(raw);
+  if (currencyMatch !== null && currencyMatch[1] !== undefined) {
+    const amount = `¥${currencyMatch[1]}`;
+    return amount.length <= 4 ? amount : `¥${Math.round(Number(currencyMatch[1]))}`;
+  }
+
+  // 3. Percentage: "83%" / "72.5%" -> "83%"
+  const pctMatch = /^(\d+(?:\.\d+)?)\s*%$/u.exec(raw);
+  if (pctMatch !== null && pctMatch[1] !== undefined) {
+    return `${Math.round(Number(pctMatch[1]))}%`;
+  }
+
+  // 4. Count + Chinese unit: "35 篇" -> "35", "3 会话" -> "3", "5 待核实" / "1待核" -> "5" / "1"
+  const countUnitMatch = /^(\d+)\s*(?:篇|会话|待核实?|订阅|活动|项|条|节|场|个)/u.exec(raw);
+  if (countUnitMatch !== null && countUnitMatch[1] !== undefined) {
+    return countUnitMatch[1];
+  }
+
+  // 5. Already compact ASCII/numeric value (e.g. "15w", "35", "--", "OK")
+  if (/^[0-9A-Za-z.%¥+-]{1,4}$/u.test(raw)) {
+    return raw;
+  }
+
+  // 6. Idle or unauthenticated Chinese status ("待登录", "未认证", "按需查", "待连") -> "--"
+  if (ring.level === "idle" || ring.percent === null) {
+    return "--";
+  }
+
+  // 7. Active status ("开放", "已就绪", "班车正常", "08:00") -> crisp numeric percentage
+  return `${Math.round(ring.percent)}%`;
 }
 
 function handleRingClick(ring: HudVitalRingItem): void {
@@ -369,6 +412,56 @@ const lifePulses = computed(() =>
     .slice(0, 3),
 );
 
+const draftFollowUpQuestion = computed<string | null>(() => {
+  const follow = props.activeFollowUp ?? null;
+  if (follow === null || follow.turnCount <= 1) return null;
+  const text = follow.latestQuestion.trim();
+  if (text.length === 0) return null;
+  if (follow.conversationId === null) return text;
+  const listedInSessions = props.recentSessions.some(
+    (s) => s.conversationId === follow.conversationId,
+  );
+  return listedInSessions ? null : text;
+});
+
+function hasSessionSubthread(session: HudRecentSessionItem): boolean {
+  const follow = props.activeFollowUp ?? null;
+  if (
+    follow !== null &&
+    follow.conversationId === session.conversationId &&
+    follow.turnCount > 1
+  ) {
+    return true;
+  }
+  return session.turnCount > 1;
+}
+
+function formatSessionOutcomeHint(lastResultType: string | null): string {
+  switch (lastResultType) {
+    case "partial_pending_change":
+    case "pending_only":
+      return "BR-09 待核实";
+    case "refused":
+      return "零依据保护";
+    case "partial_missing":
+      return "部分核实";
+    default:
+      return "已核实追问";
+  }
+}
+
+function resolveSessionSubthreadText(session: HudRecentSessionItem): string {
+  const follow = props.activeFollowUp ?? null;
+  if (
+    follow !== null &&
+    follow.conversationId === session.conversationId &&
+    follow.latestQuestion.trim().length > 0
+  ) {
+    return follow.latestQuestion.trim();
+  }
+  return `第 ${session.turnCount} 轮 · ${formatSessionOutcomeHint(session.lastResultType)}`;
+}
+
 function pulseDotClass(level: HudVitalLevel): string {
   switch (level) {
     case "ok":
@@ -398,22 +491,22 @@ function rowClasses(isActive: boolean): string {
     class="flex h-full shrink-0 select-none border-r border-[var(--hud-border,rgba(255,255,255,0.11))]"
     aria-label="同济校园 HUD 侧栏导航"
   >
-    <!-- Far-Left 48px Vital Ring Rail -->
+    <!-- Far-Left 46px Vital Ring Rail (workbench.zh-CN.png bottom-anchored 24px arcs) -->
     <div
       data-testid="hud-left-rail"
-      class="flex w-[48px] shrink-0 flex-col items-center justify-between border-r border-[var(--hud-hairline,var(--hud-border))] bg-[var(--hud-rail,#191919)] py-2.5"
+      class="flex w-[46px] shrink-0 flex-col items-center justify-between border-r border-[var(--hud-hairline,var(--hud-border))] bg-[var(--hud-rail,#1b1b1b)] py-2.5"
     >
-      <!-- Top Rail Controls -->
-      <div class="flex flex-col items-center gap-1.5">
+      <!-- Top Rail Unboxed Controls -->
+      <div class="flex flex-col items-center gap-1">
         <button
           type="button"
           data-testid="rail-new-session-btn"
           aria-label="新建 AI 助手会话"
           title="新建 AI 助手会话"
-          class="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/[0.08] hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
+          class="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/[0.07] hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
           @click="emit('new-session')"
         >
-          <Plus class="h-4 w-4" />
+          <Plus class="h-4 w-4 stroke-[1.9]" />
         </button>
 
         <button
@@ -421,7 +514,7 @@ function rowClasses(isActive: boolean): string {
           data-testid="rail-toggle-tree-btn"
           :aria-label="treeCollapsed ? '展开校园导航树' : '折叠校园导航树'"
           :title="treeCollapsed ? '展开导航树' : '折叠导航树'"
-          class="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/[0.08] hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
+          class="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/[0.07] hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
           @click="emit('toggle-tree')"
         >
           <PanelLeftOpen v-if="treeCollapsed" class="h-3.5 w-3.5" />
@@ -429,36 +522,36 @@ function rowClasses(isActive: boolean): string {
         </button>
       </div>
 
-      <!-- Bottom Stack: 5 Clean 28px Vital Rings (Icon Inside + Figure Underneath) -->
-      <div class="flex flex-col items-center gap-3">
-        <div class="flex flex-col items-center gap-3.5" aria-label="同济五维实时状态环">
+      <!-- Bottom-Anchored 5 Compact 24px Vital Rings + Utility Controls -->
+      <div class="mt-auto flex flex-col items-center gap-2.5">
+        <div class="flex flex-col items-center gap-2.5" aria-label="同济五维实时状态环">
           <button
             v-for="ring in vitalRings"
             :key="ring.id"
             type="button"
             data-testid="rail-vital-ring"
-            :aria-label="`${ring.label}：${ring.figure}`"
-            :title="`${ring.label} · ${ring.figure} · ${ring.detail}`"
-            class="group relative flex flex-col items-center gap-1 rounded-[6px] px-1 py-0.5 transition-colors hover:bg-white/[0.07] cursor-pointer"
+            :aria-label="`${ring.label}：${isRingMasked(ring) ? '已遮罩' : ring.figure}`"
+            :title="`${ring.label} · ${isRingMasked(ring) ? '已遮罩' : ring.figure} · ${ring.detail}`"
+            class="group relative flex flex-col items-center gap-[3px] rounded-[6px] px-1 py-0.5 transition-colors hover:bg-white/[0.07] cursor-pointer"
             @click="handleRingClick(ring)"
           >
-            <div class="relative flex h-[28px] w-[28px] items-center justify-center">
-              <svg class="h-[28px] w-[28px] -rotate-90" viewBox="0 0 28 28" aria-hidden="true">
+            <div class="relative flex h-[24px] w-[24px] items-center justify-center">
+              <svg class="h-[24px] w-[24px] -rotate-90" viewBox="0 0 24 24" aria-hidden="true">
                 <circle
-                  cx="14"
-                  cy="14"
+                  cx="12"
+                  cy="12"
                   :r="RING_RADIUS"
                   fill="none"
                   stroke="var(--hud-ring-track, rgba(255,255,255,0.16))"
-                  stroke-width="2.4"
+                  stroke-width="2.1"
                 />
                 <circle
-                  cx="14"
-                  cy="14"
+                  cx="12"
+                  cy="12"
                   :r="RING_RADIUS"
                   fill="none"
                   :stroke="ringStrokeColor(ring.level)"
-                  stroke-width="2.4"
+                  stroke-width="2.1"
                   stroke-linecap="round"
                   :stroke-dasharray="RING_CIRCUMFERENCE"
                   :stroke-dashoffset="ringDashOffset(ring.percent, ring.level)"
@@ -473,52 +566,62 @@ function rowClasses(isActive: boolean): string {
               >
                 <Calendar
                   v-if="resolveRingIcon(ring.id) === 'calendar'"
-                  class="h-[13px] w-[13px]"
+                  class="h-[11px] w-[11px]"
                 />
                 <BookOpen
                   v-else-if="resolveRingIcon(ring.id) === 'book'"
-                  class="h-[13px] w-[13px]"
+                  class="h-[11px] w-[11px]"
                 />
                 <Library
                   v-else-if="resolveRingIcon(ring.id) === 'library'"
-                  class="h-[13px] w-[13px]"
+                  class="h-[11px] w-[11px]"
                 />
                 <Wallet
                   v-else-if="resolveRingIcon(ring.id) === 'wallet'"
-                  class="h-[13px] w-[13px]"
+                  class="h-[11px] w-[11px]"
                 />
-                <Bus v-else class="h-[13px] w-[13px]" />
+                <Bus v-else class="h-[11px] w-[11px]" />
               </span>
             </div>
 
             <span
               data-testid="rail-vital-ring-value"
-              class="hud-tabular max-w-[42px] truncate text-[10px] font-medium leading-none"
+              class="hud-tabular max-w-[38px] truncate text-[9.5px] font-medium leading-none tracking-tight"
               :style="{ color: ringValueColor(ring.level) }"
             >
               {{ formatCompactRingValue(ring) }}
             </span>
 
-            <!-- Hover Tooltip with full Chinese label + detail -->
+            <span data-testid="rail-vital-ring-sr" class="sr-only">
+              {{ ring.label }}：{{ isRingMasked(ring) ? "已遮罩" : ring.figure }}
+            </span>
+
+            <!-- Rich Hover Tooltip with full Chinese label + figure + detail -->
             <span
               data-testid="rail-vital-ring-tooltip"
               aria-hidden="true"
-              class="pointer-events-none absolute left-[46px] top-1/2 z-50 hidden -translate-y-1/2 whitespace-nowrap rounded-[7px] border border-[var(--hud-border,rgba(255,255,255,0.12))] bg-[var(--hud-panel,#1f1f1f)] px-2.5 py-1.5 text-left shadow-lg group-hover:block"
+              class="pointer-events-none absolute left-[44px] top-1/2 z-50 hidden -translate-y-1/2 whitespace-nowrap rounded-[8px] border border-[var(--hud-border,rgba(255,255,255,0.12))] bg-[var(--hud-panel,#1f1f1f)] px-2.5 py-1.5 text-left shadow-lg group-hover:block"
             >
               <span class="block text-[11.5px] font-semibold text-[var(--hud-ink,#f5f5f7)]">
-                {{ ring.label }} · {{ privacyMasked ? "已遮罩" : ring.figure }}
+                {{ ring.label }} · {{ isRingMasked(ring) ? "已遮罩" : ring.figure }}
               </span>
               <span v-if="ring.detail" class="mt-0.5 block text-[10.5px] text-[var(--hud-dim,#98989d)]">
                 {{ ring.detail }}
+              </span>
+              <span
+                v-if="ring.subdetail"
+                class="mt-0.5 block text-[10px] text-[var(--hud-muted,#6e6e73)]"
+              >
+                {{ ring.subdetail }}
               </span>
             </span>
           </button>
         </div>
 
-        <div class="h-px w-5 bg-[var(--hud-hairline,var(--hud-border))]" />
+        <div class="h-px w-4 bg-[var(--hud-hairline,var(--hud-border))]" />
 
-        <!-- Utility Icon Trio -->
-        <div class="flex flex-col items-center gap-1">
+        <!-- Bottom Utility Icon Trio -->
+        <div class="flex flex-col items-center gap-0.5">
           <button
             type="button"
             data-testid="rail-privacy-toggle"
@@ -573,16 +676,72 @@ function rowClasses(isActive: boolean): string {
       data-testid="hud-domain-tree"
       class="flex w-[236px] shrink-0 flex-col bg-[var(--hud-sidebar,#1f1f1f)] text-[var(--hud-ink,#f5f5f7)]"
     >
-      <!-- Compact Top Action + Filter Bar -->
+      <!-- Top Circular/Pill 26px Filter Bar (workbench.zh-CN.png parity) -->
       <div class="border-b border-[var(--hud-hairline,var(--hud-border))] px-2.5 pt-2.5 pb-2">
         <div class="flex items-center justify-between gap-1.5">
+          <!-- Sleek 26px Circular/Pill Filter Bar -->
+          <div class="flex items-center gap-1.5" role="tablist" aria-label="导航树分类筛选">
+            <button
+              v-for="pill in FILTER_PILLS"
+              :key="pill.id"
+              type="button"
+              role="tab"
+              :aria-selected="activeFilter === pill.id"
+              :aria-label="pill.label"
+              :title="pill.tooltip"
+              data-testid="tree-filter-pill"
+              :data-filter-id="pill.id"
+              :class="[
+                'group relative inline-flex h-[26px] shrink-0 items-center justify-center rounded-full text-[11.5px] font-medium transition-all cursor-pointer',
+                pill.id === 'all' ? 'px-2.5' : 'w-[26px]',
+                activeFilter === pill.id
+                  ? 'hud-filter-pill-active text-[var(--hud-ink,#f5f5f7)]'
+                  : 'hud-filter-pill-idle text-[var(--hud-dim,#98989d)] hover:text-[var(--hud-ink,#f5f5f7)]',
+              ]"
+              @click="activeFilter = pill.id"
+            >
+              <span v-if="pill.id === 'all'">{{ pill.label }}</span>
+              <template v-else>
+                <Sparkles
+                  v-if="pill.id === 'session'"
+                  class="h-3.5 w-3.5 text-[var(--hud-peach,#e9a16d)]"
+                  aria-hidden="true"
+                />
+                <Calendar
+                  v-else-if="pill.id === 'jw'"
+                  class="h-3.5 w-3.5 text-[var(--hud-turn,#82aaff)]"
+                  aria-hidden="true"
+                />
+                <Bus
+                  v-else-if="pill.id === 'life'"
+                  class="h-3.5 w-3.5 text-[var(--hud-ok,#3ddc84)]"
+                  aria-hidden="true"
+                />
+                <Bell
+                  v-else
+                  class="h-3.5 w-3.5 text-[var(--hud-warn,#ffd23f)]"
+                  aria-hidden="true"
+                />
+                <span class="sr-only">{{ pill.label }}</span>
+                <span
+                  aria-hidden="true"
+                  class="pointer-events-none absolute top-[30px] left-1/2 z-40 hidden -translate-x-1/2 whitespace-nowrap rounded-[6px] border border-[var(--hud-border,rgba(255,255,255,0.12))] bg-[var(--hud-panel,#1f1f1f)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--hud-ink,#f5f5f7)] shadow-md group-hover:block"
+                >
+                  {{ pill.label }}
+                </span>
+              </template>
+            </button>
+          </div>
+        </div>
+
+        <div class="mt-2 flex items-center justify-between gap-1.5">
           <button
             type="button"
             data-testid="tree-new-session-btn"
-            class="hud-new-qa-btn inline-flex h-[26px] items-center gap-1 rounded-[6px] px-2.5 text-[12px] font-medium text-[var(--hud-ink,#f5f5f7)] transition-colors cursor-pointer"
+            class="hud-new-qa-btn inline-flex h-[24px] items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium text-[var(--hud-ink,#f5f5f7)] transition-colors cursor-pointer"
             @click="emit('new-session')"
           >
-            <Plus class="h-3.5 w-3.5 text-[var(--hud-dim,#98989d)]" />
+            <Plus class="h-3 w-3 text-[var(--hud-dim,#98989d)]" />
             <span>新问答</span>
           </button>
 
@@ -602,33 +761,12 @@ function rowClasses(isActive: boolean): string {
           </button>
         </div>
 
-        <p class="mt-1.5 truncate px-0.5 text-[11px] text-[var(--hud-muted,#6e6e73)]">
+        <p class="mt-1.5 truncate px-0.5 text-[10.5px] text-[var(--hud-muted,#6e6e73)]">
           {{ semesterLabel || hostLabel }}
         </p>
-
-        <!-- Compact Filter Pills -->
-        <div class="mt-2 flex items-center gap-1" role="tablist" aria-label="导航树分类筛选">
-          <button
-            v-for="pill in FILTER_PILLS"
-            :key="pill.id"
-            type="button"
-            role="tab"
-            :aria-selected="activeFilter === pill.id"
-            data-testid="tree-filter-pill"
-            :class="[
-              'rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer',
-              activeFilter === pill.id
-                ? 'hud-filter-pill-active text-[var(--hud-ink,#f5f5f7)]'
-                : 'text-[var(--hud-dim,#98989d)] hover:bg-white/[0.05] hover:text-[var(--hud-ink,#f5f5f7)]',
-            ]"
-            @click="activeFilter = pill.id"
-          >
-            {{ pill.label }}
-          </button>
-        </div>
       </div>
 
-      <!-- Collapsible Sections (28px Compact Rows) -->
+      <!-- Collapsible Sections (28px Compact Rows + ↳ Sub-thread Connectors) -->
       <div class="hud-bare-scroll flex-1 space-y-2.5 overflow-y-auto px-2 py-2.5">
         <!-- Section 1: 活跃会话 -->
         <div v-if="isFolderVisible('session')" class="space-y-0.5">
@@ -665,31 +803,81 @@ function rowClasses(isActive: boolean): string {
               <span class="shrink-0 text-[11px] text-[var(--hud-muted,#6e6e73)]">实时</span>
             </button>
 
+            <!-- Live Draft/Active Multi-Turn ↳ Sub-thread Row -->
             <button
-              v-for="session in recentSessions"
-              :key="session.conversationId"
+              v-if="draftFollowUpQuestion !== null"
               type="button"
-              data-testid="tree-session-row"
-              :class="[
-                'flex h-[28px] w-full items-center justify-between gap-2 rounded-[6px] px-2 text-left text-[12.5px] transition-colors cursor-pointer',
-                rowClasses(activeSelectionKey === `session:${session.conversationId}`),
-              ]"
-              @click="
-                emit('select-item', {
-                  kind: 'session',
-                  conversationId: session.conversationId,
-                  title: session.title,
-                })
-              "
+              data-testid="tree-subthread-row"
+              class="flex h-[25px] w-full items-center gap-1.5 rounded-[6px] pl-5 pr-2 text-left text-[11.5px] text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/[0.05] hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
+              @click="emit('new-session')"
             >
-              <span class="inline-flex min-w-0 items-center gap-1.5">
-                <MessageSquare class="h-3.5 w-3.5 shrink-0 text-[var(--hud-turn,#82aaff)]" />
-                <span class="truncate">{{ session.title }}</span>
+              <span
+                data-testid="tree-subthread-connector"
+                class="shrink-0 font-mono text-[11px] text-[var(--hud-muted,#6e6e73)]"
+                aria-hidden="true"
+              >
+                ↳
               </span>
-              <span class="hud-tabular shrink-0 text-[11px] text-[var(--hud-muted,#6e6e73)]">
-                {{ session.turnCount }}轮
-              </span>
+              <Sparkles
+                class="h-3 w-3 shrink-0 text-[var(--hud-peach,#e9a16d)]/85"
+                aria-hidden="true"
+              />
+              <span class="truncate">{{ draftFollowUpQuestion }}</span>
             </button>
+
+            <div v-for="session in recentSessions" :key="session.conversationId" class="space-y-0.5">
+              <button
+                type="button"
+                data-testid="tree-session-row"
+                :class="[
+                  'flex h-[28px] w-full items-center justify-between gap-2 rounded-[6px] px-2 text-left text-[12.5px] transition-colors cursor-pointer',
+                  rowClasses(activeSelectionKey === `session:${session.conversationId}`),
+                ]"
+                @click="
+                  emit('select-item', {
+                    kind: 'session',
+                    conversationId: session.conversationId,
+                    title: session.title,
+                  })
+                "
+              >
+                <span class="inline-flex min-w-0 items-center gap-1.5">
+                  <MessageSquare class="h-3.5 w-3.5 shrink-0 text-[var(--hud-turn,#82aaff)]" />
+                  <span class="truncate">{{ session.title }}</span>
+                </span>
+                <span class="hud-tabular shrink-0 text-[11px] text-[var(--hud-muted,#6e6e73)]">
+                  {{ session.turnCount }}轮
+                </span>
+              </button>
+
+              <!-- Multi-Turn Follow-up ↳ Sub-thread Connector (workbench.zh-CN.png parity) -->
+              <button
+                v-if="hasSessionSubthread(session)"
+                type="button"
+                data-testid="tree-subthread-row"
+                class="flex h-[25px] w-full items-center gap-1.5 rounded-[6px] pl-5 pr-2 text-left text-[11.5px] text-[var(--hud-dim,#98989d)] transition-colors hover:bg-white/[0.05] hover:text-[var(--hud-ink,#f5f5f7)] cursor-pointer"
+                @click="
+                  emit('select-item', {
+                    kind: 'session',
+                    conversationId: session.conversationId,
+                    title: session.title,
+                  })
+                "
+              >
+                <span
+                  data-testid="tree-subthread-connector"
+                  class="shrink-0 font-mono text-[11px] text-[var(--hud-muted,#6e6e73)]"
+                  aria-hidden="true"
+                >
+                  ↳
+                </span>
+                <Sparkles
+                  class="h-3 w-3 shrink-0 text-[var(--hud-peach,#e9a16d)]/85"
+                  aria-hidden="true"
+                />
+                <span class="truncate">{{ resolveSessionSubthreadText(session) }}</span>
+              </button>
+            </div>
 
             <p
               v-if="recentSessions.length === 0"
@@ -747,7 +935,7 @@ function rowClasses(isActive: boolean): string {
             <button
               type="button"
               :class="[
-                'flex h-[28px] w-full items-center justify-between gap-2 rounded-[6px] px-2 text-left text-[12.5px] transition-colors cursor-pointer',
+                'flex h-[26px] w-full items-center justify-between gap-2 rounded-[6px] pl-4 pr-2 text-left text-[12px] transition-colors cursor-pointer',
                 rowClasses(false),
               ]"
               @click="
@@ -759,16 +947,19 @@ function rowClasses(isActive: boolean): string {
               "
             >
               <span class="inline-flex min-w-0 items-center gap-1.5">
-                <Sparkles class="h-3.5 w-3.5 shrink-0 text-[var(--hud-blue,#0a84ff)]" />
+                <span class="font-mono text-[11px] text-[var(--hud-muted,#6e6e73)]" aria-hidden="true">
+                  ↳
+                </span>
+                <Sparkles class="h-3 w-3 shrink-0 text-[var(--hud-blue,#0a84ff)]" />
                 <span class="truncate">问助手今日排课</span>
               </span>
-              <span class="shrink-0 text-[11px] text-[var(--hud-muted,#6e6e73)]">速查</span>
+              <span class="shrink-0 text-[10.5px] text-[var(--hud-muted,#6e6e73)]">速查</span>
             </button>
 
             <button
               type="button"
               :class="[
-                'flex h-[28px] w-full items-center justify-between gap-2 rounded-[6px] px-2 text-left text-[12.5px] transition-colors cursor-pointer',
+                'flex h-[26px] w-full items-center justify-between gap-2 rounded-[6px] pl-4 pr-2 text-left text-[12px] transition-colors cursor-pointer',
                 rowClasses(false),
               ]"
               @click="
@@ -780,10 +971,13 @@ function rowClasses(isActive: boolean): string {
               "
             >
               <span class="inline-flex min-w-0 items-center gap-1.5">
-                <Clock class="h-3.5 w-3.5 shrink-0 text-[var(--hud-warn,#ffd23f)]" />
+                <span class="font-mono text-[11px] text-[var(--hud-muted,#6e6e73)]" aria-hidden="true">
+                  ↳
+                </span>
+                <Clock class="h-3 w-3 shrink-0 text-[var(--hud-warn,#ffd23f)]" />
                 <span class="truncate">Canvas 7日截止</span>
               </span>
-              <span class="hud-tabular shrink-0 text-[11px] text-[var(--hud-muted,#6e6e73)]">
+              <span class="hud-tabular shrink-0 text-[10.5px] text-[var(--hud-muted,#6e6e73)]">
                 7天
               </span>
             </button>
@@ -894,7 +1088,7 @@ function rowClasses(isActive: boolean): string {
               data-testid="tree-pending-badge"
               class="hud-tabular rounded-[4px] bg-[var(--hud-peach,#e9a16d)]/18 px-1.5 py-[1px] text-[10px] font-medium text-[var(--hud-peach,#e9a16d)]"
             >
-              {{ pendingAlertCount }} 个待核实
+              {{ pendingAlertCount }} 个请求
             </span>
           </button>
 
@@ -958,16 +1152,24 @@ function rowClasses(isActive: boolean): string {
 }
 
 .hud-new-qa-btn {
-  background-color: rgba(255, 255, 255, 0.07);
+  background-color: rgba(255, 255, 255, 0.06);
 }
 
 .hud-new-qa-btn:hover {
-  background-color: rgba(255, 255, 255, 0.11);
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.hud-filter-pill-idle {
+  background-color: rgba(255, 255, 255, 0.045);
+}
+
+.hud-filter-pill-idle:hover {
+  background-color: rgba(255, 255, 255, 0.09);
 }
 
 .hud-filter-pill-active {
-  background-color: rgba(255, 255, 255, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  background-color: rgba(10, 132, 255, 0.15);
+  box-shadow: inset 0 0 0 1.25px rgba(10, 132, 255, 0.72);
 }
 
 :global([data-theme="light"]) .hud-tree-row-active {
@@ -982,8 +1184,16 @@ function rowClasses(isActive: boolean): string {
   background-color: rgba(0, 0, 0, 0.09);
 }
 
+:global([data-theme="light"]) .hud-filter-pill-idle {
+  background-color: rgba(0, 0, 0, 0.045);
+}
+
+:global([data-theme="light"]) .hud-filter-pill-idle:hover {
+  background-color: rgba(0, 0, 0, 0.08);
+}
+
 :global([data-theme="light"]) .hud-filter-pill-active {
-  background-color: rgba(0, 0, 0, 0.075);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+  background-color: rgba(0, 122, 255, 0.12);
+  box-shadow: inset 0 0 0 1.25px rgba(0, 122, 255, 0.65);
 }
 </style>

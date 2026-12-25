@@ -34,6 +34,62 @@ const emit = defineEmits<{
   "secondary-action": [];
 }>();
 
+const PENDING_FIELD_LABELS: Readonly<Record<string, string>> = {
+  location: "地点",
+  time: "时间",
+  contact: "联系方式",
+  speaker: "主讲人",
+  registration: "报名信息",
+  deadline: "截止时间",
+  title: "标题",
+};
+
+function formatPendingFieldsLabel(rawFields: string): string {
+  const tokens = rawFields
+    .split(/[\s,]+/)
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  if (tokens.length === 0) return "";
+  const mapped = tokens.map((token) => PENDING_FIELD_LABELS[token] ?? token);
+  return Array.from(new Set(mapped)).join("、");
+}
+
+function humanizeVerificationPreview(
+  raw: string,
+  kind: HudAlertKind | "refused" | "tool_trace",
+): string {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return "";
+
+  if (/^(?:br09\.guard|BR-09\s+guard:)/i.test(trimmed)) {
+    const bracketMatch = /pending_fields=\[([^\]]*)\]/i.exec(trimmed);
+    const maskMatch = /--mask\s+([^\s]+)/i.exec(trimmed);
+    const extracted = bracketMatch?.[1] ?? maskMatch?.[1] ?? "";
+    const fieldsZh = formatPendingFieldsLabel(extracted);
+    return fieldsZh.length > 0
+      ? `待复核字段（${fieldsZh}）已按 BR-09 隔离 · 点击核对官方原文`
+      : "待复核字段已按 BR-09 隔离 · 点击核对官方原文";
+  }
+
+  if (/^\$?\s*tongji\s+login/i.test(trimmed)) {
+    return "同济统一身份认证（1.tongji.edu.cn · Canvas · 一卡通）· 本地只读不落库";
+  }
+
+  if (/^citation_guard:/i.test(trimmed)) {
+    return "零已核实依据 · 已触发拒答守卫并开放官方求助与人工咨询";
+  }
+
+  if (/^events\.notify/i.test(trimmed)) {
+    return "校内活动订阅变更提醒 · 请以最新官方通知为准";
+  }
+
+  if (kind === "auth_required" && trimmed.includes("tongji")) {
+    return "同济统一身份认证（1.tongji.edu.cn · Canvas · 一卡通）· 本地只读不落库";
+  }
+
+  return trimmed;
+}
+
 const badgeClasses = computed<string>(() => {
   switch (props.severity) {
     case "critical":
@@ -58,7 +114,8 @@ const normalizedTimestamp = computed<string | null>(() => {
 
 const normalizedCommandPreview = computed<string | null>(() => {
   const val = props.commandPreview?.trim();
-  return val !== undefined && val.length > 0 ? val : null;
+  if (val === undefined || val.length === 0) return null;
+  return humanizeVerificationPreview(val, props.kind);
 });
 
 const normalizedSecondaryLabel = computed<string | null>(() => {
@@ -81,16 +138,16 @@ const normalizedOfficialUrl = computed<string | null>(() => {
   <article
     data-testid="hud-action-stream-card"
     :data-alert-kind="kind"
-    class="rounded-[10px] border border-[var(--hud-border,rgba(255,255,255,0.11))] bg-[var(--hud-card,rgba(255,255,255,0.055))] px-4 py-3.5 transition-colors"
+    class="rounded-[11px] border border-[var(--hud-border,rgba(255,255,255,0.11))] bg-[var(--hud-card,rgba(255,255,255,0.055))] px-4 py-3.5 transition-colors"
   >
     <div class="space-y-2.5">
-      <!-- Header Row: Compact Agent-HUD Tool/Guard Tag + Title -->
+      <!-- Header Row: Compact Agent-HUD Verification Tag + Title -->
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex min-w-0 flex-wrap items-center gap-2">
           <span
             data-testid="action-card-badge"
             :class="[
-              'inline-flex shrink-0 items-center rounded-[5px] px-1.5 py-0.5 font-mono text-[11px] font-medium leading-none',
+              'inline-flex shrink-0 items-center rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium leading-none',
               badgeClasses,
             ]"
           >
@@ -117,11 +174,11 @@ const normalizedOfficialUrl = computed<string | null>(() => {
         {{ summary }}
       </p>
 
-      <!-- Inset #1c1c1e Monospace Command / Guard Preview Block -->
+      <!-- Inset Human-Readable Tongji Verification Preview Block -->
       <div
         v-if="normalizedCommandPreview !== null"
         data-testid="action-card-command"
-        class="rounded-[7px] border border-[var(--hud-hairline,rgba(255,255,255,0.08))] bg-[var(--hud-input,#1c1c1e)] px-3 py-2 font-mono text-[12px] leading-relaxed text-[var(--hud-ink,#f5f5f7)] break-all"
+        class="hud-tabular rounded-[8px] border border-[var(--hud-hairline,rgba(255,255,255,0.08))] bg-[var(--hud-input,#1c1c1e)] px-3 py-2 text-[12px] leading-relaxed text-[var(--hud-ink,#f5f5f7)]"
       >
         {{ normalizedCommandPreview }}
       </div>

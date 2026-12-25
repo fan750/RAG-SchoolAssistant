@@ -15,17 +15,36 @@ export interface HudTimelineNode {
 export interface HudPipelineStageItem {
   readonly id: string;
   readonly label: string;
+  readonly moduleLabel?: string;
+  readonly statusLabel?: string;
   readonly fromMs: number;
   readonly toMs: number;
   readonly durationMs: number;
   readonly color: string;
 }
 
+export interface HudTurnTraceRow {
+  readonly id: string;
+  readonly stageId: string;
+  readonly stageLabel: string;
+  readonly moduleLabel: string;
+  readonly statusLabel: string;
+  readonly statusTone: "ok" | "warning" | "running" | "info";
+  readonly durationMs: number;
+  readonly color: string;
+}
+
 export interface HudTurnPipelineBreakdown {
   readonly turnLabel: string;
+  readonly shortTurnLabel?: string;
+  readonly timestampLabel?: string;
+  readonly telemetryLine1?: string;
+  readonly telemetryLine2?: string;
+  readonly toolCallCount?: number;
   readonly endToEndMs: number;
   readonly live: boolean;
   readonly stages: readonly HudPipelineStageItem[];
+  readonly traceRows?: readonly HudTurnTraceRow[];
 }
 
 export type HudInspectorTab = "timeline" | "citations" | "pulse" | "governance";
@@ -77,7 +96,16 @@ const INSPECTOR_TABS: readonly { readonly id: HudInspectorTab; readonly label: s
   { id: "governance", label: "治理" },
 ] as const;
 
+const TURN_LEGEND_CHIPS = [
+  { id: "sanitize", label: "输入与鉴权", color: "#b699eb" },
+  { id: "cli", label: "CLI SWR", color: "#3ddc84" },
+  { id: "rrf", label: "RRF 索引", color: "#0a84ff" },
+  { id: "guard", label: "引用核验", color: "#ffd23f" },
+] as const;
+
 const currentTab = ref<HudInspectorTab>(props.activeTab);
+const focusedStageId = ref<string | null>(null);
+const hoveredStageId = ref<string | null>(null);
 
 watch(
   () => props.activeTab,
@@ -85,6 +113,22 @@ watch(
     currentTab.value = next;
   },
 );
+
+watch(
+  () => props.turnPipeline?.turnLabel,
+  () => {
+    focusedStageId.value = null;
+    hoveredStageId.value = null;
+  },
+);
+
+function toggleStageFocus(stageId: string): void {
+  focusedStageId.value = focusedStageId.value === stageId ? null : stageId;
+}
+
+function isStageDimmed(stageId: string): boolean {
+  return focusedStageId.value !== null && focusedStageId.value !== stageId;
+}
 
 const ROW_HEIGHT = 76;
 const SPINE_X = 16;
@@ -125,6 +169,23 @@ function statusTextColor(status: HudTimelineNode["status"]): string {
       return "text-[#ff453a]";
     default: {
       const _exhaustive: never = status;
+      return _exhaustive;
+    }
+  }
+}
+
+function traceToneClasses(tone: HudTurnTraceRow["statusTone"]): string {
+  switch (tone) {
+    case "ok":
+      return "text-[#3ddc84]";
+    case "warning":
+      return "text-[#ffd23f]";
+    case "running":
+      return "text-[#82aaff]";
+    case "info":
+      return "text-[var(--hud-dim,#98989d)]";
+    default: {
+      const _exhaustive: never = tone;
       return _exhaustive;
     }
   }
@@ -242,13 +303,135 @@ function formatDurationMs(ms: number): string {
   return `${ms.toFixed(1)} ms`;
 }
 
+const activePipeline = computed<HudTurnPipelineBreakdown | null>(() => props.turnPipeline ?? null);
+
 const swimlaneSpanMs = computed<number>(() => {
-  const pipeline = props.turnPipeline ?? null;
+  const pipeline = activePipeline.value;
   if (pipeline === null) return 1;
   return Math.max(0.5, pipeline.endToEndMs);
 });
 
-const activePipeline = computed<HudTurnPipelineBreakdown | null>(() => props.turnPipeline ?? null);
+const resolvedShortTurnLabel = computed<string>(() => {
+  const pipeline = activePipeline.value;
+  if (pipeline === null) return "T1";
+  if (pipeline.shortTurnLabel !== undefined && pipeline.shortTurnLabel.length > 0) {
+    return pipeline.shortTurnLabel;
+  }
+  const numMatch = /(\d+)/.exec(pipeline.turnLabel);
+  return numMatch?.[1] !== undefined ? `T${numMatch[1]}` : pipeline.turnLabel;
+});
+
+const resolvedTimestampLabel = computed<string>(() => {
+  const pipeline = activePipeline.value;
+  if (
+    pipeline !== null &&
+    pipeline.timestampLabel !== undefined &&
+    pipeline.timestampLabel.trim().length > 0
+  ) {
+    return pipeline.timestampLabel.trim();
+  }
+  const latestNodeWithTs = [...props.nodes].reverse().find((n) => n.timestamp !== null);
+  return latestNodeWithTs?.timestamp ?? "实时";
+});
+
+const resolvedTelemetryLine1 = computed<string>(() => {
+  const pipeline = activePipeline.value;
+  if (pipeline?.telemetryLine1 !== undefined && pipeline.telemetryLine1.length > 0) {
+    return pipeline.telemetryLine1;
+  }
+  const guardText =
+    props.pendingNotices.length > 0
+      ? `BR-09 隔离 ${props.pendingNotices.length} 项`
+      : "BR-09 零泄漏";
+  return `${props.citations.length} 条校方引用 · 常驻内存 RRF · ${guardText}`;
+});
+
+const resolvedTelemetryLine2 = computed<string>(() => {
+  const pipeline = activePipeline.value;
+  if (pipeline?.telemetryLine2 !== undefined && pipeline.telemetryLine2.length > 0) {
+    return pipeline.telemetryLine2;
+  }
+  const stageCount = pipeline?.stages.length ?? 5;
+  const cliCount = pipeline?.toolCallCount ?? 0;
+  return `${stageCount} 阶段流水线 · ${cliCount} 次 CLI 调用 · 本地零隐私落库`;
+});
+
+function defaultModuleForStage(stageId: string): string {
+  switch (stageId) {
+    case "sanitize":
+      return "PII Guard";
+    case "cli-cache":
+      return "tongji-cli";
+    case "rrf-search":
+      return "RAM RRF";
+    case "br09-guard":
+      return "BR-09 Guard";
+    case "stream-synth":
+      return "SSE Stream";
+    default:
+      return "HUD Engine";
+  }
+}
+
+function defaultStatusForStage(stageId: string, live: boolean): {
+  readonly label: string;
+  readonly tone: HudTurnTraceRow["statusTone"];
+} {
+  if (live && stageId === "stream-synth") {
+    return { label: "流式输出", tone: "running" };
+  }
+  switch (stageId) {
+    case "sanitize":
+      return { label: "通过", tone: "ok" };
+    case "cli-cache":
+      return { label: "SWR 就绪", tone: "ok" };
+    case "rrf-search":
+      return props.citations.length > 0
+        ? { label: `${props.citations.length} 条命中`, tone: "ok" }
+        : { label: "0 命中", tone: "info" };
+    case "br09-guard":
+      return props.pendingNotices.length > 0
+        ? { label: `隔离 ${props.pendingNotices.length} 项`, tone: "warning" }
+        : { label: "零泄漏", tone: "ok" };
+    case "stream-synth":
+      return { label: "已完成", tone: "ok" };
+    default:
+      return { label: "就绪", tone: "ok" };
+  }
+}
+
+const resolvedTraceRows = computed<readonly HudTurnTraceRow[]>(() => {
+  const pipeline = activePipeline.value;
+  if (pipeline === null) return [];
+  if (pipeline.traceRows !== undefined && pipeline.traceRows.length > 0) {
+    return pipeline.traceRows;
+  }
+  return pipeline.stages.map((stage) => {
+    const status = defaultStatusForStage(stage.id, pipeline.live);
+    return {
+      id: `trace-${stage.id}`,
+      stageId: stage.id,
+      stageLabel: stage.label,
+      moduleLabel: stage.moduleLabel ?? defaultModuleForStage(stage.id),
+      statusLabel: stage.statusLabel ?? status.label,
+      statusTone: status.tone,
+      durationMs: stage.durationMs,
+      color: stage.color,
+    };
+  });
+});
+
+const activeInspectedStage = computed<HudPipelineStageItem | null>(() => {
+  const pipeline = activePipeline.value;
+  if (pipeline === null) return null;
+  const targetId = hoveredStageId.value ?? focusedStageId.value;
+  if (targetId === null) return null;
+  return pipeline.stages.find((s) => s.id === targetId) ?? null;
+});
+
+function formatStageSharePercent(stage: HudPipelineStageItem): number {
+  return Math.max(1, Math.min(100, Math.round((stage.durationMs / swimlaneSpanMs.value) * 100)));
+}
 
 function stageLeftPercent(stage: HudPipelineStageItem): number {
   const span = swimlaneSpanMs.value;
@@ -305,9 +488,9 @@ function tabBadgeCount(tabId: HudInspectorTab): number | null {
     aria-label="右侧多轨道时间线与核验检查器"
     class="flex h-full w-[316px] shrink-0 flex-col border-l border-[var(--hud-border,rgba(255,255,255,0.11))] bg-[var(--hud-sidebar,#1f1f1f)] text-[var(--hud-ink,#f5f5f7)]"
   >
-    <!-- Single-Line 34px Inspector Tab Strip (Aligned with Center Thread Bar) -->
+    <!-- Inspector Tab Strip -->
     <div
-      class="flex h-[34px] shrink-0 items-center justify-between gap-1 border-b border-[var(--hud-hairline,var(--hud-border))] px-3"
+      class="flex h-[46px] shrink-0 items-center justify-between gap-1 border-b border-[var(--hud-hairline,var(--hud-border))] px-3"
     >
       <div class="flex h-full items-center gap-3" role="tablist" aria-label="右侧检查器视图">
         <button
@@ -352,71 +535,131 @@ function tabBadgeCount(tabId: HudInspectorTab): number | null {
 
     <!-- Tab Body -->
     <div class="hud-bare-scroll flex-1 overflow-y-auto px-3 py-2.5">
-      <!-- TAB 1: Horizontal Turn Pipeline Swimlane + Borderless Vertical Branch Track -->
+      <!-- TAB 1: mac-session-turn.webp Turn Inspector + Call Trace Table + Branch Track -->
       <div v-if="currentTab === 'timeline'" data-testid="timeline-svg-graph" class="space-y-3">
-        <!-- Counter summary matching "全部 11  互发 7  出错 0" -->
-        <div class="hud-tabular flex items-center gap-3.5 px-0.5 text-[11.5px]">
-          <span class="font-semibold text-[var(--hud-ink,#f5f5f7)]">
-            全部 {{ nodes.length }}
-          </span>
-          <span class="text-[var(--hud-dim,#98989d)]">工具 {{ branchNodeCount }}</span>
-          <span class="text-[var(--hud-dim,#98989d)]">待核 {{ attentionNodeCount }}</span>
-        </div>
-
-        <!-- Compact Horizontal Turn Pipeline Swimlane (mac-session-turn.webp / SubagentTimeline) -->
+        <!-- Active Turn Telemetry Header + Interactive Gantt Swimlane (mac-session-turn.webp) -->
         <section
           v-if="activePipeline !== null"
           data-testid="turn-pipeline-swimlane"
           aria-label="本轮耗时分解泳道图"
-          class="rounded-[9px] border border-[var(--hud-hairline,var(--hud-border))] bg-[var(--hud-input,#1c1c1e)] px-2.5 py-2 space-y-1.5"
+          class="rounded-[10px] border border-[var(--hud-hairline,var(--hud-border))] bg-[var(--hud-input,#1c1c1e)] px-2.5 py-2.5 space-y-2"
         >
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex min-w-0 items-center gap-1.5">
-              <span class="text-[11.5px] font-semibold text-[var(--hud-ink,#f5f5f7)]">
-                本轮耗时分解
-              </span>
-              <span class="truncate text-[10.5px] text-[var(--hud-muted,#6e6e73)]">
-                {{ activePipeline.turnLabel }}
+          <!-- T# · HH:MM on Left + Bold Duration on Right -->
+          <div class="flex items-baseline justify-between gap-2">
+            <div
+              data-testid="swimlane-turn-heading"
+              class="hud-tabular flex min-w-0 items-baseline gap-1.5"
+            >
+              <span class="text-[13px] font-semibold text-[var(--hud-ink,#f5f5f7)]">
+                {{ resolvedShortTurnLabel }} · {{ resolvedTimestampLabel }}
               </span>
             </div>
-            <span
-              data-testid="swimlane-total-ms"
-              :class="[
-                'hud-tabular shrink-0 text-[11px] font-semibold',
-                activePipeline.endToEndMs <= 15 ? 'text-[#3ddc84]' : 'text-[#82aaff]',
-              ]"
-            >
-              {{
-                activePipeline.live
-                  ? "流式执行中"
-                  : `端到端 ${formatDurationMs(activePipeline.endToEndMs)}`
-              }}
+
+            <span data-testid="swimlane-total-ms" class="hud-tabular shrink-0 text-right">
+              <template v-if="activePipeline.live">
+                <span class="text-[11.5px] font-semibold text-[#82aaff]">流式执行中</span>
+              </template>
+              <template v-else>
+                <span class="sr-only">端到端 </span>
+                <strong
+                  :class="[
+                    'text-[13px] font-bold',
+                    activePipeline.endToEndMs <= 15
+                      ? 'text-[#3ddc84]'
+                      : 'text-[var(--hud-ink,#f5f5f7)]',
+                  ]"
+                >
+                  {{ formatDurationMs(activePipeline.endToEndMs) }}
+                </strong>
+                <span class="ml-1 text-[10px] text-[var(--hud-muted,#6e6e73)]">端到端</span>
+              </template>
             </span>
           </div>
 
-          <!-- 5 Horizontal Proportional Gantt Bars -->
+          <!-- Concise 2-Line Telemetry Summary -->
+          <div
+            data-testid="swimlane-telemetry-summary"
+            class="hud-tabular space-y-0.5 text-[10.5px] leading-[1.4] text-[var(--hud-dim,#98989d)]"
+          >
+            <p class="truncate">{{ resolvedTelemetryLine1 }}</p>
+            <p class="truncate text-[var(--hud-muted,#6e6e73)]">{{ resolvedTelemetryLine2 }}</p>
+          </div>
+
+          <!-- 4 Colored Square Legend Chips (mac-session-turn.webp parity) -->
+          <div
+            data-testid="turn-legend-chips"
+            class="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-y border-[var(--hud-hairline,rgba(255,255,255,0.07))] py-1.5 text-[10px] text-[var(--hud-dim,#98989d)]"
+          >
+            <span
+              v-for="chip in TURN_LEGEND_CHIPS"
+              :key="chip.id"
+              data-testid="turn-legend-chip"
+              class="inline-flex items-center gap-1"
+            >
+              <span
+                class="inline-block h-[7px] w-[7px] shrink-0 rounded-[1.5px]"
+                :style="{ backgroundColor: chip.color }"
+                aria-hidden="true"
+              />
+              <span>{{ chip.label }}</span>
+            </span>
+          </div>
+
+          <!-- Interactive Horizontal Gantt Bars (Click to Focus/Dim + Hover Tooltip) -->
           <div class="space-y-1">
             <div
               v-for="stage in activePipeline.stages"
               :key="stage.id"
+              role="button"
+              tabindex="0"
               data-testid="swimlane-stage-row"
-              class="grid h-[20px] grid-cols-[86px_1fr_48px] items-center gap-1.5"
+              :data-stage-id="stage.id"
+              :data-focused="focusedStageId === stage.id ? 'true' : 'false'"
+              :data-dimmed="isStageDimmed(stage.id) ? 'true' : 'false'"
+              :aria-pressed="focusedStageId === stage.id"
+              :class="[
+                'grid h-[22px] grid-cols-[88px_1fr_46px] items-center gap-1.5 rounded-[4px] px-1 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--hud-blue,#0a84ff)]',
+                focusedStageId === stage.id
+                  ? 'bg-white/[0.06] ring-1 ring-white/[0.1]'
+                  : 'hover:bg-white/[0.035]',
+                isStageDimmed(stage.id) ? 'opacity-30' : 'opacity-100',
+              ]"
+              @click="toggleStageFocus(stage.id)"
+              @keydown.enter.prevent="toggleStageFocus(stage.id)"
+              @keydown.space.prevent="toggleStageFocus(stage.id)"
+              @mouseenter="hoveredStageId = stage.id"
+              @mouseleave="hoveredStageId = null"
             >
               <div class="flex min-w-0 items-center gap-1.5">
                 <span
-                  class="h-2.5 w-[2px] shrink-0 rounded-full"
+                  class="h-3 w-[2px] shrink-0 rounded-full"
                   :style="{ backgroundColor: stage.color }"
                   aria-hidden="true"
                 />
-                <span class="truncate text-[10.5px] text-[var(--hud-dim,#98989d)]">
+                <span
+                  :class="[
+                    'truncate text-[10.5px]',
+                    focusedStageId === stage.id
+                      ? 'font-medium text-[var(--hud-ink,#f5f5f7)]'
+                      : 'text-[var(--hud-dim,#98989d)]',
+                  ]"
+                >
                   {{ stage.label }}
                 </span>
               </div>
 
               <!-- Plot area with vertical grid hairlines -->
-              <div class="relative h-[12px] overflow-hidden rounded-[2px] bg-white/[0.03]">
+              <div class="relative h-[12px] overflow-hidden rounded-[2px] bg-white/[0.035]">
+                <span
+                  class="pointer-events-none absolute inset-y-0 left-1/4 w-px bg-white/[0.04]"
+                  aria-hidden="true"
+                />
                 <span
                   class="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-white/[0.06]"
+                  aria-hidden="true"
+                />
+                <span
+                  class="pointer-events-none absolute inset-y-0 left-3/4 w-px bg-white/[0.04]"
                   aria-hidden="true"
                 />
                 <div
@@ -436,13 +679,111 @@ function tabBadgeCount(tabId: HudInspectorTab): number | null {
             </div>
           </div>
 
+          <!-- Hover / Focus Stage Tooltip & Reset Control (SubagentTimeline.tsx parity) -->
+          <div
+            v-if="activeInspectedStage !== null"
+            data-testid="swimlane-stage-tooltip"
+            class="hud-tabular flex items-center justify-between gap-2 rounded-[6px] border border-[var(--hud-hairline,rgba(255,255,255,0.09))] bg-black/25 px-2 py-1 text-[10px]"
+          >
+            <div class="flex min-w-0 items-center gap-1.5">
+              <span
+                class="h-2 w-2 shrink-0 rounded-[2px]"
+                :style="{ backgroundColor: activeInspectedStage.color }"
+                aria-hidden="true"
+              />
+              <span class="truncate font-medium text-[var(--hud-ink,#f5f5f7)]">
+                {{ activeInspectedStage.label }}
+              </span>
+              <span class="shrink-0 text-[var(--hud-dim,#98989d)]">
+                {{ formatDurationMs(activeInspectedStage.fromMs) }} →
+                {{ formatDurationMs(activeInspectedStage.toMs) }}
+                ({{ formatStageSharePercent(activeInspectedStage) }}%)
+              </span>
+            </div>
+
+            <button
+              v-if="focusedStageId !== null"
+              type="button"
+              data-testid="swimlane-reset-focus"
+              class="shrink-0 text-[10px] font-medium text-[var(--hud-turn,#82aaff)] hover:underline cursor-pointer"
+              @click="focusedStageId = null"
+            >
+              全部
+            </button>
+          </div>
+
           <!-- Time Axis Readout -->
-          <div class="hud-tabular flex items-center justify-between pl-[92px] pr-[54px] text-[9.5px] text-[var(--hud-muted,#6e6e73)]">
+          <div class="hud-tabular flex items-center justify-between pl-[92px] pr-[50px] text-[9.5px] text-[var(--hud-muted,#6e6e73)]">
             <span>0 ms</span>
             <span>{{ formatDurationMs(Number((activePipeline.endToEndMs / 2).toFixed(1))) }}</span>
             <span>{{ formatDurationMs(activePipeline.endToEndMs) }}</span>
           </div>
         </section>
+
+        <!-- Dense Call & Evidence Trace Table (mac-session-turn.webp bottom-right table parity) -->
+        <section
+          v-if="activePipeline !== null && resolvedTraceRows.length > 0"
+          aria-label="本轮调用与核验明细表"
+          class="overflow-hidden rounded-[9px] border border-[var(--hud-hairline,var(--hud-border))] bg-[var(--hud-input,#1c1c1e)]"
+        >
+          <table
+            data-testid="turn-call-trace-table"
+            class="hud-tabular w-full border-collapse text-left text-[10.5px]"
+          >
+            <thead>
+              <tr class="border-b border-[var(--hud-hairline,rgba(255,255,255,0.08))] text-[10px] font-medium text-[var(--hud-muted,#6e6e73)]">
+                <th scope="col" class="py-1.5 pl-2.5 pr-1 font-medium">阶段</th>
+                <th scope="col" class="py-1.5 px-1 font-medium">模块</th>
+                <th scope="col" class="py-1.5 px-1 font-medium">状态</th>
+                <th scope="col" class="py-1.5 pl-1 pr-2.5 text-right font-medium">耗时</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--hud-hairline,rgba(255,255,255,0.05))]">
+              <tr
+                v-for="row in resolvedTraceRows"
+                :key="row.id"
+                data-testid="turn-call-trace-row"
+                :data-stage-id="row.stageId"
+                :data-dimmed="isStageDimmed(row.stageId) ? 'true' : 'false'"
+                :class="[
+                  'transition-opacity duration-150 cursor-pointer hover:bg-white/[0.03]',
+                  focusedStageId === row.stageId ? 'bg-white/[0.055]' : '',
+                  isStageDimmed(row.stageId) ? 'opacity-35' : 'opacity-100',
+                ]"
+                @click="toggleStageFocus(row.stageId)"
+              >
+                <td class="max-w-[82px] truncate py-1.5 pl-2.5 pr-1 font-medium text-[var(--hud-ink,#f5f5f7)]">
+                  <span class="inline-flex items-center gap-1.5">
+                    <span
+                      class="inline-block h-[6px] w-[6px] shrink-0 rounded-[1.5px]"
+                      :style="{ backgroundColor: row.color }"
+                      aria-hidden="true"
+                    />
+                    <span class="truncate">{{ row.stageLabel }}</span>
+                  </span>
+                </td>
+                <td class="max-w-[76px] truncate py-1.5 px-1 font-mono text-[10px] text-[var(--hud-dim,#98989d)]">
+                  {{ row.moduleLabel }}
+                </td>
+                <td :class="['max-w-[66px] truncate py-1.5 px-1 font-medium', traceToneClasses(row.statusTone)]">
+                  {{ row.statusLabel }}
+                </td>
+                <td class="whitespace-nowrap py-1.5 pl-1 pr-2.5 text-right font-mono text-[10px] text-[var(--hud-ink,#f5f5f7)]">
+                  {{ formatDurationMs(row.durationMs) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- Counter summary matching "全部 11  互发 7  出错 0" -->
+        <div class="hud-tabular flex items-center gap-3.5 px-0.5 pt-0.5 text-[11.5px]">
+          <span class="font-semibold text-[var(--hud-ink,#f5f5f7)]">
+            全部 {{ nodes.length }}
+          </span>
+          <span class="text-[var(--hud-dim,#98989d)]">工具 {{ branchNodeCount }}</span>
+          <span class="text-[var(--hud-dim,#98989d)]">待核 {{ attentionNodeCount }}</span>
+        </div>
 
         <!-- Multi-Lane Vertical SVG Bezier Track + Borderless Node Rows -->
         <div class="relative flex">
@@ -505,7 +846,7 @@ function tabBadgeCount(tabId: HudInspectorTab): number | null {
               </g>
             </svg>
 
-            <!-- Compact 4ms Duration Capsules on the Track -->
+            <!-- Compact Duration Capsules on the Track -->
             <span
               v-for="badge in svgGeometry.badges"
               :key="`cap-${badge.id}`"
