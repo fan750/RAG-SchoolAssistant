@@ -1,6 +1,13 @@
 import { ref, type Ref } from "vue";
 
 import {
+  AGENT_HUD_GLOW_DEFAULTS,
+  type GlowEffect,
+  type GlowStyle,
+  isGlowEffect,
+  isGlowStyle,
+} from "../components/hud/glow/glow-motion";
+import {
   type FetchOptions,
   type ParseResult,
   buildRequestInit,
@@ -144,6 +151,9 @@ export interface StudentPrefsState {
   readonly dormRoom: string;
   readonly edgeSide: EdgeDockSide;
   readonly demoMode: boolean;
+  readonly glowEnabled: boolean;
+  readonly glowStyle: GlowStyle;
+  readonly glowEffect: GlowEffect;
 }
 
 const PREFS_STORAGE_KEY = "tongji_hud_student_prefs_v1";
@@ -155,6 +165,9 @@ const DEFAULT_PREFS: StudentPrefsState = {
   dormRoom: "",
   edgeSide: "edge-right",
   demoMode: false,
+  glowEnabled: true,
+  glowStyle: AGENT_HUD_GLOW_DEFAULTS.style,
+  glowEffect: AGENT_HUD_GLOW_DEFAULTS.effect,
 };
 
 function isNextClassState(value: unknown): value is NextClassState {
@@ -188,6 +201,8 @@ function readStoredPrefs(): StudentPrefsState {
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) return DEFAULT_PREFS;
     const rawEdge = parsed["edgeSide"];
+    const rawGlowStyle = parsed["glowStyle"];
+    const rawGlowEffect = parsed["glowEffect"];
     return {
       dormCampus: typeof parsed["dormCampus"] === "string" ? parsed["dormCampus"] : "",
       dormBuilding: typeof parsed["dormBuilding"] === "string" ? parsed["dormBuilding"] : "",
@@ -195,6 +210,14 @@ function readStoredPrefs(): StudentPrefsState {
       dormRoom: typeof parsed["dormRoom"] === "string" ? parsed["dormRoom"] : "",
       edgeSide: isEdgeDockSide(rawEdge) ? rawEdge : "edge-right",
       demoMode: typeof parsed["demoMode"] === "boolean" ? parsed["demoMode"] : false,
+      glowEnabled:
+        typeof parsed["glowEnabled"] === "boolean" ? parsed["glowEnabled"] : true,
+      glowStyle: isGlowStyle(rawGlowStyle)
+        ? rawGlowStyle
+        : AGENT_HUD_GLOW_DEFAULTS.style,
+      glowEffect: isGlowEffect(rawGlowEffect)
+        ? rawGlowEffect
+        : AGENT_HUD_GLOW_DEFAULTS.effect,
     };
   } catch {
     return DEFAULT_PREFS;
@@ -220,6 +243,9 @@ export interface StudentPrefsStore {
   clearDormBinding: () => void;
   setEdgeSide: (side: EdgeDockSide) => void;
   setDemoMode: (enabled: boolean) => void;
+  setGlowEnabled: (enabled: boolean) => void;
+  setGlowStyle: (style: GlowStyle) => void;
+  setGlowEffect: (effect: GlowEffect) => void;
 }
 
 export function useStudentPrefs(): StudentPrefsStore {
@@ -267,6 +293,18 @@ export function useStudentPrefs(): StudentPrefsStore {
     updatePrefs({ demoMode: enabled });
   }
 
+  function setGlowEnabled(enabled: boolean): void {
+    updatePrefs({ glowEnabled: enabled });
+  }
+
+  function setGlowStyle(style: GlowStyle): void {
+    updatePrefs({ glowStyle: style });
+  }
+
+  function setGlowEffect(effect: GlowEffect): void {
+    updatePrefs({ glowEffect: effect });
+  }
+
   return {
     prefs: sharedPrefs,
     updatePrefs,
@@ -274,6 +312,9 @@ export function useStudentPrefs(): StudentPrefsStore {
     clearDormBinding,
     setEdgeSide,
     setDemoMode,
+    setGlowEnabled,
+    setGlowStyle,
+    setGlowEffect,
   };
 }
 

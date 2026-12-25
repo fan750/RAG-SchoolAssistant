@@ -1,91 +1,101 @@
 <script lang="ts">
 import type { EdgeDockSide } from "../../api/studentBoard";
+import {
+  AGENT_HUD_GLOW_DEFAULTS,
+  type GlowEffect,
+  type GlowStyle,
+} from "./glow/glow-motion";
 
 export type HudGlowVariant = "strip" | "panel";
 
-const DEFAULT_GLOW_STOPS: readonly [string, string] = ["#0a84ff", "#6cd8ac"];
-const SPECULAR_CREST_RGBA = "rgba(255, 255, 255, 0.68)";
+export {
+  AGENT_HUD_GLOW_DEFAULTS,
+  GLOW_EFFECTS,
+  GLOW_STYLES,
+  type GlowEffect,
+  type GlowStyle,
+} from "./glow/glow-motion";
+export {
+  AGENT_HUD_ALERT_ACCENTS,
+  type GlowAlertSpan,
+} from "./glow/glow-alert";
 
-function parseHexChannel(pair: string): number | null {
-  if (!/^[0-9a-fA-F]{2}$/u.test(pair)) {
-    return null;
-  }
-  const parsed = Number.parseInt(pair, 16);
-  return Number.isFinite(parsed) ? parsed : null;
-}
+const DEFAULT_STRIP_WIDTH = 40;
+const DEFAULT_STRIP_HEIGHT = 196;
+const DEFAULT_PANEL_WIDTH = 516;
+const DEFAULT_PANEL_HEIGHT = 452;
 
-export function lightenHexTowardWhite(color: string, ratio = 0.45): string {
-  const trimmed = color.trim();
-  const clampedRatio = Math.max(0, Math.min(1, ratio));
-  let normalized = "";
-
-  if (/^#[0-9a-fA-F]{6}$/u.test(trimmed)) {
-    normalized = trimmed.slice(1);
-  } else if (/^#[0-9a-fA-F]{3}$/u.test(trimmed)) {
-    const c0 = trimmed.charAt(1);
-    const c1 = trimmed.charAt(2);
-    const c2 = trimmed.charAt(3);
-    normalized = `${c0}${c0}${c1}${c1}${c2}${c2}`;
-  } else {
-    return trimmed;
-  }
-
-  const r = parseHexChannel(normalized.slice(0, 2));
-  const g = parseHexChannel(normalized.slice(2, 4));
-  const b = parseHexChannel(normalized.slice(4, 6));
-  if (r === null || g === null || b === null) {
-    return trimmed;
-  }
-
-  const blend = (channel: number): string => {
-    const next = Math.max(
-      0,
-      Math.min(255, Math.round(channel + (255 - channel) * clampedRatio)),
-    );
-    return next.toString(16).padStart(2, "0");
-  };
-
-  return `#${blend(r)}${blend(g)}${blend(b)}`;
-}
-
-export function normalizeGlowStops(
+/** Normalize 0..N stops into AgentHUD's 4-slot palette (idle #9a9aa0 when empty). */
+export function resolveGlowPalette(
   stops: readonly string[],
-): readonly [string, string, ...string[]] {
+): {
+  readonly palette: readonly [string, string, string, string];
+  readonly stopCount: number;
+  readonly noReadings: boolean;
+} {
   const cleaned = stops
     .map((stop) => stop.trim())
     .filter((stop) => stop.length > 0);
 
-  const first = cleaned[0];
-  if (first === undefined) {
-    return DEFAULT_GLOW_STOPS;
+  if (cleaned.length === 0) {
+    const idle = AGENT_HUD_GLOW_DEFAULTS.idleGrey;
+    return {
+      palette: [idle, idle, idle, idle],
+      stopCount: 1,
+      noReadings: true,
+    };
   }
-  const second = cleaned[1];
-  if (second === undefined) {
-    return [first, first];
+
+  if (cleaned.length <= 4) {
+    const at = (index: number): string =>
+      cleaned[Math.min(index, cleaned.length - 1)] ?? AGENT_HUD_GLOW_DEFAULTS.idleGrey;
+    return {
+      palette: [at(0), at(1), at(2), at(3)],
+      stopCount: cleaned.length,
+      noReadings: false,
+    };
   }
-  return [first, second, ...cleaned.slice(2)];
+
+  const pick = (index: number): string => {
+    const mapped = Math.round((index / 3) * (cleaned.length - 1));
+    return cleaned[mapped] ?? AGENT_HUD_GLOW_DEFAULTS.idleGrey;
+  };
+  return {
+    palette: [pick(0), pick(1), pick(2), pick(3)],
+    stopCount: 4,
+    noReadings: false,
+  };
 }
 
-export function buildAmbientHaloGradient(
-  stops: readonly string[],
-  variant: HudGlowVariant,
-): string {
-  const normalized = normalizeGlowStops(stops);
-  const angle = variant === "strip" ? "180deg" : "135deg";
-  return `linear-gradient(${angle}, ${normalized.join(", ")})`;
-}
-
-export function buildSpecularConicGradient(stops: readonly string[]): string {
-  const normalized = normalizeGlowStops(stops);
-  const lightened = normalized.map((stop) => lightenHexTowardWhite(stop, 0.45));
-  const head = lightened[0];
-  const segments = [...lightened, SPECULAR_CREST_RGBA, head];
-  return `conic-gradient(from 0deg at 50% 50%, ${segments.join(", ")})`;
+/** Exact EdgeGlow transform from agent-hud-open/src/packages/hud/src/scene/DockGlow.tsx. */
+export function edgeGlowTransform(edgeSide: EdgeDockSide): string {
+  return edgeSide === "edge-left" ? "scaleX(-1) rotate(90deg)" : "rotate(90deg)";
 }
 </script>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+
+import {
+  AGENT_HUD_ALERT_ACCENTS,
+  type GlowAlertSpan,
+  ensureFlashKeyframesInjected,
+  flashAnimation,
+  flashMask,
+} from "./glow/glow-alert";
+import { type GpuPaint, type PaintValues, startGpuPaint } from "./glow/glow-gpu";
+import {
+  GLOW_EFFECTS,
+  GLOW_STYLES,
+  breathFrames,
+  breathTiming,
+  glowMotion,
+  glowPadding,
+  halfBreath,
+  retimedBreath,
+} from "./glow/glow-motion";
+import { RIM_COLORS, RIM_NUMBERS, RIM_PAINT } from "./glow/glow-rim-shader";
+import { paintStaticRim, releaseCanvas } from "./glow/static-rim";
 
 const props = withDefaults(
   defineProps<{
@@ -94,229 +104,631 @@ const props = withDefaults(
     readonly stops: readonly string[];
     readonly active: boolean;
     readonly pulseKey: number;
-    readonly roundedClass: string;
-    readonly paused?: boolean;
+    readonly width?: number | undefined;
+    readonly height?: number | undefined;
+    readonly radius?: number | undefined;
+    readonly flare?: number | undefined;
+    readonly attached?: boolean | undefined;
+    readonly glowStyle?: GlowStyle | undefined;
+    readonly glowEffect?: GlowEffect | undefined;
+    readonly range?: number | undefined;
+    readonly blur?: number | undefined;
+    readonly brightness?: number | undefined;
+    readonly amplitude?: number | undefined;
+    readonly outwardOnly?: boolean | undefined;
+    readonly pitch?: number | undefined;
+    readonly core?: number | undefined;
+    readonly fade?: number | undefined;
+    readonly density?: number | undefined;
+    readonly breathSeconds?: number | undefined;
+    readonly idleBreathSeconds?: number | undefined;
+    readonly alertColor?: string | undefined;
+    readonly alertWarning?: boolean | undefined;
+    readonly alertSpan?: GlowAlertSpan | null | undefined;
+    readonly paused?: boolean | undefined;
+    readonly reduceMotion?: boolean | undefined;
   }>(),
   {
+    width: undefined,
+    height: undefined,
+    radius: 16,
+    flare: undefined,
+    attached: true,
+    glowStyle: AGENT_HUD_GLOW_DEFAULTS.style,
+    glowEffect: AGENT_HUD_GLOW_DEFAULTS.effect,
+    range: AGENT_HUD_GLOW_DEFAULTS.glowRange,
+    blur: AGENT_HUD_GLOW_DEFAULTS.glowBlur,
+    brightness: AGENT_HUD_GLOW_DEFAULTS.glowBrightness,
+    amplitude: AGENT_HUD_GLOW_DEFAULTS.breathAmplitude,
+    outwardOnly: AGENT_HUD_GLOW_DEFAULTS.glowOutwardOnly,
+    pitch: AGENT_HUD_GLOW_DEFAULTS.glowGridPitch,
+    core: AGENT_HUD_GLOW_DEFAULTS.glowGridCore,
+    fade: AGENT_HUD_GLOW_DEFAULTS.glowGridFade,
+    density: AGENT_HUD_GLOW_DEFAULTS.glowGridDensity,
+    breathSeconds: AGENT_HUD_GLOW_DEFAULTS.breathSeconds,
+    idleBreathSeconds: AGENT_HUD_GLOW_DEFAULTS.idleBreathSeconds,
+    alertColor: AGENT_HUD_ALERT_ACCENTS.turn,
+    alertWarning: false,
+    alertSpan: null,
     paused: false,
+    reduceMotion: false,
   },
 );
 
-const ambientStyle = computed<Record<string, string>>(() => ({
-  backgroundImage: buildAmbientHaloGradient(props.stops, props.variant),
+const boxWidth = computed<number>(
+  () =>
+    props.width ??
+    (props.variant === "panel" ? DEFAULT_PANEL_WIDTH : DEFAULT_STRIP_WIDTH),
+);
+const boxHeight = computed<number>(
+  () =>
+    props.height ??
+    (props.variant === "panel" ? DEFAULT_PANEL_HEIGHT : DEFAULT_STRIP_HEIGHT),
+);
+
+// Side docks draw lying on the top edge (length = boxHeight, depth = boxWidth)
+// then rotate/mirror onto edge-right or edge-left so stops run top-to-bottom.
+const length = computed<number>(() => boxHeight.value);
+const depth = computed<number>(() => boxWidth.value);
+const effectiveFlare = computed<number>(
+  () =>
+    props.flare ??
+    (props.variant === "strip" ? AGENT_HUD_GLOW_DEFAULTS.dockedFlare : 0),
+);
+const effectiveRadius = computed<number>(() => props.radius ?? 16);
+const effectiveAttached = computed<boolean>(() => props.attached ?? true);
+const effectiveStyle = computed<GlowStyle>(
+  () => props.glowStyle ?? AGENT_HUD_GLOW_DEFAULTS.style,
+);
+const effectiveEffect = computed<GlowEffect>(
+  () => props.glowEffect ?? AGENT_HUD_GLOW_DEFAULTS.effect,
+);
+const effectiveRange = computed<number>(
+  () => props.range ?? AGENT_HUD_GLOW_DEFAULTS.glowRange,
+);
+const effectiveBlur = computed<number>(
+  () => props.blur ?? AGENT_HUD_GLOW_DEFAULTS.glowBlur,
+);
+const effectivePitch = computed<number>(
+  () => props.pitch ?? AGENT_HUD_GLOW_DEFAULTS.glowGridPitch,
+);
+const effectiveCore = computed<number>(
+  () => props.core ?? AGENT_HUD_GLOW_DEFAULTS.glowGridCore,
+);
+const effectiveFade = computed<number>(
+  () => props.fade ?? AGENT_HUD_GLOW_DEFAULTS.glowGridFade,
+);
+const effectiveDensity = computed<number>(
+  () => props.density ?? AGENT_HUD_GLOW_DEFAULTS.glowGridDensity,
+);
+const effectiveOutwardOnly = computed<boolean>(
+  () => props.outwardOnly ?? AGENT_HUD_GLOW_DEFAULTS.glowOutwardOnly,
+);
+const effectiveAmplitude = computed<number>(
+  () => props.amplitude ?? AGENT_HUD_GLOW_DEFAULTS.breathAmplitude,
+);
+
+const paletteInfo = computed(() => resolveGlowPalette(props.stops));
+const strength = computed<number>(() =>
+  paletteInfo.value.noReadings
+    ? AGENT_HUD_GLOW_DEFAULTS.idleBrightness
+    : (props.brightness ?? AGENT_HUD_GLOW_DEFAULTS.glowBrightness),
+);
+const padding = computed<number>(() =>
+  glowPadding(
+    effectiveStyle.value,
+    effectiveRange.value,
+    effectiveBlur.value,
+    effectiveCore.value,
+    effectiveFade.value,
+    effectivePitch.value,
+  ),
+);
+
+const systemReduced = ref<boolean>(false);
+const pageVisible = ref<boolean>(
+  typeof document === "undefined" ? true : !document.hidden,
+);
+const gpuReady = ref<boolean>(false);
+const gpuFailed = ref<boolean>(false);
+
+const reducedMotion = computed<boolean>(
+  () => (props.reduceMotion ?? false) || systemReduced.value,
+);
+const moves = computed<boolean>(
+  () =>
+    !paletteInfo.value.noReadings &&
+    !(props.paused ?? false) &&
+    !reducedMotion.value &&
+    pageVisible.value,
+);
+const still = computed<boolean>(() => !moves.value || gpuFailed.value);
+const cycle = computed<number>(() =>
+  props.active
+    ? (props.breathSeconds ?? AGENT_HUD_GLOW_DEFAULTS.breathSeconds)
+    : (props.idleBreathSeconds ?? AGENT_HUD_GLOW_DEFAULTS.idleBreathSeconds),
+);
+const motion = computed(() =>
+  glowMotion(
+    effectiveStyle.value,
+    effectiveEffect.value,
+    cycle.value,
+    moves.value,
+    !gpuFailed.value,
+  ),
+);
+const drawn = computed<boolean>(
+  () => length.value > 0 && depth.value > 0 && strength.value > 0,
+);
+const rendererMode = computed<"static" | "webgpu">(() =>
+  still.value || !gpuReady.value ? "static" : "webgpu",
+);
+const motionLabel = computed<string>(() =>
+  motion.value.pulse
+    ? "pulse"
+    : motion.value.framesPerSecond > 0
+      ? `${motion.value.framesPerSecond}fps`
+      : "still",
+);
+
+const rotatedHostStyle = computed<Record<string, string>>(() => ({
+  position: "absolute",
+  left: `${(boxWidth.value - length.value) / 2}px`,
+  top: `${(boxHeight.value - depth.value) / 2}px`,
+  width: `${length.value}px`,
+  height: `${depth.value}px`,
+  transform: edgeGlowTransform(props.edgeSide),
 }));
 
-const conicRimStyle = computed<Record<string, string>>(() => ({
-  backgroundImage: buildSpecularConicGradient(props.stops),
+const overhangStyle = computed<Record<string, string>>(() => ({
+  position: "absolute",
+  pointerEvents: "none",
+  left: `${-padding.value}px`,
+  top: `${-padding.value}px`,
+  width: `${length.value + padding.value * 2}px`,
+  height: `${depth.value + padding.value * 2}px`,
 }));
 
-const pulseBloomStyle = computed<Record<string, string>>(() => {
-  const lightened = normalizeGlowStops(props.stops).map((stop) =>
-    lightenHexTowardWhite(stop, 0.45),
+// DOM refs
+const breathHostRef = ref<HTMLDivElement | null>(null);
+const staticCanvasRef = ref<HTMLCanvasElement | null>(null);
+const gpuHostRef = ref<HTMLDivElement | null>(null);
+const flashCanvasRef = ref<HTMLCanvasElement | null>(null);
+
+// Segmented 1.8 s alert flash state (AgentHUD glow-alert / glow-flash)
+const activeFlashKey = ref<number>(0);
+
+const flashStyle = computed<Record<string, string>>(() => {
+  const anim = flashAnimation(props.alertWarning ?? false, reducedMotion.value);
+  const mask = flashMask(
+    props.alertSpan ?? null,
+    length.value,
+    padding.value,
+    length.value,
+    0,
   );
-  return {
-    backgroundImage: `linear-gradient(135deg, ${SPECULAR_CREST_RGBA}, ${lightened.join(", ")})`,
+  const style: Record<string, string> = {
+    position: "absolute",
+    inset: "0",
+    opacity: "0",
+    animation: anim,
   };
+  if (mask !== undefined) {
+    style["maskImage"] = mask;
+    style["WebkitMaskImage"] = mask;
+  }
+  return style;
 });
 
-const rimEdgePaddingClass = computed<string>(() =>
-  props.edgeSide === "edge-left"
-    ? "hud-rim-mask hud-rim-edge-left"
-    : "hud-rim-mask hud-rim-edge-right",
+function handleFlashAnimationEnd(event: AnimationEvent): void {
+  if (event.target !== event.currentTarget) {
+    return;
+  }
+  activeFlashKey.value = 0;
+}
+
+// GPU + Clock runtime
+let gpuPaint: GpuPaint | null = null;
+let gpuStartMs = 0;
+let clockTimerId: ReturnType<typeof setInterval> | null = null;
+
+// Core Animation / Web Animations API breath runtime (useGlowBreath)
+let breathAnimation: Animation | null = null;
+let breathLastAmplitude = -1;
+
+function stopBreathAnimation(): void {
+  if (breathAnimation !== null) {
+    try {
+      breathAnimation.cancel();
+    } catch {
+      // Ignore detached element cancel errors.
+    }
+    breathAnimation = null;
+    breathLastAmplitude = -1;
+  }
+}
+
+function syncBreathAnimation(): void {
+  const el = breathHostRef.value;
+  if (!motion.value.pulse || !drawn.value || el === null) {
+    stopBreathAnimation();
+    return;
+  }
+  if (typeof el.animate !== "function") {
+    return;
+  }
+
+  if (breathAnimation === null) {
+    breathAnimation = el.animate(
+      breathFrames(effectiveAmplitude.value),
+      breathTiming(cycle.value),
+    );
+    breathLastAmplitude = effectiveAmplitude.value;
+    return;
+  }
+
+  if (breathLastAmplitude !== effectiveAmplitude.value) {
+    breathLastAmplitude = effectiveAmplitude.value;
+    const effect = breathAnimation.effect;
+    if (effect !== null && "setKeyframes" in effect && typeof effect.setKeyframes === "function") {
+      effect.setKeyframes(breathFrames(effectiveAmplitude.value));
+    }
+  }
+
+  const effect = breathAnimation.effect;
+  if (effect !== null) {
+    const rawDuration = effect.getTiming().duration;
+    const fromHalf = typeof rawDuration === "number" ? rawDuration : Number(rawDuration);
+    const toHalf = halfBreath(cycle.value);
+    if (Number.isFinite(fromHalf) && fromHalf !== toHalf) {
+      const current = Number(breathAnimation.currentTime ?? 0);
+      effect.updateTiming({ duration: toHalf });
+      breathAnimation.currentTime = retimedBreath(current, fromHalf, toHalf);
+    }
+  }
+}
+
+function buildGpuValues(): PaintValues {
+  const { palette, stopCount } = paletteInfo.value;
+  return {
+    stripWidth: length.value,
+    stripHeight: depth.value,
+    boxWidth: length.value,
+    boxHeight: depth.value,
+    offsetX: 0,
+    offsetY: 0,
+    padding: padding.value,
+    corner: effectiveRadius.value,
+    shoulder: effectiveFlare.value,
+    attachedEdge: effectiveAttached.value ? 1 : 0,
+    pattern: Math.max(0, GLOW_STYLES.indexOf(effectiveStyle.value)),
+    motionKind: Math.max(0, GLOW_EFFECTS.indexOf(effectiveEffect.value)),
+    cycle: cycle.value,
+    depth: motion.value.pulse ? 0 : effectiveAmplitude.value,
+    strength: strength.value,
+    reach: effectiveRange.value,
+    outwardFalloff: effectiveOutwardOnly.value ? 1 : 0,
+    feather: effectiveBlur.value,
+    cellPitch: effectivePitch.value,
+    coreRows: effectiveCore.value,
+    fadeRows: effectiveFade.value,
+    cellDensity: effectiveDensity.value,
+    colorA: palette[0],
+    colorB: palette[1],
+    colorC: palette[2],
+    colorD: palette[3],
+    stopCount,
+  };
+}
+
+function redrawStaticMain(): void {
+  const canvas = staticCanvasRef.value;
+  if (canvas === null || !drawn.value) {
+    return;
+  }
+  paintStaticRim(canvas, {
+    width: length.value,
+    height: depth.value,
+    padding: padding.value,
+    radius: effectiveRadius.value,
+    flare: effectiveFlare.value,
+    attached: effectiveAttached.value,
+    style: effectiveStyle.value,
+    colors: paletteInfo.value.palette,
+    stopCount: paletteInfo.value.stopCount,
+    range: effectiveRange.value,
+    outwardOnly: effectiveOutwardOnly.value,
+    blur: effectiveBlur.value,
+    pitch: effectivePitch.value,
+    core: effectiveCore.value,
+    fade: effectiveFade.value,
+    density: effectiveDensity.value,
+    brightness: strength.value,
+  });
+}
+
+function redrawFlashCanvas(): void {
+  const canvas = flashCanvasRef.value;
+  if (canvas === null || activeFlashKey.value <= 0 || !drawn.value) {
+    return;
+  }
+  const color = props.alertColor ?? AGENT_HUD_ALERT_ACCENTS.turn;
+  paintStaticRim(canvas, {
+    width: length.value,
+    height: depth.value,
+    padding: padding.value,
+    radius: effectiveRadius.value,
+    flare: effectiveFlare.value,
+    attached: effectiveAttached.value,
+    style: effectiveStyle.value,
+    colors: [color, color, color, color],
+    stopCount: 1,
+    range: effectiveRange.value,
+    outwardOnly: effectiveOutwardOnly.value,
+    blur: effectiveBlur.value,
+    pitch: effectivePitch.value,
+    core: effectiveCore.value,
+    fade: effectiveFade.value,
+    density: effectiveDensity.value,
+    brightness: 1,
+  });
+}
+
+function stopGpuClock(): void {
+  if (clockTimerId !== null) {
+    clearInterval(clockTimerId);
+    clockTimerId = null;
+  }
+}
+
+function syncGpuClock(): void {
+  stopGpuClock();
+  const fps = motion.value.framesPerSecond;
+  if (still.value || fps <= 0 || gpuPaint === null) {
+    return;
+  }
+  clockTimerId = setInterval(() => {
+    gpuPaint?.update({
+      clock: (performance.now() - gpuStartMs) / 1000,
+    });
+  }, 1000 / fps);
+}
+
+function disposeGpu(): void {
+  stopGpuClock();
+  if (gpuPaint !== null) {
+    gpuPaint.dispose();
+    gpuPaint = null;
+  }
+  gpuReady.value = false;
+}
+
+function mountOrSyncGpu(): void {
+  if (still.value || !drawn.value) {
+    disposeGpu();
+    return;
+  }
+  const host = gpuHostRef.value;
+  if (host === null) {
+    return;
+  }
+  if (gpuPaint === null) {
+    gpuStartMs = performance.now();
+    gpuPaint = startGpuPaint({
+      host,
+      numbers: RIM_NUMBERS,
+      colors: RIM_COLORS,
+      paint: RIM_PAINT,
+      values: { ...buildGpuValues(), clock: 0 },
+      onReady: () => {
+        gpuReady.value = true;
+      },
+      onUnavailable: () => {
+        gpuFailed.value = true;
+        gpuReady.value = false;
+      },
+    });
+    syncGpuClock();
+    return;
+  }
+  gpuPaint.update(buildGpuValues());
+  syncGpuClock();
+}
+
+// Watchers
+watch(
+  [
+    drawn,
+    length,
+    depth,
+    padding,
+    effectiveRadius,
+    effectiveFlare,
+    effectiveAttached,
+    effectiveStyle,
+    paletteInfo,
+    effectiveRange,
+    effectiveOutwardOnly,
+    effectiveBlur,
+    effectivePitch,
+    effectiveCore,
+    effectiveFade,
+    effectiveDensity,
+    strength,
+    still,
+    gpuReady,
+  ],
+  () => {
+    void nextTick(() => {
+      if (still.value || !gpuReady.value) {
+        redrawStaticMain();
+      }
+    });
+  },
+  { flush: "post" },
 );
+
+watch(
+  [
+    still,
+    drawn,
+    length,
+    depth,
+    padding,
+    effectiveRadius,
+    effectiveFlare,
+    effectiveAttached,
+    effectiveStyle,
+    effectiveEffect,
+    paletteInfo,
+    cycle,
+    effectiveAmplitude,
+    strength,
+    effectiveRange,
+    effectiveOutwardOnly,
+    effectiveBlur,
+    effectivePitch,
+    effectiveCore,
+    effectiveFade,
+    effectiveDensity,
+    motion,
+  ],
+  () => {
+    void nextTick(() => {
+      mountOrSyncGpu();
+      syncBreathAnimation();
+    });
+  },
+  { flush: "post" },
+);
+
+watch(
+  () => props.pulseKey,
+  (nextKey) => {
+    if (nextKey > 0 && !(props.paused ?? false)) {
+      ensureFlashKeyframesInjected();
+      activeFlashKey.value = nextKey;
+      void nextTick(() => {
+        redrawFlashCanvas();
+      });
+    } else if (nextKey <= 0) {
+      activeFlashKey.value = 0;
+    }
+  },
+);
+
+watch(
+  () => props.paused,
+  (isPaused) => {
+    if (isPaused) {
+      activeFlashKey.value = 0;
+    }
+  },
+);
+
+// System reduced-motion + document visibility listeners
+let motionMediaQuery: MediaQueryList | null = null;
+function handleReducedMotionChange(): void {
+  if (motionMediaQuery !== null) {
+    systemReduced.value = motionMediaQuery.matches;
+  }
+}
+function handleVisibilityChange(): void {
+  if (typeof document !== "undefined") {
+    pageVisible.value = !document.hidden;
+  }
+}
+
+onMounted(() => {
+  ensureFlashKeyframesInjected();
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    motionMediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    systemReduced.value = motionMediaQuery.matches;
+    motionMediaQuery.addEventListener("change", handleReducedMotionChange);
+  }
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+  }
+  if (props.pulseKey > 0 && !(props.paused ?? false)) {
+    activeFlashKey.value = props.pulseKey;
+  }
+  void nextTick(() => {
+    redrawStaticMain();
+    mountOrSyncGpu();
+    syncBreathAnimation();
+    redrawFlashCanvas();
+  });
+});
+
+onUnmounted(() => {
+  stopBreathAnimation();
+  disposeGpu();
+  releaseCanvas(staticCanvasRef.value);
+  releaseCanvas(flashCanvasRef.value);
+  if (motionMediaQuery !== null) {
+    motionMediaQuery.removeEventListener("change", handleReducedMotionChange);
+    motionMediaQuery = null;
+  }
+  if (typeof document !== "undefined") {
+    document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }
+});
 </script>
 
 <template>
   <div
+    v-if="drawn"
     data-testid="hud-glow-layer"
+    :data-hud-glow="effectiveStyle"
+    :data-glow-effect="effectiveEffect"
+    :data-renderer="rendererMode"
+    :data-motion="motionLabel"
     :data-variant="variant"
     :data-active="active ? 'true' : 'false'"
     :data-paused="paused ? 'true' : 'false'"
     :data-edge-side="edgeSide"
     :data-pulse-key="String(pulseKey)"
     aria-hidden="true"
-    class="hud-glow-layer pointer-events-none absolute inset-0 overflow-visible"
-    :class="paused ? 'hud-glow-paused' : ''"
+    class="hud-dock-glow pointer-events-none absolute inset-0 z-0 overflow-visible"
   >
-    <!-- Layer 1: Outward Gaussian Ambient Halo (z-0, GPU-cached blur breathing purely via CALayer opacity) -->
-    <div
-      data-testid="hud-glow-ambient"
-      class="hud-glow-ambient pointer-events-none absolute inset-0 z-0"
-      :class="[
-        roundedClass,
-        variant === 'panel' ? 'hud-glow-blur-panel' : 'hud-glow-blur-strip',
-        active ? 'hud-glow-breathe-active' : 'hud-glow-breathe-calm',
-      ]"
-      :style="ambientStyle"
-    />
+    <div :style="rotatedHostStyle">
+      <div :style="overhangStyle">
+        <div
+          ref="breathHostRef"
+          data-glow-breath
+          data-testid="hud-glow-breath"
+          class="absolute inset-0"
+        >
+          <canvas
+            v-if="still || !gpuReady"
+            ref="staticCanvasRef"
+            data-testid="hud-glow-static-canvas"
+            class="block h-full w-full"
+          />
+          <div
+            v-if="!still"
+            ref="gpuHostRef"
+            data-testid="hud-glow-gpu-host"
+            class="absolute inset-0 h-full w-full"
+            :style="{ opacity: gpuReady ? 1 : 0 }"
+          />
+        </div>
 
-    <!-- Layer 2: Flowing 1.25px Specular Conic Rim (z-20, 0% CPU repaint via GPU transform-rotated rotor) -->
-    <div
-      data-testid="hud-glow-conic-rim"
-      class="hud-glow-conic-rim pointer-events-none absolute inset-0 z-20 overflow-hidden"
-      :class="[roundedClass, rimEdgePaddingClass]"
-    >
-      <div
-        class="hud-conic-rotor"
-        :class="active ? 'hud-conic-flow-active' : 'hud-conic-flow-calm'"
-        :style="conicRimStyle"
-      />
+        <div
+          v-if="activeFlashKey > 0"
+          :key="`flash-${activeFlashKey}`"
+          data-testid="hud-glow-alert-flash"
+          :data-glow-alert="String(activeFlashKey)"
+          :style="flashStyle"
+          @animationend="handleFlashAnimationEnd"
+        >
+          <canvas
+            ref="flashCanvasRef"
+            data-testid="hud-glow-flash-canvas"
+            class="block h-full w-full"
+          />
+        </div>
+      </div>
     </div>
-
-    <!-- Layer 3: 1.8s Bloom / Turn Alert Rim Flash Pulse (re-keyed on pulseKey > 0) -->
-    <template v-if="pulseKey > 0">
-      <div
-        :key="`halo-${pulseKey}`"
-        data-testid="hud-glow-bloom-halo"
-        class="hud-glow-bloom-pulse pointer-events-none absolute inset-0 z-0"
-        :class="[
-          roundedClass,
-          variant === 'panel' ? 'hud-glow-blur-panel' : 'hud-glow-blur-strip',
-        ]"
-        :style="pulseBloomStyle"
-      />
-      <div
-        :key="`rim-${pulseKey}`"
-        data-testid="hud-glow-bloom-rim"
-        class="hud-glow-bloom-pulse pointer-events-none absolute inset-0 z-20"
-        :class="[roundedClass, rimEdgePaddingClass]"
-        :style="pulseBloomStyle"
-      />
-    </template>
   </div>
 </template>
-
-<style scoped>
-.hud-glow-blur-strip {
-  filter: blur(13px);
-  transform: translate3d(0, 0, 0);
-  backface-visibility: hidden;
-  will-change: opacity;
-}
-
-.hud-glow-blur-panel {
-  filter: blur(18px);
-  transform: translate3d(0, 0, 0);
-  backface-visibility: hidden;
-  will-change: opacity;
-}
-
-.hud-glow-breathe-active {
-  animation: hudAmbientBreathe 2.4s ease-in-out infinite;
-}
-
-.hud-glow-breathe-calm {
-  animation: hudAmbientBreathe 3.8s ease-in-out infinite;
-}
-
-.hud-rim-mask {
-  padding: 1.25px;
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-}
-
-.hud-rim-edge-right {
-  padding-right: 0;
-}
-
-.hud-rim-edge-left {
-  padding-left: 0;
-}
-
-.hud-glow-conic-rim {
-  opacity: 0.78;
-}
-
-.hud-conic-rotor {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 720px;
-  height: 720px;
-  transform: translate3d(-50%, -50%, 0) rotate(0deg);
-  backface-visibility: hidden;
-  will-change: transform;
-}
-
-.hud-conic-flow-active {
-  animation: hudConicSpin 4.4s linear infinite;
-}
-
-.hud-conic-flow-calm {
-  animation: hudConicSpin 7.2s linear infinite;
-}
-
-.hud-glow-paused .hud-glow-ambient,
-.hud-glow-paused .hud-conic-rotor,
-.hud-glow-paused .hud-glow-bloom-pulse {
-  animation-play-state: paused;
-}
-
-.hud-glow-bloom-pulse {
-  opacity: 0;
-  will-change: opacity;
-  animation: hudTurnAlertFlash 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
-}
-
-@keyframes hudAmbientBreathe {
-  0%,
-  100% {
-    opacity: 0.38;
-  }
-  50% {
-    opacity: 0.84;
-  }
-}
-
-@keyframes hudConicSpin {
-  0% {
-    transform: translate3d(-50%, -50%, 0) rotate(0deg);
-  }
-  100% {
-    transform: translate3d(-50%, -50%, 0) rotate(360deg);
-  }
-}
-
-@keyframes hudTurnAlertFlash {
-  0% {
-    opacity: 0;
-  }
-  20% {
-    opacity: 0.42;
-  }
-  46% {
-    opacity: 0.12;
-  }
-  70% {
-    opacity: 0.32;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hud-glow-breathe-active,
-  .hud-glow-breathe-calm {
-    animation: none;
-    opacity: 0.46;
-  }
-
-  .hud-conic-flow-active,
-  .hud-conic-flow-calm {
-    animation: none;
-    opacity: 0.34;
-  }
-
-  .hud-glow-bloom-pulse {
-    animation: none;
-    opacity: 0;
-  }
-}
-</style>

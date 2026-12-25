@@ -33,6 +33,10 @@ import {
   fetchStudentBoard,
   useStudentPrefs,
 } from "../api/studentBoard";
+import {
+  type GlowEffect,
+  type GlowStyle,
+} from "../components/hud/glow/glow-motion";
 import HBadge, { type BadgeColor } from "../components/ui/HBadge.vue";
 import HButton from "../components/ui/HButton.vue";
 import { useAuthStore } from "../composables/useAuthStore";
@@ -78,6 +82,27 @@ const hasBoundDorm = computed<boolean>(
 );
 
 const activeEdgeSide = computed<EdgeDockSide>(() => studentPrefs.prefs.value.edgeSide);
+const activeGlowEnabled = computed<boolean>(() => studentPrefs.prefs.value.glowEnabled);
+const activeGlowStyle = computed<GlowStyle>(() => studentPrefs.prefs.value.glowStyle);
+const activeGlowEffect = computed<GlowEffect>(() => studentPrefs.prefs.value.glowEffect);
+
+const GLOW_STYLE_OPTIONS: readonly { readonly value: GlowStyle; readonly label: string }[] = [
+  { value: "blur", label: "柔和光晕" },
+  { value: "dots", label: "点阵" },
+  { value: "blocks", label: "方块" },
+  { value: "braille", label: "盲文" },
+  { value: "ascii", label: "ASCII" },
+  { value: "binary", label: "二进制" },
+];
+
+const GLOW_EFFECT_OPTIONS: readonly { readonly value: GlowEffect; readonly label: string }[] = [
+  { value: "breathe", label: "呼吸" },
+  { value: "flow", label: "流光" },
+  { value: "scan", label: "扫描" },
+  { value: "ripple", label: "涟漪" },
+  { value: "shimmer", label: "微光" },
+  { value: "boot", label: "脉冲" },
+];
 
 const isInteractiveLoginActive = computed<boolean>(
   () =>
@@ -334,6 +359,18 @@ function handleSelectTheme(next: HudTheme): void {
 
 function handleToggleDemoMode(): void {
   studentPrefs.setDemoMode(!studentPrefs.prefs.value.demoMode);
+}
+
+function handleToggleGlowEnabled(): void {
+  studentPrefs.setGlowEnabled(!studentPrefs.prefs.value.glowEnabled);
+}
+
+function handleSelectGlowStyle(style: GlowStyle): void {
+  studentPrefs.setGlowStyle(style);
+}
+
+function handleSelectGlowEffect(effect: GlowEffect): void {
+  studentPrefs.setGlowEffect(effect);
 }
 
 onMounted(async () => {
@@ -975,7 +1012,78 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Row 4: Demo Data Preview Switch -->
+        <!-- Row 4: AgentHUD Rim Glow Switch, Style & Effect -->
+        <div class="hud-settings-row flex-wrap">
+          <div class="space-y-0.5">
+            <p class="text-[13px] font-medium text-[var(--hud-ink)]">边缘环境光效</p>
+            <p class="text-[11.5px] text-[var(--hud-dim)]">
+              按 AgentHUD 源码算法向外渲染贴边 SDF 光晕，支持 6 种样式与 6 种动效。
+            </p>
+          </div>
+          <HButton
+            data-testid="settings-toggle-glow"
+            variant="bordered"
+            :color="activeGlowEnabled ? 'success' : 'default'"
+            size="sm"
+            @click="handleToggleGlowEnabled"
+          >
+            {{ activeGlowEnabled ? "已开启光效" : "已隐藏光效" }}
+          </HButton>
+        </div>
+
+        <div v-if="activeGlowEnabled" class="hud-settings-row flex-wrap">
+          <div class="space-y-0.5">
+            <p class="text-[13px] font-medium text-[var(--hud-ink)]">光效样式</p>
+            <p class="text-[11.5px] text-[var(--hud-dim)]">
+              默认使用柔和光晕，也可切换点阵、方块、盲文、ASCII 或二进制光场。
+            </p>
+          </div>
+          <div role="radiogroup" aria-label="光效样式" class="hud-seg-track flex-wrap">
+            <button
+              v-for="opt in GLOW_STYLE_OPTIONS"
+              :key="opt.value"
+              type="button"
+              role="radio"
+              :data-testid="`glow-style-${opt.value}`"
+              :aria-checked="activeGlowStyle === opt.value"
+              :class="[
+                'hud-seg-pill',
+                activeGlowStyle === opt.value ? 'hud-seg-pill-active' : '',
+              ]"
+              @click="handleSelectGlowStyle(opt.value)"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
+        </div>
+
+        <div v-if="activeGlowEnabled" class="hud-settings-row flex-wrap">
+          <div class="space-y-0.5">
+            <p class="text-[13px] font-medium text-[var(--hud-ink)]">光效动效</p>
+            <p class="text-[11.5px] text-[var(--hud-dim)]">
+              默认呼吸动效由原生 Core Animation 零帧耗驱动，其余动效支持 WebGPU 着色器渲染。
+            </p>
+          </div>
+          <div role="radiogroup" aria-label="光效动效" class="hud-seg-track flex-wrap">
+            <button
+              v-for="opt in GLOW_EFFECT_OPTIONS"
+              :key="opt.value"
+              type="button"
+              role="radio"
+              :data-testid="`glow-effect-${opt.value}`"
+              :aria-checked="activeGlowEffect === opt.value"
+              :class="[
+                'hud-seg-pill',
+                activeGlowEffect === opt.value ? 'hud-seg-pill-active' : '',
+              ]"
+              @click="handleSelectGlowEffect(opt.value)"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Row 5: Demo Data Preview Switch -->
         <div class="hud-settings-row">
           <div class="space-y-0.5">
             <div class="flex items-center gap-1.5">

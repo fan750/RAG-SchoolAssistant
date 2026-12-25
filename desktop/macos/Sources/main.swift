@@ -86,11 +86,12 @@ enum HudSurfaceMode: String, CaseIterable {
 
 struct NotchGeometry {
     static let edgeCompactSize = NSSize(width: 68, height: 228)
-    static let edgeExpandedSize = NSSize(width: 556, height: 488)
-    /// Constant pre-allocated transparent NSPanel stage so hover expand/collapse never resizes WKWebView.
+    static let edgeExpandedSize = NSSize(width: 560, height: 528)
+    /// Constant pre-allocated transparent NSPanel stage so hover expand/collapse never resizes WKWebView
+    /// and AgentHUD's 38px outward glow overhang never clips on top, bottom, or inward edges.
     static let edgeStageSize = edgeExpandedSize
     static let edgeMinSize = NSSize(width: 48, height: 140)
-    static let edgeMaxSize = NSSize(width: 580, height: 520)
+    static let edgeMaxSize = NSSize(width: 600, height: 560)
 
     static let edgeLift: CGFloat = 0.0
     static let defaultVerticalRatio: CGFloat = 0.70
@@ -230,9 +231,9 @@ struct NotchGeometry {
     static func verifySelf() -> Bool {
         guard edgeLift == 0.0,
             edgeCompactSize == NSSize(width: 68, height: 228),
-            edgeExpandedSize == NSSize(width: 556, height: 488),
+            edgeExpandedSize == NSSize(width: 560, height: 528),
             edgeMinSize == NSSize(width: 48, height: 140),
-            edgeMaxSize == NSSize(width: 580, height: 520)
+            edgeMaxSize == NSSize(width: 600, height: 560)
         else {
             return false
         }
@@ -302,8 +303,8 @@ struct NotchGeometry {
             visibleFrame: mbpVisible,
             topSafeInset: 38
         )
-        guard edgeRightExpanded.width == 556,
-            edgeRightExpanded.height == 488,
+        guard edgeRightExpanded.width == 560,
+            edgeRightExpanded.height == 528,
             edgeRightExpanded.maxX == mbpVisible.maxX,
             edgeRightExpanded.midY == expectedDefaultCenterY,
             edgeRightCompact.minY >= edgeRightExpanded.minY,
@@ -369,8 +370,8 @@ struct NotchGeometry {
             topSafeInset: 38
         )
         guard edgeLeftExpanded.minX == mbpVisible.minX,
-            edgeLeftExpanded.width == 556,
-            edgeLeftExpanded.height == 488,
+            edgeLeftExpanded.width == 560,
+            edgeLeftExpanded.height == 528,
             edgeLeftExpanded.midY == expectedLowerCenterY
         else {
             return false
@@ -399,7 +400,7 @@ struct NotchGeometry {
 
         let bottomClampedCompact = frame(
             for: .edgeRight,
-            requestedSize: edgeCompactSize,
+            requestedSize: edgeSize(expanded: false),
             verticalRatio: 0.0,
             screenFrame: mbpScreen,
             visibleFrame: mbpVisible,
@@ -407,7 +408,7 @@ struct NotchGeometry {
         )
         let bottomClampedExpanded = frame(
             for: .edgeRight,
-            requestedSize: edgeExpandedSize,
+            requestedSize: edgeSize(expanded: true),
             verticalRatio: 0.0,
             screenFrame: mbpScreen,
             visibleFrame: mbpVisible,
@@ -424,7 +425,7 @@ struct NotchGeometry {
 
         let topClampedCompact = frame(
             for: .edgeRight,
-            requestedSize: edgeCompactSize,
+            requestedSize: edgeSize(expanded: false),
             verticalRatio: 1.0,
             screenFrame: mbpScreen,
             visibleFrame: mbpVisible,
@@ -432,7 +433,7 @@ struct NotchGeometry {
         )
         let topClampedExpanded = frame(
             for: .edgeRight,
-            requestedSize: edgeExpandedSize,
+            requestedSize: edgeSize(expanded: true),
             verticalRatio: 1.0,
             screenFrame: mbpScreen,
             visibleFrame: mbpVisible,
