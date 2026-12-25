@@ -1,8 +1,757 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import {
+  MessageSquarePlus,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Square,
+  Terminal,
+  Trash2,
+} from "lucide-vue-next";
+
+import {
+  createConversation,
+  deleteConversation,
+  listConversations,
+  streamConversationTurn,
+  submitAnswerCorrection,
+  submitAnswerFeedback,
+  submitConsultationTicket,
+  updateConversationScene,
+} from "../api/chat";
+import AssistantMessageCard, {
+  type AssistantMessageState,
+} from "../components/AssistantMessageCard.vue";
+import HBadge from "../components/ui/HBadge.vue";
+import HButton from "../components/ui/HButton.vue";
+import HCard from "../components/ui/HCard.vue";
+import HChip from "../components/ui/HChip.vue";
+import HModal from "../components/ui/HModal.vue";
+import { useAuthStore } from "../composables/useAuthStore";
+import {
+  type AnswerId,
+  CORRECTION_REPORT_LABELS,
+  CORRECTION_REPORT_TYPES,
+  type ConversationId,
+  type ConversationSummary,
+  type CorrectionReportType,
+  SCENE_CODES,
+  SCENE_LABELS,
+  type SceneCode,
+  type TurnId,
+} from "../types/domain";
+
+const route = useRoute();
+const router = useRouter();
+const auth = useAuthStore();
+
+const conversations = ref<readonly ConversationSummary[]>([]);
+const conversationsLoading = ref(false);
+const activeConversationId = ref<ConversationId | null>(null);
+const activeSceneFilter = ref<SceneCode | null>(null);
+const sidebarError = ref<string | null>(null);
+
+const messagesByConversation = ref<Record<string, AssistantMessageState[]>>({});
+const inputQuestion = ref("");
+const useTongjiCli = ref(true);
+const activeStreamController = ref<AbortController | null>(null);
+const toastMessage = ref<string | null>(null);
+
+// Correction modal state
+const correctionModalOpen = ref(false);
+const correctionTargetAnswerId = ref<AnswerId | null>(null);
+const correctionReportType = ref<CorrectionReportType>("location_error");
+const correctionDescription = ref("");
+const correctionSubmitting = ref(false);
+const correctionError = ref<string | null>(null);
+
+const quickStarterPrompts = [
+  "这周是第几教学周？四平与嘉定图书馆几点关门？",
+  "周五学术讲座的最新时间和地点是什么？",
+  "帮我查本周课表和未来 7 天 Canvas 作业",
+  "四平到嘉定校车下一班几点？",
+  "搜一下 YourTJ 上数据结构这门课的评价",
+] as const;
+
+const currentMessages = computed<readonly AssistantMessageState[]>(() => {
+  if (activeConversationId.value === null) {
+    return messagesByConversation.value["draft"] ?? [];
+  }
+  return messagesByConversation.value[activeConversationId.value] ?? [];
+});
+
+const isStreaming = computed(() => activeStreamController.value !== null);
+
+function showToast(text: string): void {
+  toastMessage.value = text;
+  window.setTimeout(() => {
+    if (toastMessage.value === text) {
+      toastMessage.value = null;
+    }
+  }, 3500);
+}
+
+async function loadConversations(): Promise<void> {
+  if (!auth.isAuthenticated.value) {
+    conversations.value = [];
+    return;
+  }
+  conversationsLoading.value = true;
+  sidebarError.value = null;
+  try {
+    const res = await listConversations({
+      scene: activeSceneFilter.value ?? undefined,
+    });
+    if (res.ok) {
+      conversations.value = res.value;
+      if (
+        activeConversationId.value === null &&
+        res.value.length > 0 &&
+        res.value[0] !== undefined
+      ) {
+        activeConversationId.value = res.value[0].conversationId;
+      }
+    } else {
+      sidebarError.value = res.reason;
+    }
+  } catch {
+    sidebarError.value = "无法加载会话列表";
+  } finally {
+    conversationsLoading.value = false;
+  }
+}
+
+async function handleNewConversation(): Promise<ConversationId | null> {
+  if (!auth.isAuthenticated.value) {
+    auth.openAuthModal();
+    return null;
+  }
+  sidebarError.value = null;
+  try {
+    const res = await createConversation(activeSceneFilter.value);
+    if (res.ok) {
+      conversations.value = [res.value, ...conversations.value];
+      activeConversationId.value = res.value.conversationId;
+      messagesByConversation.value = {
+        ...messagesByConversation.value,
+        [res.value.conversationId]: [],
+      };
+      return res.value.conversationId;
+    }
+    sidebarError.value = res.reason;
+  } catch {
+    sidebarError.value = "创建新对话失败";
+  }
+  return null;
+}
+
+async function handleSceneChange(scene: SceneCode | null): Promise<void> {
+  activeSceneFilter.value = scene;
+  if (activeConversationId.value !== null && auth.isAuthenticated.value) {
+    try {
+      const res = await updateConversationScene(activeConversationId.value, scene);
+      if (res.ok) {
+        conversations.value = conversations.value.map((conv) =>
+          conv.conversationId === res.value.conversationId ? res.value : conv,
+        );
+      }
+    } catch {
+      // Keep local filter.
+    }
+  }
+}
+
+async function handleDeleteConversation(convId: ConversationId): Promise<void> {
+  try {
+    const res = await deleteConversation(convId);
+    if (res.ok) {
+      conversations.value = conversations.value.filter((c) => c.conversationId !== convId);
+      const nextMap = { ...messagesByConversation.value };
+      delete nextMap[convId];
+      messagesByConversation.value = nextMap;
+      if (activeConversationId.value === convId) {
+        activeConversationId.value = conversations.value[0]?.conversationId ?? null;
+      }
+      showToast("已删除对话并写入脱敏审计记录。");
+    } else {
+      sidebarError.value = res.reason;
+    }
+  } catch {
+    sidebarError.value = "删除对话失败";
+  }
+}
+
+function updateMessage(
+  bucketKey: string,
+  localId: string,
+  updater: (prev: AssistantMessageState) => AssistantMessageState,
+): void {
+  const existing = messagesByConversation.value[bucketKey] ?? [];
+  messagesByConversation.value = {
+    ...messagesByConversation.value,
+    [bucketKey]: existing.map((item) => (item.localId === localId ? updater(item) : item)),
+  };
+}
+
+function stopStreaming(): void {
+  if (activeStreamController.value !== null) {
+    activeStreamController.value.abort();
+    activeStreamController.value = null;
+  }
+}
+
+async function sendQuestion(explicitQuestion?: string): Promise<void> {
+  const text = (explicitQuestion ?? inputQuestion.value).trim();
+  if (text.length === 0 || isStreaming.value) {
+    return;
+  }
+  if (!auth.isAuthenticated.value) {
+    inputQuestion.value = text;
+    auth.openAuthModal();
+    return;
+  }
+
+  let convId = activeConversationId.value;
+  if (convId === null) {
+    convId = await handleNewConversation();
+    if (convId === null) {
+      return;
+    }
+  }
+
+  inputQuestion.value = "";
+  const localId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const initialMsg: AssistantMessageState = {
+    localId,
+    question: text,
+    streaming: true,
+    aborted: false,
+    streamText: "",
+    liveTraces: [],
+    evidenceCount: null,
+    errorMessage: null,
+    answer: null,
+    feedback: null,
+    consultationSubmitted: false,
+  };
+
+  const prevList = messagesByConversation.value[convId] ?? [];
+  messagesByConversation.value = {
+    ...messagesByConversation.value,
+    [convId]: [...prevList, initialMsg],
+  };
+
+  const controller = new AbortController();
+  activeStreamController.value = controller;
+
+  try {
+    const result = await streamConversationTurn(
+      {
+        conversationId: convId,
+        question: text,
+        useTongjiCli: useTongjiCli.value,
+        onEvent: (event) => {
+          switch (event.type) {
+            case "turn.started":
+              break;
+            case "tool.executed":
+              updateMessage(convId, localId, (prev) => ({
+                ...prev,
+                liveTraces: [...prev.liveTraces, ...event.traces],
+              }));
+              break;
+            case "evidence.retrieved":
+              updateMessage(convId, localId, (prev) => ({
+                ...prev,
+                evidenceCount: event.count,
+              }));
+              break;
+            case "answer.delta":
+              updateMessage(convId, localId, (prev) => ({
+                ...prev,
+                streamText: prev.streamText + event.delta,
+              }));
+              break;
+            case "turn.completed":
+              updateMessage(convId, localId, (prev) => ({
+                ...prev,
+                streaming: false,
+                answer: event.answer,
+              }));
+              break;
+            case "turn.error":
+              updateMessage(convId, localId, (prev) => ({
+                ...prev,
+                streaming: false,
+                errorMessage: `${event.message} (${event.code})`,
+              }));
+              break;
+            default: {
+              const _exhaustive: never = event;
+              return _exhaustive;
+            }
+          }
+        },
+      },
+      { signal: controller.signal },
+    );
+
+    if (!result.ok) {
+      updateMessage(convId, localId, (prev) => ({
+        ...prev,
+        streaming: false,
+        errorMessage: result.reason,
+      }));
+    } else {
+      updateMessage(convId, localId, (prev) => ({
+        ...prev,
+        streaming: false,
+      }));
+    }
+  } catch {
+    const wasAborted = controller.signal.aborted;
+    updateMessage(convId, localId, (prev) => ({
+      ...prev,
+      streaming: false,
+      aborted: wasAborted,
+      errorMessage: wasAborted ? null : "连接问答流失败，请确认后端服务正常运行。",
+    }));
+  } finally {
+    if (activeStreamController.value === controller) {
+      activeStreamController.value = null;
+    }
+  }
+}
+
+async function handleFeedback(answerId: AnswerId, helpful: boolean): Promise<void> {
+  const convId = activeConversationId.value;
+  if (convId === null) return;
+  try {
+    const res = await submitAnswerFeedback(answerId, helpful);
+    if (res.ok) {
+      const list = messagesByConversation.value[convId] ?? [];
+      messagesByConversation.value = {
+        ...messagesByConversation.value,
+        [convId]: list.map((m) =>
+          m.answer?.answerId === answerId ? { ...m, feedback: helpful } : m,
+        ),
+      };
+      showToast(helpful ? "已记录「有帮助」反馈。" : "已记录「无帮助」反馈，感谢帮助改进。");
+    } else {
+      showToast(res.reason);
+    }
+  } catch {
+    showToast("提交反馈失败，请稍后重试。");
+  }
+}
+
+function openCorrectionModal(answerId: AnswerId): void {
+  correctionTargetAnswerId.value = answerId;
+  correctionReportType.value = "location_error";
+  correctionDescription.value = "";
+  correctionError.value = null;
+  correctionModalOpen.value = true;
+}
+
+async function handleSubmitCorrection(): Promise<void> {
+  if (correctionTargetAnswerId.value === null) return;
+  const desc = correctionDescription.value.trim();
+  if (desc.length === 0) {
+    correctionError.value = "请填写具体纠错说明（不能为空，BR-12）。";
+    return;
+  }
+  correctionSubmitting.value = true;
+  correctionError.value = null;
+  try {
+    const res = await submitAnswerCorrection(correctionTargetAnswerId.value, {
+      reportType: correctionReportType.value,
+      description: desc,
+    });
+    if (res.ok) {
+      correctionModalOpen.value = false;
+      showToast("已提交信息纠错单，将由知识库管理员人工核实处理。");
+    } else {
+      correctionError.value = res.reason;
+    }
+  } catch {
+    correctionError.value = "提交纠错失败，请检查网络连接。";
+  } finally {
+    correctionSubmitting.value = false;
+  }
+}
+
+async function handleSubmitConsultation(turnId: TurnId, question: string): Promise<void> {
+  const convId = activeConversationId.value;
+  if (convId === null) return;
+  try {
+    const res = await submitConsultationTicket(turnId, question);
+    if (res.ok) {
+      const list = messagesByConversation.value[convId] ?? [];
+      messagesByConversation.value = {
+        ...messagesByConversation.value,
+        [convId]: list.map((m) =>
+          m.answer?.turnId === turnId ? { ...m, consultationSubmitted: true } : m,
+        ),
+      };
+      showToast("人工咨询工单已创建，管理员回复后可在工单列表查看。");
+    } else {
+      showToast(res.reason);
+    }
+  } catch {
+    showToast("提交咨询工单失败。");
+  }
+}
+
+function handleComposerKeydown(event: KeyboardEvent): void {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    void sendQuestion();
+  }
+}
+
+async function consumeQueryPrompt(): Promise<void> {
+  const rawQ = route.query["q"];
+  const qText = typeof rawQ === "string" ? rawQ.trim() : "";
+  if (qText.length === 0) {
+    return;
+  }
+  inputQuestion.value = qText;
+  if (auth.isAuthenticated.value) {
+    await router.replace({ path: "/chat" });
+    await sendQuestion(qText);
+  }
+}
+
+watch(
+  () => auth.isAuthenticated.value,
+  async (loggedIn) => {
+    if (loggedIn) {
+      await loadConversations();
+      await consumeQueryPrompt();
+    }
+  },
+);
+
+onMounted(async () => {
+  if (auth.isAuthenticated.value) {
+    await loadConversations();
+  }
+  await consumeQueryPrompt();
+});
+
+onUnmounted(() => {
+  stopStreaming();
+});
+</script>
+
 <template>
-  <section class="panel">
-    <h1>校园问答工作台</h1>
-    <p class="muted">
-      登录后发起自然语言提问、多轮追问与原文引用核对，支持五类结果展示与拒答求助入口。
-    </p>
+  <section class="space-y-4">
+    <!-- Top Header Strip -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <p class="text-xs font-medium text-[#006FEE]">校园问答工作台 · SSE 流式核验引擎</p>
+        <h1 class="mt-0.5 text-xl font-bold tracking-tight text-zinc-900">
+          同济 AI 校园助手
+        </h1>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button
+          type="button"
+          role="switch"
+          :aria-checked="useTongjiCli"
+          data-testid="toggle-tongji-cli"
+          :class="[
+            'inline-flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-medium transition-all cursor-pointer',
+            useTongjiCli
+              ? 'border-blue-200 bg-blue-50/80 text-blue-800'
+              : 'border-zinc-200 bg-white text-zinc-600',
+          ]"
+          @click="useTongjiCli = !useTongjiCli"
+        >
+          <Terminal class="h-3.5 w-3.5" />
+          <span>允许助手调用 tongji-cli 实时查课表/作业/校车/评课</span>
+          <span
+            :class="[
+              'inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors',
+              useTongjiCli ? 'bg-[#006FEE]' : 'bg-zinc-300',
+            ]"
+          >
+            <span
+              :class="[
+                'h-3 w-3 rounded-full bg-white shadow-xs transition-transform',
+                useTongjiCli ? 'translate-x-3' : 'translate-x-0',
+              ]"
+            />
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Toast Banner -->
+    <div
+      v-if="toastMessage"
+      role="status"
+      class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800"
+    >
+      {{ toastMessage }}
+    </div>
+
+    <!-- 2-Column Workspace -->
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
+      <!-- Sidebar -->
+      <HCard class="lg:col-span-3" :padded="false">
+        <div class="p-4 space-y-4">
+          <HButton variant="solid" color="primary" full-width @click="handleNewConversation()">
+            <MessageSquarePlus class="h-4 w-4" />
+            新建对话
+          </HButton>
+
+          <!-- Scene filter chips -->
+          <div class="space-y-2">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+              对话场景筛选
+            </p>
+            <div class="flex flex-wrap gap-1.5">
+              <HChip :selected="activeSceneFilter === null" @click="handleSceneChange(null)">
+                全部
+              </HChip>
+              <HChip
+                v-for="scene in SCENE_CODES"
+                :key="scene"
+                :selected="activeSceneFilter === scene"
+                @click="handleSceneChange(scene)"
+              >
+                {{ SCENE_LABELS[scene] }}
+              </HChip>
+            </div>
+          </div>
+
+          <p v-if="sidebarError" class="text-xs text-rose-600">{{ sidebarError }}</p>
+
+          <!-- Conversation History -->
+          <div class="space-y-1.5 border-t border-zinc-100 pt-3">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+              历史会话
+            </p>
+            <p v-if="conversationsLoading" class="py-3 text-xs text-zinc-400">
+              正在加载会话...
+            </p>
+            <p
+              v-else-if="!auth.isAuthenticated.value"
+              class="rounded-xl bg-zinc-50 p-3 text-xs text-zinc-500"
+            >
+              登录后自动隔离保存本人多轮问答历史。
+            </p>
+            <p
+              v-else-if="conversations.length === 0"
+              class="rounded-xl bg-zinc-50 p-3 text-xs text-zinc-500"
+            >
+              暂无会话，点击上方「新建对话」或直接提问即可开始。
+            </p>
+            <ul v-else class="space-y-1">
+              <li
+                v-for="conv in conversations"
+                :key="conv.conversationId"
+                :class="[
+                  'group flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs transition-colors cursor-pointer',
+                  activeConversationId === conv.conversationId
+                    ? 'bg-blue-50 text-blue-900 font-medium ring-1 ring-blue-200/80'
+                    : 'text-zinc-700 hover:bg-zinc-100/80',
+                ]"
+                @click="activeConversationId = conv.conversationId"
+              >
+                <div class="min-w-0 flex-1">
+                  <p class="truncate">
+                    对话 {{ conv.conversationId.slice(0, 8) }}
+                  </p>
+                  <p class="mt-0.5 text-[10px] text-zinc-400">
+                    {{
+                      conv.sceneFilter ? SCENE_LABELS[conv.sceneFilter] : "全场景"
+                    }}
+                    · {{ conv.createdAt.slice(0, 10) }}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="删除会话"
+                  class="rounded-lg p-1 text-zinc-400 opacity-70 hover:bg-rose-50 hover:text-rose-600 hover:opacity-100 cursor-pointer"
+                  @click.stop="handleDeleteConversation(conv.conversationId)"
+                >
+                  <Trash2 class="h-3.5 w-3.5" />
+                </button>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </HCard>
+
+      <!-- Main Chat Area -->
+      <div class="lg:col-span-9 flex flex-col gap-4">
+        <!-- Auth Gate Notice if not signed in -->
+        <HCard v-if="!auth.isAuthenticated.value" tone="tinted">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-100 text-[#006FEE]">
+                <ShieldCheck class="h-5 w-5" />
+              </div>
+              <div>
+                <p class="text-sm font-semibold text-zinc-900">请先完成同济统一身份认证</p>
+                <p class="text-xs text-zinc-500">
+                  登录后可发起多轮追问、实时调用 tongji-cli 查课表/作业，并自动核验原文引用。
+                </p>
+              </div>
+            </div>
+            <HButton variant="solid" color="primary" size="sm" @click="auth.openAuthModal()">
+              立即登录
+            </HButton>
+          </div>
+        </HCard>
+
+        <!-- Empty Welcome + Starter Chips -->
+        <HCard v-if="currentMessages.length === 0" class="py-6">
+          <div class="mx-auto max-w-2xl text-center space-y-4">
+            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#006FEE]">
+              <Sparkles class="h-6 w-6" />
+            </div>
+            <div>
+              <h2 class="text-lg font-semibold tracking-tight text-zinc-900">
+                有依据才作答，不编造时间地点
+              </h2>
+              <p class="mt-1 text-xs text-zinc-500 leading-relaxed">
+                每条校内公告结论均绑定原文片段与定位；遇到待审变更（BR-09）自动提示核实；启用 tongji-cli 后可实时查课表、作业、班车与 YourTJ 评课。
+              </p>
+            </div>
+            <div class="flex flex-wrap justify-center gap-2 pt-2">
+              <HChip
+                v-for="prompt in quickStarterPrompts"
+                :key="prompt"
+                @click="sendQuestion(prompt)"
+              >
+                {{ prompt }}
+              </HChip>
+            </div>
+          </div>
+        </HCard>
+
+        <!-- Message Stream -->
+        <div v-else class="space-y-5">
+          <AssistantMessageCard
+            v-for="msg in currentMessages"
+            :key="msg.localId"
+            :message="msg"
+            @feedback="handleFeedback"
+            @open-correction="openCorrectionModal"
+            @submit-consultation="handleSubmitConsultation"
+          />
+        </div>
+
+        <!-- Composer -->
+        <HCard :padded="false" class="sticky bottom-4 z-20">
+          <form class="p-3.5 space-y-2.5" @submit.prevent="sendQuestion()">
+            <textarea
+              v-model="inputQuestion"
+              rows="2"
+              maxlength="2000"
+              placeholder="输入校园问题（支持多轮追问），按 Enter 发送、Shift+Enter 换行..."
+              class="w-full resize-none rounded-xl border border-zinc-200 bg-zinc-50/50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#006FEE] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#006FEE]/20"
+              @keydown="handleComposerKeydown"
+            />
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 text-[11px] text-zinc-400">
+                <HBadge v-if="activeSceneFilter" color="primary" size="sm">
+                  场景：{{ SCENE_LABELS[activeSceneFilter] }}
+                </HBadge>
+                <span>支持 SSE 实时流式响应与五类结果自动校验</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <HButton
+                  v-if="isStreaming"
+                  variant="solid"
+                  color="danger"
+                  size="sm"
+                  data-testid="stop-stream-btn"
+                  @click="stopStreaming()"
+                >
+                  <Square class="h-3.5 w-3.5" />
+                  停止生成
+                </HButton>
+                <HButton
+                  v-else
+                  type="submit"
+                  variant="solid"
+                  color="primary"
+                  size="sm"
+                  :disabled="inputQuestion.trim().length === 0"
+                >
+                  <Send class="h-3.5 w-3.5" />
+                  发送提问
+                </HButton>
+              </div>
+            </div>
+          </form>
+        </HCard>
+      </div>
+    </div>
+
+    <!-- Correction Report Modal -->
+    <HModal
+      :open="correctionModalOpen"
+      title="提交信息纠错单"
+      subtitle="纠错工单将进入知识管理员审核队列，不会直接绕过审核修改公开知识库（BR-12）。"
+      @close="correctionModalOpen = false"
+    >
+      <div class="space-y-4">
+        <div>
+          <label for="correction-type" class="block text-xs font-medium text-zinc-700">
+            问题类型
+          </label>
+          <select
+            id="correction-type"
+            v-model="correctionReportType"
+            class="mt-1.5 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-[#006FEE] focus:outline-none focus:ring-2 focus:ring-[#006FEE]/20"
+          >
+            <option v-for="code in CORRECTION_REPORT_TYPES" :key="code" :value="code">
+              {{ CORRECTION_REPORT_LABELS[code] }}
+            </option>
+          </select>
+        </div>
+
+        <div>
+          <label for="correction-desc" class="block text-xs font-medium text-zinc-700">
+            纠错说明（必填）
+          </label>
+          <textarea
+            id="correction-desc"
+            v-model="correctionDescription"
+            rows="4"
+            maxlength="1000"
+            placeholder="请说明错误字段、正确信息来源或最新通知链接..."
+            class="mt-1.5 w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-900 focus:border-[#006FEE] focus:outline-none focus:ring-2 focus:ring-[#006FEE]/20"
+          />
+        </div>
+
+        <p v-if="correctionError" role="alert" class="text-xs text-rose-600">
+          {{ correctionError }}
+        </p>
+      </div>
+
+      <template #footer>
+        <HButton variant="bordered" color="default" size="sm" @click="correctionModalOpen = false">
+          取消
+        </HButton>
+        <HButton
+          variant="solid"
+          color="primary"
+          size="sm"
+          :loading="correctionSubmitting"
+          @click="handleSubmitCorrection"
+        >
+          提交纠错
+        </HButton>
+      </template>
+    </HModal>
   </section>
 </template>
