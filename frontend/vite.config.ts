@@ -10,9 +10,6 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes("node_modules/lucide-vue-next")) {
-            return "vendor-icons";
-          }
           if (id.includes("node_modules/vue") || id.includes("node_modules/@vue")) {
             return "vendor-vue";
           }

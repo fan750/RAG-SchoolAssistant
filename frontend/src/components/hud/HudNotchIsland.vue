@@ -1,12 +1,5 @@
 <script lang="ts">
-import {
-  type ParseResult,
-  isRecord,
-  readBoolean,
-  readOptionalNumber,
-  readOptionalString,
-  readStringArray,
-} from "../../api/guards";
+import { isRecord } from "../../api/guards";
 import type {
   EdgeDockSide,
   NextClassState,
@@ -14,10 +7,10 @@ import type {
   StudentClassBanner,
   TodoUrgency,
 } from "../../api/studentBoard";
-import type { HudAppearance, VitalRingLevel } from "./HudVitalRing.vue";
+import { type HudAppearance, isHudAppearance } from "../../composables/useHudTheme";
 
 export type HudSurfaceMode = "notch" | "edge-left" | "edge-right";
-export type HudPillShape = "notch" | "island";
+export { isHudAppearance };
 
 export const HOVER_CLOSE_GRACE_MS = 160;
 export const STALE_BOARD_THRESHOLD_MS = 20_000;
@@ -32,139 +25,8 @@ const NATIVE_COMPACT_HEIGHT = 228;
 const NATIVE_EXPANDED_WIDTH = 560;
 const NATIVE_EXPANDED_HEIGHT = 528;
 
-export type HudAlertSeverity = "warning" | "critical" | "info" | "ok";
-
-export type HudAlertKind =
-  | "pending_change"
-  | "deadline"
-  | "auth_required"
-  | "shuttle"
-  | "event_update"
-  | "offline";
-
-export type HudPulseCategory =
-  | "schedule"
-  | "homework"
-  | "notice"
-  | "life"
-  | "community";
-
-export interface HudSnapshotUser {
-  readonly userId: string | null;
-  readonly displayName: string;
-  readonly roles: readonly string[];
-}
-
-export interface HudTongjiSites {
-  readonly jw: string;
-  readonly canvas: string;
-  readonly space: string;
-  readonly card: string;
-}
-
-export interface HudTongjiIamInfo {
-  readonly cliInstalled: boolean;
-  readonly sites: HudTongjiSites;
-  readonly checkedAt: string;
-  readonly statusLabel: string;
-}
-
-export interface HudSemesterWeekInfo {
-  readonly semester: string;
-  readonly week: number | null;
-  readonly label: string;
-  readonly date: string;
-}
-
-export interface HudVitalRingItem {
-  readonly id: string;
-  readonly label: string;
-  readonly shortLabel: string;
-  readonly level: VitalRingLevel;
-  readonly percent: number | null;
-  readonly figure: string;
-  readonly detail: string;
-  readonly subdetail: string;
-  readonly officialUrl: string;
-}
-
-export interface HudActiveAlertItem {
-  readonly id: string;
-  readonly kind: HudAlertKind;
-  readonly severity: HudAlertSeverity;
-  readonly badge: string;
-  readonly title: string;
-  readonly summary: string;
-  readonly commandPreview: string;
-  readonly primaryActionLabel: string;
-  readonly primaryActionRoute: string;
-  readonly secondaryActionLabel: string;
-  readonly officialUrl: string;
-  readonly createdAt: string;
-}
-
-export interface HudPulseItem {
-  readonly id: string;
-  readonly category: HudPulseCategory;
-  readonly title: string;
-  readonly subtitle: string;
-  readonly statusBadge: string;
-  readonly level: VitalRingLevel;
-  readonly askPrompt: string;
-  readonly officialUrl: string;
-}
-
-export interface HudSnapshotData {
-  readonly generatedAt: string;
-  readonly hostLabel: string;
-  readonly appAuthenticated: boolean;
-  readonly user: HudSnapshotUser | null;
-  readonly tongjiIam: HudTongjiIamInfo;
-  readonly semesterWeek: HudSemesterWeekInfo;
-  readonly vitalRings: readonly HudVitalRingItem[];
-  readonly activeAlerts: readonly HudActiveAlertItem[];
-  readonly pulseItems: readonly HudPulseItem[];
-}
-
-const VALID_RING_LEVELS: readonly VitalRingLevel[] = [
-  "ok",
-  "warning",
-  "critical",
-  "info",
-  "idle",
-];
-const VALID_ALERT_SEVERITIES: readonly HudAlertSeverity[] = [
-  "warning",
-  "critical",
-  "info",
-  "ok",
-];
-const VALID_ALERT_KINDS: readonly HudAlertKind[] = [
-  "pending_change",
-  "deadline",
-  "auth_required",
-  "shuttle",
-  "event_update",
-  "offline",
-];
-const VALID_PULSE_CATEGORIES: readonly HudPulseCategory[] = [
-  "schedule",
-  "homework",
-  "notice",
-  "life",
-  "community",
-];
-
 export function isHudSurfaceMode(value: unknown): value is HudSurfaceMode {
   return value === "notch" || value === "edge-left" || value === "edge-right";
-}
-
-export function isHudPillShape(value: unknown): value is HudPillShape {
-  return value === "notch" || value === "island";
-}
-
-export function isHudAppearance(value: unknown): value is HudAppearance {
-  return value === "dark" || value === "light";
 }
 
 export function isNativeDesktopHost(): boolean {
@@ -392,13 +254,13 @@ export function formatState2ClassBanner(banner: StudentClassBanner): string {
 function resolveState1BadgeTintClasses(state: NextClassState): string {
   switch (state) {
     case "in_progress":
-      return "bg-[#3ddc84]/16 text-[#3ddc84] border border-[#3ddc84]/35";
+      return "bg-[#3ddc84]/18 text-[#3ddc84]";
     case "upcoming":
-      return "bg-[#0a84ff]/16 text-[#64a8ff] border border-[#0a84ff]/35";
+      return "bg-[#0a84ff]/18 text-[#64a8ff]";
     case "done_today":
-      return "bg-[#82aaff]/14 text-[#82aaff] border border-[#82aaff]/30";
+      return "bg-[#82aaff]/16 text-[#82aaff]";
     case "auth_required":
-      return "bg-[#ffd23f]/16 text-[#ffd23f] border border-[#ffd23f]/35";
+      return "bg-[#ffd23f]/18 text-[#ffd23f]";
     default: {
       const _exhaustive: never = state;
       return _exhaustive;
@@ -538,413 +400,6 @@ function hasWebkitHudBridge(): boolean {
   if (!isRecord(tongjiHud)) return false;
   return typeof tongjiHud["postMessage"] === "function";
 }
-
-function isVitalRingLevel(value: unknown): value is VitalRingLevel {
-  return (
-    typeof value === "string" &&
-    VALID_RING_LEVELS.some((level) => level === value)
-  );
-}
-
-function isAlertSeverity(value: unknown): value is HudAlertSeverity {
-  return (
-    typeof value === "string" &&
-    VALID_ALERT_SEVERITIES.some((severity) => severity === value)
-  );
-}
-
-function parseAlertKind(value: unknown): HudAlertKind | null {
-  if (typeof value !== "string" || value.trim().length === 0) {
-    return null;
-  }
-  for (const kind of VALID_ALERT_KINDS) {
-    if (kind === value) {
-      return kind;
-    }
-  }
-  return "event_update";
-}
-
-function parsePulseCategory(value: unknown): HudPulseCategory | null {
-  if (typeof value !== "string" || value.trim().length === 0) {
-    return null;
-  }
-  for (const category of VALID_PULSE_CATEGORIES) {
-    if (category === value) {
-      return category;
-    }
-  }
-  return "notice";
-}
-
-function parseVitalRingItem(raw: unknown): ParseResult<HudVitalRingItem> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "vital_rings item must be an object" };
-  }
-  const id = readOptionalString(raw, "id");
-  if (!id.ok || id.value === null || id.value.trim().length === 0) {
-    return { ok: false, reason: "vital_rings item requires non-empty id" };
-  }
-  const label = readOptionalString(raw, "label");
-  if (!label.ok || label.value === null || label.value.trim().length === 0) {
-    return { ok: false, reason: "vital_rings item requires non-empty label" };
-  }
-  const shortLabel = readOptionalString(raw, "short_label");
-  if (!shortLabel.ok || shortLabel.value === null || shortLabel.value.trim().length === 0) {
-    return { ok: false, reason: "vital_rings item requires non-empty short_label" };
-  }
-  const rawLevel = raw["level"];
-  if (!isVitalRingLevel(rawLevel)) {
-    return { ok: false, reason: `Invalid vital_rings level for ${id.value}` };
-  }
-  const percent = readOptionalNumber(raw, "percent");
-  if (!percent.ok) return percent;
-  const figure = readOptionalString(raw, "figure");
-  if (!figure.ok) return figure;
-  const detail = readOptionalString(raw, "detail");
-  if (!detail.ok) return detail;
-  const subdetail = readOptionalString(raw, "subdetail");
-  if (!subdetail.ok) return subdetail;
-  const officialUrl = readOptionalString(raw, "official_url");
-  if (!officialUrl.ok) return officialUrl;
-  return {
-    ok: true,
-    value: {
-      id: id.value,
-      label: label.value,
-      shortLabel: shortLabel.value,
-      level: rawLevel,
-      percent: percent.value,
-      figure: figure.value ?? "--",
-      detail: detail.value ?? "",
-      subdetail: subdetail.value ?? "",
-      officialUrl: officialUrl.value ?? "",
-    },
-  };
-}
-
-function parseActiveAlertItem(raw: unknown): ParseResult<HudActiveAlertItem> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "active_alerts item must be an object" };
-  }
-  const id = readOptionalString(raw, "id");
-  if (!id.ok || id.value === null || id.value.trim().length === 0) {
-    return { ok: false, reason: "active_alerts item requires non-empty id" };
-  }
-  const kind = parseAlertKind(raw["kind"]);
-  if (kind === null) {
-    return { ok: false, reason: "active_alerts item requires valid kind" };
-  }
-  const rawSeverity = raw["severity"];
-  if (!isAlertSeverity(rawSeverity)) {
-    return { ok: false, reason: "active_alerts item requires valid severity" };
-  }
-  const badge = readOptionalString(raw, "badge");
-  if (!badge.ok) return badge;
-  const title = readOptionalString(raw, "title");
-  if (!title.ok || title.value === null || title.value.trim().length === 0) {
-    return { ok: false, reason: "active_alerts item requires non-empty title" };
-  }
-  const summary = readOptionalString(raw, "summary");
-  if (!summary.ok) return summary;
-  const commandPreview = readOptionalString(raw, "command_preview");
-  if (!commandPreview.ok) return commandPreview;
-  const primaryActionLabel = readOptionalString(raw, "primary_action_label");
-  if (!primaryActionLabel.ok) return primaryActionLabel;
-  const primaryActionRoute = readOptionalString(raw, "primary_action_route");
-  if (!primaryActionRoute.ok) return primaryActionRoute;
-  const secondaryActionLabel = readOptionalString(raw, "secondary_action_label");
-  if (!secondaryActionLabel.ok) return secondaryActionLabel;
-  const officialUrl = readOptionalString(raw, "official_url");
-  if (!officialUrl.ok) return officialUrl;
-  const createdAt = readOptionalString(raw, "created_at");
-  if (!createdAt.ok) return createdAt;
-
-  return {
-    ok: true,
-    value: {
-      id: id.value,
-      kind,
-      severity: rawSeverity,
-      badge: badge.value ?? "提示",
-      title: title.value,
-      summary: summary.value ?? "",
-      commandPreview: commandPreview.value ?? "",
-      primaryActionLabel: primaryActionLabel.value ?? "查看详情",
-      primaryActionRoute: primaryActionRoute.value ?? "/workbench",
-      secondaryActionLabel: secondaryActionLabel.value ?? "查看官方源",
-      officialUrl: officialUrl.value ?? "",
-      createdAt: createdAt.value ?? "",
-    },
-  };
-}
-
-function parsePulseItem(raw: unknown): ParseResult<HudPulseItem> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "pulse_items entry must be an object" };
-  }
-  const id = readOptionalString(raw, "id");
-  if (!id.ok || id.value === null || id.value.trim().length === 0) {
-    return { ok: false, reason: "pulse_items entry requires non-empty id" };
-  }
-  const category = parsePulseCategory(raw["category"]);
-  if (category === null) {
-    return { ok: false, reason: "pulse_items entry requires valid category" };
-  }
-  const title = readOptionalString(raw, "title");
-  if (!title.ok || title.value === null || title.value.trim().length === 0) {
-    return { ok: false, reason: "pulse_items entry requires non-empty title" };
-  }
-  const subtitle = readOptionalString(raw, "subtitle");
-  if (!subtitle.ok) return subtitle;
-  const statusBadge = readOptionalString(raw, "status_badge");
-  if (!statusBadge.ok) return statusBadge;
-  const rawLevel = raw["level"];
-  const level: VitalRingLevel = isVitalRingLevel(rawLevel) ? rawLevel : "idle";
-  const askPrompt = readOptionalString(raw, "ask_prompt");
-  if (!askPrompt.ok) return askPrompt;
-  const officialUrl = readOptionalString(raw, "official_url");
-  if (!officialUrl.ok) return officialUrl;
-
-  return {
-    ok: true,
-    value: {
-      id: id.value,
-      category,
-      title: title.value,
-      subtitle: subtitle.value ?? "",
-      statusBadge: statusBadge.value ?? "",
-      level,
-      askPrompt: askPrompt.value ?? title.value,
-      officialUrl: officialUrl.value ?? "",
-    },
-  };
-}
-
-export function parseHudSnapshot(raw: unknown): ParseResult<HudSnapshotData> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "HUD snapshot payload must be an object" };
-  }
-
-  const appAuthenticated = readBoolean(raw, "app_authenticated");
-  if (!appAuthenticated.ok) {
-    return appAuthenticated;
-  }
-
-  const generatedAt = readOptionalString(raw, "generated_at");
-  if (!generatedAt.ok) return generatedAt;
-  const hostLabel = readOptionalString(raw, "host_label");
-  if (!hostLabel.ok) return hostLabel;
-
-  let user: HudSnapshotUser | null = null;
-  const rawUser = raw["user"];
-  if (rawUser !== null && rawUser !== undefined) {
-    if (!isRecord(rawUser)) {
-      return { ok: false, reason: 'Field "user" must be an object or null' };
-    }
-    const displayName = readOptionalString(rawUser, "display_name");
-    if (!displayName.ok || displayName.value === null || displayName.value.trim().length === 0) {
-      return { ok: false, reason: 'Field "user.display_name" must be non-empty string' };
-    }
-    const roles = readStringArray(rawUser, "roles");
-    if (!roles.ok) return roles;
-    const userId = readOptionalString(rawUser, "user_id");
-    if (!userId.ok) return userId;
-    user = {
-      userId: userId.value,
-      displayName: displayName.value,
-      roles: roles.value,
-    };
-  }
-
-  const rawIam = raw["tongji_iam"];
-  if (!isRecord(rawIam)) {
-    return { ok: false, reason: 'Field "tongji_iam" must be an object' };
-  }
-  const cliInstalled = readBoolean(rawIam, "cli_installed", false);
-  if (!cliInstalled.ok) return cliInstalled;
-  const rawSites = rawIam["sites"];
-  if (!isRecord(rawSites)) {
-    return { ok: false, reason: 'Field "tongji_iam.sites" must be an object' };
-  }
-  const siteJw = readOptionalString(rawSites, "jw");
-  if (!siteJw.ok) return siteJw;
-  const siteCanvas = readOptionalString(rawSites, "canvas");
-  if (!siteCanvas.ok) return siteCanvas;
-  const siteSpace = readOptionalString(rawSites, "space");
-  if (!siteSpace.ok) return siteSpace;
-  const siteCard = readOptionalString(rawSites, "card");
-  if (!siteCard.ok) return siteCard;
-  const checkedAt = readOptionalString(rawIam, "checked_at");
-  if (!checkedAt.ok) return checkedAt;
-  const statusLabel = readOptionalString(rawIam, "status_label");
-  if (!statusLabel.ok) return statusLabel;
-
-  const rawSemesterWeek = raw["semester_week"];
-  if (!isRecord(rawSemesterWeek)) {
-    return { ok: false, reason: 'Field "semester_week" must be an object' };
-  }
-  const semester = readOptionalString(rawSemesterWeek, "semester");
-  if (!semester.ok) return semester;
-  const week = readOptionalNumber(rawSemesterWeek, "week");
-  if (!week.ok) return week;
-  const weekLabel = readOptionalString(rawSemesterWeek, "label");
-  if (!weekLabel.ok) return weekLabel;
-  const weekDate = readOptionalString(rawSemesterWeek, "date");
-  if (!weekDate.ok) return weekDate;
-
-  const rawRings = raw["vital_rings"];
-  if (!Array.isArray(rawRings)) {
-    return { ok: false, reason: 'Field "vital_rings" must be an array' };
-  }
-  const vitalRings: HudVitalRingItem[] = [];
-  for (const item of rawRings) {
-    const parsed = parseVitalRingItem(item);
-    if (!parsed.ok) return parsed;
-    vitalRings.push(parsed.value);
-  }
-
-  const activeAlerts: HudActiveAlertItem[] = [];
-  const rawAlerts = raw["active_alerts"];
-  if (rawAlerts !== undefined && rawAlerts !== null) {
-    if (!Array.isArray(rawAlerts)) {
-      return { ok: false, reason: 'Field "active_alerts" must be an array' };
-    }
-    for (const item of rawAlerts) {
-      const parsed = parseActiveAlertItem(item);
-      if (!parsed.ok) return parsed;
-      activeAlerts.push(parsed.value);
-    }
-  }
-
-  const pulseItems: HudPulseItem[] = [];
-  const rawPulse = raw["pulse_items"];
-  if (rawPulse !== undefined && rawPulse !== null) {
-    if (!Array.isArray(rawPulse)) {
-      return { ok: false, reason: 'Field "pulse_items" must be an array' };
-    }
-    for (const item of rawPulse) {
-      const parsed = parsePulseItem(item);
-      if (!parsed.ok) return parsed;
-      pulseItems.push(parsed.value);
-    }
-  }
-
-  return {
-    ok: true,
-    value: {
-      generatedAt: generatedAt.value ?? "",
-      hostLabel: hostLabel.value ?? "同济校园 HUD · 本机服务",
-      appAuthenticated: appAuthenticated.value,
-      user,
-      tongjiIam: {
-        cliInstalled: cliInstalled.value,
-        sites: {
-          jw: siteJw.value ?? "unknown",
-          canvas: siteCanvas.value ?? "unknown",
-          space: siteSpace.value ?? "unknown",
-          card: siteCard.value ?? "unknown",
-        },
-        checkedAt: checkedAt.value ?? "",
-        statusLabel: statusLabel.value ?? "待连接",
-      },
-      semesterWeek: {
-        semester: semester.value ?? "同济校历",
-        week: week.value,
-        label: weekLabel.value ?? "同济 HUD",
-        date: weekDate.value ?? "",
-      },
-      vitalRings,
-      activeAlerts,
-      pulseItems,
-    },
-  };
-}
-
-export function createFallbackHudSnapshot(): HudSnapshotData {
-  return {
-    generatedAt: "",
-    hostLabel: "同济校园 HUD · 离线待机",
-    appAuthenticated: false,
-    user: null,
-    tongjiIam: {
-      cliInstalled: false,
-      sites: {
-        jw: "offline",
-        canvas: "offline",
-        space: "offline",
-        card: "offline",
-      },
-      checkedAt: "",
-      statusLabel: "离线待机",
-    },
-    semesterWeek: {
-      semester: "同济校历",
-      week: null,
-      label: "离线待机",
-      date: "",
-    },
-    vitalRings: [
-      {
-        id: "jw_schedule",
-        label: "今日教务课表",
-        shortLabel: "教务",
-        level: "idle",
-        percent: null,
-        figure: "未认证",
-        detail: "连接本地服务并完成统一认证后同步",
-        subdetail: "1.tongji.edu.cn",
-        officialUrl: "https://1.tongji.edu.cn",
-      },
-      {
-        id: "canvas_homework",
-        label: "Canvas 作业截止",
-        shortLabel: "作业",
-        level: "idle",
-        percent: null,
-        figure: "待登录",
-        detail: "暂未读取个人作业列表",
-        subdetail: "canvas.tongji.edu.cn",
-        officialUrl: "https://canvas.tongji.edu.cn",
-      },
-      {
-        id: "library_space",
-        label: "图书馆与空间",
-        shortLabel: "空间",
-        level: "idle",
-        percent: null,
-        figure: "待同步",
-        detail: "本地校园服务恢复后自动刷新",
-        subdetail: "lib.tongji.edu.cn",
-        officialUrl: "https://www.lib.tongji.edu.cn",
-      },
-      {
-        id: "campus_card",
-        label: "校园一卡通",
-        shortLabel: "一卡通",
-        level: "idle",
-        percent: null,
-        figure: "未认证",
-        detail: "登录后查看实时校园卡余额",
-        subdetail: "card.tongji.edu.cn",
-        officialUrl: "https://card.tongji.edu.cn",
-      },
-      {
-        id: "shuttle_notices",
-        label: "班车与校内公告",
-        shortLabel: "公告",
-        level: "idle",
-        percent: null,
-        figure: "离线",
-        detail: "点击打开工作台重新连接后端服务",
-        subdetail: "tongji.edu.cn",
-        officialUrl: "https://www.tongji.edu.cn",
-      },
-    ],
-    activeAlerts: [],
-    pulseItems: [],
-  };
-}
 </script>
 
 <script setup lang="ts">
@@ -987,18 +442,14 @@ const QUICK_PROMPT_CHIPS: readonly QuickPromptChip[] = [
 const props = withDefaults(
   defineProps<{
     readonly studentBoard?: StudentBoardData | undefined;
-    readonly snapshot?: HudSnapshotData | undefined;
     readonly mode?: HudSurfaceMode | undefined;
-    readonly pillShape?: HudPillShape | undefined;
     readonly theme?: HudAppearance | undefined;
     readonly initialExpanded?: boolean | undefined;
     readonly delegateNativeBridge?: boolean | undefined;
   }>(),
   {
     studentBoard: undefined,
-    snapshot: undefined,
     mode: undefined,
-    pillShape: "notch",
     theme: "dark",
     initialExpanded: false,
     delegateNativeBridge: false,
@@ -1015,7 +466,6 @@ const emit = defineEmits<{
   "start-drag": [];
   "drag-move": [clientY: number, deltaY: number];
   "change-mode": [mode: HudSurfaceMode];
-  "change-pill-shape": [shape: HudPillShape];
   "keyboard-focus": [enabled: boolean];
 }>();
 
@@ -1855,7 +1305,7 @@ watch(
     () => studentPrefs.prefs.value.dormBuilding,
     () => studentPrefs.prefs.value.dormFloor,
     () => studentPrefs.prefs.value.dormRoom,
-    () => props.snapshot?.generatedAt,
+    () => authStore.authVersion.value,
   ],
   ([needsSelfFetch]) => {
     if (needsSelfFetch) {

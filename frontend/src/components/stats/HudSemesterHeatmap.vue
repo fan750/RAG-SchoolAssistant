@@ -647,7 +647,7 @@ function handleLegendLevelClick(level: HudHeatmapLevel): void {
         v-if="activePopover !== null"
         data-testid="heatmap-popover"
         role="tooltip"
-        class="pointer-events-none absolute z-30 w-56 rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-panel)] px-2.5 py-2 text-[11px] text-[var(--hud-ink)] shadow-lg"
+        class="pointer-events-none absolute z-30 w-56 rounded-[8px] bg-[var(--hud-panel)] px-2.5 py-2 text-[11px] text-[var(--hud-ink)] shadow-lg"
         :style="activePopover.style"
       >
         <div class="flex items-center justify-between gap-2 font-semibold hud-tabular">

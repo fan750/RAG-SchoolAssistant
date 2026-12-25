@@ -1,20 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import {
-  AlertTriangle,
-  Bell,
-  BellOff,
-  BellRing,
-  Calendar,
-  CheckCircle2,
-  Compass,
-  ExternalLink,
-  MapPin,
-  Navigation,
-  Pencil,
-  RefreshCw,
-  X,
-} from "lucide-vue-next";
 
 import {
   EVENT_TYPE_CODES,
@@ -37,6 +22,7 @@ import HBadge from "../ui/HBadge.vue";
 import HButton from "../ui/HButton.vue";
 import HCard from "../ui/HCard.vue";
 import HSkeleton from "../ui/HSkeleton.vue";
+import MagpieIcon from "../ui/MagpieIcon.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -502,31 +488,20 @@ onUnmounted(() => {
     <!-- Top Header & Subscription Summary -->
     <HCard tone="tinted">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5">
-          <span
-            class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[var(--hud-blue,#0a84ff)]/15 text-[var(--hud-blue,#0a84ff)]"
+        <div class="flex flex-wrap items-center gap-2">
+          <MagpieIcon name="pulse" :size="15" class="text-[var(--hud-blue)]" />
+          <h2 class="text-[13px] font-semibold text-[var(--hud-ink)]">活动订阅与场馆路线导航</h2>
+          <HBadge v-if="authenticated" color="primary" size="sm" dot>
+            <span class="hud-tabular">已订阅 {{ activeSubscriptions.length }} 场</span>
+          </HBadge>
+          <HBadge
+            v-if="authenticated && updatedSubscriptionsCount > 0"
+            color="warning"
+            size="sm"
+            dot
           >
-            <BellRing class="h-4 w-4" aria-hidden="true" />
-          </span>
-          <div>
-            <div class="flex flex-wrap items-center gap-2">
-              <h2 class="text-[13px] font-semibold text-[var(--hud-ink)]">活动订阅与场馆路线导航</h2>
-              <HBadge v-if="authenticated" color="primary" size="sm" dot>
-                <span class="hud-tabular">已订阅 {{ activeSubscriptions.length }} 场</span>
-              </HBadge>
-              <HBadge
-                v-if="authenticated && updatedSubscriptionsCount > 0"
-                color="warning"
-                size="sm"
-                dot
-              >
-                <span class="hud-tabular">{{ updatedSubscriptionsCount }} 条变更提醒</span>
-              </HBadge>
-            </div>
-            <p class="mt-0.5 text-[11px] text-[var(--hud-dim)]">
-              订阅感兴趣的同济讲座与校园活动，变更即时提醒；点击场馆路线可查看在线地图或 D-3 文本降级指引。
-            </p>
-          </div>
+            <span class="hud-tabular">{{ updatedSubscriptionsCount }} 条变更提醒</span>
+          </HBadge>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
@@ -538,7 +513,7 @@ onUnmounted(() => {
             data-testid="login-for-subs-btn"
             @click="emit('request-login')"
           >
-            登录后订阅活动提醒
+            登录后订阅
           </HButton>
           <HButton
             variant="bordered"
@@ -547,7 +522,7 @@ onUnmounted(() => {
             :loading="eventsLoading || subscriptionsLoading || venuesLoading"
             @click="refreshPanel"
           >
-            <RefreshCw class="h-3.5 w-3.5" aria-hidden="true" />
+            <MagpieIcon name="sync" :size="13" />
             刷新
           </HButton>
         </div>
@@ -566,9 +541,9 @@ onUnmounted(() => {
           <div
             v-for="sub in activeSubscriptions"
             :key="sub.subscriptionId"
-            class="inline-flex flex-wrap items-center gap-1.5 rounded-[6px] border border-[var(--hud-blue,#0a84ff)]/30 bg-[var(--hud-blue,#0a84ff)]/10 px-2.5 py-1 text-xs text-[var(--hud-ink)]"
+            class="inline-flex flex-wrap items-center gap-1.5 rounded-[6px] bg-[var(--hud-blue)]/12 px-2.5 py-1 text-xs text-[var(--hud-ink)]"
           >
-            <Bell class="h-3.5 w-3.5 text-[var(--hud-blue,#0a84ff)]" aria-hidden="true" />
+            <MagpieIcon name="bolt" :size="12" class="text-[var(--hud-blue)]" />
             <span class="font-medium">{{ sub.title }}</span>
             <HBadge
               v-if="sub.notifications.some((n) => n.triggerReason === 'event_updated')"
@@ -587,7 +562,7 @@ onUnmounted(() => {
     <div
       v-if="actionBanner"
       role="status"
-      class="rounded-[10px] border border-[var(--hud-ok,#3ddc84)]/30 bg-[var(--hud-ok,#3ddc84)]/12 px-3.5 py-2.5 text-xs font-medium text-[var(--hud-ok,#3ddc84)]"
+      class="rounded-[10px] bg-[var(--hud-ok)]/12 px-3.5 py-2.5 text-xs font-medium text-[var(--hud-ok)]"
     >
       {{ actionBanner }}
     </div>
@@ -595,7 +570,7 @@ onUnmounted(() => {
     <div
       v-if="actionError || eventsError || subscriptionsError"
       role="alert"
-      class="rounded-[10px] border border-[var(--hud-crit,#ff453a)]/35 bg-[var(--hud-crit,#ff453a)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit,#ff453a)]"
+      class="rounded-[10px] bg-[var(--hud-crit)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit)]"
     >
       {{ actionError ?? eventsError ?? subscriptionsError }}
     </div>
@@ -609,7 +584,7 @@ onUnmounted(() => {
       <template #header>
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2">
-            <Compass class="h-4 w-4 text-[var(--hud-blue,#0a84ff)]" aria-hidden="true" />
+            <MagpieIcon name="discover" :size="14" class="text-[var(--hud-blue)]" />
             <h3 class="text-[13px] font-semibold text-[var(--hud-ink)]">
               场馆路线导航
               <span v-if="activeNavigation" class="font-normal text-[var(--hud-dim)]">
@@ -624,7 +599,7 @@ onUnmounted(() => {
             aria-label="收起场馆路线"
             @click="closeNavigationDrawer"
           >
-            <X class="h-3.5 w-3.5" aria-hidden="true" />
+            <MagpieIcon name="close" :size="13" />
             收起路线
           </HButton>
         </div>
@@ -635,7 +610,7 @@ onUnmounted(() => {
       <div
         v-else-if="navigationError !== null"
         role="alert"
-        class="rounded-[10px] border border-[var(--hud-warn,#ffd23f)]/30 bg-[var(--hud-warn,#ffd23f)]/10 px-3.5 py-2.5 text-xs text-[var(--hud-warn,#ffd23f)]"
+        class="rounded-[10px] bg-[var(--hud-warn)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-warn)]"
       >
         {{ navigationError }}
       </div>
@@ -666,7 +641,7 @@ onUnmounted(() => {
         </div>
 
         <p class="flex items-center gap-1.5 text-xs text-[var(--hud-dim)]">
-          <MapPin class="h-3.5 w-3.5 text-[var(--hud-muted)] shrink-0" aria-hidden="true" />
+          <MagpieIcon name="discover" :size="13" class="text-[var(--hud-muted)]" />
           <span>{{ activeNavigation.address }}</span>
         </p>
 
@@ -674,22 +649,22 @@ onUnmounted(() => {
         <div
           v-if="activeNavigation.mapStatus === 'ok'"
           data-testid="venue-map-ok-box"
-          class="rounded-[10px] border border-[var(--hud-ok,#3ddc84)]/30 bg-[var(--hud-ok,#3ddc84)]/10 p-3.5 space-y-2.5"
+          class="rounded-[10px] bg-[var(--hud-ok)]/10 p-3.5 space-y-2.5"
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <p class="flex items-center gap-1.5 text-xs font-medium text-[var(--hud-ok,#3ddc84)]">
-              <CheckCircle2 class="h-4 w-4 text-[var(--hud-ok,#3ddc84)]" aria-hidden="true" />
-              坐标定位已就绪，可直接跳转外部地图导航
+            <p class="flex items-center gap-1.5 text-xs font-medium text-[var(--hud-ok)]">
+              <MagpieIcon name="check" :size="14" class="text-[var(--hud-ok)]" />
+              坐标定位已就绪
             </p>
             <a
               :href="activeNavigation.mapUrl"
               target="_blank"
               rel="noopener noreferrer"
               data-testid="venue-map-link"
-              class="inline-flex items-center gap-1 rounded-[6px] bg-[var(--hud-blue,#0a84ff)] px-3 py-1.5 text-xs font-medium text-white transition-all hover:brightness-110"
+              class="inline-flex items-center gap-1 rounded-[6px] bg-[var(--hud-blue)] px-3 py-1.5 text-xs font-medium text-white transition-all hover:brightness-110"
             >
               打开地图导航
-              <ExternalLink class="h-3.5 w-3.5" aria-hidden="true" />
+              <MagpieIcon name="open" :size="13" />
             </a>
           </div>
           <p class="text-xs text-[var(--hud-dim)] leading-relaxed">
@@ -702,7 +677,7 @@ onUnmounted(() => {
               size="sm"
               @click="openVenueNavigation(activeNavigationVenueId, true)"
             >
-              预览地图不可用时的 D-3 降级指引
+              预览 D-3 降级指引
             </HButton>
           </div>
         </div>
@@ -712,11 +687,11 @@ onUnmounted(() => {
           v-else
           role="status"
           data-testid="venue-degraded-banner"
-          class="rounded-[10px] border border-[var(--hud-warn,#ffd23f)]/35 bg-[var(--hud-warn,#ffd23f)]/10 p-3.5 space-y-2"
+          class="rounded-[10px] bg-[var(--hud-warn)]/12 p-3.5 space-y-2"
         >
-          <div class="flex items-center gap-2 text-xs font-semibold text-[var(--hud-warn,#ffd23f)]">
-            <AlertTriangle class="h-4 w-4 text-[var(--hud-warn,#ffd23f)] shrink-0" aria-hidden="true" />
-            <span>地图服务暂不可用或缺少坐标，已自动降级为文本路线指引 (D-3)</span>
+          <div class="flex items-center gap-2 text-xs font-semibold text-[var(--hud-warn)]">
+            <MagpieIcon name="warn" :size="14" class="text-[var(--hud-warn)]" />
+            <span>地图服务暂不可用，已自动降级为文本路线指引 (D-3)</span>
           </div>
           <p class="text-xs text-[var(--hud-ink)] leading-relaxed">
             {{ activeNavigation.fallbackDirections }}
@@ -764,9 +739,9 @@ onUnmounted(() => {
               :href="ev.sourceUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="inline-flex items-center gap-1 text-xs text-[var(--hud-dim)] transition-colors hover:text-[var(--hud-blue,#0a84ff)]"
+              class="inline-flex items-center gap-1 text-xs text-[var(--hud-dim)] transition-colors hover:text-[var(--hud-blue)]"
             >
-              原公告 <ExternalLink class="h-3 w-3" aria-hidden="true" />
+              原公告 <MagpieIcon name="open" :size="12" />
             </a>
           </div>
 
@@ -774,11 +749,11 @@ onUnmounted(() => {
 
           <div class="space-y-1.5 text-xs text-[var(--hud-dim)]">
             <p class="flex items-center gap-1.5">
-              <Calendar class="h-3.5 w-3.5 text-[var(--hud-muted)] shrink-0" aria-hidden="true" />
+              <MagpieIcon name="clock" :size="13" class="text-[var(--hud-muted)]" />
               <span class="hud-tabular">开始：{{ formatDisplayTime(ev.startsAt) }}</span>
             </p>
             <p class="flex items-center gap-1.5">
-              <MapPin class="h-3.5 w-3.5 text-[var(--hud-muted)] shrink-0" aria-hidden="true" />
+              <MagpieIcon name="discover" :size="13" class="text-[var(--hud-muted)]" />
               <span>{{ ev.locationText }}</span>
             </p>
           </div>
@@ -787,10 +762,10 @@ onUnmounted(() => {
           <form
             v-if="editingEventId === ev.eventId"
             data-testid="owner-edit-form"
-            class="mt-3 space-y-3 rounded-[10px] border border-[var(--hud-blue,#0a84ff)]/30 bg-[var(--hud-sidebar)] p-3.5"
+            class="mt-3 space-y-3 rounded-[10px] bg-[var(--hud-sidebar)] p-3.5"
             @submit.prevent="submitEditEvent(ev)"
           >
-            <p class="text-xs font-semibold text-[var(--hud-ink)]">编辑活动信息（更新后将通知订阅师生）</p>
+            <p class="text-xs font-semibold text-[var(--hud-ink)]">编辑活动信息</p>
 
             <div>
               <label :for="`edit-title-${ev.eventId}`" class="block text-[11px] font-medium text-[var(--hud-dim)]">
@@ -800,7 +775,7 @@ onUnmounted(() => {
                 :id="`edit-title-${ev.eventId}`"
                 v-model="editTitle"
                 type="text"
-                class="mt-1 w-full rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-2.5 py-1.5 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue,#0a84ff)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue,#0a84ff)]/25"
+                class="mt-1 w-full rounded-[6px] bg-[var(--hud-input)] px-2.5 py-1.5 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
               />
             </div>
 
@@ -813,7 +788,7 @@ onUnmounted(() => {
                   :id="`edit-start-${ev.eventId}`"
                   v-model="editStartsAt"
                   type="datetime-local"
-                  class="mt-1 w-full rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-2.5 py-1.5 text-xs text-[var(--hud-ink)] hud-tabular focus:border-[var(--hud-blue,#0a84ff)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue,#0a84ff)]/25"
+                  class="mt-1 w-full rounded-[6px] bg-[var(--hud-input)] px-2.5 py-1.5 text-xs text-[var(--hud-ink)] hud-tabular focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
                 />
               </div>
               <div>
@@ -824,7 +799,7 @@ onUnmounted(() => {
                   :id="`edit-valid-${ev.eventId}`"
                   v-model="editValidUntil"
                   type="datetime-local"
-                  class="mt-1 w-full rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-2.5 py-1.5 text-xs text-[var(--hud-ink)] hud-tabular focus:border-[var(--hud-blue,#0a84ff)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue,#0a84ff)]/25"
+                  class="mt-1 w-full rounded-[6px] bg-[var(--hud-input)] px-2.5 py-1.5 text-xs text-[var(--hud-ink)] hud-tabular focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
                 />
               </div>
             </div>
@@ -837,7 +812,7 @@ onUnmounted(() => {
                 :id="`edit-location-${ev.eventId}`"
                 v-model="editLocationText"
                 type="text"
-                class="mt-1 w-full rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-2.5 py-1.5 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue,#0a84ff)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue,#0a84ff)]/25"
+                class="mt-1 w-full rounded-[6px] bg-[var(--hud-input)] px-2.5 py-1.5 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
               />
             </div>
 
@@ -849,7 +824,7 @@ onUnmounted(() => {
                 :id="`edit-body-${ev.eventId}`"
                 v-model="editBodyText"
                 rows="2"
-                class="mt-1 w-full rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-2.5 py-1.5 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue,#0a84ff)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue,#0a84ff)]/25"
+                class="mt-1 w-full rounded-[6px] bg-[var(--hud-input)] px-2.5 py-1.5 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
               />
             </div>
 
@@ -876,8 +851,8 @@ onUnmounted(() => {
                 :data-testid="`venue-nav-btn-${ev.eventId}`"
                 @click="handleOpenEventNavigation(ev)"
               >
-                <Navigation class="h-3.5 w-3.5" aria-hidden="true" />
-                查看场馆路线
+                <MagpieIcon name="discover" :size="13" />
+                场馆路线
               </HButton>
 
               <HButton
@@ -888,7 +863,7 @@ onUnmounted(() => {
                 :data-testid="`edit-event-btn-${ev.eventId}`"
                 @click="startEditEvent(ev)"
               >
-                <Pencil class="h-3.5 w-3.5" aria-hidden="true" />
+                <MagpieIcon name="sliders" :size="13" />
                 编辑活动
               </HButton>
             </div>
@@ -902,8 +877,7 @@ onUnmounted(() => {
               :loading="togglingEventId === ev.eventId"
               @click="handleToggleSubscription(ev)"
             >
-              <BellOff v-if="isSubscribed(ev.eventId)" class="h-3.5 w-3.5" aria-hidden="true" />
-              <Bell v-else class="h-3.5 w-3.5" aria-hidden="true" />
+              <MagpieIcon :name="isSubscribed(ev.eventId) ? 'close' : 'bolt'" :size="13" />
               {{ isSubscribed(ev.eventId) ? "取消订阅" : "订阅变更提醒" }}
             </HButton>
 
@@ -915,7 +889,7 @@ onUnmounted(() => {
               :data-testid="`login-sub-btn-${ev.eventId}`"
               @click="emit('request-login')"
             >
-              <Bell class="h-3.5 w-3.5" aria-hidden="true" />
+              <MagpieIcon name="bolt" :size="13" />
               登录后订阅
             </HButton>
           </div>
@@ -926,10 +900,7 @@ onUnmounted(() => {
     <!-- Campus Venues Quick Directory -->
     <HCard v-if="venues.length > 0" tone="subtle">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 class="text-xs font-semibold text-[var(--hud-ink)]">同济常用场馆快捷路线</h3>
-          <p class="text-[11px] text-[var(--hud-dim)]">直接查看四平路、嘉定等校区场馆定位或文本降级路线。</p>
-        </div>
+        <h3 class="text-xs font-semibold text-[var(--hud-ink)]">同济常用场馆快捷路线</h3>
         <HBadge color="default" size="sm">
           <span class="hud-tabular">{{ venues.length }} 处场馆</span>
         </HBadge>
@@ -944,7 +915,7 @@ onUnmounted(() => {
           :data-testid="`venue-chip-${venue.venueId}`"
           @click="openVenueNavigation(venue.venueId, false)"
         >
-          <MapPin class="h-3.5 w-3.5 text-[var(--hud-blue,#0a84ff)]" aria-hidden="true" />
+          <MagpieIcon name="discover" :size="13" class="text-[var(--hud-blue)]" />
           {{ venue.campus }} · {{ venue.name }}
         </HButton>
       </div>

@@ -392,7 +392,7 @@ onUnmounted(() => {
 
       <!-- Slide-over Drawer Panel -->
       <aside
-        class="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-[var(--hud-border)] bg-[var(--hud-panel)]/95 text-[var(--hud-ink)] shadow-[var(--hud-shadow-panel)] backdrop-blur-xl"
+        class="relative z-10 flex h-full w-full max-w-lg flex-col bg-[var(--hud-panel)]/95 text-[var(--hud-ink)] shadow-[var(--hud-shadow-panel)] backdrop-blur-xl"
       >
         <!-- Header -->
         <div class="flex items-start justify-between gap-3 border-b border-[var(--hud-hairline)] px-5 py-3.5">

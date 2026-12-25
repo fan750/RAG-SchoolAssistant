@@ -1,18 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import {
-  AlertOctagon,
-  ArchiveX,
-  CheckCircle2,
-  ExternalLink,
-  FileDiff,
-  FilePlus2,
-  Layers,
-  RefreshCw,
-  RotateCcw,
-  ShieldAlert,
-  XCircle,
-} from "lucide-vue-next";
 
 import {
   type AdminImportItemPayload,
@@ -30,6 +17,7 @@ import HCard from "../components/ui/HCard.vue";
 import HModal from "../components/ui/HModal.vue";
 import HSkeleton from "../components/ui/HSkeleton.vue";
 import HTabs, { type TabItem } from "../components/ui/HTabs.vue";
+import MagpieIcon from "../components/ui/MagpieIcon.vue";
 import { useAuthStore } from "../composables/useAuthStore";
 import {
   type AdminVersionDetail,
@@ -329,18 +317,14 @@ onUnmounted(() => {
     <!-- Header -->
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <p class="text-[11.5px] font-medium text-[var(--hud-blue)]">DES-02 &amp; DES-03 知识审核工作台</p>
-        <h1 class="mt-0.5 text-2xl font-semibold tracking-tight text-[var(--hud-ink)]">
+        <h1 class="text-xl font-semibold tracking-tight text-[var(--hud-ink)]">
           知识审核与系统治理
         </h1>
-        <p class="mt-1 text-[13px] text-[var(--hud-dim)]">
-          核对原文发布时间、结构化差异与低置信字段；批准时先完成向量化建索引再原子切换现行版本（BR-05 / BR-09）。
-        </p>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
         <HButton variant="bordered" color="default" size="sm" @click="loadQueue()">
-          <RefreshCw class="h-3.5 w-3.5" />
+          <MagpieIcon name="sync" :size="13" />
           刷新队列
         </HButton>
         <HButton
@@ -350,8 +334,8 @@ onUnmounted(() => {
           data-testid="open-import-modal"
           @click="importModalOpen = true"
         >
-          <FilePlus2 class="h-3.5 w-3.5" />
-          快速导入公告 / 改址变更
+          <MagpieIcon name="plus" :size="13" />
+          导入公告
         </HButton>
       </div>
     </div>
@@ -366,12 +350,9 @@ onUnmounted(() => {
     <HCard v-if="!auth.isAuthenticated.value || !isKbAdmin" tone="tinted">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
-          <ShieldAlert class="h-5 w-5 text-[var(--hud-blue)]" />
+          <MagpieIcon name="shield" :size="18" class="text-[var(--hud-blue)]" />
           <div class="text-xs">
-            <p class="font-semibold text-[var(--hud-ink)]">需要知识库管理员（kb_admin）权限</p>
-            <p class="text-[var(--hud-dim)]">
-              请通过同济统一身份认证或 Mock 管理员演示登录以执行待审发布、索引重试、三路检索评测与敏感复核。
-            </p>
+            <p class="font-semibold text-[var(--hud-ink)]">需要知识库管理员权限</p>
           </div>
         </div>
         <HButton variant="solid" color="primary" size="sm" @click="auth.openAuthModal()">
@@ -516,7 +497,7 @@ onUnmounted(() => {
                     rel="noopener noreferrer"
                     class="inline-flex items-center gap-1 rounded-[6px] bg-[var(--hud-card)] px-2.5 py-1 text-xs font-medium text-[var(--hud-ink)] hover:bg-[var(--hud-card-hover)]"
                   >
-                    原文链接 <ExternalLink class="h-3.5 w-3.5" />
+                    原文链接 <MagpieIcon name="open" :size="13" />
                   </a>
                 </div>
               </template>
@@ -536,7 +517,7 @@ onUnmounted(() => {
                   class="rounded-[10px] bg-[var(--hud-crit)]/10 p-4 space-y-2.5"
                 >
                   <div class="flex items-center gap-2 text-xs font-semibold text-[var(--hud-crit)]">
-                    <AlertOctagon class="h-4 w-4 shrink-0" />
+                    <MagpieIcon name="warn" :size="14" />
                     <span>低置信度字段人工复核提醒（置信度 &lt; 0.85）</span>
                   </div>
                   <div class="flex flex-wrap gap-1.5">
@@ -556,7 +537,7 @@ onUnmounted(() => {
                 <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-4 space-y-3">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2 text-xs font-semibold text-[var(--hud-ink)]">
-                      <FileDiff class="h-4 w-4 text-[var(--hud-blue)]" />
+                      <MagpieIcon name="doc" :size="14" class="text-[var(--hud-blue)]" />
                       <span>与现行版本差异摘要（diff_summary）</span>
                     </div>
                     <div v-if="selectedVersion.diffSummary" class="flex items-center gap-2 text-xs">
@@ -629,7 +610,7 @@ onUnmounted(() => {
                 <!-- Chunk Previews -->
                 <div class="space-y-2.5">
                   <div class="flex items-center gap-2 text-xs font-semibold text-[var(--hud-ink)]">
-                    <Layers class="h-4 w-4 text-[var(--hud-dim)]" />
+                    <MagpieIcon name="context" :size="14" class="text-[var(--hud-dim)]" />
                     <span>切片抽检预览（{{ selectedVersion.chunkPreviews.length }} 段）</span>
                   </div>
                   <p
@@ -708,7 +689,7 @@ onUnmounted(() => {
                       data-testid="approve-version-btn"
                       @click="handleReview('approve')"
                     >
-                      <CheckCircle2 class="h-3.5 w-3.5" />
+                      <MagpieIcon name="check" :size="13" />
                       批准发布
                     </HButton>
                     <HButton
@@ -719,7 +700,7 @@ onUnmounted(() => {
                       data-testid="reject-version-btn"
                       @click="handleReview('reject')"
                     >
-                      <XCircle class="h-3.5 w-3.5" />
+                      <MagpieIcon name="close" :size="13" />
                       驳回
                     </HButton>
                     <HButton
@@ -730,7 +711,7 @@ onUnmounted(() => {
                       data-testid="retry-index-btn"
                       @click="handleRetryIndex"
                     >
-                      <RotateCcw class="h-3.5 w-3.5" />
+                      <MagpieIcon name="undo" :size="13" />
                       重试索引
                     </HButton>
                   </div>
@@ -741,7 +722,7 @@ onUnmounted(() => {
                     data-testid="withdraw-entry-btn"
                     @click="withdrawConfirmOpen = true"
                   >
-                    <ArchiveX class="h-3.5 w-3.5" />
+                    <MagpieIcon name="trash" :size="13" />
                     下架条目
                   </HButton>
                 </div>

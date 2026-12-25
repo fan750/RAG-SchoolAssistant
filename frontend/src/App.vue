@@ -7,10 +7,7 @@ import { isRecord } from "./api/guards";
 import { useStudentPrefs } from "./api/studentBoard";
 import CommandPalette from "./components/CommandPalette.vue";
 import HudNotchIsland, {
-  type HudSnapshotData,
   type HudSurfaceMode,
-  createFallbackHudSnapshot,
-  parseHudSnapshot,
 } from "./components/hud/HudNotchIsland.vue";
 import QuickAskDrawer from "./components/QuickAskDrawer.vue";
 import TongjiAuthModal from "./components/TongjiAuthModal.vue";
@@ -99,8 +96,6 @@ let teardownPaletteShortcut: (() => void) | null = null;
 let teardownNavShortcut: (() => void) | null = null;
 let teardownSidebarTorch: (() => void) | null = null;
 let navResizeObserver: ResizeObserver | null = null;
-
-const previewSnapshot = ref<HudSnapshotData>(createFallbackHudSnapshot());
 
 const sidebarElRef = ref<HTMLElement | null>(null);
 const sidebarNavRef = ref<HTMLElement | null>(null);
@@ -372,23 +367,6 @@ function handleNavPointerDown(event: PointerEvent): void {
   }
 }
 
-async function refreshPreviewSnapshot(): Promise<void> {
-  try {
-    const res = await fetch("/api/v1/hud/snapshot", {
-      credentials: "include",
-      signal: controller.signal,
-    });
-    if (!res.ok) return;
-    const raw: unknown = await res.json();
-    const parsed = parseHudSnapshot(raw);
-    if (parsed.ok) {
-      previewSnapshot.value = parsed.value;
-    }
-  } catch {
-    // Keep fallback preview snapshot cleanly when offline or aborted.
-  }
-}
-
 function handleNativeOpenAuth(): void {
   auth.openAuthModal();
 }
@@ -449,16 +427,6 @@ watch(
   (nextSide) => {
     if (hudTheme.hudSurfaceMode.value !== nextSide) {
       hudTheme.setHudSurfaceMode(nextSide);
-    }
-  },
-  { immediate: true },
-);
-
-watch(
-  () => [hudTheme.floatingHudVisible.value, auth.authVersion.value] as const,
-  ([visible]) => {
-    if (visible) {
-      void refreshPreviewSnapshot();
     }
   },
   { immediate: true },
@@ -896,7 +864,6 @@ onUnmounted(() => {
       >
         <div class="pointer-events-auto">
           <HudNotchIsland
-            :snapshot="previewSnapshot"
             :mode="hudTheme.hudSurfaceMode.value"
             :theme="hudTheme.theme.value"
             @open-route="handlePreviewOpenRoute"

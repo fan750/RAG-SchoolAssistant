@@ -4,6 +4,11 @@ import { isRecord } from "../api/guards";
 
 export const HUD_THEMES = ["dark", "light"] as const;
 export type HudTheme = (typeof HUD_THEMES)[number];
+export type HudAppearance = HudTheme;
+
+export function isHudAppearance(value: unknown): value is HudAppearance {
+  return value === "dark" || value === "light";
+}
 
 export const HUD_EDGE_MODES = ["edge-right", "edge-left"] as const;
 export type HudEdgeMode = (typeof HUD_EDGE_MODES)[number];

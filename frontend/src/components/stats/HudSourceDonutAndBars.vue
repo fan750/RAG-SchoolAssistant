@@ -860,7 +860,7 @@ function toggleSourceSelection(sourceId: string): void {
               data-testid="eval-run-trigger-btn"
               aria-label="管理员一键触发 3 模式检索评测"
               :disabled="evalRunning"
-              class="inline-flex h-[24px] items-center gap-1.5 rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-2.5 text-[11px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-card-hover)] disabled:opacity-55 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--hud-blue)]"
+              class="inline-flex h-[24px] items-center gap-1.5 rounded-[6px] bg-[var(--hud-input)] px-2.5 text-[11px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-card-hover)] disabled:opacity-55 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--hud-blue)]"
               @click="emit('trigger-eval')"
             >
               <MagpieIcon
@@ -880,13 +880,12 @@ function toggleSourceSelection(sourceId: string): void {
               v-for="item in orderedEvalModes"
               :key="`summary-${item.mode}`"
               :data-testid="`eval-mode-card-${item.mode}`"
-              class="rounded-[8px] border px-2.5 py-1.5"
-              :style="{
-                borderColor:
-                  item.mode === 'hybrid'
-                    ? 'rgba(61, 220, 132, 0.35)'
-                    : 'var(--hud-border)',
-              }"
+              :class="[
+                'rounded-[8px] px-2.5 py-1.5',
+                item.mode === 'hybrid'
+                  ? 'bg-[#3ddc84]/12'
+                  : 'bg-[var(--hud-sidebar)]',
+              ]"
             >
               <div class="flex items-center justify-between gap-1">
                 <span

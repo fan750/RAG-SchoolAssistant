@@ -37,69 +37,17 @@ import HudNotchIsland, {
   STATE1_PILL_WIDTH,
   STATE2_PANEL_HEIGHT,
   STATE2_PANEL_WIDTH,
-  createFallbackHudSnapshot,
   formatState1MicroBadge,
   formatState1VerticalCourse,
   isNativeDesktopHost,
-  parseHudSnapshot,
   resolveState1SpinePercent,
 } from "../src/components/hud/HudNotchIsland.vue";
-import HudVitalRing, {
-  type VitalRingLevel,
-} from "../src/components/hud/HudVitalRing.vue";
 import { useAuthStore } from "../src/composables/useAuthStore";
 import { useCommandPalette } from "../src/composables/useCommandPalette";
 import { buildRouter } from "../src/router";
 import HudOverlayView, {
   DEFAULT_STUDENT_BOARD_POLL_MS,
 } from "../src/views/HudOverlayView.vue";
-
-function buildRawSnapshotPayload(authenticated = false): Record<string, unknown> {
-  return {
-    generated_at: "2026-06-08T06:00:00Z",
-    host_label: "同济校园 HUD · 本机服务",
-    app_authenticated: authenticated,
-    user: authenticated
-      ? {
-          user_id: "00000000-0000-4000-8000-000000000001",
-          display_name: "四平路同学",
-          roles: ["user"],
-        }
-      : null,
-    tongji_iam: {
-      cli_installed: true,
-      sites: {
-        jw: authenticated ? "authenticated" : "login_required",
-        canvas: authenticated ? "authenticated" : "login_required",
-        space: "ok",
-        card: authenticated ? "authenticated" : "unknown",
-      },
-      checked_at: "2026-06-08T06:00:00Z",
-      status_label: authenticated ? "已连接同济统一认证" : "需统一身份认证",
-    },
-    semester_week: {
-      semester: "2025-2026学年第二学期",
-      week: 15,
-      label: "第15周",
-      date: "2026-06-08",
-    },
-    vital_rings: [
-      {
-        id: "jw_schedule",
-        label: "今日教务课表",
-        short_label: "教务",
-        level: authenticated ? "ok" : "idle",
-        percent: authenticated ? 65 : null,
-        figure: authenticated ? "2节" : "未认证",
-        detail: authenticated ? "下一节 14:00 · 衷和楼" : "登录后同步个人课表",
-        subdetail: "1.tongji.edu.cn",
-        official_url: "https://1.tongji.edu.cn",
-      },
-    ],
-    active_alerts: [],
-    pulse_items: [],
-  };
-}
 
 interface BuildBoardOptions {
   readonly authenticated?: boolean;
@@ -505,63 +453,6 @@ function assertZeroScrollAcrossSubtree(rootEl: Element): void {
   }
 }
 
-describe("Legacy compatibility exports (parseHudSnapshot & HudVitalRing)", () => {
-  it("keeps parseHudSnapshot and createFallbackHudSnapshot working cleanly", () => {
-    const fallback = createFallbackHudSnapshot();
-    expect(fallback.appAuthenticated).toBe(false);
-
-    const parsed = parseHudSnapshot(buildRawSnapshotPayload(true));
-    expect(parsed.ok).toBe(true);
-    if (parsed.ok) {
-      expect(parsed.value.appAuthenticated).toBe(true);
-      expect(parsed.value.user?.displayName).toBe("四平路同学");
-      expect(parsed.value.semesterWeek.week).toBe(15);
-    }
-
-    expect(parseHudSnapshot(null).ok).toBe(false);
-    expect(parseHudSnapshot({ app_authenticated: "bad" }).ok).toBe(false);
-  });
-
-  const levelExpectations: readonly {
-    readonly level: VitalRingLevel;
-    readonly colorToken: string;
-    readonly figure: string;
-  }[] = [
-    { level: "ok", colorToken: "#3ddc84", figure: "¥86.4" },
-    { level: "warning", colorToken: "#ffd23f", figure: "1待核" },
-    { level: "critical", colorToken: "#ff453a", figure: "逾期" },
-    { level: "info", colorToken: "#82aaff", figure: "15m" },
-    { level: "idle", colorToken: "#9a9aa0", figure: "未认证" },
-  ];
-
-  it.each(levelExpectations)(
-    "renders HudVitalRing $level level arc and tabular figure",
-    ({ level, colorToken, figure }) => {
-      const wrapper = mount(HudVitalRing, {
-        props: {
-          label: "校园状态",
-          shortLabel: "状态",
-          figure,
-          percent: level === "idle" ? null : 72,
-          level,
-          size: "sm",
-          detail: "状态说明",
-        },
-      });
-
-      expect(
-        wrapper.get('[data-testid="hud-vital-ring"]').attributes("data-level"),
-      ).toBe(level);
-      expect(
-        wrapper.get('[data-testid="hud-vital-ring-arc"]').attributes("stroke"),
-      ).toContain(colorToken);
-      expect(wrapper.get('[data-testid="hud-vital-ring-figure"]').text()).toBe(
-        figure,
-      );
-    },
-  );
-});
-
 describe("HudGlowLayer faithful AgentHUD SDF & WebGPU/Canvas2D glow engine", () => {
   it("matches AgentHUD SDF contour, outward power falloff, breathing cadence, alert flash mask, and EdgeGlow transform", async () => {
     // 1. SDF contour: strictly negative inside silhouette, zero on edge, positive outward; attached leaves y<height-r top edge open.
@@ -927,11 +818,7 @@ describe("State 1: 40x196 Vertical Screen-Edge Tab, Upright Chinese Title & Ener
         jsonResponse(buildRawStudentBoardPayload({ classState: "upcoming" })),
       );
 
-    const wrapper = mount(HudNotchIsland, {
-      props: {
-        snapshot: createFallbackHudSnapshot(),
-      },
-    });
+    const wrapper = mount(HudNotchIsland);
     await flushPromises();
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);

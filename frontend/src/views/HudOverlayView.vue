@@ -8,13 +8,11 @@ import {
   useStudentPrefs,
 } from "../api/studentBoard";
 import {
-  type HudPillShape,
   type HudSurfaceMode,
   STALE_BOARD_THRESHOLD_MS,
-  isHudAppearance,
   resolveEdgeDockSide,
 } from "../components/hud/HudNotchIsland.vue";
-import type { HudAppearance } from "../components/hud/HudVitalRing.vue";
+import { type HudAppearance, isHudAppearance } from "../composables/useHudTheme";
 
 export const DEFAULT_STUDENT_BOARD_POLL_MS = 45_000;
 
@@ -128,13 +126,11 @@ import { useCommandPalette } from "../composables/useCommandPalette";
 const props = withDefaults(
   defineProps<{
     readonly initialMode?: HudSurfaceMode | undefined;
-    readonly initialPillShape?: HudPillShape | undefined;
     readonly initialTheme?: HudAppearance | undefined;
     readonly pollIntervalMs?: number | undefined;
   }>(),
   {
     initialMode: undefined,
-    initialPillShape: undefined,
     initialTheme: undefined,
     pollIntervalMs: DEFAULT_STUDENT_BOARD_POLL_MS,
   },

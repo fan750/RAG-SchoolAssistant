@@ -1,19 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import {
-  Activity,
-  BarChart3,
-  CheckCircle2,
-  Clock3,
-  Database,
-  Play,
-  RefreshCw,
-  ShieldAlert,
-  ShieldCheck,
-  ShieldOff,
-  Sparkles,
-  TrendingUp,
-} from "lucide-vue-next";
 
 import {
   EVAL_RETRIEVAL_MODES,
@@ -41,6 +27,7 @@ import HButton from "../ui/HButton.vue";
 import HCard from "../ui/HCard.vue";
 import HChip from "../ui/HChip.vue";
 import HSkeleton from "../ui/HSkeleton.vue";
+import MagpieIcon from "../ui/MagpieIcon.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -421,18 +408,9 @@ onUnmounted(() => {
     <HCard>
       <template #header>
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5">
-            <span
-              class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[var(--hud-blue,#0a84ff)]/15 text-[var(--hud-blue,#0a84ff)]"
-            >
-              <Activity class="h-4 w-4" aria-hidden="true" />
-            </span>
-            <div>
-              <h2 class="text-[13px] font-semibold text-[var(--hud-ink)]">问答质量看板</h2>
-              <p class="text-[11px] text-[var(--hud-dim)]">
-                实时聚合问答轮次、引用覆盖、用户有用率与高频未答问题，支持一键触发过期条目巡检。
-              </p>
-            </div>
+          <div class="flex items-center gap-2">
+            <MagpieIcon name="pulse" :size="15" class="text-[var(--hud-blue)]" />
+            <h2 class="text-[13px] font-semibold text-[var(--hud-ink)]">问答质量看板</h2>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
@@ -460,7 +438,7 @@ onUnmounted(() => {
               :loading="metricsLoading"
               @click="loadQualityMetrics(selectedPeriod)"
             >
-              <RefreshCw class="h-3.5 w-3.5" aria-hidden="true" />
+              <MagpieIcon name="sync" :size="13" />
               刷新
             </HButton>
 
@@ -472,8 +450,8 @@ onUnmounted(() => {
               :loading="expiryLoading"
               @click="handleRunExpirySweep"
             >
-              <Clock3 class="h-3.5 w-3.5" aria-hidden="true" />
-              执行过期条目标记 (UC-10)
+              <MagpieIcon name="clock" :size="13" />
+              过期巡检
             </HButton>
           </div>
         </div>
@@ -484,7 +462,7 @@ onUnmounted(() => {
           v-if="expiryResult"
           role="status"
           data-testid="expiry-sweep-result"
-          class="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--hud-ok,#3ddc84)]/30 bg-[var(--hud-ok,#3ddc84)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-ink)]"
+          class="flex flex-wrap items-center justify-between gap-2 rounded-[10px] bg-[var(--hud-ok)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-ink)]"
         >
           <span class="font-medium hud-tabular">
             已完成过期巡检：扫描 {{ expiryResult.scannedCount }} 条已发布知识，标记
@@ -496,7 +474,7 @@ onUnmounted(() => {
         <div
           v-if="expiryError"
           role="alert"
-          class="rounded-[10px] border border-[var(--hud-crit,#ff453a)]/35 bg-[var(--hud-crit,#ff453a)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit,#ff453a)]"
+          class="rounded-[10px] bg-[var(--hud-crit)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit)]"
         >
           {{ expiryError }}
         </div>
@@ -504,7 +482,7 @@ onUnmounted(() => {
         <div
           v-if="metricsError"
           role="alert"
-          class="rounded-[10px] border border-[var(--hud-crit,#ff453a)]/35 bg-[var(--hud-crit,#ff453a)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit,#ff453a)]"
+          class="rounded-[10px] bg-[var(--hud-crit)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit)]"
         >
           {{ metricsError }}
         </div>
@@ -514,7 +492,7 @@ onUnmounted(() => {
         <template v-else-if="metrics !== null">
           <!-- KPI Grid -->
           <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5">
+            <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-3.5">
               <p class="text-xs text-[var(--hud-dim)]">总提问数</p>
               <p
                 class="mt-1.5 text-2xl font-bold tracking-tight text-[var(--hud-ink)] hud-tabular"
@@ -523,11 +501,11 @@ onUnmounted(() => {
                 {{ metrics.totalQuestions }}
               </p>
               <p class="mt-1 text-[11px] text-[var(--hud-muted)]">
-                统计口径：{{ metrics.periodType === "daily" ? "近 24 小时" : "近 7 日" }}
+                {{ metrics.periodType === "daily" ? "近 24 小时" : "近 7 日" }}
               </p>
             </div>
 
-            <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5">
+            <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-3.5">
               <div class="flex items-center justify-between">
                 <p class="text-xs text-[var(--hud-dim)]">拒答率</p>
                 <HBadge color="warning" size="sm">边界保护</HBadge>
@@ -538,7 +516,7 @@ onUnmounted(() => {
               >
                 {{ formatPercent(metrics.refusalRate) }}
               </p>
-              <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--hud-border)]">
+              <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--hud-card)]">
                 <div
                   class="h-full rounded-full bg-[var(--hud-warn,#ffd23f)] transition-all duration-300"
                   :style="{ width: `${toPercentWidth(metrics.refusalRate)}%` }"
@@ -546,7 +524,7 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5">
+            <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-3.5">
               <div class="flex items-center justify-between">
                 <p class="text-xs text-[var(--hud-dim)]">引用覆盖率</p>
                 <HBadge color="success" size="sm">原文依据</HBadge>
@@ -557,7 +535,7 @@ onUnmounted(() => {
               >
                 {{ formatPercent(metrics.citationCoverage) }}
               </p>
-              <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--hud-border)]">
+              <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--hud-card)]">
                 <div
                   class="h-full rounded-full bg-[var(--hud-ok,#3ddc84)] transition-all duration-300"
                   :style="{ width: `${toPercentWidth(metrics.citationCoverage)}%` }"
@@ -565,7 +543,7 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5">
+            <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-3.5">
               <div class="flex items-center justify-between">
                 <p class="text-xs text-[var(--hud-dim)]">有用率</p>
                 <HBadge color="primary" size="sm">师生反馈</HBadge>
@@ -576,7 +554,7 @@ onUnmounted(() => {
               >
                 {{ formatPercent(metrics.helpfulRate) }}
               </p>
-              <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--hud-border)]">
+              <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--hud-card)]">
                 <div
                   class="h-full rounded-full bg-[var(--hud-blue,#0a84ff)] transition-all duration-300"
                   :style="{ width: `${toPercentWidth(metrics.helpfulRate)}%` }"
@@ -587,8 +565,8 @@ onUnmounted(() => {
 
           <!-- Scene Breakdown Table & Top Unanswered -->
           <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <div class="lg:col-span-7 overflow-hidden rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-card)]">
-              <div class="border-b border-[var(--hud-hairline)] bg-[var(--hud-sidebar)] px-4 py-2.5">
+            <div class="lg:col-span-7 overflow-hidden rounded-[10px] bg-[var(--hud-sidebar)]">
+              <div class="border-b border-[var(--hud-hairline)] px-4 py-2.5">
                 <h3 class="text-xs font-semibold text-[var(--hud-ink)]">分场景质量明细</h3>
               </div>
               <div v-if="metrics.byScene.length === 0" class="px-4 py-8 text-center text-xs text-[var(--hud-dim)]">
@@ -596,7 +574,7 @@ onUnmounted(() => {
               </div>
               <div v-else class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-[var(--hud-hairline)] text-left text-xs">
-                  <thead class="bg-[var(--hud-sidebar)] text-[var(--hud-dim)]">
+                  <thead class="text-[var(--hud-dim)]">
                     <tr>
                       <th scope="col" class="px-4 py-2 font-medium">场景</th>
                       <th scope="col" class="px-3 py-2 font-medium text-right">提问数</th>
@@ -605,7 +583,7 @@ onUnmounted(() => {
                       <th scope="col" class="px-4 py-2 font-medium text-right">有用率</th>
                     </tr>
                   </thead>
-                  <tbody class="divide-y divide-[var(--hud-hairline)] bg-[var(--hud-card)]">
+                  <tbody class="divide-y divide-[var(--hud-hairline)]">
                     <tr v-for="row in metrics.byScene" :key="row.scene" class="transition-colors hover:bg-[var(--hud-card-hover)]">
                       <td class="px-4 py-2.5 font-medium text-[var(--hud-ink)]">
                         {{ formatSceneLabel(row.scene) }}
@@ -628,7 +606,7 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <div class="lg:col-span-5 rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5">
+            <div class="lg:col-span-5 rounded-[10px] bg-[var(--hud-sidebar)] p-3.5">
               <div class="flex items-center justify-between gap-2">
                 <h3 class="text-xs font-semibold text-[var(--hud-ink)]">高频未答 / 拒答问题</h3>
                 <HBadge color="default" size="sm">{{ metrics.topUnanswered.length }} 项</HBadge>
@@ -641,7 +619,7 @@ onUnmounted(() => {
               </p>
               <ol
                 v-else
-                class="mt-3 overflow-hidden rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-card)] divide-y divide-[var(--hud-hairline)]"
+                class="mt-3 overflow-hidden rounded-[8px] bg-[var(--hud-card)] divide-y divide-[var(--hud-hairline)]"
               >
                 <li
                   v-for="(item, idx) in metrics.topUnanswered"
@@ -675,23 +653,12 @@ onUnmounted(() => {
     <HCard tone="tinted">
       <template #header>
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5">
-            <span
-              class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[var(--hud-purple,#b699eb)]/15 text-[var(--hud-purple,#b699eb)]"
-            >
-              <BarChart3 class="h-4 w-4" aria-hidden="true" />
-            </span>
-            <div>
-              <div class="flex flex-wrap items-center gap-2">
-                <h2 class="text-[13px] font-semibold text-[var(--hud-ink)]">
-                  50 题三路检索对比基准 (ADR-003)
-                </h2>
-                <HBadge color="secondary" size="sm">{{ datasetVersion }}</HBadge>
-              </div>
-              <p class="text-[11px] text-[var(--hud-dim)]">
-                对比 Keyword 关键词、Vector 向量语义与 Hybrid RRF 融合在命中率、引用准确率、拒答准确率与 P95 延迟的表现。
-              </p>
-            </div>
+          <div class="flex items-center gap-2">
+            <MagpieIcon name="usage" :size="15" class="text-[var(--hud-purple,#b699eb)]" />
+            <h2 class="text-[13px] font-semibold text-[var(--hud-ink)]">
+              50 题三路检索对比基准
+            </h2>
+            <HBadge color="secondary" size="sm">{{ datasetVersion }}</HBadge>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
@@ -703,7 +670,7 @@ onUnmounted(() => {
               :loading="seedingEval"
               @click="handleSeedEvalDataset"
             >
-              <Database class="h-3.5 w-3.5" aria-hidden="true" />
+              <MagpieIcon name="cube" :size="13" />
               初始化 50 题评测集
             </HButton>
 
@@ -715,8 +682,8 @@ onUnmounted(() => {
               :loading="runningBenchmark"
               @click="handleRunThreeModeBenchmark"
             >
-              <Play class="h-3.5 w-3.5" aria-hidden="true" />
-              一键运行 Keyword / Vector / Hybrid 对比
+              <MagpieIcon name="play" :size="13" />
+              运行三路对比
             </HButton>
           </div>
         </div>
@@ -726,7 +693,7 @@ onUnmounted(() => {
         <div
           v-if="evalBanner"
           role="status"
-          class="rounded-[10px] border border-[var(--hud-ok,#3ddc84)]/30 bg-[var(--hud-ok,#3ddc84)]/12 px-3.5 py-2.5 text-xs font-medium text-[var(--hud-ok,#3ddc84)]"
+          class="rounded-[10px] bg-[var(--hud-ok)]/12 px-3.5 py-2.5 text-xs font-medium text-[var(--hud-ok)]"
         >
           {{ evalBanner }}
         </div>
@@ -734,7 +701,7 @@ onUnmounted(() => {
         <div
           v-if="evalError"
           role="alert"
-          class="rounded-[10px] border border-[var(--hud-crit,#ff453a)]/35 bg-[var(--hud-crit,#ff453a)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit,#ff453a)]"
+          class="rounded-[10px] bg-[var(--hud-crit)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit)]"
         >
           {{ evalError }}
         </div>
@@ -743,16 +710,16 @@ onUnmounted(() => {
 
         <div
           v-else-if="orderedEvalRuns.length === 0"
-          class="rounded-[10px] border border-dashed border-[var(--hud-border)] bg-[var(--hud-sidebar)] px-5 py-7 text-center text-xs text-[var(--hud-dim)]"
+          class="rounded-[10px] bg-[var(--hud-sidebar)] px-5 py-7 text-center text-xs text-[var(--hud-dim)]"
         >
-          尚未生成三路对比基准数据。请先点击「初始化 50 题评测集」，再点击「一键运行 Keyword / Vector / Hybrid 对比」。
+          尚未生成三路对比基准数据。请先初始化 50 题评测集，再运行对比。
         </div>
 
         <template v-else-if="comparison !== null">
           <!-- Delta Highlight Strip -->
-          <div class="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--hud-blue,#0a84ff)]/30 bg-[var(--hud-blue,#0a84ff)]/8 px-3.5 py-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-[var(--hud-blue)]/10 px-3.5 py-2.5">
             <div class="flex items-center gap-2 text-xs font-semibold text-[var(--hud-ink)]">
-              <TrendingUp class="h-4 w-4 text-[var(--hud-blue,#0a84ff)]" aria-hidden="true" />
+              <MagpieIcon name="usage" :size="14" class="text-[var(--hud-blue)]" />
               <span>Hybrid RRF 融合增益亮点</span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -761,7 +728,7 @@ onUnmounted(() => {
                 size="md"
                 data-testid="delta-hybrid-vs-keyword"
               >
-                <Sparkles class="h-3 w-3" aria-hidden="true" />
+                <MagpieIcon name="bolt" :size="12" />
                 <span class="hud-tabular">vs Keyword 命中率 {{ formatDeltaPercent(comparison.deltas.hybridVsKeywordHitDelta) }}</span>
               </HBadge>
               <HBadge
@@ -769,7 +736,7 @@ onUnmounted(() => {
                 size="md"
                 data-testid="delta-hybrid-vs-vector"
               >
-                <Sparkles class="h-3 w-3" aria-hidden="true" />
+                <MagpieIcon name="bolt" :size="12" />
                 <span class="hud-tabular">vs Vector 命中率 {{ formatDeltaPercent(comparison.deltas.hybridVsVectorHitDelta) }}</span>
               </HBadge>
               <HBadge
@@ -789,10 +756,10 @@ onUnmounted(() => {
               :key="run.retrievalMode"
               :data-testid="`eval-mode-card-${run.retrievalMode}`"
               :class="[
-                'rounded-[10px] border bg-[var(--hud-sidebar)] p-3.5 transition-colors',
+                'rounded-[10px] p-3.5 transition-colors',
                 run.retrievalMode === 'hybrid'
-                  ? 'border-[var(--hud-blue,#0a84ff)]/50 ring-1 ring-[var(--hud-blue,#0a84ff)]/25'
-                  : 'border-[var(--hud-border)]',
+                  ? 'bg-[var(--hud-blue)]/12'
+                  : 'bg-[var(--hud-sidebar)]',
               ]"
             >
               <div class="flex items-center justify-between gap-2">
@@ -815,9 +782,9 @@ onUnmounted(() => {
           <!-- Side-by-Side Horizontal Metric Bars -->
           <div class="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
             <!-- Hit Rate -->
-            <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5 space-y-3">
+            <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-3.5 space-y-3">
               <div class="flex items-center justify-between">
-                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">命中率 (hit_rate)</h3>
+                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">命中率</h3>
                 <span class="text-[11px] text-[var(--hud-muted)]">越高越好</span>
               </div>
               <div class="space-y-2.5">
@@ -836,7 +803,7 @@ onUnmounted(() => {
                     :aria-valuenow="Math.round(toPercentWidth(run.hitRate))"
                     aria-valuemin="0"
                     aria-valuemax="100"
-                    class="h-2 w-full overflow-hidden rounded-full bg-[var(--hud-border)]"
+                    class="h-2 w-full overflow-hidden rounded-full bg-[var(--hud-card)]"
                   >
                     <div
                       :class="[
@@ -851,9 +818,9 @@ onUnmounted(() => {
             </div>
 
             <!-- Citation Accuracy -->
-            <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5 space-y-3">
+            <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-3.5 space-y-3">
               <div class="flex items-center justify-between">
-                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">引用准确率 (citation_accuracy)</h3>
+                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">引用准确率</h3>
                 <span class="text-[11px] text-[var(--hud-muted)]">越高越好</span>
               </div>
               <div class="space-y-2.5">
@@ -876,7 +843,7 @@ onUnmounted(() => {
                     :aria-valuenow="Math.round(toPercentWidth(run.citationAccuracy))"
                     aria-valuemin="0"
                     aria-valuemax="100"
-                    class="h-2 w-full overflow-hidden rounded-full bg-[var(--hud-border)]"
+                    class="h-2 w-full overflow-hidden rounded-full bg-[var(--hud-card)]"
                   >
                     <div
                       :class="[
@@ -891,9 +858,9 @@ onUnmounted(() => {
             </div>
 
             <!-- Refusal Accuracy -->
-            <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5 space-y-3">
+            <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-3.5 space-y-3">
               <div class="flex items-center justify-between">
-                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">拒答准确率 (refusal_accuracy)</h3>
+                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">拒答准确率</h3>
                 <span class="text-[11px] text-[var(--hud-muted)]">越高越好</span>
               </div>
               <div class="space-y-2.5">
@@ -916,7 +883,7 @@ onUnmounted(() => {
                     :aria-valuenow="Math.round(toPercentWidth(run.refusalAccuracy))"
                     aria-valuemin="0"
                     aria-valuemax="100"
-                    class="h-2 w-full overflow-hidden rounded-full bg-[var(--hud-border)]"
+                    class="h-2 w-full overflow-hidden rounded-full bg-[var(--hud-card)]"
                   >
                     <div
                       :class="[
@@ -931,9 +898,9 @@ onUnmounted(() => {
             </div>
 
             <!-- P95 Latency -->
-            <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5 space-y-3">
+            <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-3.5 space-y-3">
               <div class="flex items-center justify-between">
-                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">P95 延迟 (p95_latency_ms)</h3>
+                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">P95 延迟</h3>
                 <span class="text-[11px] text-[var(--hud-muted)]">越低越快</span>
               </div>
               <div class="space-y-2.5">
@@ -956,7 +923,7 @@ onUnmounted(() => {
                     :aria-valuenow="Math.round(run.p95LatencyMs ?? 0)"
                     aria-valuemin="0"
                     :aria-valuemax="Math.round(maxP95LatencyMs)"
-                    class="h-2 w-full overflow-hidden rounded-full bg-[var(--hud-border)]"
+                    class="h-2 w-full overflow-hidden rounded-full bg-[var(--hud-card)]"
                   >
                     <div
                       :class="[
@@ -978,23 +945,12 @@ onUnmounted(() => {
     <HCard>
       <template #header>
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5">
-            <span
-              class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[var(--hud-crit,#ff453a)]/15 text-[var(--hud-crit,#ff453a)]"
-            >
-              <ShieldAlert class="h-4 w-4" aria-hidden="true" />
-            </span>
-            <div>
-              <div class="flex items-center gap-2">
-                <h2 class="text-[13px] font-semibold text-[var(--hud-ink)]">敏感内容复核队列</h2>
-                <HBadge :color="pendingModerationCount > 0 ? 'warning' : 'success'" size="sm" dot>
-                  待复核 {{ pendingModerationCount }} 项
-                </HBadge>
-              </div>
-              <p class="text-[11px] text-[var(--hud-dim)]">
-                审核被敏感规则拦截的问答记录，填写处置说明并执行放行、维持拦截或标记已处置。
-              </p>
-            </div>
+          <div class="flex items-center gap-2">
+            <MagpieIcon name="shield" :size="15" class="text-[var(--hud-crit)]" />
+            <h2 class="text-[13px] font-semibold text-[var(--hud-ink)]">敏感内容复核队列</h2>
+            <HBadge :color="pendingModerationCount > 0 ? 'warning' : 'success'" size="sm" dot>
+              待复核 {{ pendingModerationCount }} 项
+            </HBadge>
           </div>
 
           <HButton
@@ -1004,7 +960,7 @@ onUnmounted(() => {
             :loading="moderationLoading"
             @click="loadModerationQueue"
           >
-            <RefreshCw class="h-3.5 w-3.5" aria-hidden="true" />
+            <MagpieIcon name="sync" :size="13" />
             刷新队列
           </HButton>
         </div>
@@ -1014,7 +970,7 @@ onUnmounted(() => {
         <div
           v-if="moderationBanner"
           role="status"
-          class="rounded-[10px] border border-[var(--hud-ok,#3ddc84)]/30 bg-[var(--hud-ok,#3ddc84)]/12 px-3.5 py-2.5 text-xs font-medium text-[var(--hud-ok,#3ddc84)]"
+          class="rounded-[10px] bg-[var(--hud-ok)]/12 px-3.5 py-2.5 text-xs font-medium text-[var(--hud-ok)]"
         >
           {{ moderationBanner }}
         </div>
@@ -1022,7 +978,7 @@ onUnmounted(() => {
         <div
           v-if="moderationError"
           role="alert"
-          class="rounded-[10px] border border-[var(--hud-crit,#ff453a)]/35 bg-[var(--hud-crit,#ff453a)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit,#ff453a)]"
+          class="rounded-[10px] bg-[var(--hud-crit)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit)]"
         >
           {{ moderationError }}
         </div>
@@ -1041,7 +997,7 @@ onUnmounted(() => {
             v-for="ticket in tickets"
             :key="ticket.ticketId"
             data-testid="moderation-ticket-row"
-            class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5 space-y-3"
+            class="rounded-[10px] bg-[var(--hud-sidebar)] p-3.5 space-y-3"
           >
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-2">
@@ -1059,7 +1015,7 @@ onUnmounted(() => {
               关联提问：<span class="text-[var(--hud-ink)]">{{ ticket.questionPreview }}</span>
             </p>
 
-            <div class="rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] leading-relaxed">
+            <div class="rounded-[6px] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] leading-relaxed">
               {{ ticket.restrictedContent }}
             </div>
 
@@ -1074,8 +1030,8 @@ onUnmounted(() => {
                 :data-testid="`moderation-input-${ticket.ticketId}`"
                 type="text"
                 :value="getResolutionDraft(ticket.ticketId)"
-                placeholder="输入复核处置说明（留空将填入标准结论）"
-                class="h-7 flex-1 rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue,#0a84ff)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue,#0a84ff)]/25"
+                placeholder="输入复核处置说明（留空填入标准结论）"
+                class="h-7 flex-1 rounded-[6px] bg-[var(--hud-input)] px-3 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
                 @input="handleResolutionInput(ticket.ticketId, $event)"
               />
 
@@ -1088,7 +1044,7 @@ onUnmounted(() => {
                   :loading="resolvingTicketId === ticket.ticketId"
                   @click="handleResolveTicket(ticket, 'approved')"
                 >
-                  <ShieldCheck class="h-3.5 w-3.5" aria-hidden="true" />
+                  <MagpieIcon name="shield-check" :size="13" />
                   放行
                 </HButton>
 
@@ -1100,7 +1056,7 @@ onUnmounted(() => {
                   :loading="resolvingTicketId === ticket.ticketId"
                   @click="handleResolveTicket(ticket, 'blocked')"
                 >
-                  <ShieldOff class="h-3.5 w-3.5" aria-hidden="true" />
+                  <MagpieIcon name="lock" :size="13" />
                   维持拦截
                 </HButton>
 
@@ -1112,7 +1068,7 @@ onUnmounted(() => {
                   :loading="resolvingTicketId === ticket.ticketId"
                   @click="handleResolveTicket(ticket, 'resolved')"
                 >
-                  <CheckCircle2 class="h-3.5 w-3.5" aria-hidden="true" />
+                  <MagpieIcon name="check" :size="13" />
                   标记已处置
                 </HButton>
               </div>

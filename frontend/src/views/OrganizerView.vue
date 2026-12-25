@@ -1,14 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import {
-  CalendarPlus,
-  Clock,
-  ExternalLink,
-  MapPin,
-  MessageSquareText,
-  Sparkles,
-} from "lucide-vue-next";
 
 import { createCampusEvent } from "../api/events";
 import { fetchPublicEntries } from "../api/client";
@@ -17,6 +9,7 @@ import HBadge from "../components/ui/HBadge.vue";
 import HButton from "../components/ui/HButton.vue";
 import HCard from "../components/ui/HCard.vue";
 import HSkeleton from "../components/ui/HSkeleton.vue";
+import MagpieIcon from "../components/ui/MagpieIcon.vue";
 import { useAuthStore } from "../composables/useAuthStore";
 import { type PublicEntryView, SCENE_LABELS } from "../types/domain";
 
@@ -132,17 +125,11 @@ onUnmounted(() => {
 <template>
   <section class="space-y-6 text-[var(--hud-ink)]">
     <div class="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <p class="text-[11.5px] font-medium text-[var(--hud-blue)]">讲座与校园活动信息维护</p>
-        <h1 class="mt-0.5 text-2xl font-semibold tracking-tight text-[var(--hud-ink)]">
-          活动组织者管理
-        </h1>
-        <p class="mt-1 text-[13px] text-[var(--hud-dim)]">
-          用于活动与讲座发布、有效期校验及变更通知提交，保障校内师生获得带原文依据的活动指引。
-        </p>
-      </div>
+      <h1 class="text-xl font-semibold tracking-tight text-[var(--hud-ink)]">
+        活动组织者管理
+      </h1>
       <HButton variant="bordered" color="default" size="sm" @click="router.push('/admin')">
-        前往知识治理审核台
+        知识治理审核台
       </HButton>
     </div>
 
@@ -151,7 +138,7 @@ onUnmounted(() => {
       <HCard class="lg:col-span-5">
         <template #header>
           <div class="flex items-center gap-2">
-            <CalendarPlus class="h-4 w-4 text-[var(--hud-blue)]" />
+            <MagpieIcon name="plus" :size="14" class="text-[var(--hud-blue)]" />
             <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">发布讲座或提交变更</h2>
           </div>
         </template>
@@ -228,7 +215,7 @@ onUnmounted(() => {
           <p v-if="formNotice" role="status" class="text-xs text-[var(--hud-ok)]">{{ formNotice }}</p>
 
           <HButton type="submit" variant="solid" color="primary" full-width :loading="submitting">
-            <Sparkles class="h-4 w-4" />
+            <MagpieIcon name="bolt" :size="14" />
             提交活动信息
           </HButton>
         </form>
@@ -274,7 +261,7 @@ onUnmounted(() => {
                 rel="noopener noreferrer"
                 class="inline-flex items-center gap-1 text-xs text-[var(--hud-dim)] hover:text-[var(--hud-blue)]"
               >
-                原公告 <ExternalLink class="h-3 w-3" />
+                原公告 <MagpieIcon name="open" :size="12" />
               </a>
             </div>
 
@@ -282,10 +269,10 @@ onUnmounted(() => {
 
             <div class="mt-2 space-y-1 text-xs text-[var(--hud-dim)]">
               <p v-if="item.confirmedTime" class="flex items-center gap-1.5">
-                <Clock class="h-3.5 w-3.5 text-[var(--hud-muted)]" /> {{ item.confirmedTime }}
+                <MagpieIcon name="clock" :size="13" class="text-[var(--hud-muted)]" /> {{ item.confirmedTime }}
               </p>
               <p v-if="item.kind === 'published' && item.confirmedLocation" class="flex items-center gap-1.5">
-                <MapPin class="h-3.5 w-3.5 text-[var(--hud-muted)]" /> {{ item.confirmedLocation }}
+                <MagpieIcon name="discover" :size="13" class="text-[var(--hud-muted)]" /> {{ item.confirmedLocation }}
               </p>
               <p
                 v-else-if="item.kind === 'pending_change'"
@@ -303,7 +290,7 @@ onUnmounted(() => {
                   size="sm"
                   @click="router.push({ path: '/chat', query: { q: `关于「${item.title}」的最新安排是什么？` } })"
                 >
-                  <MessageSquareText class="h-3.5 w-3.5" />
+                  <MagpieIcon name="sessions" :size="13" />
                   向助手核对详情
                 </HButton>
               </div>
