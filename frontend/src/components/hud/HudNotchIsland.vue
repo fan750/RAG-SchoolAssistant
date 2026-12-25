@@ -29,8 +29,8 @@ export const STATE2_PANEL_HEIGHT = 452;
 
 const NATIVE_COMPACT_WIDTH = 68;
 const NATIVE_COMPACT_HEIGHT = 228;
-const NATIVE_EXPANDED_WIDTH = 556;
-const NATIVE_EXPANDED_HEIGHT = 488;
+const NATIVE_EXPANDED_WIDTH = 560;
+const NATIVE_EXPANDED_HEIGHT = 528;
 
 export type HudAlertSeverity = "warning" | "critical" | "info" | "ok";
 
@@ -962,14 +962,13 @@ import {
 } from "../../api/studentBoard";
 import { useAuthStore } from "../../composables/useAuthStore";
 import { type ConversationId, formatOutcomeLabel } from "../../types/domain";
-import HudGlowLayer from "./HudGlowLayer.vue";
-
-interface TimetablePeriodRow {
-  readonly key: string;
-  readonly label: string;
-  readonly minSection: number;
-  readonly maxSection: number;
-}
+import HudGlowLayer, {
+  AGENT_HUD_ALERT_ACCENTS,
+  AGENT_HUD_GLOW_DEFAULTS,
+  type GlowAlertSpan,
+  type GlowEffect,
+  type GlowStyle,
+} from "./HudGlowLayer.vue";
 
 interface QuickPromptChip {
   readonly id: string;
@@ -977,13 +976,7 @@ interface QuickPromptChip {
   readonly prompt: string;
 }
 
-const TIMETABLE_PERIOD_ROWS: readonly TimetablePeriodRow[] = [
-  { key: "p12", label: "1-2", minSection: 1, maxSection: 2 },
-  { key: "p34", label: "3-4", minSection: 3, maxSection: 4 },
-  { key: "p56", label: "5-6", minSection: 5, maxSection: 6 },
-  { key: "p78", label: "7-8", minSection: 7, maxSection: 8 },
-  { key: "pnight", label: "晚", minSection: 9, maxSection: 12 },
-];
+const DEFAULT_MINI_TIMETABLE_SECTIONS = 11;
 
 const QUICK_PROMPT_CHIPS: readonly QuickPromptChip[] = [
   { id: "today-classes", label: "今日课表", prompt: "今天我有哪些课？几点在哪上？" },
@@ -1096,13 +1089,89 @@ const isStatusPulsing = computed<boolean>(
   () => classBanner.value.state === "in_progress",
 );
 
-const dockRoundedClass = computed<string>(() =>
-  edgeSide.value === "edge-left" ? "rounded-r-[16px]" : "rounded-l-[16px]",
-);
+const glowEnabled = computed<boolean>(() => studentPrefs.prefs.value.glowEnabled);
+const glowStyle = computed<GlowStyle>(() => studentPrefs.prefs.value.glowStyle);
+const glowEffect = computed<GlowEffect>(() => studentPrefs.prefs.value.glowEffect);
 
 const glowStops = computed<readonly string[]>(() =>
   resolveHudGlowStops(board.value, isChatStreaming.value),
 );
+
+const hasOverdueCanvasAlert = computed<boolean>(
+  () =>
+    board.value.canvasTodos.overdueCount > 0 ||
+    board.value.canvasTodos.items.some((item) => item.urgency === "critical"),
+);
+
+const glowAlertColor = computed<string>(() =>
+  isChatStreaming.value
+    ? AGENT_HUD_ALERT_ACCENTS.turn
+    : hasOverdueCanvasAlert.value
+      ? AGENT_HUD_ALERT_ACCENTS.warning
+      : AGENT_HUD_ALERT_ACCENTS.calm,
+);
+
+const glowAlertWarning = computed<boolean>(
+  () => !isChatStreaming.value && hasOverdueCanvasAlert.value,
+);
+
+const glowAlertSpan = computed<GlowAlertSpan | null>(() => {
+  const count = Math.max(1, glowStops.value.length);
+  if (isChatStreaming.value) {
+    return { from: 0, to: 1 / count, feather: 0.15 / count };
+  }
+  if (hasOverdueCanvasAlert.value && count >= 2) {
+    return { from: (count - 1) / count, to: 1, feather: 0.15 / count };
+  }
+  return null;
+});
+
+const dockedShoulderStyles = computed<readonly Record<string, string>[]>(() => {
+  const flare = AGENT_HUD_GLOW_DEFAULTS.dockedFlare;
+  const fill = "#111216";
+  if (edgeSide.value === "edge-left") {
+    return [
+      {
+        position: "absolute",
+        width: `${flare}px`,
+        height: `${flare}px`,
+        top: `${-flare}px`,
+        left: "0px",
+        pointerEvents: "none",
+        background: `radial-gradient(circle at 100% 0%, transparent ${flare - 0.5}px, ${fill} ${flare}px)`,
+      },
+      {
+        position: "absolute",
+        width: `${flare}px`,
+        height: `${flare}px`,
+        bottom: `${-flare}px`,
+        left: "0px",
+        pointerEvents: "none",
+        background: `radial-gradient(circle at 100% 100%, transparent ${flare - 0.5}px, ${fill} ${flare}px)`,
+      },
+    ];
+  }
+  return [
+    {
+      position: "absolute",
+      width: `${flare}px`,
+      height: `${flare}px`,
+      top: `${-flare}px`,
+      right: "0px",
+      pointerEvents: "none",
+      background: `radial-gradient(circle at 0% 0%, transparent ${flare - 0.5}px, ${fill} ${flare}px)`,
+    },
+    {
+      position: "absolute",
+      width: `${flare}px`,
+      height: `${flare}px`,
+      bottom: `${-flare}px`,
+      right: "0px",
+      pointerEvents: "none",
+      background: `radial-gradient(circle at 0% 100%, transparent ${flare - 0.5}px, ${fill} ${flare}px)`,
+    },
+  ];
+});
 
 const isStripGlowActive = computed<boolean>(
   () =>
@@ -1206,10 +1275,14 @@ const timetableHeaderDetail = computed<string>(() => {
   if (hovered === null) {
     return "本周排课";
   }
+  const secLabel =
+    hovered.startSection === hovered.endSection
+      ? `第${hovered.startSection}节`
+      : `${hovered.startSection}-${hovered.endSection}节`;
   const room = hovered.room.trim();
   return room.length > 0
-    ? `${hovered.courseName} · ${room}`
-    : hovered.courseName;
+    ? `${hovered.courseName} · ${secLabel} · ${room}`
+    : `${hovered.courseName} · ${secLabel}`;
 });
 
 const cappedCanvasTodos = computed<readonly StudentCanvasTodoItem[]>(() =>
@@ -1262,48 +1335,47 @@ const rootTransformStyle = computed<Record<string, string>>(() => {
   };
 });
 
-interface TimetableMatrixCell {
-  readonly weekday: number;
-  readonly isToday: boolean;
-  readonly course: StudentCourseSlot | null;
+interface PlacedMiniCourse {
+  readonly course: StudentCourseSlot;
+  readonly columnIndex: number;
+  readonly startRow: number;
+  readonly endRowExclusive: number;
+  readonly sectionSpanLabel: string;
 }
 
-interface TimetableMatrixRow {
-  readonly period: TimetablePeriodRow;
-  readonly cells: readonly TimetableMatrixCell[];
-}
-
-const timetableMatrixRows = computed<readonly TimetableMatrixRow[]>(() => {
-  const today = board.value.weekTimetable.todayWeekday;
-  return TIMETABLE_PERIOD_ROWS.map((period) => ({
-    period,
-    cells: visibleWeekdays.value.map((wd) => ({
-      weekday: wd,
-      isToday: wd === today,
-      course: resolveCellCourse(wd, period),
-    })),
-  }));
+const miniTimetableTotalSections = computed<number>(() => {
+  const maxEnd = board.value.weekTimetable.courses.reduce(
+    (acc, slot) => Math.max(acc, slot.endSection),
+    DEFAULT_MINI_TIMETABLE_SECTIONS,
+  );
+  return Math.min(12, Math.max(DEFAULT_MINI_TIMETABLE_SECTIONS, maxEnd));
 });
 
-function resolveCellCourse(
-  weekday: number,
-  period: TimetablePeriodRow,
-): StudentCourseSlot | null {
-  const matches = board.value.weekTimetable.courses.filter(
-    (slot) =>
-      slot.weekday === weekday &&
-      slot.startSection <= period.maxSection &&
-      slot.endSection >= period.minSection,
-  );
-  if (matches.length === 0) {
-    return null;
+const miniTimetableSectionNumbers = computed<readonly number[]>(() =>
+  Array.from({ length: miniTimetableTotalSections.value }, (_, idx) => idx + 1),
+);
+
+const placedMiniCourses = computed<readonly PlacedMiniCourse[]>(() => {
+  const weekdays = visibleWeekdays.value;
+  const maxSec = miniTimetableTotalSections.value;
+  const placed: PlacedMiniCourse[] = [];
+  for (const slot of board.value.weekTimetable.courses) {
+    const colIdx = weekdays.indexOf(slot.weekday);
+    if (colIdx < 0) {
+      continue;
+    }
+    const startSec = Math.max(1, Math.min(maxSec, Math.round(slot.startSection)));
+    const endSec = Math.max(startSec, Math.min(maxSec, Math.round(slot.endSection)));
+    placed.push({
+      course: slot,
+      columnIndex: colIdx + 2,
+      startRow: startSec,
+      endRowExclusive: endSec + 1,
+      sectionSpanLabel: startSec === endSec ? `${startSec}` : `${startSec}-${endSec}`,
+    });
   }
-  const current = matches.find((slot) => slot.isCurrent);
-  if (current !== undefined) return current;
-  const next = matches.find((slot) => slot.isNext);
-  if (next !== undefined) return next;
-  return matches[0] ?? null;
-}
+  return placed;
+});
 
 function resolveCourseCellClasses(slot: StudentCourseSlot): string {
   if (slot.isCurrent) {
@@ -1817,7 +1889,7 @@ onUnmounted(() => {
     :data-expanded="isExpanded ? 'true' : 'false'"
     :data-class-state="classBanner.state"
     :style="rootTransformStyle"
-    class="hud-edge-root relative h-[488px] w-[556px] shrink-0 overflow-visible select-none pointer-events-none"
+    class="hud-edge-root relative h-[528px] w-[560px] shrink-0 overflow-visible select-none pointer-events-none"
     @mouseleave="handleSurfaceMouseLeave"
     @keydown.escape="handleEscapeCollapse"
   >
@@ -1835,13 +1907,33 @@ onUnmounted(() => {
       ]"
     >
       <HudGlowLayer
+        v-if="glowEnabled"
         :edge-side="edgeSide"
         variant="strip"
+        :width="STATE1_PILL_WIDTH"
+        :height="STATE1_PILL_HEIGHT"
+        :radius="16"
+        :flare="AGENT_HUD_GLOW_DEFAULTS.dockedFlare"
+        :attached="true"
+        :glow-style="glowStyle"
+        :glow-effect="glowEffect"
         :stops="glowStops"
         :active="isStripGlowActive"
         :paused="isExpanded"
         :pulse-key="glowPulseKey"
-        :rounded-class="dockRoundedClass"
+        :alert-color="glowAlertColor"
+        :alert-warning="glowAlertWarning"
+        :alert-span="glowAlertSpan"
+      />
+
+      <!-- AgentHUD DOCKED_FLARE (8px) concave screen-edge contact shoulders -->
+      <span
+        v-for="(shoulderStyle, shoulderIdx) in dockedShoulderStyles"
+        :key="`shoulder-${shoulderIdx}`"
+        data-testid="hud-state1-shoulder"
+        aria-hidden="true"
+        class="z-10"
+        :style="shoulderStyle"
       />
 
       <div
@@ -1930,13 +2022,23 @@ onUnmounted(() => {
       ]"
     >
       <HudGlowLayer
+        v-if="glowEnabled"
         :edge-side="edgeSide"
         variant="panel"
+        :width="STATE2_PANEL_WIDTH"
+        :height="STATE2_PANEL_HEIGHT"
+        :radius="16"
+        :flare="0"
+        :attached="true"
+        :glow-style="glowStyle"
+        :glow-effect="glowEffect"
         :stops="glowStops"
         :active="isPanelGlowActive"
         :paused="!isExpanded"
         :pulse-key="glowPulseKey"
-        :rounded-class="dockRoundedClass"
+        :alert-color="glowAlertColor"
+        :alert-warning="glowAlertWarning"
+        :alert-span="glowAlertSpan"
       />
 
       <section
@@ -2067,50 +2169,70 @@ onUnmounted(() => {
                   </span>
                 </div>
 
-                <!-- 5 Period Rows x 5 (or 7) Day Columns -->
-                <div class="mt-1 flex-1 min-h-0 grid grid-rows-5 gap-1 overflow-hidden">
-                  <div
-                    v-for="row in timetableMatrixRows"
-                    :key="row.period.key"
-                    class="min-h-0 grid items-stretch gap-[3px] overflow-hidden"
-                    :style="{
-                      gridTemplateColumns: `18px repeat(${visibleWeekdays.length}, minmax(0, 1fr))`,
-                    }"
-                  >
+                <!-- Exact Per-Section Matrix (1..11 or 1..12 rows; e.g. 1-3 spans rows 1..3 continuously) -->
+                <div
+                  data-testid="hud-timetable-section-grid"
+                  class="mt-1 flex-1 min-h-0 grid gap-x-[3px] gap-y-[1px] overflow-hidden"
+                  :style="{
+                    gridTemplateColumns: `18px repeat(${visibleWeekdays.length}, minmax(0, 1fr))`,
+                    gridTemplateRows: `repeat(${miniTimetableTotalSections}, minmax(0, 1fr))`,
+                  }"
+                >
+                  <!-- Section axis labels + faint per-section background cells -->
+                  <template v-for="sec in miniTimetableSectionNumbers" :key="`mini-sec-${sec}`">
                     <span
-                      class="hud-tabular flex items-center justify-center text-[8.5px] text-[#98989d] truncate"
+                      class="hud-tabular flex items-center justify-center text-[7.5px] leading-none text-[#8e8e93]"
+                      :class="sec === 4 || sec === 8 ? 'border-b border-white/[0.09]' : ''"
+                      :style="{ gridColumn: '1', gridRow: String(sec) }"
                     >
-                      {{ row.period.label }}
+                      {{ sec }}
                     </span>
 
                     <div
-                      v-for="cell in row.cells"
-                      :key="`${row.period.key}-${cell.weekday}`"
-                      class="min-h-0 min-w-0 overflow-hidden rounded-[4px]"
-                      :class="
-                        cell.isToday
-                          ? 'bg-[#0a84ff]/[0.06]'
-                          : 'bg-white/[0.02]'
-                      "
+                      v-for="(wd, wdIdx) in visibleWeekdays"
+                      :key="`mini-bg-${sec}-${wd}`"
+                      class="min-h-0 min-w-0 rounded-[2px]"
+                      :class="[
+                        wd === board.weekTimetable.todayWeekday
+                          ? 'bg-[#0a84ff]/[0.055]'
+                          : 'bg-white/[0.018]',
+                        sec === 4 || sec === 8 ? 'border-b border-white/[0.09]' : '',
+                      ]"
+                      :style="{ gridColumn: String(wdIdx + 2), gridRow: String(sec) }"
+                    />
+                  </template>
+
+                  <!-- Single continuous spanning course blocks -->
+                  <button
+                    v-for="item in placedMiniCourses"
+                    :key="`mini-course-${item.course.id}`"
+                    type="button"
+                    data-testid="hud-timetable-course-cell"
+                    :data-course-id="item.course.id"
+                    :data-start-section="String(item.startRow)"
+                    :data-end-section="String(item.endRowExclusive - 1)"
+                    :data-course-current="item.course.isCurrent ? 'true' : 'false'"
+                    :data-course-next="item.course.isNext ? 'true' : 'false'"
+                    class="relative z-10 h-full w-full overflow-hidden rounded-[4px] px-0.5 flex flex-col items-center justify-center text-center hover:brightness-110 active:scale-[0.985] transition-all duration-150 cursor-pointer"
+                    :class="resolveCourseCellClasses(item.course)"
+                    :style="{
+                      gridColumn: String(item.columnIndex),
+                      gridRow: `${item.startRow} / ${item.endRowExclusive}`,
+                    }"
+                    @mouseenter="hoveredCourse = item.course"
+                    @mouseleave="hoveredCourse = null"
+                    @click="handleOpenRoute('/workbench')"
+                  >
+                    <span class="w-full truncate text-[9px] tracking-tight leading-tight">
+                      {{ item.course.shortName }}
+                    </span>
+                    <span
+                      v-if="item.endRowExclusive - item.startRow >= 3"
+                      class="hud-tabular w-full truncate text-[7.5px] leading-none opacity-75 mt-0.5"
                     >
-                      <button
-                        v-if="cell.course !== null"
-                        type="button"
-                        data-testid="hud-timetable-course-cell"
-                        :data-course-current="cell.course.isCurrent ? 'true' : 'false'"
-                        :data-course-next="cell.course.isNext ? 'true' : 'false'"
-                        class="h-full w-full overflow-hidden rounded-[4px] px-0.5 flex items-center justify-center text-center hover:brightness-110 active:scale-[0.985] transition-all duration-150 cursor-pointer"
-                        :class="resolveCourseCellClasses(cell.course)"
-                        @mouseenter="hoveredCourse = cell.course"
-                        @mouseleave="hoveredCourse = null"
-                        @click="handleOpenRoute('/workbench')"
-                      >
-                        <span class="truncate text-[9.5px] tracking-tight leading-none">
-                          {{ cell.course.shortName }}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
+                      {{ item.sectionSpanLabel }}节
+                    </span>
+                  </button>
                 </div>
 
                 <!-- Unauthenticated subtle CTA overlay when 0 courses loaded -->
@@ -2461,9 +2583,7 @@ onUnmounted(() => {
 }
 
 .hud-obsidian-strip {
-  background:
-    radial-gradient(140% 50% at 0% 0%, rgba(255, 255, 255, 0.08), transparent 62%),
-    rgba(17, 18, 22, 0.96);
+  background-color: #111216;
 }
 
 .hud-obsidian-panel {

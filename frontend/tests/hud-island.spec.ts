@@ -8,10 +8,28 @@ import {
   useStudentPrefs,
 } from "../src/api/studentBoard";
 import HudGlowLayer, {
-  buildAmbientHaloGradient,
-  buildSpecularConicGradient,
-  lightenHexTowardWhite,
+  AGENT_HUD_ALERT_ACCENTS,
+  AGENT_HUD_GLOW_DEFAULTS,
+  edgeGlowTransform,
+  resolveGlowPalette,
 } from "../src/components/hud/HudGlowLayer.vue";
+import {
+  flashAnimation,
+  flashMask,
+  pulseFrames,
+} from "../src/components/hud/glow/glow-alert";
+import {
+  breathFrames,
+  breathTiming,
+  glowFrameRate,
+  glowMotion,
+  glowPadding,
+  retimedBreath,
+} from "../src/components/hud/glow/glow-motion";
+import {
+  evaluateRimFalloff,
+  rimContourDistance,
+} from "../src/components/hud/glow/static-rim";
 import HudNotchIsland, {
   HOVER_CLOSE_GRACE_MS,
   STALE_BOARD_THRESHOLD_MS,
@@ -544,60 +562,98 @@ describe("Legacy compatibility exports (parseHudSnapshot & HudVitalRing)", () =>
   );
 });
 
-describe("HudGlowLayer multi-layer AgentHUD GPU glow component", () => {
-  it("lightens status hex colors 45% toward white, renders ambient halo + specular conic rim, and flashes 1.8s bloom pulse when pulseKey > 0", async () => {
-    expect(lightenHexTowardWhite("#000000", 0.45)).toBe("#737373");
-    expect(lightenHexTowardWhite("#ffffff", 0.45)).toBe("#ffffff");
-    expect(lightenHexTowardWhite("#3ddc84", 0.45)).toMatch(/^#[0-9a-f]{6}$/u);
-    expect(buildAmbientHaloGradient(["#3ddc84", "#ff453a"], "strip")).toContain(
-      "linear-gradient(180deg, #3ddc84, #ff453a)",
+describe("HudGlowLayer faithful AgentHUD SDF & WebGPU/Canvas2D glow engine", () => {
+  it("matches AgentHUD SDF contour, outward power falloff, breathing cadence, alert flash mask, and EdgeGlow transform", async () => {
+    // 1. SDF contour: strictly negative inside silhouette, zero on edge, positive outward; attached leaves y<height-r top edge open.
+    expect(rimContourDistance(20, 10, 100, 40, 16, true)).toBeLessThan(0);
+    expect(rimContourDistance(50, 40, 100, 40, 16, true)).toBeCloseTo(0, 5);
+    expect(rimContourDistance(50, 50, 100, 40, 16, true)).toBeCloseTo(10, 5);
+    expect(rimContourDistance(-6, 10, 100, 40, 16, true)).toBeCloseTo(6, 5);
+
+    // 2. Outward power falloff: pow(1 - d / (14 + 24), 8*8/14) matches AgentHUD GlowRenderer / glow-rim-shader.
+    const expectedAt10 = Math.pow(1 - 10 / 38, (8 * 8) / 14);
+    expect(evaluateRimFalloff(10, "blur", 14, 8, true, 10, 0, 5)).toBeCloseTo(
+      expectedAt10,
+      6,
     );
-    expect(buildSpecularConicGradient(["#3ddc84", "#0a84ff"])).toContain(
-      "rgba(255, 255, 255, 0.68)",
+    expect(evaluateRimFalloff(-1, "blur", 14, 8, true, 10, 0, 5)).toBe(0);
+    expect(evaluateRimFalloff(5, "dots", 14, 8, true, 10, 0, 5)).toBeGreaterThan(0);
+
+    // 3. GlowMotion + Core Animation breath + phase-preserving retime.
+    expect(glowMotion("blur", "breathe", 3, true, true)).toEqual({
+      pulse: true,
+      framesPerSecond: 0,
+    });
+    expect(glowMotion("blur", "flow", 3, true, true)).toEqual({
+      pulse: false,
+      framesPerSecond: 24,
+    });
+    expect(glowFrameRate(7)).toBe(10);
+    expect(glowFrameRate(20)).toBe(8);
+    expect(breathFrames(0.6)).toEqual([{ opacity: 1 }, { opacity: 0.4 }]);
+    expect(breathTiming(3).duration).toBe(1500);
+    expect(retimedBreath(750, 1500, 3500)).toBeCloseTo(1750, 5);
+    expect(glowPadding("blur", 14, 8, 0, 5, 10)).toBe(38);
+
+    // 4. Palette & EdgeGlow orientation + 1.8s alert flash.
+    expect(resolveGlowPalette([]).noReadings).toBe(true);
+    expect(resolveGlowPalette([]).palette[0]).toBe(AGENT_HUD_GLOW_DEFAULTS.idleGrey);
+    expect(edgeGlowTransform("edge-right")).toBe("rotate(90deg)");
+    expect(edgeGlowTransform("edge-left")).toBe("scaleX(-1) rotate(90deg)");
+    expect(pulseFrames(true, false)).toHaveLength(5);
+    expect(flashAnimation(true, false)).toBe("hud-glow-flash-warning 1800ms linear forwards");
+    expect(flashMask({ from: 0, to: 0.5, feather: 0.075 }, 196, 38)).toContain(
+      "linear-gradient(to right,",
     );
 
+    // 5. Vue component mounts StaticRim canvas, breath layer, and 1.8s segmented flash layer.
     const wrapper = mount(HudGlowLayer, {
       props: {
         edgeSide: "edge-right",
         variant: "strip",
+        width: 40,
+        height: 196,
+        radius: 16,
+        flare: 8,
         stops: ["#3ddc84", "#ff453a"],
         active: true,
         pulseKey: 0,
-        roundedClass: "rounded-l-[16px]",
       },
     });
 
     const layer = wrapper.get('[data-testid="hud-glow-layer"]');
     expect(layer.attributes("data-variant")).toBe("strip");
+    expect(layer.attributes("data-hud-glow")).toBe("blur");
+    expect(layer.attributes("data-glow-effect")).toBe("breathe");
+    expect(layer.attributes("data-motion")).toBe("pulse");
     expect(layer.attributes("data-active")).toBe("true");
     expect(layer.classes()).toContain("pointer-events-none");
-    expect(wrapper.get('[data-testid="hud-glow-ambient"]').classes()).toContain(
-      "hud-glow-blur-strip",
-    );
-    expect(wrapper.get('[data-testid="hud-glow-conic-rim"]').classes()).toContain(
-      "hud-rim-edge-right",
-    );
-    expect(wrapper.find('[data-testid="hud-glow-bloom-rim"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="hud-glow-breath"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="hud-glow-static-canvas"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="hud-glow-alert-flash"]').exists()).toBe(false);
 
     await wrapper.setProps({
       variant: "panel",
+      width: 516,
+      height: 452,
+      flare: 0,
+      glowStyle: "dots",
+      glowEffect: "flow",
       active: false,
       pulseKey: 2,
       edgeSide: "edge-left",
-      roundedClass: "rounded-r-[16px]",
+      alertColor: AGENT_HUD_ALERT_ACCENTS.warning,
+      alertWarning: true,
+      alertSpan: { from: 0.5, to: 1, feather: 0.075 },
     });
 
     expect(layer.attributes("data-variant")).toBe("panel");
+    expect(layer.attributes("data-hud-glow")).toBe("dots");
+    expect(layer.attributes("data-glow-effect")).toBe("flow");
     expect(layer.attributes("data-active")).toBe("false");
     expect(layer.attributes("data-pulse-key")).toBe("2");
-    expect(wrapper.get('[data-testid="hud-glow-ambient"]').classes()).toContain(
-      "hud-glow-blur-panel",
-    );
-    expect(wrapper.get('[data-testid="hud-glow-conic-rim"]').classes()).toContain(
-      "hud-rim-edge-left",
-    );
-    expect(wrapper.find('[data-testid="hud-glow-bloom-halo"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="hud-glow-bloom-rim"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="hud-glow-alert-flash"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="hud-glow-flash-canvas"]').exists()).toBe(true);
   });
 });
 
@@ -977,12 +1033,51 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
     }
     await firstCourseCell.trigger("mouseenter");
     expect(wrapper.get('[data-testid="hud-timetable-hover-detail"]').text()).toBe(
-      "操作系统 · 济事楼417",
+      "操作系统 · 1-2节 · 济事楼417",
     );
     await firstCourseCell.trigger("mouseleave");
     expect(wrapper.get('[data-testid="hud-timetable-hover-detail"]').text()).toBe(
       "本周排课",
     );
+
+    // Regression: a 1-3 section course must render as ONE continuous block spanning rows 1..3 (never split into 1-2 + 3-4 = 1-4).
+    const baseSpanBoard = buildParsedStudentBoard();
+    const spanBoard: StudentBoardData = {
+      ...baseSpanBoard,
+      weekTimetable: {
+        ...baseSpanBoard.weekTimetable,
+        courses: [
+          {
+            id: "course-1-3",
+            courseName: "高等数学实验",
+            shortName: "高数实验",
+            teacher: "李明",
+            room: "博楼201",
+            campus: "嘉定",
+            weekday: 1,
+            startSection: 1,
+            endSection: 3,
+            timeRange: "08:00-10:45",
+            isCurrent: false,
+            isNext: true,
+          },
+        ],
+      },
+    };
+    const spanWrapper = mount(HudNotchIsland, {
+      props: {
+        studentBoard: spanBoard,
+        initialExpanded: true,
+        delegateNativeBridge: true,
+      },
+    });
+    const spanCells = spanWrapper.findAll('[data-testid="hud-timetable-course-cell"]');
+    expect(spanCells).toHaveLength(1);
+    expect(spanCells[0]?.attributes("data-start-section")).toBe("1");
+    expect(spanCells[0]?.attributes("data-end-section")).toBe("3");
+    expect(spanCells[0]?.attributes("style")).toContain("grid-row: 1 / 4");
+    expect(spanCells[0]?.text()).toContain("1-3节");
+    spanWrapper.unmount();
 
     // Module 2: Canvas 待办 (max 3 items)
     const canvasMod = wrapper.get('[data-testid="hud-module-canvas"]');

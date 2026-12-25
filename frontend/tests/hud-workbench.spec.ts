@@ -503,12 +503,12 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
       "嘉定 友园8号楼 422",
     );
 
-    // 3. Weekly Timetable Matrix: today column highlighted, ongoing (#3ddc84) & next (#0a84ff) classes
+    // 3. Weekly Timetable Matrix: exact per-section CSS grid (1..11), today highlighted, ongoing & next classes
     expect(
       wrapper.find("[data-testid='timetable-day-header-3']").attributes("data-today"),
     ).toBe("true");
-    expect(wrapper.find("[data-testid='timetable-row-1-2']").text()).toContain("1-2节");
-    expect(wrapper.find("[data-testid='timetable-row-9-11']").text()).toContain("9-11节");
+    expect(wrapper.find("[data-testid='timetable-section-row-1']").text()).toContain("第1节");
+    expect(wrapper.find("[data-testid='timetable-section-row-11']").text()).toContain("第11节");
 
     const courseCards = wrapper.findAll("[data-testid='timetable-course-card']");
     expect(courseCards).toHaveLength(4);
@@ -517,8 +517,17 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     expect(ongoingCard?.text()).toContain("数据结构与算法");
     expect(ongoingCard?.text()).toContain("济事楼 430");
     expect(ongoingCard?.text()).toContain("嘉定");
+    expect(ongoingCard?.attributes("data-start-section")).toBe("3");
+    expect(ongoingCard?.attributes("data-end-section")).toBe("4");
     expect(nextCard?.text()).toContain("计算机网络");
     expect(nextCard?.classes().join(" ")).toContain("border-[#0a84ff]/55");
+    // 9-11 evening course renders once across exact rows 9..11 (grid-row: 9 / 12).
+    const eveningCard = courseCards.find((c) => c.text().includes("人工智能前沿讲座"));
+    expect(eveningCard?.attributes("data-start-section")).toBe("9");
+    expect(eveningCard?.attributes("data-end-section")).toBe("11");
+    expect(eveningCard?.element.parentElement?.getAttribute("style")).toContain(
+      "grid-row: 9 / 12",
+    );
 
     // Clicking a course opens popover with "让 AI 查这门课评价/作业"
     await ongoingCard?.trigger("click");
@@ -943,6 +952,78 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
       "官方求助通道",
     );
     expect(wrapper.find("[data-testid='hud-action-stream-card']").exists()).toBe(false);
+
+    wrapper.unmount();
+  });
+
+  it("renders a 1-3 section course as ONE continuous card spanning rows 1..3 (never split into 1-2 + 3-4)", async () => {
+    const base = makeStudentBoardPayload({ authenticated: true, week: "this" });
+    const boardWith1to3 = {
+      ...base,
+      week_timetable: {
+        ...base.week_timetable,
+        courses: [
+          {
+            id: "course-1-3-only",
+            course_name: "高等数学实验",
+            short_name: "高数实验",
+            teacher: "李明",
+            room: "博楼 201",
+            campus: "嘉定",
+            weekday: 1,
+            start_section: 1,
+            end_section: 3,
+            time_range: "08:00-10:45",
+            is_current: false,
+            is_next: true,
+          },
+          {
+            id: "course-4-only",
+            course_name: "体育专项",
+            short_name: "体育",
+            teacher: "张教练",
+            room: "体育馆",
+            campus: "嘉定",
+            weekday: 1,
+            start_section: 4,
+            end_section: 4,
+            time_range: "10:50-11:35",
+            is_current: false,
+            is_next: false,
+          },
+        ],
+      },
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/api/v1/hud/student-board")) {
+        return jsonResponse(boardWith1to3);
+      }
+      return jsonResponse({ status: "ok", items: [] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    seedAuthenticatedUser();
+
+    const router = makeTestRouter();
+    await router.push("/workbench");
+    await router.isReady();
+    const wrapper = mount(HudWorkbenchView, {
+      global: { plugins: [router], stubs: { Teleport: true } },
+    });
+    await flushPromises();
+
+    const cards = wrapper.findAll("[data-testid='timetable-course-card']");
+    expect(cards).toHaveLength(2);
+    const mathCard = cards.find((c) => c.attributes("data-course-id") === "course-1-3-only");
+    expect(mathCard?.attributes("data-start-section")).toBe("1");
+    expect(mathCard?.attributes("data-end-section")).toBe("3");
+    expect(mathCard?.text()).toContain("1-3节");
+    expect(mathCard?.element.parentElement?.getAttribute("style")).toContain("grid-row: 1 / 4");
+
+    const peCard = cards.find((c) => c.attributes("data-course-id") === "course-4-only");
+    expect(peCard?.attributes("data-start-section")).toBe("4");
+    expect(peCard?.attributes("data-end-section")).toBe("4");
+    expect(peCard?.element.parentElement?.getAttribute("style")).toContain("grid-row: 4 / 5");
 
     wrapper.unmount();
   });

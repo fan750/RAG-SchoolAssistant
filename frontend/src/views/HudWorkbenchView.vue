@@ -80,14 +80,6 @@ interface WorkbenchTurnState extends AssistantMessageState {
   readonly timestampHm: string;
 }
 
-interface TimetableSectionBand {
-  readonly id: string;
-  readonly label: string;
-  readonly timeHint: string;
-  readonly minSection: number;
-  readonly maxSection: number;
-}
-
 interface WeekdayColumn {
   readonly weekday: number;
   readonly label: string;
@@ -117,12 +109,26 @@ const WEEKDAY_COLUMNS: readonly WeekdayColumn[] = [
   { weekday: 7, label: "周日", shortLabel: "日" },
 ] as const;
 
-const TIMETABLE_BANDS: readonly TimetableSectionBand[] = [
-  { id: "1-2", label: "1-2节", timeHint: "08:00", minSection: 1, maxSection: 2 },
-  { id: "3-4", label: "3-4节", timeHint: "10:00", minSection: 3, maxSection: 4 },
-  { id: "5-6", label: "5-6节", timeHint: "13:30", minSection: 5, maxSection: 6 },
-  { id: "7-8", label: "7-8节", timeHint: "15:25", minSection: 7, maxSection: 8 },
-  { id: "9-11", label: "9-11节", timeHint: "18:30", minSection: 9, maxSection: 12 },
+interface TimetableSectionSlot {
+  readonly section: number;
+  readonly startTime: string;
+  readonly endTime: string;
+  readonly partBreakAfter: boolean;
+}
+
+const TONGJI_SECTIONS: readonly TimetableSectionSlot[] = [
+  { section: 1, startTime: "08:00", endTime: "08:45", partBreakAfter: false },
+  { section: 2, startTime: "08:50", endTime: "09:35", partBreakAfter: false },
+  { section: 3, startTime: "10:00", endTime: "10:45", partBreakAfter: false },
+  { section: 4, startTime: "10:50", endTime: "11:35", partBreakAfter: true },
+  { section: 5, startTime: "13:30", endTime: "14:15", partBreakAfter: false },
+  { section: 6, startTime: "14:20", endTime: "15:05", partBreakAfter: false },
+  { section: 7, startTime: "15:30", endTime: "16:15", partBreakAfter: false },
+  { section: 8, startTime: "16:20", endTime: "17:05", partBreakAfter: true },
+  { section: 9, startTime: "18:30", endTime: "19:15", partBreakAfter: false },
+  { section: 10, startTime: "19:20", endTime: "20:05", partBreakAfter: false },
+  { section: 11, startTime: "20:10", endTime: "20:55", partBreakAfter: false },
+  { section: 12, startTime: "21:00", endTime: "21:45", partBreakAfter: false },
 ] as const;
 
 const AI_STARTER_CHIPS = [
@@ -563,14 +569,76 @@ const filteredCanvasTodos = computed<readonly StudentCanvasTodoItem[]>(() => {
   }
 });
 
-function coursesInCell(weekday: number, band: TimetableSectionBand): readonly StudentCourseSlot[] {
-  return board.value.weekTimetable.courses.filter(
-    (course) =>
-      course.weekday === weekday &&
-      course.startSection <= band.maxSection &&
-      course.endSection >= band.minSection,
-  );
+interface PlacedWorkbenchCourse {
+  readonly course: StudentCourseSlot;
+  readonly weekdayColumn: number;
+  readonly startRow: number;
+  readonly endRowExclusive: number;
+  readonly overlapIndex: number;
+  readonly overlapCount: number;
 }
+
+const visibleTimetableSections = computed<readonly TimetableSectionSlot[]>(() => {
+  const maxEnd = board.value.weekTimetable.courses.reduce(
+    (acc, slot) => Math.max(acc, slot.endSection),
+    11,
+  );
+  const count = Math.min(12, Math.max(11, maxEnd));
+  return TONGJI_SECTIONS.slice(0, count);
+});
+
+const placedWorkbenchCourses = computed<readonly PlacedWorkbenchCourse[]>(() => {
+  const maxSec = visibleTimetableSections.value.length;
+  const byDay = new Map<number, StudentCourseSlot[]>();
+  for (const slot of board.value.weekTimetable.courses) {
+    const day = Math.max(1, Math.min(7, Math.round(slot.weekday)));
+    const list = byDay.get(day);
+    if (list !== undefined) {
+      list.push(slot);
+    } else {
+      byDay.set(day, [slot]);
+    }
+  }
+
+  const placed: PlacedWorkbenchCourse[] = [];
+  for (const [day, dayCourses] of byDay.entries()) {
+    const sorted = [...dayCourses].sort(
+      (a, b) => a.startSection - b.startSection || b.endSection - a.endSection,
+    );
+    // Cluster overlapping courses on the same weekday so genuine conflicts sit side-by-side cleanly.
+    let cluster: StudentCourseSlot[] = [];
+    let clusterMaxEnd = 0;
+
+    const flushCluster = (): void => {
+      if (cluster.length === 0) return;
+      const count = cluster.length;
+      cluster.forEach((course, idx) => {
+        const startSec = Math.max(1, Math.min(maxSec, Math.round(course.startSection)));
+        const endSec = Math.max(startSec, Math.min(maxSec, Math.round(course.endSection)));
+        placed.push({
+          course,
+          weekdayColumn: day + 1,
+          startRow: startSec,
+          endRowExclusive: endSec + 1,
+          overlapIndex: idx,
+          overlapCount: count,
+        });
+      });
+      cluster = [];
+      clusterMaxEnd = 0;
+    };
+
+    for (const course of sorted) {
+      if (cluster.length > 0 && course.startSection > clusterMaxEnd) {
+        flushCluster();
+      }
+      cluster.push(course);
+      clusterMaxEnd = Math.max(clusterMaxEnd, course.endSection);
+    }
+    flushCluster();
+  }
+  return placed;
+});
 
 function formatWeekdayLabel(weekday: number): string {
   return WEEKDAY_COLUMNS.find((col) => col.weekday === weekday)?.label ?? `周${weekday}`;
@@ -1774,11 +1842,11 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- 7-Day × 5-Band Timetable Matrix -->
+        <!-- 7-Day × Per-Section Continuous Timetable Grid (1..11 or 1..12; e.g. 1-3 spans exactly rows 1..3) -->
         <div class="hud-bare-scroll overflow-x-auto">
           <div class="min-w-[680px]">
             <!-- Weekday Headers -->
-            <div class="grid grid-cols-[68px_repeat(7,minmax(0,1fr))] border-b border-[var(--hud-hairline)] text-[11.5px]">
+            <div class="grid grid-cols-[64px_repeat(7,minmax(0,1fr))] border-b border-[var(--hud-hairline)] text-[11.5px]">
               <div class="flex items-center justify-center py-2 text-[10.5px] font-medium text-[var(--hud-muted)]">
                 节次
               </div>
@@ -1804,97 +1872,134 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- 5 Section Rows -->
+            <!-- Exact Per-Section CSS Grid -->
             <div
-              v-for="band in TIMETABLE_BANDS"
-              :key="band.id"
-              :data-testid="`timetable-row-${band.id}`"
-              class="grid grid-cols-[68px_repeat(7,minmax(0,1fr))] border-b border-[var(--hud-hairline)] last:border-b-0"
+              data-testid="timetable-section-grid"
+              class="relative grid"
+              :style="{
+                gridTemplateColumns: '64px repeat(7, minmax(0, 1fr))',
+                gridTemplateRows: `repeat(${visibleTimetableSections.length}, minmax(38px, 1fr))`,
+              }"
             >
-              <!-- Row Header -->
-              <div class="flex flex-col items-center justify-center px-1.5 py-2.5 text-center">
-                <span class="hud-tabular text-[11px] font-semibold text-[var(--hud-ink)]">
-                  {{ band.label }}
-                </span>
-                <span class="hud-tabular text-[10px] text-[var(--hud-muted)]">
-                  {{ band.timeHint }}
-                </span>
-              </div>
+              <!-- Background section rows & left bell-time axis -->
+              <template v-for="slot in visibleTimetableSections" :key="`sec-row-${slot.section}`">
+                <div
+                  :data-testid="`timetable-section-row-${slot.section}`"
+                  :class="[
+                    'flex flex-col items-center justify-center border-b px-1 py-1 text-center',
+                    slot.partBreakAfter
+                      ? 'border-b-[var(--hud-border-strong)]'
+                      : 'border-b-[var(--hud-hairline)]',
+                    slot.section === visibleTimetableSections.length ? 'border-b-0' : '',
+                  ]"
+                  :style="{ gridColumn: '1', gridRow: String(slot.section) }"
+                >
+                  <span class="hud-tabular text-[11px] font-semibold leading-tight text-[var(--hud-ink)]">
+                    第{{ slot.section }}节
+                  </span>
+                  <span class="hud-tabular text-[9.5px] leading-tight text-[var(--hud-muted)]">
+                    {{ slot.startTime }}
+                  </span>
+                </div>
 
-              <!-- 7 Weekday Cells -->
+                <div
+                  v-for="col in WEEKDAY_COLUMNS"
+                  :key="`sec-cell-${slot.section}-${col.weekday}`"
+                  :class="[
+                    'border-l border-b border-l-[var(--hud-hairline)] transition-colors',
+                    slot.partBreakAfter
+                      ? 'border-b-[var(--hud-border-strong)]'
+                      : 'border-b-[var(--hud-hairline)]',
+                    slot.section === visibleTimetableSections.length ? 'border-b-0' : '',
+                    col.weekday === board.weekTimetable.todayWeekday ? 'bg-[#0a84ff]/[0.03]' : '',
+                  ]"
+                  :style="{ gridColumn: String(col.weekday + 1), gridRow: String(slot.section) }"
+                />
+              </template>
+
+              <!-- Continuous Course Cards placed once across exact [startSection, endSection + 1) -->
               <div
-                v-for="col in WEEKDAY_COLUMNS"
-                :key="`${band.id}-${col.weekday}`"
-                :class="[
-                  'min-h-[68px] border-l border-[var(--hud-hairline)] p-1 transition-colors',
-                  col.weekday === board.weekTimetable.todayWeekday ? 'bg-[#0a84ff]/[0.03]' : '',
-                ]"
+                v-for="placed in placedWorkbenchCourses"
+                :key="`placed-${placed.course.id}`"
+                class="relative z-10 p-1 min-h-0 min-w-0 flex"
+                :style="{
+                  gridColumn: String(placed.weekdayColumn),
+                  gridRow: `${placed.startRow} / ${placed.endRowExclusive}`,
+                  width: placed.overlapCount > 1 ? `${100 / placed.overlapCount}%` : '100%',
+                  marginLeft:
+                    placed.overlapCount > 1
+                      ? `${(placed.overlapIndex * 100) / placed.overlapCount}%`
+                      : '0',
+                }"
               >
-                <div class="flex h-full flex-col gap-1">
-                  <button
-                    v-for="course in coursesInCell(col.weekday, band)"
-                    :key="`${band.id}-${course.id}`"
-                    type="button"
-                    data-testid="timetable-course-card"
-                    :data-course-id="course.id"
-                    :data-current="course.isCurrent ? 'true' : 'false'"
-                    :data-next="course.isNext ? 'true' : 'false'"
-                    :class="[
-                      'hud-spring-card relative group flex flex-1 flex-col justify-between rounded-[7px] border px-2 py-1.5 text-left cursor-pointer',
-                      course.isCurrent
-                        ? 'hud-glow-card-active border-[#3ddc84]/55 bg-[#3ddc84]/15 ring-1 ring-[#3ddc84]/30'
-                        : course.isNext
-                          ? 'hud-glow-card-upcoming border-[#0a84ff]/55 bg-[#0a84ff]/15 ring-1 ring-[#0a84ff]/25'
-                          : selectedCourse?.id === course.id
-                            ? 'border-[#0a84ff]/60 bg-[#0a84ff]/12'
-                            : 'border-[var(--hud-border)] bg-[var(--hud-card-subtle)] hover:bg-[var(--hud-card-hover)]',
-                    ]"
-                    @click="selectCourseSlot(course)"
-                  >
-                    <div class="space-y-0.5">
-                      <div class="flex items-start justify-between gap-1">
-                        <span class="line-clamp-2 text-[11.5px] font-semibold leading-tight text-[var(--hud-ink)]">
-                          {{ course.courseName }}
-                        </span>
-                        <span
-                          v-if="course.isCurrent"
-                          class="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#3ddc84]"
-                          title="正在上课"
-                        />
-                        <span
-                          v-else-if="course.isNext"
-                          class="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0a84ff]"
-                          title="下节课"
-                        />
-                      </div>
-
-                      <p
-                        v-if="course.room.length > 0"
-                        class="truncate text-[10.5px] text-[var(--hud-dim)]"
-                      >
-                        {{ course.room }}
-                      </p>
+                <button
+                  type="button"
+                  data-testid="timetable-course-card"
+                  :data-course-id="placed.course.id"
+                  :data-start-section="String(placed.startRow)"
+                  :data-end-section="String(placed.endRowExclusive - 1)"
+                  :data-current="placed.course.isCurrent ? 'true' : 'false'"
+                  :data-next="placed.course.isNext ? 'true' : 'false'"
+                  :class="[
+                    'hud-spring-card relative group flex w-full flex-1 flex-col justify-between overflow-hidden rounded-[7px] border px-2 py-1.5 text-left cursor-pointer',
+                    placed.course.isCurrent
+                      ? 'hud-glow-card-active border-[#3ddc84]/55 bg-[#3ddc84]/15 ring-1 ring-[#3ddc84]/30'
+                      : placed.course.isNext
+                        ? 'hud-glow-card-upcoming border-[#0a84ff]/55 bg-[#0a84ff]/15 ring-1 ring-[#0a84ff]/25'
+                        : selectedCourse?.id === placed.course.id
+                          ? 'border-[#0a84ff]/60 bg-[#0a84ff]/12'
+                          : 'border-[var(--hud-border)] bg-[var(--hud-panel)] hover:bg-[var(--hud-card-hover)]',
+                  ]"
+                  @click="selectCourseSlot(placed.course)"
+                >
+                  <div class="space-y-0.5 min-w-0">
+                    <div class="flex items-start justify-between gap-1">
+                      <span class="line-clamp-2 text-[11.5px] font-semibold leading-tight text-[var(--hud-ink)]">
+                        {{ placed.course.courseName }}
+                      </span>
+                      <span
+                        v-if="placed.course.isCurrent"
+                        class="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#3ddc84]"
+                        title="正在上课"
+                      />
+                      <span
+                        v-else-if="placed.course.isNext"
+                        class="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0a84ff]"
+                        title="下节课"
+                      />
                     </div>
 
-                    <div class="mt-1 flex flex-wrap items-center justify-between gap-1">
+                    <p
+                      v-if="placed.course.room.length > 0"
+                      class="truncate text-[10.5px] text-[var(--hud-dim)]"
+                    >
+                      {{ placed.course.room }}
+                    </p>
+                  </div>
+
+                  <div class="mt-1 flex flex-wrap items-center justify-between gap-1">
+                    <div class="flex items-center gap-1 min-w-0">
+                      <span class="hud-tabular rounded-[4px] bg-white/[0.07] px-1 py-[1px] text-[9.5px] font-medium leading-tight text-[var(--hud-dim)]">
+                        {{ formatSectionRange(placed.course) }}
+                      </span>
                       <span
-                        v-if="course.campus.length > 0"
+                        v-if="placed.course.campus.length > 0"
                         :class="[
                           'rounded-[4px] px-1 py-[1px] text-[9.5px] font-medium leading-tight',
-                          campusPillClass(course.campus),
+                          campusPillClass(placed.course.campus),
                         ]"
                       >
-                        {{ course.campus }}
-                      </span>
-                      <span
-                        v-if="viewMode === 'timetable' && course.teacher.length > 0"
-                        class="truncate text-[10px] text-[var(--hud-muted)]"
-                      >
-                        {{ course.teacher }}
+                        {{ placed.course.campus }}
                       </span>
                     </div>
-                  </button>
-                </div>
+                    <span
+                      v-if="viewMode === 'timetable' && placed.course.teacher.length > 0"
+                      class="truncate text-[10px] text-[var(--hud-muted)]"
+                    >
+                      {{ placed.course.teacher }}
+                    </span>
+                  </div>
+                </button>
               </div>
             </div>
           </div>
