@@ -16,7 +16,7 @@ from app.modules.ops.service import (
     RetrievalMode,
     compare_eval_runs,
     compute_quality_metrics,
-    execute_eval_run,
+    execute_eval_runs_batch,
     list_eval_datasets,
     list_eval_runs,
     list_moderation_tickets,
@@ -123,16 +123,12 @@ def admin_execute_eval_runs(
         if normalized not in ordered_modes:
             ordered_modes.append(normalized)
 
-    runs = [
-        execute_eval_run(
-            db,
-            actor_user_id=actor.user_id,
-            dataset_version=version,
-            retrieval_mode=mode,
-        )
-        for mode in ordered_modes
-    ]
-    comparison = compare_eval_runs(db, dataset_version=version)
+    runs, comparison = execute_eval_runs_batch(
+        db,
+        actor_user_id=actor.user_id,
+        dataset_version=version,
+        retrieval_modes=ordered_modes,
+    )
     return {
         "dataset_version": version,
         "runs": runs,
