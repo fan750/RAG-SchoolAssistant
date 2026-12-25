@@ -67,6 +67,28 @@ size = 256
 half = size / 2.0
 rows = bytearray()
 
+
+def clamp_byte(val: float) -> int:
+    return max(0, min(255, int(round(val))))
+
+
+def lerp(a: float, b: float, t: float) -> float:
+    return a + (b - a) * t
+
+
+def rounded_box_sdf(px: float, py: float, cx: float, cy: float, hx: float, hy: float, radius: float) -> float:
+    qx = abs(px - cx) - (hx - radius)
+    qy = abs(py - cy) - (hy - radius)
+    return math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - radius
+
+
+# Vertical right-edge HUD pill geometry (centered vertically, anchored near right edge)
+pill_cx = 80.0
+pill_cy = 0.0
+pill_hx = 18.0
+pill_hy = 68.0
+pill_radius = 12.0
+
 for y in range(size):
     rows.append(0)
     dy = y + 0.5 - half
@@ -81,33 +103,73 @@ for y in range(size):
             continue
 
         # Dark Agent-HUD chassis (#1f1f1f) with subtle hairline border
-        r, g, b, a = 31, 31, 31, 255
+        r, g, b, a = 31.0, 31.0, 31.0, 255
         if sq > 0.90:
-            r, g, b = 64, 64, 68
+            r, g, b = 64.0, 64.0, 68.0
 
-        # Top camera-notch island silhouette
-        if -54.0 <= dx <= 54.0 and -102.0 <= dy <= -64.0:
-            r, g, b = 0, 0, 0
+        # Outward ambient glow from the right-edge vertical HUD pill (#3ddc84 -> #0a84ff)
+        pill_d = rounded_box_sdf(dx, dy, pill_cx, pill_cy, pill_hx, pill_hy, pill_radius)
+        t_grad = max(0.0, min(1.0, (dy + pill_hy) / (2.0 * pill_hy)))
+        grad_r = lerp(61.0, 10.0, t_grad)
+        grad_g = lerp(220.0, 132.0, t_grad)
+        grad_b = lerp(132.0, 255.0, t_grad)
 
-        # Circular vital ring centered below notch
-        ry = dy - 16.0
-        dist = math.hypot(dx, ry)
-        if 48.0 <= dist <= 64.0:
-            angle = math.degrees(math.atan2(ry, dx))
+        if 0.0 < pill_d < 34.0:
+            glow = ((1.0 - pill_d / 34.0) ** 2.2) * 0.42
+            r = lerp(r, grad_r, glow)
+            g = lerp(g, grad_g, glow)
+            b = lerp(b, grad_b, glow)
+
+        # Circular vital ring shifted slightly left to pair with right-edge vertical HUD pill
+        rx = dx + 22.0
+        ry = dy
+        dist = math.hypot(rx, ry)
+        if 46.0 <= dist <= 62.0:
+            angle = math.degrees(math.atan2(ry, rx))
             if -120.0 <= angle <= 150.0:
-                r, g, b = 61, 220, 132  # #3ddc84 emerald ok
+                r, g, b = 61.0, 220.0, 132.0  # #3ddc84 emerald ok
             else:
-                r, g, b = 58, 58, 62
+                r, g, b = 58.0, 58.0, 62.0
 
-        # Center status beacon (#0a84ff)
-        if dist <= 16.0:
-            r, g, b = 10, 132, 255
+        # Center status beacon (#0a84ff) with subtle halo
+        if 15.0 < dist <= 26.0:
+            beacon_glow = ((1.0 - (dist - 15.0) / 11.0) ** 2.0) * 0.30
+            r = lerp(r, 10.0, beacon_glow)
+            g = lerp(g, 132.0, beacon_glow)
+            b = lerp(b, 255.0, beacon_glow)
+        elif dist <= 15.0:
+            r, g, b = 10.0, 132.0, 255.0
 
-        # Top-right amber indicator dot (#ffd23f) inside notch
-        if math.hypot(dx - 32.0, dy + 83.0) <= 7.0:
-            r, g, b = 255, 210, 63
+        # Right-edge vertical glowing HUD pill (#111216 obsidian body + specular rim + vertical gradient spine)
+        if pill_d <= 0.0:
+            r, g, b = 17.0, 18.0, 22.0
+            # Specular hairline border on outer perimeter of pill
+            if pill_d > -2.0:
+                r = lerp(r, grad_r, 0.55)
+                g = lerp(g, grad_g, 0.55)
+                b = lerp(b, grad_b, 0.55)
 
-        rows.extend((r, g, b, a))
+            # Vertical luminous spine on right edge of pill (#3ddc84 -> #0a84ff)
+            if dx >= pill_cx + pill_hx - 7.5 and -56.0 <= dy <= 56.0:
+                r, g, b = grad_r, grad_g, grad_b
+
+            # Top emerald status jewel dot inside pill
+            if math.hypot(dx - (pill_cx - 2.0), dy + 44.0) <= 5.5:
+                r, g, b = 61.0, 220.0, 132.0
+
+            # Compact vertical glyph ticks inside pill
+            if abs(dx - (pill_cx - 2.0)) <= 2.2 and (
+                (-24.0 <= dy <= -11.0)
+                or (-5.0 <= dy <= 8.0)
+                or (14.0 <= dy <= 27.0)
+            ):
+                r, g, b = 229.0, 229.0, 234.0
+
+            # Bottom electric-blue micro badge inside pill
+            if abs(dx - (pill_cx - 2.0)) <= 6.0 and 41.0 <= dy <= 50.0:
+                r, g, b = 10.0, 132.0, 255.0
+
+        rows.extend((clamp_byte(r), clamp_byte(g), clamp_byte(b), a))
 
 def chunk(tag: bytes, data: bytes) -> bytes:
     body = tag + data
