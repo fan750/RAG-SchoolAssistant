@@ -21,6 +21,7 @@ private enum AppConstants {
     )
     static let allowedRoutePrefixes: [String] = [
         "/workbench",
+        "/settings",
         "/stats",
         "/portal",
         "/chat",
@@ -29,6 +30,11 @@ private enum AppConstants {
         "/hud",
     ]
     static let desktopFlagUserScript = "window.__TONGJI_HUD_DESKTOP__ = true;"
+    static let hudEdgeSideDefaultsKey = "hudEdgeSide"
+    static let edgeVerticalRatioDefaultsKey = "edgeVerticalRatio"
+    static let overlayDragThreshold: CGFloat = 4.0
+    static let overlaySnapDuration: TimeInterval = 0.16
+    static let overlayShrinkDelay: TimeInterval = 0.15
 }
 
 enum HudSurfaceMode: String, CaseIterable {
@@ -36,61 +42,79 @@ enum HudSurfaceMode: String, CaseIterable {
     case edgeLeft = "edge-left"
     case edgeRight = "edge-right"
 
-    var next: HudSurfaceMode {
+    /// Normalize runtime mode so the edge-only floating widget is always used.
+    var effectiveEdgeMode: HudSurfaceMode {
         switch self {
-        case .notch:
+        case .edgeLeft:
             return .edgeLeft
+        case .edgeRight, .notch:
+            return .edgeRight
+        }
+    }
+
+    var next: HudSurfaceMode {
+        switch effectiveEdgeMode {
         case .edgeLeft:
             return .edgeRight
-        case .edgeRight:
-            return .notch
+        case .edgeRight, .notch:
+            return .edgeLeft
         }
     }
 
     var displayLabel: String {
-        switch self {
-        case .notch:
-            return "顶部刘海岛"
+        switch effectiveEdgeMode {
         case .edgeLeft:
-            return "左侧圆环"
-        case .edgeRight:
-            return "右侧圆环"
+            return "左侧"
+        case .edgeRight, .notch:
+            return "右侧"
         }
     }
 
     static func parse(_ raw: String?) -> HudSurfaceMode {
         guard let raw, let parsed = HudSurfaceMode(rawValue: raw) else {
-            return .notch
+            return .edgeRight
         }
-        return parsed
+        return parsed.effectiveEdgeMode
     }
 }
 
 // MARK: - NotchGeometry
 
 struct NotchGeometry {
-    static let notchCompactSize = NSSize(width: 280, height: 38)
-    static let notchExpandedSize = NSSize(width: 448, height: 520)
-    static let notchMinSize = NSSize(width: 220, height: 32)
-    static let notchMaxSize = NSSize(width: 448, height: 520)
+    static let edgeCompactSize = NSSize(width: 192, height: 56)
+    static let edgeExpandedSize = NSSize(width: 528, height: 464)
+    static let edgeMinSize = NSSize(width: 140, height: 44)
+    static let edgeMaxSize = NSSize(width: 540, height: 480)
 
-    static let edgeCompactSize = NSSize(width: 76, height: 360)
-    static let edgeMinSize = NSSize(width: 64, height: 180)
-    static let edgeMaxSize = NSSize(width: 460, height: 440)
+    static let edgeLift: CGFloat = 4.0
+    static let defaultVerticalRatio: CGFloat = 0.70
+    static let minVerticalRatio: CGFloat = 0.10
+    static let maxVerticalRatio: CGFloat = 0.90
 
-    static let edgeLift: CGFloat = 3.0
-
-    static func notchSize(expanded: Bool) -> NSSize {
-        expanded ? notchExpandedSize : notchCompactSize
+    static func edgeSize(expanded: Bool) -> NSSize {
+        expanded ? edgeExpandedSize : edgeCompactSize
     }
 
     static func defaultSize(for mode: HudSurfaceMode) -> NSSize {
-        switch mode {
-        case .notch:
-            return notchCompactSize
-        case .edgeLeft, .edgeRight:
+        switch mode.effectiveEdgeMode {
+        case .edgeLeft, .edgeRight, .notch:
             return edgeCompactSize
         }
+    }
+
+    static func clampVerticalRatio(_ ratio: CGFloat) -> CGFloat {
+        guard ratio.isFinite else {
+            return defaultVerticalRatio
+        }
+        return min(max(ratio, minVerticalRatio), maxVerticalRatio)
+    }
+
+    static func verticalRatio(for frame: NSRect, in visibleFrame: NSRect) -> CGFloat {
+        guard visibleFrame.height > 0 else {
+            return defaultVerticalRatio
+        }
+        let rawRatio = (frame.midY - visibleFrame.minY) / visibleFrame.height
+        return clampVerticalRatio(rawRatio)
     }
 
     static func clampSize(
@@ -98,16 +122,9 @@ struct NotchGeometry {
         for mode: HudSurfaceMode,
         within screenFrame: NSRect
     ) -> NSSize {
-        let minSize: NSSize
-        let maxSize: NSSize
-        switch mode {
-        case .notch:
-            minSize = notchMinSize
-            maxSize = notchMaxSize
-        case .edgeLeft, .edgeRight:
-            minSize = edgeMinSize
-            maxSize = edgeMaxSize
-        }
+        _ = mode.effectiveEdgeMode
+        let minSize = edgeMinSize
+        let maxSize = edgeMaxSize
 
         let maxAllowedWidth = max(minSize.width, min(maxSize.width, screenFrame.width - 16))
         let maxAllowedHeight = max(minSize.height, min(maxSize.height, screenFrame.height - 16))
@@ -125,34 +142,28 @@ struct NotchGeometry {
     static func frame(
         for mode: HudSurfaceMode,
         requestedSize: NSSize,
+        verticalRatio: CGFloat = defaultVerticalRatio,
         screenFrame: NSRect,
         visibleFrame: NSRect,
         topSafeInset: CGFloat
     ) -> NSRect {
-        let clamped = clampSize(requestedSize, for: mode, within: screenFrame)
-        switch mode {
-        case .notch:
-            let x = round(screenFrame.midX - clamped.width / 2.0)
-            let notchFloor = min(max(0, topSafeInset), notchCompactSize.height)
-            let effectiveHeight = max(clamped.height, notchFloor)
-            let topAnchorY = screenFrame.maxY
-            let y = round(topAnchorY - effectiveHeight)
-            return NSRect(x: x, y: y, width: clamped.width, height: effectiveHeight)
+        _ = topSafeInset
+        let resolvedMode = mode.effectiveEdgeMode
+        let clamped = clampSize(requestedSize, for: resolvedMode, within: screenFrame)
+        let ratio = clampVerticalRatio(verticalRatio)
 
+        let centerY = visibleFrame.minY + visibleFrame.height * ratio
+        let minY = visibleFrame.minY + edgeLift
+        let maxY = max(minY, visibleFrame.maxY - clamped.height - edgeLift)
+        let y = round(min(max(centerY - clamped.height / 2.0, minY), maxY))
+
+        switch resolvedMode {
         case .edgeLeft:
             let x = round(visibleFrame.minX + edgeLift)
-            let centeredY = round(visibleFrame.midY - clamped.height / 2.0)
-            let minY = visibleFrame.minY + edgeLift
-            let maxY = max(minY, visibleFrame.maxY - clamped.height - edgeLift)
-            let y = round(min(max(centeredY, minY), maxY))
             return NSRect(x: x, y: y, width: clamped.width, height: clamped.height)
 
-        case .edgeRight:
+        case .edgeRight, .notch:
             let x = round(visibleFrame.maxX - clamped.width - edgeLift)
-            let centeredY = round(visibleFrame.midY - clamped.height / 2.0)
-            let minY = visibleFrame.minY + edgeLift
-            let maxY = max(minY, visibleFrame.maxY - clamped.height - edgeLift)
-            let y = round(min(max(centeredY, minY), maxY))
             return NSRect(x: x, y: y, width: clamped.width, height: clamped.height)
         }
     }
@@ -160,12 +171,14 @@ struct NotchGeometry {
     static func frame(
         for mode: HudSurfaceMode,
         requestedSize: NSSize,
+        verticalRatio: CGFloat = defaultVerticalRatio,
         on screen: NSScreen?
     ) -> NSRect {
         if let targetScreen = screen ?? NSScreen.screens.first ?? NSScreen.main {
             return frame(
                 for: mode,
                 requestedSize: requestedSize,
+                verticalRatio: verticalRatio,
                 screenFrame: targetScreen.frame,
                 visibleFrame: targetScreen.visibleFrame,
                 topSafeInset: topSafeInset(for: targetScreen)
@@ -176,6 +189,7 @@ struct NotchGeometry {
         return frame(
             for: mode,
             requestedSize: requestedSize,
+            verticalRatio: verticalRatio,
             screenFrame: fallbackScreen,
             visibleFrame: fallbackVisible,
             topSafeInset: 38
@@ -183,143 +197,223 @@ struct NotchGeometry {
     }
 
     static func verifySelf() -> Bool {
+        guard HudSurfaceMode.parse(nil) == .edgeRight,
+            HudSurfaceMode.parse("notch") == .edgeRight,
+            HudSurfaceMode.parse("edge-left") == .edgeLeft,
+            HudSurfaceMode.parse("edge-right") == .edgeRight,
+            HudSurfaceMode.edgeRight.next == .edgeLeft,
+            HudSurfaceMode.edgeLeft.next == .edgeRight
+        else {
+            return false
+        }
+
+        guard clampVerticalRatio(-0.5) == minVerticalRatio,
+            clampVerticalRatio(0.05) == minVerticalRatio,
+            clampVerticalRatio(0.70) == defaultVerticalRatio,
+            clampVerticalRatio(0.99) == maxVerticalRatio,
+            clampVerticalRatio(.nan) == defaultVerticalRatio
+        else {
+            return false
+        }
+
         let mbpScreen = NSRect(x: 0, y: 0, width: 1512, height: 982)
         let mbpVisible = NSRect(x: 0, y: 64, width: 1512, height: 880)
 
-        let notchCompact = frame(
-            for: .notch,
-            requestedSize: notchCompactSize,
+        let edgeRightCompact = frame(
+            for: .edgeRight,
+            requestedSize: edgeCompactSize,
+            verticalRatio: defaultVerticalRatio,
             screenFrame: mbpScreen,
             visibleFrame: mbpVisible,
             topSafeInset: 38
         )
-        guard notchCompact.width == 280,
-            notchCompact.height == 38,
-            notchCompact.midX == mbpScreen.midX,
-            notchCompact.maxY == mbpScreen.maxY
+        let expectedDefaultCenterY = mbpVisible.minY + mbpVisible.height * defaultVerticalRatio
+        guard edgeRightCompact.width == 192,
+            edgeRightCompact.height == 56,
+            edgeRightCompact.maxX == mbpVisible.maxX - edgeLift,
+            edgeRightCompact.midY == expectedDefaultCenterY
         else {
             return false
         }
 
-        let notchExpanded = frame(
+        let roundTripRatio = verticalRatio(for: edgeRightCompact, in: mbpVisible)
+        guard abs(roundTripRatio - defaultVerticalRatio) < 0.001 else {
+            return false
+        }
+
+        // Runtime legacy `.notch` requests must gracefully map to `.edgeRight`.
+        let legacyNotchMapped = frame(
             for: .notch,
-            requestedSize: notchSize(expanded: true),
+            requestedSize: edgeCompactSize,
+            verticalRatio: defaultVerticalRatio,
             screenFrame: mbpScreen,
             visibleFrame: mbpVisible,
             topSafeInset: 38
         )
-        guard notchExpanded.width == 448,
-            notchExpanded.height == 520,
-            notchExpanded.midX == mbpScreen.midX,
-            notchExpanded.maxY == mbpScreen.maxY
-        else {
+        guard legacyNotchMapped.equalTo(edgeRightCompact) else {
             return false
         }
 
-        let notchClamped = frame(
-            for: .notch,
-            requestedSize: NSSize(width: 900, height: 900),
+        let edgeRightExpanded = frame(
+            for: .edgeRight,
+            requestedSize: edgeExpandedSize,
+            verticalRatio: defaultVerticalRatio,
             screenFrame: mbpScreen,
             visibleFrame: mbpVisible,
             topSafeInset: 38
         )
-        guard notchClamped.width == 448,
-            notchClamped.height == 520,
-            notchClamped.midX == mbpScreen.midX,
-            notchClamped.maxY == mbpScreen.maxY
+        guard edgeRightExpanded.width == 528,
+            edgeRightExpanded.height == 464,
+            edgeRightExpanded.maxX == mbpVisible.maxX - edgeLift,
+            edgeRightExpanded.midY == expectedDefaultCenterY,
+            edgeRightCompact.minY >= edgeRightExpanded.minY,
+            edgeRightCompact.maxY <= edgeRightExpanded.maxY
         else {
             return false
         }
 
-        let notchFloor = frame(
-            for: .notch,
-            requestedSize: NSSize(width: 280, height: 32),
-            screenFrame: mbpScreen,
-            visibleFrame: mbpVisible,
-            topSafeInset: 38
-        )
-        guard notchFloor.width == 280,
-            notchFloor.height == 38,
-            notchFloor.midX == mbpScreen.midX,
-            notchFloor.maxY == mbpScreen.maxY
-        else {
-            return false
-        }
-
-        let edgeLeftCollapsed = frame(
+        let edgeLeftCompact = frame(
             for: .edgeLeft,
             requestedSize: edgeCompactSize,
+            verticalRatio: 0.30,
             screenFrame: mbpScreen,
             visibleFrame: mbpVisible,
             topSafeInset: 38
         )
-        guard edgeLeftCollapsed.minX == edgeLift,
-            edgeLeftCollapsed.width == 76,
-            edgeLeftCollapsed.height == 360,
-            edgeLeftCollapsed.midY == mbpVisible.midY
+        let expectedLowerCenterY = mbpVisible.minY + mbpVisible.height * 0.30
+        guard edgeLeftCompact.minX == mbpVisible.minX + edgeLift,
+            edgeLeftCompact.width == 192,
+            edgeLeftCompact.height == 56,
+            edgeLeftCompact.midY == expectedLowerCenterY
         else {
             return false
         }
 
         let edgeLeftExpanded = frame(
             for: .edgeLeft,
-            requestedSize: edgeMaxSize,
+            requestedSize: edgeExpandedSize,
+            verticalRatio: 0.30,
             screenFrame: mbpScreen,
             visibleFrame: mbpVisible,
             topSafeInset: 38
         )
-        guard edgeLeftExpanded.minX == edgeLift,
-            edgeLeftExpanded.width == 460,
-            edgeLeftExpanded.height == 440
+        guard edgeLeftExpanded.minX == mbpVisible.minX + edgeLift,
+            edgeLeftExpanded.width == 528,
+            edgeLeftExpanded.height == 464,
+            edgeLeftExpanded.midY == expectedLowerCenterY
         else {
             return false
         }
 
-        let edgeRightCollapsed = frame(
+        let bottomClampedExpanded = frame(
             for: .edgeRight,
-            requestedSize: edgeCompactSize,
+            requestedSize: edgeExpandedSize,
+            verticalRatio: 0.0,
             screenFrame: mbpScreen,
             visibleFrame: mbpVisible,
             topSafeInset: 38
         )
-        guard edgeRightCollapsed.maxX == mbpVisible.maxX - edgeLift,
-            edgeRightCollapsed.width == 76,
-            edgeRightCollapsed.height == 360,
-            edgeRightCollapsed.midY == mbpVisible.midY
+        guard bottomClampedExpanded.minY == mbpVisible.minY + edgeLift,
+            bottomClampedExpanded.maxY <= mbpVisible.maxY - edgeLift
         else {
             return false
         }
 
-        let edgeRightExpanded = frame(
+        let topClampedExpanded = frame(
             for: .edgeRight,
-            requestedSize: NSSize(width: 800, height: 800),
+            requestedSize: edgeExpandedSize,
+            verticalRatio: 1.0,
             screenFrame: mbpScreen,
             visibleFrame: mbpVisible,
             topSafeInset: 38
         )
-        guard edgeRightExpanded.maxX == mbpVisible.maxX - edgeLift,
-            edgeRightExpanded.width == 460,
-            edgeRightExpanded.height == 440
+        guard topClampedExpanded.maxY == mbpVisible.maxY - edgeLift,
+            topClampedExpanded.minY >= mbpVisible.minY + edgeLift
+        else {
+            return false
+        }
+
+        let oversized = frame(
+            for: .edgeRight,
+            requestedSize: NSSize(width: 900, height: 900),
+            verticalRatio: defaultVerticalRatio,
+            screenFrame: mbpScreen,
+            visibleFrame: mbpVisible,
+            topSafeInset: 38
+        )
+        guard oversized.width == edgeMaxSize.width,
+            oversized.height == edgeMaxSize.height
+        else {
+            return false
+        }
+
+        let undersized = frame(
+            for: .edgeLeft,
+            requestedSize: NSSize(width: 40, height: 20),
+            verticalRatio: defaultVerticalRatio,
+            screenFrame: mbpScreen,
+            visibleFrame: mbpVisible,
+            topSafeInset: 38
+        )
+        guard undersized.width == edgeMinSize.width,
+            undersized.height == edgeMinSize.height
         else {
             return false
         }
 
         let secondaryScreen = NSRect(x: 1512, y: 0, width: 1920, height: 1080)
         let secondaryVisible = NSRect(x: 1512, y: 40, width: 1920, height: 1015)
-        let secondaryNotch = frame(
-            for: .notch,
-            requestedSize: notchCompactSize,
+        let secondaryLeft = frame(
+            for: .edgeLeft,
+            requestedSize: edgeCompactSize,
+            verticalRatio: defaultVerticalRatio,
             screenFrame: secondaryScreen,
             visibleFrame: secondaryVisible,
             topSafeInset: 25
         )
-        guard secondaryNotch.midX == secondaryScreen.midX,
-            secondaryNotch.maxY == secondaryScreen.maxY
+        let secondaryRight = frame(
+            for: .edgeRight,
+            requestedSize: edgeCompactSize,
+            verticalRatio: defaultVerticalRatio,
+            screenFrame: secondaryScreen,
+            visibleFrame: secondaryVisible,
+            topSafeInset: 25
+        )
+        guard secondaryLeft.minX == secondaryVisible.minX + edgeLift,
+            secondaryRight.maxX == secondaryVisible.maxX - edgeLift
         else {
             return false
         }
 
         return true
+    }
+}
+
+// MARK: - TongjiWorkbenchWindow
+
+final class TongjiWorkbenchWindow: NSWindow {
+    init(contentRect: NSRect) {
+        super.init(
+            contentRect: contentRect,
+            styleMask: [
+                .titled,
+                .closable,
+                .miniaturizable,
+                .resizable,
+                .fullSizeContentView,
+            ],
+            backing: .buffered,
+            defer: false
+        )
+        title = AppConstants.appDisplayName
+        appearance = NSAppearance(named: .darkAqua)
+        titlebarAppearsTransparent = true
+        titleVisibility = .hidden
+        backgroundColor = AppConstants.workbenchBackground
+        minSize = AppConstants.workbenchMinSize
+        isReleasedWhenClosed = false
+        isMovableByWindowBackground = false
+        center()
     }
 }
 
@@ -359,22 +453,31 @@ final class TongjiOverlayPanel: NSPanel {
         animationBehavior = .none
     }
 
-    func applyLayout(mode: HudSurfaceMode, size: NSSize, animated: Bool) {
+    func applyLayout(
+        mode: HudSurfaceMode,
+        size: NSSize,
+        verticalRatio: CGFloat = NotchGeometry.defaultVerticalRatio,
+        on screen: NSScreen? = nil,
+        animated: Bool,
+        duration: TimeInterval = AppConstants.overlaySnapDuration
+    ) {
+        let targetScreen = screen ?? self.screen ?? NSScreen.screens.first ?? NSScreen.main
         let targetFrame = NotchGeometry.frame(
             for: mode,
             requestedSize: size,
-            on: NSScreen.screens.first ?? NSScreen.main
+            verticalRatio: verticalRatio,
+            on: targetScreen
         )
         guard !frame.equalTo(targetFrame) else {
             return
         }
         if animated {
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.22
+                context.duration = duration
                 context.timingFunction = CAMediaTimingFunction(
-                    controlPoints: 0.2,
-                    0.8,
-                    0.2,
+                    controlPoints: 0.16,
+                    1.0,
+                    0.3,
                     1.0
                 )
                 self.animator().setFrame(targetFrame, display: true)
@@ -741,6 +844,9 @@ protocol HudBridgeDelegate: AnyObject {
     func handleToggleHud()
     func handleSetMode(mode: HudSurfaceMode)
     func handleOpenQuickAsk(question: String, contextLabel: String)
+    func handleStartWindowDrag()
+    func handleToggleWindowZoom()
+    func handleStartOverlayDrag()
 }
 
 final class HudScriptBridge: NSObject, WKScriptMessageHandler {
@@ -766,7 +872,9 @@ final class HudScriptBridge: NSObject, WKScriptMessageHandler {
         case "resize":
             let width = (payload["width"] as? NSNumber)?.doubleValue
             let height = (payload["height"] as? NSNumber)?.doubleValue
-            let mode = (payload["mode"] as? String).flatMap(HudSurfaceMode.init(rawValue:))
+            let mode = (payload["mode"] as? String)
+                .flatMap(HudSurfaceMode.init(rawValue:))?
+                .effectiveEdgeMode
             if let width, let height {
                 delegate?.handleResize(
                     width: CGFloat(width),
@@ -803,7 +911,7 @@ final class HudScriptBridge: NSObject, WKScriptMessageHandler {
 
         case "setMode":
             if let rawMode = payload["mode"] as? String,
-                let mode = HudSurfaceMode(rawValue: rawMode)
+                let mode = HudSurfaceMode(rawValue: rawMode)?.effectiveEdgeMode
             {
                 delegate?.handleSetMode(mode: mode)
             }
@@ -813,6 +921,15 @@ final class HudScriptBridge: NSObject, WKScriptMessageHandler {
                 let contextLabel = (payload["contextLabel"] as? String) ?? ""
                 delegate?.handleOpenQuickAsk(question: question, contextLabel: contextLabel)
             }
+
+        case "startWindowDrag":
+            delegate?.handleStartWindowDrag()
+
+        case "toggleWindowZoom":
+            delegate?.handleToggleWindowZoom()
+
+        case "startOverlayDrag":
+            delegate?.handleStartOverlayDrag()
 
         default:
             break
@@ -826,8 +943,9 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     WKNavigationDelegate, HudBridgeDelegate
 {
     private let engine = LocalEngineManager()
-    private var hudMode: HudSurfaceMode = .notch
-    private var hudSize: NSSize = NotchGeometry.notchCompactSize
+    private var hudMode: HudSurfaceMode = .edgeRight
+    private var edgeVerticalRatio: CGFloat = NotchGeometry.defaultVerticalRatio
+    private var hudSize: NSSize = NotchGeometry.edgeCompactSize
     private var isHudExpanded = false
     private var isHudVisible = true
     private var engineReady = false
@@ -838,13 +956,23 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var bridge: HudScriptBridge?
     private var overlayPanel: TongjiOverlayPanel?
     private var hudWebView: WKWebView?
-    private var workbenchWindow: NSWindow?
+    private var workbenchWindow: TongjiWorkbenchWindow?
     private var workbenchWebView: WKWebView?
     private var statusItem: NSStatusItem?
     private var hudModeMenuItem: NSMenuItem?
 
+    private var mouseDownMonitor: Any?
+    private var keyDownMonitor: Any?
+    private var overlayDragMonitor: Any?
+    private var lastWorkbenchMouseDown: NSEvent?
+    private var lastOverlayMouseDown: NSEvent?
+    private var lastOverlayMouseDownScreenLocation: NSPoint?
+    private var overlayDragging = false
+    private var pendingShrinkWorkItem: DispatchWorkItem?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        loadPersistedHudPreferences()
         setupMainMenu()
 
         let scriptBridge = HudScriptBridge(delegate: self)
@@ -853,6 +981,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         setupWorkbenchWindow(bridge: scriptBridge)
         setupOverlayPanel(bridge: scriptBridge)
         setupStatusBarMenu()
+        installLocalEventMonitors()
 
         NotificationCenter.default.addObserver(
             self,
@@ -888,6 +1017,17 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        pendingShrinkWorkItem?.cancel()
+        pendingShrinkWorkItem = nil
+        stopOverlayDragMonitor()
+        if let monitor = mouseDownMonitor {
+            NSEvent.removeMonitor(monitor)
+            mouseDownMonitor = nil
+        }
+        if let monitor = keyDownMonitor {
+            NSEvent.removeMonitor(monitor)
+            keyDownMonitor = nil
+        }
         hudWebView?.configuration.userContentController.removeScriptMessageHandler(
             forName: AppConstants.bridgeHandlerName
         )
@@ -895,6 +1035,125 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
             forName: AppConstants.bridgeHandlerName
         )
         engine.stop()
+    }
+
+    // MARK: Persistence & Local Event Monitors
+
+    private func loadPersistedHudPreferences() {
+        let defaults = UserDefaults.standard
+        hudMode = HudSurfaceMode.parse(
+            defaults.string(forKey: AppConstants.hudEdgeSideDefaultsKey)
+        )
+        if let storedRatio = defaults.object(
+            forKey: AppConstants.edgeVerticalRatioDefaultsKey
+        ) as? NSNumber {
+            edgeVerticalRatio = NotchGeometry.clampVerticalRatio(
+                CGFloat(storedRatio.doubleValue)
+            )
+        } else {
+            edgeVerticalRatio = NotchGeometry.defaultVerticalRatio
+        }
+        hudSize = NotchGeometry.edgeCompactSize
+    }
+
+    private func persistHudPreferences() {
+        let defaults = UserDefaults.standard
+        defaults.set(
+            hudMode.effectiveEdgeMode.rawValue,
+            forKey: AppConstants.hudEdgeSideDefaultsKey
+        )
+        defaults.set(
+            Double(NotchGeometry.clampVerticalRatio(edgeVerticalRatio)),
+            forKey: AppConstants.edgeVerticalRatioDefaultsKey
+        )
+    }
+
+    private func updateHudModeMenuItem() {
+        hudModeMenuItem?.toolTip = "当前停靠：\(hudMode.displayLabel)"
+    }
+
+    private func targetScreenForOverlay(for point: NSPoint? = nil) -> NSScreen? {
+        if let point, let hit = NSScreen.screens.first(where: { $0.frame.contains(point) }) {
+            return hit
+        }
+        if let panelScreen = overlayPanel?.screen {
+            return panelScreen
+        }
+        return NSScreen.screens.first ?? NSScreen.main
+    }
+
+    private func installLocalEventMonitors() {
+        mouseDownMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown]
+        ) { [weak self] event in
+            guard let self else { return event }
+            if let window = event.window {
+                if window === self.workbenchWindow {
+                    self.lastWorkbenchMouseDown = event
+                } else if window === self.overlayPanel {
+                    self.lastOverlayMouseDown = event
+                    self.lastOverlayMouseDownScreenLocation = NSEvent.mouseLocation
+                }
+            }
+            return event
+        }
+
+        keyDownMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.keyDown]
+        ) { [weak self] event in
+            guard let self else { return event }
+            let modifiers = event.modifierFlags
+                .intersection(.deviceIndependentFlagsMask)
+                .subtracting([.capsLock, .numericPad, .function])
+            if event.keyCode == 49 && modifiers == .option {
+                self.handleOpenQuickAsk(question: "", contextLabel: "快捷键 ⌥Space")
+                return nil
+            }
+            return event
+        }
+    }
+
+    private func stopOverlayDragMonitor() {
+        if let monitor = overlayDragMonitor {
+            NSEvent.removeMonitor(monitor)
+            overlayDragMonitor = nil
+        }
+    }
+
+    private func finishOverlayDrag(panel: TongjiOverlayPanel) {
+        stopOverlayDragMonitor()
+        let wasDragging = overlayDragging
+        overlayDragging = false
+        guard wasDragging else {
+            return
+        }
+
+        let centerPoint = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
+        let targetScreen = targetScreenForOverlay(for: centerPoint)
+        let screenFrame = targetScreen?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let visibleFrame =
+            targetScreen?.visibleFrame ?? NSRect(x: 0, y: 64, width: 1440, height: 798)
+
+        let snappedMode: HudSurfaceMode =
+            (panel.frame.midX < screenFrame.midX) ? .edgeLeft : .edgeRight
+        let newRatio = NotchGeometry.verticalRatio(for: panel.frame, in: visibleFrame)
+
+        hudMode = snappedMode
+        edgeVerticalRatio = newRatio
+        isHudExpanded = false
+        hudSize = NotchGeometry.edgeCompactSize
+        persistHudPreferences()
+        updateHudModeMenuItem()
+
+        panel.applyLayout(
+            mode: snappedMode,
+            size: hudSize,
+            verticalRatio: edgeVerticalRatio,
+            on: targetScreen,
+            animated: true,
+            duration: AppConstants.overlaySnapDuration
+        )
+        dispatchHudModeEvent(snappedMode)
     }
 
     // MARK: Window & Menu Construction
@@ -916,27 +1175,8 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     private func setupWorkbenchWindow(bridge: HudScriptBridge) {
         let frame = NSRect(origin: .zero, size: AppConstants.workbenchSize)
-        let window = NSWindow(
-            contentRect: frame,
-            styleMask: [
-                .titled,
-                .closable,
-                .miniaturizable,
-                .resizable,
-                .fullSizeContentView,
-            ],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = AppConstants.appDisplayName
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.backgroundColor = AppConstants.workbenchBackground
-        window.minSize = AppConstants.workbenchMinSize
-        window.isReleasedWhenClosed = false
+        let window = TongjiWorkbenchWindow(contentRect: frame)
         window.delegate = self
-        window.center()
 
         let webView = WKWebView(
             frame: window.contentView?.bounds ?? frame,
@@ -955,6 +1195,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         let initialFrame = NotchGeometry.frame(
             for: hudMode,
             requestedSize: hudSize,
+            verticalRatio: edgeVerticalRatio,
             on: NSScreen.screens.first ?? NSScreen.main
         )
         let panel = TongjiOverlayPanel(contentRect: initialFrame)
@@ -991,7 +1232,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         let menu = NSMenu(title: AppConstants.appDisplayName)
 
         let openWorkbenchItem = NSMenuItem(
-            title: "打开同济工作台",
+            title: "打开同济 HUD",
             action: #selector(menuOpenWorkbench(_:)),
             keyEquivalent: "1"
         )
@@ -999,19 +1240,28 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         openWorkbenchItem.target = self
         menu.addItem(openWorkbenchItem)
 
-        let openStatsItem = NSMenuItem(
-            title: "学业与校园统计",
-            action: #selector(menuOpenStats(_:)),
-            keyEquivalent: "2"
+        let quickAskItem = NSMenuItem(
+            title: "快速提问",
+            action: #selector(menuOpenQuickAsk(_:)),
+            keyEquivalent: " "
         )
-        openStatsItem.keyEquivalentModifierMask = [.command]
-        openStatsItem.target = self
-        menu.addItem(openStatsItem)
+        quickAskItem.keyEquivalentModifierMask = [.option]
+        quickAskItem.target = self
+        menu.addItem(quickAskItem)
+
+        let openSettingsItem = NSMenuItem(
+            title: "设置与宿舍水电",
+            action: #selector(menuOpenSettings(_:)),
+            keyEquivalent: ","
+        )
+        openSettingsItem.keyEquivalentModifierMask = [.command]
+        openSettingsItem.target = self
+        menu.addItem(openSettingsItem)
 
         menu.addItem(.separator())
 
         let toggleHudItem = NSMenuItem(
-            title: "显示 / 隐藏刘海悬浮 HUD",
+            title: "显示 / 隐藏边栏悬浮窗",
             action: #selector(menuToggleHud(_:)),
             keyEquivalent: "h"
         )
@@ -1020,32 +1270,24 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         menu.addItem(toggleHudItem)
 
         let switchModeItem = NSMenuItem(
-            title: "切换 HUD 形态：顶部刘海岛 / 左侧圆环 / 右侧圆环",
+            title: "切换停靠边：左侧 / 右侧",
             action: #selector(menuCycleHudMode(_:)),
             keyEquivalent: ""
         )
         switchModeItem.target = self
-        switchModeItem.toolTip = "当前形态：\(hudMode.displayLabel)"
         menu.addItem(switchModeItem)
         self.hudModeMenuItem = switchModeItem
+        updateHudModeMenuItem()
 
         menu.addItem(.separator())
 
         let tongjiAuthItem = NSMenuItem(
-            title: "同济统一身份认证登录",
+            title: "一键同济统一身份认证",
             action: #selector(menuOpenTongjiAuth(_:)),
             keyEquivalent: ""
         )
         tongjiAuthItem.target = self
         menu.addItem(tongjiAuthItem)
-
-        let openBrowserItem = NSMenuItem(
-            title: "在浏览器中打开本地服务",
-            action: #selector(menuOpenInBrowser(_:)),
-            keyEquivalent: ""
-        )
-        openBrowserItem.target = self
-        menu.addItem(openBrowserItem)
 
         menu.addItem(.separator())
 
@@ -1067,6 +1309,35 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu()
+        let openHudItem = NSMenuItem(
+            title: "打开同济 HUD",
+            action: #selector(menuOpenWorkbench(_:)),
+            keyEquivalent: "1"
+        )
+        openHudItem.keyEquivalentModifierMask = [.command]
+        openHudItem.target = self
+        appMenu.addItem(openHudItem)
+
+        let settingsItem = NSMenuItem(
+            title: "设置与宿舍水电",
+            action: #selector(menuOpenSettings(_:)),
+            keyEquivalent: ","
+        )
+        settingsItem.keyEquivalentModifierMask = [.command]
+        settingsItem.target = self
+        appMenu.addItem(settingsItem)
+
+        appMenu.addItem(.separator())
+
+        let toggleHudItem = NSMenuItem(
+            title: "显示 / 隐藏边栏悬浮窗",
+            action: #selector(menuToggleHud(_:)),
+            keyEquivalent: "h"
+        )
+        toggleHudItem.keyEquivalentModifierMask = [.command, .shift]
+        toggleHudItem.target = self
+        appMenu.addItem(toggleHudItem)
+
         let hideItem = NSMenuItem(
             title: "隐藏同济校园 HUD",
             action: #selector(NSApplication.hide(_:)),
@@ -1197,7 +1468,9 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     private func loadPrimarySurfaces() {
         workbenchWebView?.load(URLRequest(url: engine.url(forRoute: "/workbench")))
-        hudWebView?.load(URLRequest(url: engine.url(forRoute: "/hud")))
+        hudWebView?.load(
+            URLRequest(url: engine.url(forRoute: "/hud?mode=\(hudMode.effectiveEdgeMode.rawValue)"))
+        )
     }
 
     private func showWorkbenchWindow() {
@@ -1242,7 +1515,8 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     private func dispatchHudModeEvent(_ mode: HudSurfaceMode) {
-        let detail: [String: String] = ["mode": mode.rawValue]
+        let resolvedMode = mode.effectiveEdgeMode
+        let detail: [String: String] = ["mode": resolvedMode.rawValue]
         guard let jsonData = try? JSONSerialization.data(withJSONObject: detail),
             let jsonLiteral = String(data: jsonData, encoding: .utf8)
         else {
@@ -1255,25 +1529,75 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     // MARK: HudBridgeDelegate
 
     func handleResize(width: CGFloat, height: CGFloat, mode: HudSurfaceMode?) {
+        guard !overlayDragging else {
+            return
+        }
         if let mode {
-            hudMode = mode
-            hudModeMenuItem?.toolTip = "当前形态：\(mode.displayLabel)"
+            let resolved = mode.effectiveEdgeMode
+            if resolved != hudMode {
+                hudMode = resolved
+                persistHudPreferences()
+                updateHudModeMenuItem()
+            }
         }
-        if hudMode == .notch {
-            isHudExpanded = width > NotchGeometry.notchCompactSize.width
-                || height > NotchGeometry.notchCompactSize.height
+        let wantsExpanded = width > NotchGeometry.edgeCompactSize.width
+            || height > NotchGeometry.edgeCompactSize.height
+        if !wantsExpanded && pendingShrinkWorkItem != nil {
+            return
         }
+        if wantsExpanded {
+            pendingShrinkWorkItem?.cancel()
+            pendingShrinkWorkItem = nil
+        }
+        isHudExpanded = wantsExpanded
         hudSize = NSSize(width: width, height: height)
-        overlayPanel?.applyLayout(mode: hudMode, size: hudSize, animated: true)
+        overlayPanel?.applyLayout(
+            mode: hudMode,
+            size: hudSize,
+            verticalRatio: edgeVerticalRatio,
+            animated: false
+        )
     }
 
     func handleHudHoverChanged(expanded: Bool) {
-        isHudExpanded = expanded
-        guard hudMode == .notch else {
+        if expanded {
+            guard !overlayDragging, overlayDragMonitor == nil else {
+                return
+            }
+            pendingShrinkWorkItem?.cancel()
+            pendingShrinkWorkItem = nil
+            isHudExpanded = true
+            hudSize = NotchGeometry.edgeExpandedSize
+            overlayPanel?.applyLayout(
+                mode: hudMode,
+                size: hudSize,
+                verticalRatio: edgeVerticalRatio,
+                animated: false
+            )
             return
         }
-        hudSize = NotchGeometry.notchSize(expanded: expanded)
-        overlayPanel?.applyLayout(mode: .notch, size: hudSize, animated: true)
+
+        isHudExpanded = false
+        overlayPanel?.setKeyboardFocus(enabled: false)
+        pendingShrinkWorkItem?.cancel()
+
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pendingShrinkWorkItem = nil
+            guard !self.isHudExpanded, !self.overlayDragging else { return }
+            self.hudSize = NotchGeometry.edgeCompactSize
+            self.overlayPanel?.applyLayout(
+                mode: self.hudMode,
+                size: self.hudSize,
+                verticalRatio: self.edgeVerticalRatio,
+                animated: false
+            )
+        }
+        pendingShrinkWorkItem = workItem
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + AppConstants.overlayShrinkDelay,
+            execute: workItem
+        )
     }
 
     func handleSetKeyboardFocus(enabled: Bool) {
@@ -1309,21 +1633,50 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     func handleToggleHud() {
         isHudVisible.toggle()
         if isHudVisible {
-            overlayPanel?.applyLayout(mode: hudMode, size: hudSize, animated: false)
+            pendingShrinkWorkItem?.cancel()
+            pendingShrinkWorkItem = nil
+            isHudExpanded = false
+            hudSize = NotchGeometry.edgeCompactSize
+            overlayPanel?.applyLayout(
+                mode: hudMode,
+                size: hudSize,
+                verticalRatio: edgeVerticalRatio,
+                animated: false
+            )
             overlayPanel?.orderFrontRegardless()
         } else {
+            stopOverlayDragMonitor()
+            overlayDragging = false
+            pendingShrinkWorkItem?.cancel()
+            pendingShrinkWorkItem = nil
+            isHudExpanded = false
+            hudSize = NotchGeometry.edgeCompactSize
             overlayPanel?.setKeyboardFocus(enabled: false)
             overlayPanel?.orderOut(nil)
         }
     }
 
     func handleSetMode(mode: HudSurfaceMode) {
-        hudMode = mode
+        let resolvedMode = mode.effectiveEdgeMode
+        stopOverlayDragMonitor()
+        overlayDragging = false
+        pendingShrinkWorkItem?.cancel()
+        pendingShrinkWorkItem = nil
+
+        hudMode = resolvedMode
         isHudExpanded = false
-        hudSize = NotchGeometry.defaultSize(for: mode)
-        hudModeMenuItem?.toolTip = "当前形态：\(mode.displayLabel)"
-        overlayPanel?.applyLayout(mode: hudMode, size: hudSize, animated: true)
-        dispatchHudModeEvent(mode)
+        hudSize = NotchGeometry.defaultSize(for: resolvedMode)
+        persistHudPreferences()
+        updateHudModeMenuItem()
+
+        overlayPanel?.applyLayout(
+            mode: hudMode,
+            size: hudSize,
+            verticalRatio: edgeVerticalRatio,
+            animated: true,
+            duration: AppConstants.overlaySnapDuration
+        )
+        dispatchHudModeEvent(resolvedMode)
     }
 
     func handleOpenQuickAsk(question: String, contextLabel: String) {
@@ -1338,9 +1691,119 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         }
     }
 
+    func handleStartWindowDrag() {
+        guard let window = workbenchWindow else {
+            return
+        }
+        guard (NSEvent.pressedMouseButtons & 1) != 0 else {
+            return
+        }
+        guard let event = lastWorkbenchMouseDown ?? NSApp.currentEvent,
+            event.type == .leftMouseDown,
+            event.window === window,
+            event.clickCount < 2
+        else {
+            return
+        }
+        window.performDrag(with: event)
+    }
+
+    func handleToggleWindowZoom() {
+        workbenchWindow?.performZoom(nil)
+    }
+
+    func handleStartOverlayDrag() {
+        guard !isHudExpanded, let panel = overlayPanel else {
+            return
+        }
+        guard (NSEvent.pressedMouseButtons & 1) != 0 else {
+            return
+        }
+
+        stopOverlayDragMonitor()
+        overlayDragging = false
+
+        if let pendingShrink = pendingShrinkWorkItem {
+            pendingShrink.cancel()
+            pendingShrinkWorkItem = nil
+            hudSize = NotchGeometry.edgeCompactSize
+            panel.applyLayout(
+                mode: hudMode,
+                size: hudSize,
+                verticalRatio: edgeVerticalRatio,
+                animated: false
+            )
+        }
+
+        let mouseOrigin: NSPoint
+        if let lastDown = lastOverlayMouseDown,
+            lastDown.window === panel,
+            let downScreenPoint = lastOverlayMouseDownScreenLocation,
+            abs(ProcessInfo.processInfo.systemUptime - lastDown.timestamp) < 0.5
+        {
+            mouseOrigin = downScreenPoint
+        } else {
+            mouseOrigin = NSEvent.mouseLocation
+        }
+        let panelOrigin = panel.frame.origin
+
+        overlayDragMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDragged, .leftMouseUp]
+        ) { [weak self, weak panel] event in
+            guard let self, let panel else { return event }
+
+            switch event.type {
+            case .leftMouseDragged:
+                if (NSEvent.pressedMouseButtons & 1) == 0 {
+                    self.finishOverlayDrag(panel: panel)
+                    return event
+                }
+
+                let currentMouse = NSEvent.mouseLocation
+                let dx = currentMouse.x - mouseOrigin.x
+                let dy = currentMouse.y - mouseOrigin.y
+                if !self.overlayDragging {
+                    guard hypot(dx, dy) >= AppConstants.overlayDragThreshold else {
+                        return event
+                    }
+                    self.overlayDragging = true
+                    self.pendingShrinkWorkItem?.cancel()
+                    self.pendingShrinkWorkItem = nil
+                    self.isHudExpanded = false
+                    panel.setKeyboardFocus(enabled: false)
+                }
+
+                let targetScreen = self.targetScreenForOverlay(for: currentMouse)
+                let visibleFrame =
+                    targetScreen?.visibleFrame ?? NSRect(x: 0, y: 64, width: 1440, height: 798)
+                let minY = visibleFrame.minY + NotchGeometry.edgeLift
+                let maxY = max(
+                    minY,
+                    visibleFrame.maxY - panel.frame.height - NotchGeometry.edgeLift
+                )
+                let clampedY = round(min(max(panelOrigin.y + dy, minY), maxY))
+                panel.setFrameOrigin(NSPoint(x: round(panelOrigin.x + dx), y: clampedY))
+                return nil
+
+            case .leftMouseUp:
+                self.finishOverlayDrag(panel: panel)
+                return event
+
+            default:
+                return event
+            }
+        }
+    }
+
     // MARK: WKNavigationDelegate
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if webView === hudWebView {
+            if webView.url?.host == "127.0.0.1" || webView.url?.host == "localhost" {
+                dispatchHudModeEvent(hudMode)
+            }
+            return
+        }
         guard webView === workbenchWebView else { return }
         if webView.url?.host == "127.0.0.1" || webView.url?.host == "localhost" {
             workbenchLoaded = true
@@ -1391,15 +1854,25 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     // MARK: Menu & Screen Actions
 
     @objc private func handleScreenParametersDidChange(_ notification: Notification) {
-        overlayPanel?.applyLayout(mode: hudMode, size: hudSize, animated: false)
+        guard !overlayDragging else { return }
+        overlayPanel?.applyLayout(
+            mode: hudMode,
+            size: hudSize,
+            verticalRatio: edgeVerticalRatio,
+            animated: false
+        )
     }
 
     @objc private func menuOpenWorkbench(_ sender: Any?) {
         navigateWorkbench(to: "/workbench")
     }
 
-    @objc private func menuOpenStats(_ sender: Any?) {
-        navigateWorkbench(to: "/stats")
+    @objc private func menuOpenQuickAsk(_ sender: Any?) {
+        handleOpenQuickAsk(question: "", contextLabel: "菜单栏快捷提问")
+    }
+
+    @objc private func menuOpenSettings(_ sender: Any?) {
+        navigateWorkbench(to: "/settings")
     }
 
     @objc private func menuToggleHud(_ sender: Any?) {
@@ -1412,10 +1885,6 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     @objc private func menuOpenTongjiAuth(_ sender: Any?) {
         handleOpenTongjiAuth()
-    }
-
-    @objc private func menuOpenInBrowser(_ sender: Any?) {
-        NSWorkspace.shared.open(engine.url(forRoute: "/workbench"))
     }
 
     @objc private func menuQuitApp(_ sender: Any?) {
