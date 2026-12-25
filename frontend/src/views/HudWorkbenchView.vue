@@ -1,43 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import {
-  ArrowDown,
-  ArrowRight,
-  ArrowUp,
-  BookOpen,
-  Calendar,
-  Check,
-  CheckCircle2,
-  ChevronRight,
-  Clock,
-  Compass,
-  Copy,
-  CreditCard,
-  Droplets,
-  ExternalLink,
-  Eye,
-  Flag,
-  Flame,
-  Loader2,
-  Maximize2,
-  MessageSquare,
-  PanelRightClose,
-  PanelRightOpen,
-  Plus,
-  RefreshCw,
-  RotateCcw,
-  Search,
-  ShieldAlert,
-  Sparkles,
-  Square,
-  Star,
-  Terminal,
-  ThumbsDown,
-  ThumbsUp,
-  X,
-  Zap,
-} from "lucide-vue-next";
 
 import "../style.css";
 import {
@@ -68,6 +31,7 @@ import type { AssistantMessageState } from "../components/AssistantMessageCard.v
 import AssistantProse from "../components/AssistantProse.vue";
 import HButton from "../components/ui/HButton.vue";
 import HModal from "../components/ui/HModal.vue";
+import MagpieIcon from "../components/ui/MagpieIcon.vue";
 import { useAuthStore } from "../composables/useAuthStore";
 import {
   type AnswerId,
@@ -1390,7 +1354,6 @@ onUnmounted(() => {
             class="button button--tertiary button--sm !h-7 !px-3 !text-[11.5px] cursor-pointer"
             @click="toggleDemoMode(true)"
           >
-            <Eye class="h-3 w-3" aria-hidden="true" />
             <span>开启演示数据预览</span>
           </button>
 
@@ -1401,7 +1364,6 @@ onUnmounted(() => {
             @click="auth.openAuthModal()"
           >
             <span>一键登录同济统一身份认证</span>
-            <ArrowRight class="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -1564,9 +1526,8 @@ onUnmounted(() => {
         >
           <div class="space-y-1.5 min-w-0">
             <div class="flex items-center justify-between gap-1.5">
-              <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-muted">
-                <BookOpen class="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
-                <span>Canvas 待办</span>
+              <span class="shrink-0 whitespace-nowrap text-[11.5px] font-medium text-muted">
+                Canvas 待办
               </span>
 
               <span
@@ -1627,9 +1588,8 @@ onUnmounted(() => {
         >
           <div class="space-y-1.5 min-w-0">
             <div class="flex items-center justify-between gap-1.5">
-              <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-muted">
-                <CreditCard class="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
-                <span>一卡通余额</span>
+              <span class="shrink-0 whitespace-nowrap text-[11.5px] font-medium text-muted">
+                一卡通余额
               </span>
 
               <div class="flex shrink-0 items-center gap-1">
@@ -1656,7 +1616,7 @@ onUnmounted(() => {
                   class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-default hover:text-foreground disabled:opacity-50 cursor-pointer"
                   @click="loadStudentBoard()"
                 >
-                  <RefreshCw :class="['h-3 w-3', boardLoading ? 'animate-spin' : '']" />
+                  <MagpieIcon name="sync" :size="12" :class="boardLoading ? 'animate-spin' : ''" />
                 </button>
               </div>
             </div>
@@ -1690,9 +1650,8 @@ onUnmounted(() => {
         >
           <div class="space-y-1.5 min-w-0">
             <div class="flex items-center justify-between gap-1.5">
-              <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-muted">
-                <Droplets class="h-3.5 w-3.5 shrink-0 text-accent-soft-foreground" aria-hidden="true" />
-                <span>宿舍水电</span>
+              <span class="shrink-0 whitespace-nowrap text-[11.5px] font-medium text-muted">
+                宿舍水电
               </span>
 
               <button
@@ -1819,7 +1778,7 @@ onUnmounted(() => {
             class="button button--tertiary button--sm !h-7 !px-3 !text-[11.5px] cursor-pointer"
             @click="loadStudentBoard()"
           >
-            <RefreshCw :class="['h-3 w-3', boardLoading ? 'animate-spin' : '']" />
+            <MagpieIcon name="sync" :size="12" :class="boardLoading ? 'animate-spin' : ''" />
             <span>刷新</span>
           </button>
         </div>
@@ -1834,7 +1793,6 @@ onUnmounted(() => {
       >
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4 py-3">
           <div class="flex items-center gap-2">
-            <Calendar class="h-4 w-4 text-accent" aria-hidden="true" />
             <h3 class="text-[13.5px] font-semibold text-foreground">
               {{ weekMode === "this" ? "本周课表" : "下周课表" }}
             </h3>
@@ -1895,7 +1853,6 @@ onUnmounted(() => {
               class="button button--primary button--sm !h-7 !px-3 !text-[11.5px] cursor-pointer"
               @click="handleCourseAskAi(selectedCourse)"
             >
-              <Sparkles class="h-3 w-3" aria-hidden="true" />
               <span>让 AI 查这门课评价/作业</span>
             </button>
 
@@ -1905,7 +1862,6 @@ onUnmounted(() => {
               class="button button--tertiary button--sm !h-7 !px-2.5 !text-[11.5px] cursor-pointer"
               @click="handleCourseSearchYourtj(selectedCourse)"
             >
-              <Search class="h-3 w-3" aria-hidden="true" />
               <span>搜口碑</span>
             </button>
 
@@ -1915,7 +1871,7 @@ onUnmounted(() => {
               class="button button--ghost button--sm button--icon-only !h-7 !w-7 !p-0 text-muted hover:text-foreground cursor-pointer"
               @click="selectedCourse = null"
             >
-              <X class="h-3.5 w-3.5" />
+              <MagpieIcon name="close" :size="13" />
             </button>
           </div>
         </div>
@@ -2123,7 +2079,6 @@ onUnmounted(() => {
         >
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4 py-3">
             <div class="flex items-center gap-2">
-              <Clock class="h-4 w-4 text-accent" aria-hidden="true" />
               <h3 class="text-[13.5px] font-semibold text-foreground">Canvas 待办清单</h3>
               <span class="hud-tabular rounded-full bg-default px-2 py-0.5 text-[11px] font-medium text-muted">
                 {{ filteredCanvasTodos.length }}
@@ -2172,9 +2127,9 @@ onUnmounted(() => {
                   </span>
                   <span
                     v-if="todo.submitted"
-                    class="inline-flex items-center gap-0.5 text-[10.5px] text-success-soft-foreground"
+                    class="inline-flex items-center gap-1 text-[10.5px] text-success-soft-foreground"
                   >
-                    <CheckCircle2 class="h-3 w-3" aria-hidden="true" />
+                    <MagpieIcon name="check" :size="11" />
                     已提交
                   </span>
                 </div>
@@ -2188,10 +2143,9 @@ onUnmounted(() => {
                 <button
                   type="button"
                   data-testid="canvas-todo-ask-btn"
-                  class="inline-flex h-7 items-center gap-1 rounded-full bg-accent-soft px-2.5 text-[11px] font-medium text-accent-soft-foreground transition-colors hover:bg-accent-soft-hover active:scale-[0.97] cursor-pointer"
+                  class="inline-flex h-7 items-center rounded-full bg-accent-soft px-2.5 text-[11px] font-medium text-accent-soft-foreground transition-colors hover:bg-accent-soft-hover active:scale-[0.97] cursor-pointer"
                   @click="prefillFromCanvasTodo(todo)"
                 >
-                  <Sparkles class="h-3 w-3" aria-hidden="true" />
                   <span>问助手</span>
                 </button>
 
@@ -2203,7 +2157,7 @@ onUnmounted(() => {
                   class="flex h-7 w-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-default hover:text-foreground"
                   @click="handleExternalLinkClick($event, todo.url)"
                 >
-                  <ExternalLink class="h-3.5 w-3.5" />
+                  <MagpieIcon name="open" :size="13" />
                 </a>
               </div>
             </div>
@@ -2242,7 +2196,6 @@ onUnmounted(() => {
         >
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4 py-3">
             <div class="flex items-center gap-2">
-              <Flame class="h-4 w-4 text-[var(--hud-peach)]" aria-hidden="true" />
               <h3 class="text-[13.5px] font-semibold text-foreground">
                 YourTJ 热门 & 选课口碑
               </h3>
@@ -2257,7 +2210,7 @@ onUnmounted(() => {
               @click="handleExternalLinkClick($event, board.yourtjHot.officialUrl)"
             >
               <span>f.yourtj.de</span>
-              <ExternalLink class="h-3 w-3" />
+              <MagpieIcon name="open" :size="12" />
             </a>
           </div>
 
@@ -2265,9 +2218,10 @@ onUnmounted(() => {
           <div class="border-b border-[var(--hud-hairline)] px-4 py-3 space-y-2.5">
             <form class="flex items-center gap-2" @submit.prevent="runYourtjCourseSearch()">
               <div class="relative flex-1">
-                <Search
-                  class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
-                  aria-hidden="true"
+                <MagpieIcon
+                  name="search"
+                  :size="13"
+                  class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
                 />
                 <input
                   v-model="courseSearchQuery"
@@ -2286,7 +2240,7 @@ onUnmounted(() => {
                 class="button button--primary button--sm !h-8 !px-3.5 !text-[11.5px] shrink-0 cursor-pointer"
                 @click="runYourtjCourseSearch()"
               >
-                <Loader2 v-if="courseSearchLoading" class="h-3 w-3 animate-spin" />
+                <MagpieIcon v-if="courseSearchLoading" name="spin" :size="12" class="animate-spin" />
                 <span>查口碑</span>
               </button>
             </form>
@@ -2343,8 +2297,7 @@ onUnmounted(() => {
                     </span>
                   </div>
 
-                  <span class="hud-tabular inline-flex shrink-0 items-center gap-0.5 rounded-full bg-warning-soft px-2 py-0.5 text-[10.5px] font-semibold text-warning-soft-foreground">
-                    <Star class="h-2.5 w-2.5 fill-current" aria-hidden="true" />
+                  <span class="hud-tabular inline-flex shrink-0 items-center rounded-full bg-warning-soft px-2 py-0.5 text-[10.5px] font-semibold text-warning-soft-foreground">
                     {{ formatCourseRating(item) }}
                   </span>
                 </div>
@@ -2401,14 +2354,8 @@ onUnmounted(() => {
                     {{ hot.category }}
                   </span>
                   <span class="hud-tabular inline-flex items-center gap-2 text-[10.5px] text-muted">
-                    <span class="inline-flex items-center gap-0.5">
-                      <MessageSquare class="h-2.5 w-2.5" aria-hidden="true" />
-                      {{ hot.replyCount }}
-                    </span>
-                    <span class="inline-flex items-center gap-0.5">
-                      <Eye class="h-2.5 w-2.5" aria-hidden="true" />
-                      {{ hot.viewCount }}
-                    </span>
+                    <span>{{ hot.replyCount }} 评</span>
+                    <span>{{ hot.viewCount }} 阅</span>
                   </span>
                 </div>
 
@@ -2417,7 +2364,7 @@ onUnmounted(() => {
                 </p>
               </div>
 
-              <ExternalLink class="mt-1 h-3.5 w-3.5 shrink-0 text-muted" />
+              <MagpieIcon name="open" :size="13" class="mt-1 text-muted" />
             </a>
           </div>
 
@@ -2438,15 +2385,9 @@ onUnmounted(() => {
       aria-label="同济 AI 助手"
       class="w-[396px] xl:w-[430px] shrink-0 bg-[var(--hud-sidebar)] flex flex-col"
     >
-      <!-- Clean HeroUI Assistant Header -->
+      <!-- Clean HeroUI Assistant Header (Magpie Monochrome Utility Icons Only) -->
       <header class="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4">
         <div class="flex min-w-0 items-center gap-2">
-          <span
-            class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-soft-foreground"
-            aria-hidden="true"
-          >
-            <Sparkles class="h-3.5 w-3.5" />
-          </span>
           <h2
             data-testid="ai-pane-title"
             class="truncate text-[13.5px] font-semibold text-foreground"
@@ -2470,7 +2411,7 @@ onUnmounted(() => {
             class="button button--ghost button--sm button--icon-only !h-7 !w-7 !p-0 text-muted hover:text-foreground cursor-pointer"
             @click="openFullScreenAssistant()"
           >
-            <Maximize2 class="h-3.5 w-3.5" />
+            <MagpieIcon name="open" :size="14" />
           </button>
 
           <button
@@ -2481,7 +2422,7 @@ onUnmounted(() => {
             class="button button--ghost button--sm button--icon-only !h-7 !w-7 !p-0 text-muted hover:text-foreground cursor-pointer"
             @click="startNewConversation()"
           >
-            <Plus class="h-3.5 w-3.5" />
+            <MagpieIcon name="plus" :size="14" />
           </button>
 
           <button
@@ -2492,7 +2433,7 @@ onUnmounted(() => {
             class="button button--ghost button--sm button--icon-only !h-7 !w-7 !p-0 text-muted hover:text-foreground cursor-pointer"
             @click="assistantCollapsed = true"
           >
-            <PanelRightClose class="h-3.5 w-3.5" />
+            <MagpieIcon name="panel-right" :size="15" filled />
           </button>
         </div>
       </header>
@@ -2504,43 +2445,28 @@ onUnmounted(() => {
           class="hud-bare-scroll flex-1 min-h-0 overflow-y-auto px-4 py-4"
           @scroll.passive="handleStreamScroll"
         >
-          <!-- Vertically Centered HeroUI Empty State -->
+          <!-- Vertically Centered Clean HeroUI Empty State (Zero Decorative Icon Boxes) -->
           <div
             v-if="currentMessages.length === 0"
             class="flex min-h-full flex-col items-center justify-center py-4 text-center"
           >
-            <div
-              class="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-soft text-accent-soft-foreground"
-              aria-hidden="true"
-            >
-              <Sparkles class="h-5 w-5" />
-            </div>
-            <p class="text-[14.5px] font-semibold tracking-tight text-foreground">
+            <p class="text-[15px] font-semibold tracking-tight text-foreground">
               同济 AI 助手
             </p>
-            <p class="mt-1 max-w-[280px] text-[12px] leading-relaxed text-muted">
+            <p class="mt-1.5 max-w-[280px] text-[12px] leading-relaxed text-muted">
               结合本机只读 tongji-cli 工具与校方知识库，查课表、作业、评课与办事指南。
             </p>
 
             <div class="mt-5 grid w-full grid-cols-1 gap-2">
               <button
-                v-for="(chip, chipIdx) in AI_STARTER_CHIPS"
+                v-for="chip in AI_STARTER_CHIPS"
                 :key="chip"
                 type="button"
                 data-testid="ai-starter-chip"
-                class="group flex items-center gap-2.5 rounded-2xl bg-surface px-3.5 py-2.5 text-left text-[12.5px] font-medium text-foreground transition-all duration-150 hover:bg-surface-hover active:scale-[0.985] cursor-pointer"
+                class="rounded-2xl bg-surface px-3.5 py-2.5 text-left text-[12.5px] font-medium text-foreground transition-all duration-150 hover:bg-surface-hover active:scale-[0.985] cursor-pointer"
                 @click="sendQuestion(chip)"
               >
-                <span
-                  class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-soft-foreground"
-                  aria-hidden="true"
-                >
-                  <Calendar v-if="chipIdx === 0" class="h-3.5 w-3.5" />
-                  <Star v-else-if="chipIdx === 1" class="h-3.5 w-3.5" />
-                  <BookOpen v-else-if="chipIdx === 2" class="h-3.5 w-3.5" />
-                  <Compass v-else class="h-3.5 w-3.5" />
-                </span>
-                <span class="min-w-0 flex-1 leading-snug">{{ chip }}</span>
+                {{ chip }}
               </button>
             </div>
           </div>
@@ -2558,247 +2484,240 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <!-- Clean Borderless Assistant Column with Sparkles Avatar & Markdown Prose -->
-              <div data-testid="workbench-assistant-turn" class="flex items-start gap-2.5">
-                <span
-                  class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-soft-foreground"
+              <!-- Clean Borderless Assistant Column (No Redundant Avatar) -->
+              <div data-testid="workbench-assistant-turn" class="min-w-0 space-y-2">
+                <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                  <span data-testid="turn-timestamp" class="hud-tabular text-muted">
+                    {{ msg.timestampHm }}
+                  </span>
+
+                  <span
+                    v-if="msg.streaming"
+                    class="chip chip--accent chip--soft chip--sm !px-2 !py-0.5 gap-1.5"
+                  >
+                    <span class="inline-flex items-center gap-0.5" aria-hidden="true">
+                      <span class="h-1 w-1 rounded-full bg-accent animate-pulse" />
+                      <span class="h-1 w-1 rounded-full bg-accent animate-pulse [animation-delay:150ms]" />
+                      <span class="h-1 w-1 rounded-full bg-accent animate-pulse [animation-delay:300ms]" />
+                    </span>
+                    <span>核验回答中</span>
+                  </span>
+
+                  <span
+                    v-if="turnTraces(msg).length > 0"
+                    data-testid="inline-tool-trace"
+                    class="chip chip--default chip--soft chip--sm !px-2 !py-0.5 font-mono text-[10px]"
+                  >
+                    <MagpieIcon name="cmd" :size="11" class="text-success" />
+                    <span>{{ turnTraces(msg).map((t) => t.toolName).join(", ") }}</span>
+                  </span>
+                </div>
+
+                <p
+                  v-if="msg.answer?.piiSanitizedWarning"
+                  class="inline-flex items-center gap-1.5 rounded-xl bg-warning-soft px-2.5 py-1 text-[11.5px] text-warning-soft-foreground"
+                >
+                  <MagpieIcon name="shield" :size="12" />
+                  <span>已自动脱敏提问中的个人敏感信息。</span>
+                </p>
+
+                <div
+                  v-if="msg.errorMessage !== null"
+                  role="alert"
+                  class="rounded-2xl bg-danger-soft px-3 py-2 text-[12px] text-danger-soft-foreground"
+                >
+                  {{ msg.errorMessage }}
+                </div>
+
+                <!-- First-token streaming skeleton -->
+                <div
+                  v-if="msg.streaming && displayProseText(msg).length === 0"
+                  class="space-y-2 py-1"
                   aria-hidden="true"
                 >
-                  <Sparkles class="h-3 w-3" />
-                </span>
+                  <div class="h-3 w-4/5 rounded-full bg-surface-secondary animate-pulse" />
+                  <div class="h-3 w-3/5 rounded-full bg-surface-secondary animate-pulse" />
+                </div>
 
-                <div class="min-w-0 flex-1 space-y-2">
-                  <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
-                    <span data-testid="turn-timestamp" class="hud-tabular text-muted">
-                      {{ msg.timestampHm }}
-                    </span>
+                <!-- Rich Markdown Prose Renderer -->
+                <div
+                  v-if="displayProseText(msg).length > 0"
+                  data-testid="workbench-assistant-prose"
+                  class="min-w-0"
+                >
+                  <AssistantProse :content="displayProseText(msg)" compact />
+                </div>
 
-                    <span
-                      v-if="msg.streaming"
-                      class="chip chip--accent chip--soft chip--sm !px-2 !py-0.5 gap-1.5"
-                    >
-                      <span class="inline-flex items-center gap-0.5" aria-hidden="true">
-                        <span class="h-1 w-1 rounded-full bg-accent animate-pulse" />
-                        <span class="h-1 w-1 rounded-full bg-accent animate-pulse [animation-delay:150ms]" />
-                        <span class="h-1 w-1 rounded-full bg-accent animate-pulse [animation-delay:300ms]" />
-                      </span>
-                      <span>核验回答中</span>
-                    </span>
-
-                    <span
-                      v-if="turnTraces(msg).length > 0"
-                      data-testid="inline-tool-trace"
-                      class="chip chip--default chip--soft chip--sm !px-2 !py-0.5 font-mono text-[10px]"
-                    >
-                      <Terminal class="h-2.5 w-2.5 text-success" />
-                      <span>{{ turnTraces(msg).map((t) => t.toolName).join(", ") }}</span>
-                    </span>
-                  </div>
-
-                  <p
-                    v-if="msg.answer?.piiSanitizedWarning"
-                    class="inline-flex items-center gap-1 rounded-xl bg-warning-soft px-2.5 py-1 text-[11.5px] text-warning-soft-foreground"
-                  >
-                    <ShieldAlert class="h-3 w-3 shrink-0" />
-                    <span>已自动脱敏提问中的个人敏感信息。</span>
-                  </p>
-
-                  <div
-                    v-if="msg.errorMessage !== null"
-                    role="alert"
-                    class="rounded-2xl bg-danger-soft px-3 py-2 text-[12px] text-danger-soft-foreground"
-                  >
-                    {{ msg.errorMessage }}
-                  </div>
-
-                  <!-- First-token streaming skeleton -->
-                  <div
-                    v-if="msg.streaming && displayProseText(msg).length === 0"
-                    class="space-y-2 py-1"
-                    aria-hidden="true"
-                  >
-                    <div class="h-3 w-4/5 rounded-full bg-surface-secondary animate-pulse" />
-                    <div class="h-3 w-3/5 rounded-full bg-surface-secondary animate-pulse" />
-                  </div>
-
-                  <!-- Rich Markdown Prose Renderer -->
-                  <div
-                    v-if="displayProseText(msg).length > 0"
-                    data-testid="workbench-assistant-prose"
-                    class="min-w-0"
-                  >
-                    <AssistantProse :content="displayProseText(msg)" compact />
-                  </div>
-
-                  <!-- Understated Inline Pending-Change / Refusal Link -->
-                  <p
-                    v-if="
-                      msg.answer !== null &&
-                      (msg.answer.outcome.resultType === 'partial_pending_change' ||
-                        msg.answer.outcome.resultType === 'pending_only') &&
-                      msg.answer.outcome.pendingNotices.length > 0
+                <!-- Understated Inline Pending-Change / Refusal Link -->
+                <p
+                  v-if="
+                    msg.answer !== null &&
+                    (msg.answer.outcome.resultType === 'partial_pending_change' ||
+                      msg.answer.outcome.resultType === 'pending_only') &&
+                    msg.answer.outcome.pendingNotices.length > 0
+                  "
+                  data-testid="inline-pending-note"
+                  class="rounded-xl bg-warning-soft px-2.5 py-1.5 text-[11.5px] leading-relaxed text-warning-soft-foreground"
+                >
+                  {{ msg.answer.outcome.pendingNotices.map((n) => n.notice).join(" ") }}
+                  <a
+                    v-if="msg.answer.outcome.pendingNotices[0]"
+                    :href="msg.answer.outcome.pendingNotices[0].sourceUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="ml-1 underline"
+                    @click="
+                      handleExternalLinkClick(
+                        $event,
+                        msg.answer.outcome.pendingNotices[0].sourceUrl,
+                      )
                     "
-                    data-testid="inline-pending-note"
-                    class="rounded-xl bg-warning-soft px-2.5 py-1.5 text-[11.5px] leading-relaxed text-warning-soft-foreground"
                   >
-                    {{ msg.answer.outcome.pendingNotices.map((n) => n.notice).join(" ") }}
-                    <a
-                      v-if="msg.answer.outcome.pendingNotices[0]"
-                      :href="msg.answer.outcome.pendingNotices[0].sourceUrl"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="ml-1 underline"
-                      @click="
-                        handleExternalLinkClick(
-                          $event,
-                          msg.answer.outcome.pendingNotices[0].sourceUrl,
-                        )
-                      "
-                    >
-                      查看原通知 ↗
-                    </a>
-                  </p>
+                    查看原通知 ↗
+                  </a>
+                </p>
 
-                  <div
-                    v-if="msg.answer !== null && msg.answer.outcome.resultType === 'refused'"
-                    data-testid="inline-refused-actions"
-                    class="flex flex-wrap items-center gap-2 pt-0.5 text-[11.5px]"
+                <div
+                  v-if="msg.answer !== null && msg.answer.outcome.resultType === 'refused'"
+                  data-testid="inline-refused-actions"
+                  class="flex flex-wrap items-center gap-2 pt-0.5 text-[11.5px]"
+                >
+                  <a
+                    :href="msg.answer.outcome.helpEntryUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="button button--tertiary button--sm !h-7 !px-2.5 !text-[11.5px] text-accent-soft-foreground"
+                    @click="handleExternalLinkClick($event, msg.answer.outcome.helpEntryUrl)"
                   >
-                    <a
-                      :href="msg.answer.outcome.helpEntryUrl"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="button button--tertiary button--sm !h-7 !px-2.5 !text-[11.5px] text-accent-soft-foreground"
-                      @click="handleExternalLinkClick($event, msg.answer.outcome.helpEntryUrl)"
-                    >
-                      官方求助通道 ↗
-                    </a>
+                    官方求助通道 ↗
+                  </a>
+                  <button
+                    type="button"
+                    :disabled="msg.consultationSubmitted"
+                    class="button button--ghost button--sm !h-7 !px-2.5 !text-[11.5px] text-muted hover:text-foreground cursor-pointer"
+                    @click="handleSubmitConsultation(msg.answer.turnId, msg.question)"
+                  >
+                    {{ msg.consultationSubmitted ? "已提交人工咨询" : "转交人工咨询" }}
+                  </button>
+                </div>
+
+                <!-- Citation Disclosure + Quiet Inline Action Bar -->
+                <div v-if="msg.answer !== null" class="space-y-2 pt-1">
+                  <div class="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
                     <button
                       type="button"
-                      :disabled="msg.consultationSubmitted"
-                      class="button button--ghost button--sm !h-7 !px-2.5 !text-[11.5px] text-muted hover:text-foreground cursor-pointer"
-                      @click="handleSubmitConsultation(msg.answer.turnId, msg.question)"
+                      data-testid="citation-disclosure-toggle"
+                      :aria-expanded="isCitationExpanded(msg.localId)"
+                      class="hud-tabular inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-surface-hover hover:text-foreground cursor-pointer"
+                      @click="toggleCitationDisclosure(msg.localId)"
                     >
-                      {{ msg.consultationSubmitted ? "已提交人工咨询" : "转交人工咨询" }}
+                      <MagpieIcon
+                        name="chev-right"
+                        :size="11"
+                        :class="[
+                          'transition-transform duration-150',
+                          isCitationExpanded(msg.localId) ? 'rotate-90' : '',
+                        ]"
+                      />
+                      <span>
+                        {{ msg.answer.citations.length }} 条依据 · {{ formatTurnLatency(msg) }}
+                      </span>
                     </button>
-                  </div>
 
-                  <!-- Citation Disclosure + Quiet Inline Action Bar (Copy / Retry / Feedback / Correction) -->
-                  <div v-if="msg.answer !== null" class="space-y-2 pt-1">
-                    <div class="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                    <div class="flex items-center gap-1 text-[11px]">
                       <button
+                        v-if="displayProseText(msg).length > 0"
                         type="button"
-                        data-testid="citation-disclosure-toggle"
-                        :aria-expanded="isCitationExpanded(msg.localId)"
-                        class="hud-tabular inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-surface-hover hover:text-foreground cursor-pointer"
-                        @click="toggleCitationDisclosure(msg.localId)"
+                        aria-label="复制回答"
+                        title="复制回答"
+                        class="flex h-6 w-6 items-center justify-center rounded-full text-muted transition-colors hover:bg-default hover:text-foreground cursor-pointer"
+                        @click="handleCopyTurnAnswer(msg)"
                       >
-                        <ChevronRight
-                          :class="[
-                            'h-3 w-3 shrink-0 transition-transform duration-150',
-                            isCitationExpanded(msg.localId) ? 'rotate-90' : '',
-                          ]"
-                        />
-                        <span>
-                          {{ msg.answer.citations.length }} 条依据 · {{ formatTurnLatency(msg) }}
-                        </span>
+                        <MagpieIcon v-if="copiedTurnId === msg.localId" name="check" :size="12" class="text-success" />
+                        <MagpieIcon v-else name="copy" :size="12" />
                       </button>
 
-                      <div class="flex items-center gap-0.5 text-[11px]">
-                        <button
-                          v-if="displayProseText(msg).length > 0"
-                          type="button"
-                          aria-label="复制回答"
-                          title="复制回答"
-                          class="flex h-6 w-6 items-center justify-center rounded-full text-muted transition-colors hover:bg-default hover:text-foreground cursor-pointer"
-                          @click="handleCopyTurnAnswer(msg)"
-                        >
-                          <Check v-if="copiedTurnId === msg.localId" class="h-3 w-3 text-success" />
-                          <Copy v-else class="h-3 w-3" />
-                        </button>
-
-                        <button
-                          type="button"
-                          aria-label="重新生成"
-                          title="重试此提问"
-                          class="flex h-6 w-6 items-center justify-center rounded-full text-muted transition-colors hover:bg-default hover:text-foreground cursor-pointer"
-                          @click="sendQuestion(msg.question)"
-                        >
-                          <RotateCcw class="h-3 w-3" />
-                        </button>
-
-                        <button
-                          type="button"
-                          aria-label="有帮助"
-                          title="有帮助"
-                          :class="[
-                            'flex h-6 w-6 items-center justify-center rounded-full transition-colors cursor-pointer',
-                            msg.feedback === true
-                              ? 'bg-success-soft text-success-soft-foreground'
-                              : 'text-muted hover:bg-default hover:text-foreground',
-                          ]"
-                          @click="handleFeedback(msg.answer.answerId, true)"
-                        >
-                          <ThumbsUp class="h-3 w-3" />
-                        </button>
-
-                        <button
-                          type="button"
-                          aria-label="无帮助"
-                          title="无帮助"
-                          :class="[
-                            'flex h-6 w-6 items-center justify-center rounded-full transition-colors cursor-pointer',
-                            msg.feedback === false
-                              ? 'bg-warning-soft text-warning-soft-foreground'
-                              : 'text-muted hover:bg-default hover:text-foreground',
-                          ]"
-                          @click="handleFeedback(msg.answer.answerId, false)"
-                        >
-                          <ThumbsDown class="h-3 w-3" />
-                        </button>
-
-                        <button
-                          type="button"
-                          aria-label="提交纠错"
-                          title="提交纠错"
-                          class="flex h-6 w-6 items-center justify-center rounded-full text-muted transition-colors hover:bg-default hover:text-foreground cursor-pointer"
-                          @click="openCorrectionModal(msg.answer.answerId)"
-                        >
-                          <Flag class="h-3 w-3" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div
-                      v-if="isCitationExpanded(msg.localId) && msg.answer.citations.length > 0"
-                      data-testid="inline-citation-drawer"
-                      class="space-y-1.5"
-                    >
-                      <div
-                        v-for="(cit, cIdx) in msg.answer.citations"
-                        :key="`${cit.chunkId}-${cIdx}`"
-                        data-testid="inline-citation-card"
-                        class="rounded-2xl bg-surface px-3 py-2.5 space-y-1"
+                      <button
+                        type="button"
+                        aria-label="重新生成"
+                        title="重试此提问"
+                        class="flex h-6 w-6 items-center justify-center rounded-full text-muted transition-colors hover:bg-default hover:text-foreground cursor-pointer"
+                        @click="sendQuestion(msg.question)"
                       >
-                        <div class="flex items-center justify-between gap-2">
-                          <span class="truncate text-[12px] font-semibold text-foreground">
-                            {{ cit.sourceTitle }}
-                          </span>
-                          <a
-                            :href="cit.sourceUrl"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-accent-soft-foreground hover:underline"
-                            @click="handleExternalLinkClick($event, cit.sourceUrl)"
-                          >
-                            <span>原文</span>
-                            <ExternalLink class="h-2.5 w-2.5" />
-                          </a>
-                        </div>
-                        <p class="text-[11.5px] leading-relaxed text-muted">
-                          {{ cit.excerpt }}
-                        </p>
+                        <MagpieIcon name="undo" :size="12" />
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-label="有帮助"
+                        title="有帮助"
+                        :class="[
+                          'rounded-full px-2 py-0.5 text-[10.5px] transition-colors cursor-pointer',
+                          msg.feedback === true
+                            ? 'bg-success-soft text-success-soft-foreground'
+                            : 'text-muted hover:bg-default hover:text-foreground',
+                        ]"
+                        @click="handleFeedback(msg.answer.answerId, true)"
+                      >
+                        有用
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-label="无帮助"
+                        title="无帮助"
+                        :class="[
+                          'rounded-full px-2 py-0.5 text-[10.5px] transition-colors cursor-pointer',
+                          msg.feedback === false
+                            ? 'bg-warning-soft text-warning-soft-foreground'
+                            : 'text-muted hover:bg-default hover:text-foreground',
+                        ]"
+                        @click="handleFeedback(msg.answer.answerId, false)"
+                      >
+                        无用
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-label="提交纠错"
+                        title="提交纠错"
+                        class="rounded-full px-2 py-0.5 text-[10.5px] text-muted transition-colors hover:bg-default hover:text-foreground cursor-pointer"
+                        @click="openCorrectionModal(msg.answer.answerId)"
+                      >
+                        纠错
+                      </button>
+                    </div>
+                  </div>
+
+                  <div
+                    v-if="isCitationExpanded(msg.localId) && msg.answer.citations.length > 0"
+                    data-testid="inline-citation-drawer"
+                    class="space-y-1.5"
+                  >
+                    <div
+                      v-for="(cit, cIdx) in msg.answer.citations"
+                      :key="`${cit.chunkId}-${cIdx}`"
+                      data-testid="inline-citation-card"
+                      class="rounded-2xl bg-surface px-3 py-2.5 space-y-1"
+                    >
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="truncate text-[12px] font-semibold text-foreground">
+                          {{ cit.sourceTitle }}
+                        </span>
+                        <a
+                          :href="cit.sourceUrl"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-accent-soft-foreground hover:underline"
+                          @click="handleExternalLinkClick($event, cit.sourceUrl)"
+                        >
+                          <span>原文</span>
+                          <MagpieIcon name="open" :size="11" />
+                        </a>
                       </div>
+                      <p class="text-[11.5px] leading-relaxed text-muted">
+                        {{ cit.excerpt }}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -2814,7 +2733,7 @@ onUnmounted(() => {
           class="button button--tertiary button--sm !h-7 !px-3 !text-[11px] absolute bottom-2 left-1/2 -translate-x-1/2 shadow-md cursor-pointer"
           @click="scrollToLatestTurn(true)"
         >
-          <ArrowDown class="h-3 w-3" />
+          <MagpieIcon name="down" :size="12" />
           <span>回到最新</span>
         </button>
       </div>
@@ -2855,7 +2774,7 @@ onUnmounted(() => {
               ]"
               @click="useTongjiCli = !useTongjiCli"
             >
-              <Zap class="h-3 w-3" aria-hidden="true" />
+              <MagpieIcon name="bolt" :size="11" />
               <span>tongji-cli 实时工具</span>
             </button>
 
@@ -2869,7 +2788,7 @@ onUnmounted(() => {
                 class="button button--danger button--sm button--icon-only !h-7 !w-7 !p-0 cursor-pointer"
                 @click="stopStreaming()"
               >
-                <Square class="h-2.5 w-2.5 fill-current" />
+                <MagpieIcon name="stop" :size="12" />
               </button>
               <button
                 v-else
@@ -2880,7 +2799,7 @@ onUnmounted(() => {
                 class="button button--primary button--sm button--icon-only !h-7 !w-7 !p-0 bg-accent text-accent-foreground cursor-pointer"
                 @click="sendQuestion()"
               >
-                <ArrowUp class="h-3.5 w-3.5 stroke-[2.4]" />
+                <MagpieIcon name="up" :size="13" />
               </button>
             </div>
           </div>
@@ -2900,10 +2819,10 @@ onUnmounted(() => {
         data-testid="toggle-ai-pane-btn"
         aria-label="展开同济 AI 助手"
         title="展开同济 AI 助手"
-        class="button button--ghost button--sm button--icon-only !h-8 !w-8 !p-0 text-accent cursor-pointer"
+        class="button button--ghost button--sm button--icon-only !h-8 !w-8 !p-0 text-muted hover:text-foreground cursor-pointer"
         @click="assistantCollapsed = false"
       >
-        <PanelRightOpen class="h-4 w-4" />
+        <MagpieIcon name="panel-right" :size="15" />
       </button>
 
       <button
@@ -2916,7 +2835,7 @@ onUnmounted(() => {
           startNewConversation();
         "
       >
-        <Plus class="h-3.5 w-3.5" />
+        <MagpieIcon name="plus" :size="14" />
       </button>
     </aside>
 

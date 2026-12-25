@@ -1,17 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import {
-  BarChart3,
-  CalendarDays,
-  Compass,
-  Layers,
-  MessageSquare,
-  Moon,
-  Search,
-  Settings,
-  Sun,
-} from "lucide-vue-next";
 
 import { fetchCampusOverview } from "./api/campus";
 import { isRecord } from "./api/guards";
@@ -25,6 +14,7 @@ import HudNotchIsland, {
 } from "./components/hud/HudNotchIsland.vue";
 import QuickAskDrawer from "./components/QuickAskDrawer.vue";
 import TongjiAuthModal from "./components/TongjiAuthModal.vue";
+import MagpieIcon from "./components/ui/MagpieIcon.vue";
 import { useAuthStore } from "./composables/useAuthStore";
 import { useCommandPalette } from "./composables/useCommandPalette";
 import {
@@ -587,22 +577,7 @@ onUnmounted(() => {
           class="magpie-icon-btn inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[7px] text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-pill)] hover:text-[var(--hud-ink)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
           @click="handleToggleNavLayout"
         >
-          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-            <rect
-              x="2.5"
-              y="3.5"
-              width="4"
-              height="9"
-              rx="1"
-              fill="currentColor"
-              class="transition-opacity duration-200"
-              :style="{ opacity: isSidebarMode ? '0.36' : '0' }"
-            />
-            <g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round">
-              <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.25" />
-              <path d="M6.75 2.75v10.5" />
-            </g>
-          </svg>
+          <MagpieIcon name="sidebar-toggle" :size="15" :filled="isSidebarMode" />
         </button>
 
         <RouterLink
@@ -610,14 +585,8 @@ onUnmounted(() => {
           data-vt-name="brand"
           data-no-drag
           style="-webkit-app-region: no-drag"
-          class="inline-flex min-w-0 items-center gap-1.5 rounded-[6px] px-1 py-0.5 text-[13px] font-semibold tracking-tight text-[var(--hud-ink)] transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
+          class="inline-flex min-w-0 items-center rounded-[6px] px-1 py-0.5 text-[13px] font-semibold tracking-tight text-[var(--hud-ink)] transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
         >
-          <span
-            class="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] bg-[var(--hud-blue)] text-white"
-            aria-hidden="true"
-          >
-            <Compass class="h-3 w-3" />
-          </span>
           <span class="truncate">同济校园 HUD</span>
         </RouterLink>
       </div>
@@ -667,16 +636,16 @@ onUnmounted(() => {
               <span
                 data-nav-icon
                 :class="[
-                  'inline-flex h-[15px] w-[15px] shrink-0 items-center justify-center transition-colors duration-150',
-                  isNavItemActive(item.to) ? 'text-[var(--hud-ink)]' : 'text-[var(--hud-dim)]',
+                  'inline-flex h-[16px] w-[16px] shrink-0 items-center justify-center transition-colors duration-150',
+                  isNavItemActive(item.to) ? 'text-foreground' : 'text-muted',
                 ]"
                 aria-hidden="true"
               >
-                <CalendarDays v-if="item.icon === 'workbench'" class="h-[15px] w-[15px]" />
-                <MessageSquare v-else-if="item.icon === 'chat'" class="h-[15px] w-[15px]" />
-                <Compass v-else-if="item.icon === 'portal'" class="h-[15px] w-[15px]" />
-                <BarChart3 v-else-if="item.icon === 'stats'" class="h-[15px] w-[15px]" />
-                <Settings v-else class="h-[15px] w-[15px]" />
+                <MagpieIcon v-if="item.icon === 'workbench'" name="grid" :size="15" />
+                <MagpieIcon v-else-if="item.icon === 'chat'" name="sessions" :size="16" />
+                <MagpieIcon v-else-if="item.icon === 'portal'" name="library" :size="16" />
+                <MagpieIcon v-else-if="item.icon === 'stats'" name="usage" :size="16" />
+                <MagpieIcon v-else name="settings" :size="15" />
               </span>
               <span data-nav-label class="min-w-0 truncate">{{ item.label }}</span>
             </RouterLink>
@@ -773,22 +742,7 @@ onUnmounted(() => {
                 class="magpie-icon-btn inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[7px] text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-pill)] hover:text-[var(--hud-ink)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
                 @click="handleToggleNavLayout"
               >
-                <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-                  <rect
-                    x="2.5"
-                    y="3.5"
-                    width="4"
-                    height="9"
-                    rx="1"
-                    fill="currentColor"
-                    class="transition-opacity duration-200"
-                    :style="{ opacity: isSidebarMode ? '0.36' : '0' }"
-                  />
-                  <g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round">
-                    <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.25" />
-                    <path d="M6.75 2.75v10.5" />
-                  </g>
-                </svg>
+                <MagpieIcon name="sidebar-toggle" :size="15" :filled="isSidebarMode" />
               </button>
 
               <RouterLink
@@ -796,14 +750,8 @@ onUnmounted(() => {
                 data-vt-name="brand"
                 data-no-drag
                 style="-webkit-app-region: no-drag"
-                class="inline-flex shrink-0 items-center gap-1.5 rounded-[6px] px-1 py-0.5 text-[12.5px] font-semibold tracking-tight text-[var(--hud-ink)] transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
+                class="inline-flex shrink-0 items-center rounded-[6px] px-1 py-0.5 text-[12.5px] font-semibold tracking-tight text-[var(--hud-ink)] transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
               >
-                <span
-                  class="flex h-[18px] w-[18px] items-center justify-center rounded-[5px] bg-[var(--hud-blue)] text-white"
-                  aria-hidden="true"
-                >
-                  <Compass class="h-3 w-3" />
-                </span>
                 <span>同济校园 HUD</span>
               </RouterLink>
 
@@ -872,14 +820,14 @@ onUnmounted(() => {
               title="边栏浮窗"
               style="-webkit-app-region: no-drag"
               :class="[
-                'button button--sm !h-7 !rounded-full !px-2.5 !text-[11.5px] gap-1',
+                'button button--sm !h-7 !rounded-full !px-2.5 !text-[11.5px] gap-1.5',
                 hudTheme.floatingHudVisible.value
                   ? 'bg-success-soft text-success-soft-foreground hover:bg-success-soft-hover'
                   : 'button--tertiary text-muted hover:text-foreground',
               ]"
               @click="handleToggleFloatingHud()"
             >
-              <Layers class="h-3.5 w-3.5" aria-hidden="true" />
+              <MagpieIcon name="pin" :size="13" />
               <span class="hidden xl:inline">边栏浮窗</span>
             </button>
 
@@ -889,10 +837,10 @@ onUnmounted(() => {
               aria-label="打开全局校园搜索与快捷提问面板"
               title="全局速查与提问 (⌘K)"
               style="-webkit-app-region: no-drag"
-              class="button button--tertiary button--sm !h-7 !rounded-full !px-2.5 !text-[11px] gap-1 text-muted hover:text-foreground"
+              class="button button--tertiary button--sm !h-7 !rounded-full !px-2.5 !text-[11px] gap-1.5 text-muted hover:text-foreground"
               @click="palette.openPalette()"
             >
-              <Search class="h-3 w-3" aria-hidden="true" />
+              <MagpieIcon name="search" :size="13" />
               <kbd class="font-mono text-[10px]">⌘K</kbd>
             </button>
 
@@ -902,11 +850,10 @@ onUnmounted(() => {
               :aria-label="hudTheme.theme.value === 'dark' ? '切换浅色外观' : '切换深色外观'"
               :title="hudTheme.theme.value === 'dark' ? '切换浅色外观' : '切换深色外观'"
               style="-webkit-app-region: no-drag"
-              class="button button--tertiary button--icon-only button--sm !h-7 !w-7 !rounded-full text-muted hover:text-foreground"
+              class="button button--tertiary button--sm !h-7 !rounded-full !px-2.5 !text-[11.5px] text-muted hover:text-foreground"
               @click="hudTheme.toggleTheme()"
             >
-              <Sun v-if="hudTheme.theme.value === 'dark'" class="h-3.5 w-3.5" aria-hidden="true" />
-              <Moon v-else class="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{{ hudTheme.theme.value === "dark" ? "浅色" : "深色" }}</span>
             </button>
 
             <button

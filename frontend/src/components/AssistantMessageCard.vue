@@ -1,25 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import {
-  AlertTriangle,
-  BookOpenCheck,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Copy,
-  ExternalLink,
-  Flag,
-  HelpCircle,
-  LifeBuoy,
-  RotateCcw,
-  ShieldAlert,
-  Sparkles,
-  Terminal,
-  ThumbsDown,
-  ThumbsUp,
-  Users,
-} from "lucide-vue-next";
 
 import {
   type AnswerId,
@@ -34,6 +14,7 @@ import {
 import AssistantProse from "./AssistantProse.vue";
 import HBadge, { type BadgeColor } from "./ui/HBadge.vue";
 import HButton from "./ui/HButton.vue";
+import MagpieIcon from "./ui/MagpieIcon.vue";
 
 export interface AssistantMessageState {
   readonly localId: string;
@@ -182,17 +163,9 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
       </div>
     </div>
 
-    <!-- Clean Borderless Assistant Column -->
-    <div class="flex items-start gap-3">
-      <div
-        class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-soft-foreground"
-        aria-hidden="true"
-      >
-        <Sparkles class="h-3.5 w-3.5" />
-      </div>
-
-      <div class="min-w-0 flex-1 space-y-3">
-        <!-- Quiet Status & Outcome Row -->
+    <!-- Clean Borderless Assistant Column (No Redundant Avatar Icon) -->
+    <div class="min-w-0 space-y-3">
+      <!-- Quiet Status & Outcome Row -->
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-1.5">
             <span
@@ -266,8 +239,11 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
                 :color="trace.sourceKind === 'community_yourtj' ? 'warning' : 'primary'"
                 size="sm"
               >
-                <Users v-if="trace.sourceKind === 'community_yourtj'" class="h-3 w-3" />
-                <Terminal v-else class="h-3 w-3" />
+                <MagpieIcon
+                  v-if="trace.sourceKind !== 'community_yourtj'"
+                  name="cmd"
+                  :size="12"
+                />
                 <span>
                   {{
                     trace.sourceKind === "community_yourtj"
@@ -296,7 +272,8 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
               rel="noopener noreferrer"
               class="inline-flex items-center gap-1 text-[11px] font-medium text-accent-soft-foreground hover:underline"
             >
-              查看来源 <ExternalLink class="h-3 w-3" />
+              <span>查看来源</span>
+              <MagpieIcon name="open" :size="11" />
             </a>
           </div>
         </div>
@@ -315,7 +292,7 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
           v-if="message.answer?.piiSanitizedWarning"
           class="flex items-center gap-2 rounded-2xl bg-[var(--hud-purple-tint)] px-3.5 py-2 text-xs text-foreground"
         >
-          <ShieldAlert class="h-4 w-4 shrink-0 text-[var(--hud-purple-text)]" />
+          <MagpieIcon name="shield" :size="14" class="text-[var(--hud-purple-text)]" />
           <span>提问中的个人敏感信息已自动脱敏后再检索。</span>
         </div>
 
@@ -339,7 +316,7 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
             :key="`${fact.factKey}-${idx}`"
             class="flex items-start gap-2 rounded-2xl bg-success-soft px-3.5 py-2 text-[12.5px] text-foreground"
           >
-            <CheckCircle2 class="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
+            <MagpieIcon name="check" :size="13" class="mt-0.5 text-success" />
             <span class="leading-relaxed">{{ fact.statement }}</span>
           </li>
         </ul>
@@ -369,7 +346,7 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
           class="space-y-1.5 rounded-2xl bg-warning-soft px-4 py-3"
         >
           <div class="flex items-center gap-2 text-xs font-semibold text-warning-soft-foreground">
-            <AlertTriangle class="h-4 w-4 shrink-0" />
+            <MagpieIcon name="warn" :size="14" />
             <span>公告存在待审变更，请以原公告为准</span>
           </div>
           <ul class="space-y-1 text-xs text-foreground">
@@ -385,7 +362,8 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
                 rel="noopener noreferrer"
                 class="inline-flex items-center gap-1 font-medium text-warning-soft-foreground hover:underline"
               >
-                核对原公告 <ExternalLink class="h-3 w-3" />
+                <span>核对原公告</span>
+                <MagpieIcon name="open" :size="11" />
               </a>
             </li>
           </ul>
@@ -396,14 +374,11 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
           v-if="message.answer && message.answer.outcome.resultType === 'refused'"
           class="rounded-2xl bg-danger-soft p-4 space-y-2.5"
         >
-          <div class="flex items-start gap-2.5">
-            <HelpCircle class="mt-0.5 h-4 w-4 shrink-0 text-danger-soft-foreground" />
-            <div class="text-xs space-y-1">
-              <p class="font-semibold text-foreground">当前知识库与实时校务工具均未查到足够依据</p>
-              <p class="text-muted">
-                为防止误导，助手不会猜测时间、地点或规则，请前往官方渠道核实或提交人工咨询。
-              </p>
-            </div>
+          <div class="text-xs space-y-1">
+            <p class="font-semibold text-foreground">当前知识库与实时校务工具均未查到足够依据</p>
+            <p class="text-muted">
+              为防止误导，助手不会猜测时间、地点或规则，请前往官方渠道核实或提交人工咨询。
+            </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <a
@@ -412,7 +387,8 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
               rel="noopener noreferrer"
               class="button button--tertiary button--sm !h-7 !rounded-full !px-3 !text-xs"
             >
-              前往官方求助入口 <ExternalLink class="h-3 w-3" />
+              <span>前往官方求助入口</span>
+              <MagpieIcon name="open" :size="11" />
             </a>
             <HButton
               variant="solid"
@@ -421,7 +397,6 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
               :disabled="message.consultationSubmitted"
               @click="emit('submitConsultation', message.answer.turnId, message.question)"
             >
-              <LifeBuoy class="h-3.5 w-3.5" />
               {{ message.consultationSubmitted ? "已提交人工咨询工单" : "转人工咨询工单" }}
             </HButton>
           </div>
@@ -435,10 +410,12 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
             class="button button--tertiary button--sm !h-7 !rounded-full !px-3 !text-xs text-muted hover:text-foreground"
             @click="citationsExpanded = !citationsExpanded"
           >
-            <BookOpenCheck class="h-3.5 w-3.5 text-accent" />
             <span>原文依据 · {{ message.answer.citations.length }} 条</span>
-            <ChevronUp v-if="citationsExpanded" class="h-3.5 w-3.5" />
-            <ChevronDown v-else class="h-3.5 w-3.5" />
+            <MagpieIcon
+              name="chev-down"
+              :size="12"
+              :class="citationsExpanded ? 'rotate-180 transition-transform' : 'transition-transform'"
+            />
           </button>
 
           <div v-if="citationsExpanded" class="grid grid-cols-1 gap-2 md:grid-cols-2">
@@ -469,14 +446,15 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
                   rel="noopener noreferrer"
                   class="inline-flex items-center gap-1 font-medium text-accent-soft-foreground hover:underline"
                 >
-                  查看原文 <ExternalLink class="h-3 w-3" />
+                  <span>查看原文</span>
+                  <MagpieIcon name="open" :size="11" />
                 </a>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Quiet Inline Action Bar (Copy, Retry, Helpful/Unhelpful, Correction) -->
+        <!-- Quiet Inline Action Bar (Magpie Icons for Copy/Retry + Clean Text Controls) -->
         <div
           v-if="!message.streaming && (message.answer || displayAnswerText)"
           class="flex flex-wrap items-center gap-1 pt-0.5"
@@ -488,8 +466,8 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
             class="button button--ghost button--sm !h-7 !rounded-full !px-2.5 !text-[11.5px] text-muted hover:text-foreground"
             @click="handleCopyAnswer()"
           >
-            <Check v-if="copiedAnswer" class="h-3.5 w-3.5 text-success" />
-            <Copy v-else class="h-3.5 w-3.5" />
+            <MagpieIcon v-if="copiedAnswer" name="check" :size="12" class="text-success" />
+            <MagpieIcon v-else name="copy" :size="12" />
             <span>{{ copiedAnswer ? "已复制" : "复制" }}</span>
           </button>
 
@@ -499,7 +477,7 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
             class="button button--ghost button--sm !h-7 !rounded-full !px-2.5 !text-[11.5px] text-muted hover:text-foreground"
             @click="emit('retry', message.question)"
           >
-            <RotateCcw class="h-3.5 w-3.5" />
+            <MagpieIcon name="undo" :size="12" />
             <span>重试</span>
           </button>
 
@@ -510,7 +488,6 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
               size="sm"
               @click="emit('feedback', message.answer.answerId, true)"
             >
-              <ThumbsUp class="h-3.5 w-3.5" />
               有帮助
             </HButton>
             <HButton
@@ -519,7 +496,6 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
               size="sm"
               @click="emit('feedback', message.answer.answerId, false)"
             >
-              <ThumbsDown class="h-3.5 w-3.5" />
               无帮助
             </HButton>
             <HButton
@@ -528,12 +504,10 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
               size="sm"
               @click="emit('openCorrection', message.answer.answerId)"
             >
-              <Flag class="h-3.5 w-3.5" />
               信息纠错
             </HButton>
           </template>
         </div>
-      </div>
     </div>
   </article>
 </template>

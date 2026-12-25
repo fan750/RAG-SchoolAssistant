@@ -1,18 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { routerKey } from "vue-router";
-import {
-  ArrowUpRight,
-  ExternalLink,
-  KeyRound,
-  Loader2,
-  Send,
-  ShieldCheck,
-  Sparkles,
-  Square,
-  Terminal,
-  X,
-} from "lucide-vue-next";
 
 import {
   createConversation,
@@ -23,6 +11,7 @@ import {
 import { useAuthStore } from "../composables/useAuthStore";
 import { useCommandPalette } from "../composables/useCommandPalette";
 import type { AnswerId, ConversationId, TurnId } from "../types/domain";
+import MagpieIcon from "./ui/MagpieIcon.vue";
 import AssistantMessageCard, { type AssistantMessageState } from "./AssistantMessageCard.vue";
 import HBadge, { type BadgeColor } from "./ui/HBadge.vue";
 import HButton from "./ui/HButton.vue";
@@ -407,23 +396,16 @@ onUnmounted(() => {
       >
         <!-- Header -->
         <div class="flex items-start justify-between gap-3 border-b border-[var(--hud-hairline)] px-5 py-3.5">
-          <div class="flex items-center gap-3 min-w-0">
-            <div
-              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--hud-blue)] text-white"
-            >
-              <Sparkles class="h-4 w-4" aria-hidden="true" />
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h2 class="truncate text-[14px] font-semibold tracking-tight text-foreground">
+                AI 助手快捷提问
+              </h2>
+              <HBadge color="primary" size="sm">实时核验</HBadge>
             </div>
-            <div class="min-w-0">
-              <div class="flex items-center gap-2">
-                <h2 class="truncate text-[14px] font-semibold tracking-tight text-[var(--hud-ink)]">
-                  AI 助手快捷提问
-                </h2>
-                <HBadge color="primary" size="sm">实时核验</HBadge>
-              </div>
-              <p class="mt-0.5 truncate text-[11.5px] text-[var(--hud-dim)]">
-                有依据才作答 · 支持 tongji-cli 与校内知识库双源核对
-              </p>
-            </div>
+            <p class="mt-0.5 truncate text-[11.5px] text-muted">
+              有依据才作答 · 支持 tongji-cli 与校内知识库双源核对
+            </p>
           </div>
 
           <div class="flex shrink-0 items-center gap-1.5">
@@ -436,10 +418,10 @@ onUnmounted(() => {
               type="button"
               aria-label="关闭快捷提问抽屉"
               data-testid="quick-ask-close-btn"
-              class="rounded-[6px] p-1.5 text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/40 cursor-pointer"
+              class="button button--ghost button--icon-only button--sm !h-7 !w-7 !rounded-full text-muted hover:text-foreground cursor-pointer"
               @click="palette.closeQuickAsk()"
             >
-              <X class="h-4 w-4" />
+              <MagpieIcon name="close" :size="14" />
             </button>
           </div>
         </div>
@@ -463,10 +445,11 @@ onUnmounted(() => {
             data-testid="quick-ask-stage-pill"
           >
             <HBadge :color="stagePill.color" size="sm" :dot="!stagePill.spinning">
-              <Loader2
+              <MagpieIcon
                 v-if="stagePill.spinning"
-                class="h-3 w-3 animate-spin"
-                aria-hidden="true"
+                name="spin"
+                :size="11"
+                class="animate-spin"
               />
               <span>{{ stagePill.label }}</span>
             </HBadge>
@@ -479,22 +462,15 @@ onUnmounted(() => {
           <div
             v-if="!auth.isAuthenticated.value"
             data-testid="quick-ask-auth-guard"
-            class="rounded-[10px] bg-[var(--hud-card)] p-4 space-y-3"
+            class="rounded-2xl bg-surface p-4 space-y-3"
           >
-            <div class="flex items-start gap-3">
-              <div
-                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-[var(--hud-blue)]/15 text-[var(--hud-blue)]"
-              >
-                <ShieldCheck class="h-4.5 w-4.5" aria-hidden="true" />
-              </div>
-              <div class="min-w-0 space-y-1">
-                <p class="text-[13px] font-semibold text-[var(--hud-ink)]">
-                  请先完成同济统一身份认证
-                </p>
-                <p class="text-xs leading-relaxed text-[var(--hud-dim)]">
-                  快捷提问需要建立校园安全会话，以便只读查询您的课表作业并保存问答核验记录。当前不会发送未授权请求。
-                </p>
-              </div>
+            <div class="min-w-0 space-y-1">
+              <p class="text-[13px] font-semibold text-foreground">
+                请先完成同济统一身份认证
+              </p>
+              <p class="text-xs leading-relaxed text-muted">
+                快捷提问需要建立校园安全会话，以便只读查询您的课表作业并保存问答核验记录。当前不会发送未授权请求。
+              </p>
             </div>
 
             <HButton
@@ -505,7 +481,6 @@ onUnmounted(() => {
               data-testid="quick-ask-signin-btn"
               @click="handleOpenAuth"
             >
-              <KeyRound class="h-4 w-4" aria-hidden="true" />
               同济统一身份认证登录
             </HButton>
           </div>
@@ -572,7 +547,7 @@ onUnmounted(() => {
               ]"
               @click="useTongjiCli = !useTongjiCli"
             >
-              <Terminal class="h-3.5 w-3.5 text-[var(--hud-blue)]" aria-hidden="true" />
+              <MagpieIcon name="cmd" :size="13" class="text-accent" />
               <span>联动 tongji-cli 实时工具</span>
               <span
                 :class="[
@@ -592,11 +567,11 @@ onUnmounted(() => {
             <a
               :href="fullChatHref"
               data-testid="quick-ask-full-chat-link"
-              class="inline-flex items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--hud-blue)] transition-colors hover:bg-[var(--hud-blue)]/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/40"
+              class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-accent-soft-foreground transition-colors hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
               @click.prevent="handleOpenFullChat"
             >
               <span>在完整对话页打开</span>
-              <ExternalLink class="h-3.5 w-3.5" aria-hidden="true" />
+              <MagpieIcon name="open" :size="12" />
             </a>
           </div>
 
@@ -639,7 +614,7 @@ onUnmounted(() => {
                 data-testid="quick-ask-stop-btn"
                 @click="stopStreaming"
               >
-                <Square class="h-3.5 w-3.5" aria-hidden="true" />
+                <MagpieIcon name="stop" :size="12" />
                 停止生成
               </HButton>
               <HButton
@@ -650,7 +625,6 @@ onUnmounted(() => {
                 data-testid="quick-ask-auth-submit-btn"
                 @click="handleOpenAuth"
               >
-                <ArrowUpRight class="h-3.5 w-3.5" aria-hidden="true" />
                 登录后提问
               </HButton>
               <HButton
@@ -662,7 +636,7 @@ onUnmounted(() => {
                 data-testid="quick-ask-send-btn"
                 :disabled="palette.quickAskDraft.value.trim().length === 0"
               >
-                <Send class="h-3.5 w-3.5" aria-hidden="true" />
+                <MagpieIcon name="up" :size="12" />
                 发送提问
               </HButton>
             </div>

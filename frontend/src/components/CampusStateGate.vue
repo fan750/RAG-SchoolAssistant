@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { AlertTriangle, ExternalLink, Lock, RefreshCw } from "lucide-vue-next";
-
 import { useAuthStore } from "../composables/useAuthStore";
 import { type CampusServiceEnvelope, formatCampusStatusLabel } from "../types/domain";
 import HBadge from "./ui/HBadge.vue";
 import HButton from "./ui/HButton.vue";
 import HSkeleton from "./ui/HSkeleton.vue";
+import MagpieIcon from "./ui/MagpieIcon.vue";
 
 defineProps<{
   loading: boolean;
@@ -36,17 +35,12 @@ function formatTime(iso: string): string {
 
   <div
     v-else-if="envelope?.status === 'login_required'"
-    class="rounded-[10px] bg-[var(--hud-sidebar)]/70 p-5 text-center"
+    class="rounded-2xl bg-surface-secondary p-5 text-center"
   >
-    <div
-      class="mx-auto flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--hud-blue)]/14 text-[var(--hud-blue)]"
-    >
-      <Lock class="h-4 w-4" />
-    </div>
-    <h3 class="mt-3 text-[13.5px] font-semibold text-[var(--hud-ink)]">
+    <h3 class="text-[13.5px] font-semibold text-foreground">
       {{ emptyTitle ?? "连接同济统一身份认证后查看实时校务数据" }}
     </h3>
-    <p class="mx-auto mt-1 max-w-md text-[12px] leading-[1.55] text-[var(--hud-dim)]">
+    <p class="mx-auto mt-1 max-w-md text-[12px] leading-[1.55] text-muted">
       {{
         envelope.notice ??
         emptyDescription ??
@@ -61,36 +55,36 @@ function formatTime(iso: string): string {
         :href="envelope.officialPortalUrl"
         target="_blank"
         rel="noopener noreferrer"
-        class="inline-flex h-7 items-center gap-1 rounded-[6px] bg-[var(--hud-card)] px-2.5 text-[12px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-card-hover)]"
+        class="button button--tertiary button--sm !h-7 !rounded-full !px-3 !text-[12px]"
       >
-        {{ portalLabel ?? "打开官方门户" }}
-        <ExternalLink class="h-3.5 w-3.5 text-[var(--hud-dim)]" />
+        <span>{{ portalLabel ?? "打开官方门户" }}</span>
+        <MagpieIcon name="open" :size="12" />
       </a>
     </div>
   </div>
 
   <div
     v-else-if="error || envelope?.status === 'unavailable' || envelope?.status === 'unverified'"
-    class="rounded-[10px] bg-[var(--hud-warn)]/10 p-4"
+    class="rounded-2xl bg-warning-soft p-4"
   >
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="flex items-start gap-2.5">
-        <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-[var(--hud-warn)]" />
+        <MagpieIcon name="warn" :size="14" class="mt-0.5 text-warning-soft-foreground" />
         <div class="space-y-1">
           <div class="flex items-center gap-2">
-            <p class="text-[13px] font-medium text-[var(--hud-ink)]">暂未能同步最新校务数据</p>
+            <p class="text-[13px] font-medium text-foreground">暂未能同步最新校务数据</p>
             <HBadge v-if="envelope" color="warning" size="sm">
               {{ formatCampusStatusLabel(envelope.status) }}
             </HBadge>
           </div>
-          <p class="text-[12px] text-[var(--hud-dim)]">
+          <p class="text-[12px] text-muted">
             {{ envelope?.notice ?? error ?? "校园接口暂不可达，请稍后重试或直接前往官方门户核对。" }}
           </p>
         </div>
       </div>
       <div class="flex items-center gap-2">
         <HButton variant="bordered" color="default" size="sm" @click="emit('retry')">
-          <RefreshCw class="h-3.5 w-3.5" />
+          <MagpieIcon name="sync" :size="12" />
           重试
         </HButton>
         <a
@@ -98,10 +92,10 @@ function formatTime(iso: string): string {
           :href="envelope.officialPortalUrl"
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex h-7 items-center gap-1 rounded-[6px] bg-[var(--hud-card)] px-2.5 text-[12px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-card-hover)]"
+          class="button button--tertiary button--sm !h-7 !rounded-full !px-3 !text-[12px]"
         >
-          官方门户
-          <ExternalLink class="h-3.5 w-3.5 text-[var(--hud-dim)]" />
+          <span>官方门户</span>
+          <MagpieIcon name="open" :size="12" />
         </a>
       </div>
     </div>
@@ -110,27 +104,27 @@ function formatTime(iso: string): string {
   <div v-else class="space-y-3">
     <div
       v-if="envelope?.notice"
-      class="flex flex-wrap items-center justify-between gap-2 rounded-[8px] bg-[var(--hud-warn)]/10 px-3 py-1.5 text-[12px] text-[var(--hud-ink)]"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-warning-soft px-3 py-1.5 text-[12px] text-foreground"
     >
       <span>{{ envelope.notice }}</span>
-      <span class="text-[11px] text-[var(--hud-dim)] hud-tabular">
+      <span class="text-[11px] text-muted hud-tabular">
         更新于 {{ formatTime(envelope.fetchedAt) }}
       </span>
     </div>
     <slot />
     <div
       v-if="envelope"
-      class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[var(--hud-muted)]"
+      class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-muted"
     >
       <span>状态：{{ formatCampusStatusLabel(envelope.status) }} · 更新于 {{ formatTime(envelope.fetchedAt) }}</span>
       <a
         :href="envelope.officialPortalUrl"
         target="_blank"
         rel="noopener noreferrer"
-        class="inline-flex items-center gap-1 text-[var(--hud-dim)] hover:text-[var(--hud-blue)]"
+        class="inline-flex items-center gap-1 text-muted hover:text-accent-soft-foreground"
       >
-        前往官方原始页面核对
-        <ExternalLink class="h-3 w-3" />
+        <span>前往官方原始页面核对</span>
+        <MagpieIcon name="open" :size="11" />
       </a>
     </div>
   </div>

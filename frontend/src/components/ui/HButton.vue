@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { Loader2 } from "lucide-vue-next";
+import MagpieIcon from "./MagpieIcon.vue";
 
 export type ButtonVariant = "solid" | "bordered" | "flat" | "ghost";
 export type ButtonColor = "primary" | "default" | "secondary" | "success" | "warning" | "danger";
@@ -99,7 +99,7 @@ function handleClick(event: MouseEvent): void {
     ]"
     @click="handleClick"
   >
-    <Loader2 v-if="loading" class="h-3.5 w-3.5 animate-spin shrink-0" aria-hidden="true" />
+    <MagpieIcon v-if="loading" name="spin" :size="13" class="animate-spin" />
     <slot />
   </button>
 </template>

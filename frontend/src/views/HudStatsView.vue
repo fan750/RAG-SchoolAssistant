@@ -807,7 +807,7 @@ export async function fetchHudStatistics(
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { AlertCircle, RefreshCw } from "lucide-vue-next";
+import MagpieIcon from "../components/ui/MagpieIcon.vue";
 
 import HudSemesterHeatmap from "../components/stats/HudSemesterHeatmap.vue";
 import HudSourceDonutAndBars from "../components/stats/HudSourceDonutAndBars.vue";
@@ -1194,7 +1194,7 @@ onUnmounted(() => {
             class="inline-flex h-[26px] items-center gap-1 rounded-[7px] bg-[var(--hud-card)] px-2.5 text-[12px] font-medium text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)] disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--hud-blue)]"
             @click="loadStatistics(selectedRange, true)"
           >
-            <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': loading }" aria-hidden="true" />
+            <MagpieIcon name="sync" :size="12" :class="{ 'animate-spin': loading }" />
             <span>{{ loading ? "刷新中" : "刷新" }}</span>
           </button>
         </div>
@@ -1208,7 +1208,7 @@ onUnmounted(() => {
         class="flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-[#ff453a]/12 px-3.5 py-2.5 text-[12px] text-[#ff6961]"
       >
         <div class="flex items-center gap-2 min-w-0">
-          <AlertCircle class="h-4 w-4 shrink-0 text-[#ff453a]" aria-hidden="true" />
+          <MagpieIcon name="warn" :size="14" class="text-danger-soft-foreground" />
           <span class="truncate">{{ errorMessage }}</span>
         </div>
         <button

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, useId } from "vue";
-import { X } from "lucide-vue-next";
+import MagpieIcon from "./MagpieIcon.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -86,7 +86,7 @@ onUnmounted(() => {
             class="button button--ghost button--icon-only button--sm !h-8 !w-8 !rounded-full text-muted hover:text-foreground"
             @click="emit('close')"
           >
-            <X class="h-4 w-4" />
+            <MagpieIcon name="close" :size="14" />
           </button>
         </div>
 

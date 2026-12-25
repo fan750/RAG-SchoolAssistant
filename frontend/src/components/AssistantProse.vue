@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { Check, Copy } from "lucide-vue-next";
 
 import { postNativeHudMessage } from "../composables/useHudTheme";
 import { parseMarkdownBlocks } from "../utils/markdownLite";
+import MagpieIcon from "./ui/MagpieIcon.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -193,8 +193,8 @@ function handleLinkClick(event: MouseEvent, href: string): void {
             class="button button--ghost button--sm !h-6 !px-2 !text-[11px] !rounded-full text-muted hover:text-foreground"
             @click="copyCodeBlock(block.code, idx)"
           >
-            <Check v-if="copiedBlockIdx === idx" class="h-3 w-3 text-success" />
-            <Copy v-else class="h-3 w-3" />
+            <MagpieIcon v-if="copiedBlockIdx === idx" name="check" :size="12" class="text-success" />
+            <MagpieIcon v-else name="copy" :size="12" />
             <span>{{ copiedBlockIdx === idx ? "已复制" : "复制" }}</span>
           </button>
         </div>

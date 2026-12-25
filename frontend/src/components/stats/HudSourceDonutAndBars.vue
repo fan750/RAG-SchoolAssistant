@@ -203,7 +203,7 @@ export function expandHighDensityBars(
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { CheckCircle2, Play, RefreshCw, ShieldCheck } from "lucide-vue-next";
+import MagpieIcon from "../ui/MagpieIcon.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -832,7 +832,7 @@ function toggleSourceSelection(sourceId: string): void {
                     : 'bg-[#ffd23f]/15 text-[#ffd23f]'
                 "
               >
-                <CheckCircle2 class="h-3 w-3" aria-hidden="true" />
+                <MagpieIcon name="check" :size="11" />
                 <span>
                   {{
                     evalComparison.source === "live_eval_runs"
@@ -844,9 +844,8 @@ function toggleSourceSelection(sourceId: string): void {
 
               <span
                 v-if="hybridVsKeywordHitGain"
-                class="inline-flex items-center gap-1 rounded-[5px] bg-[#3ddc84]/12 px-2 py-0.5 font-semibold text-[#3ddc84] hud-tabular"
+                class="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 font-semibold text-success-soft-foreground hud-tabular"
               >
-                <ShieldCheck class="h-3 w-3" aria-hidden="true" />
                 <span>Hybrid RRF 增益 {{ hybridVsKeywordHitGain }}</span>
               </span>
 
@@ -874,12 +873,13 @@ function toggleSourceSelection(sourceId: string): void {
               class="inline-flex h-[24px] items-center gap-1.5 rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-2.5 text-[11px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-card-hover)] disabled:opacity-55 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--hud-blue)]"
               @click="emit('trigger-eval')"
             >
-              <RefreshCw
+              <MagpieIcon
                 v-if="evalRunning"
-                class="h-3 w-3 animate-spin text-[#0a84ff]"
-                aria-hidden="true"
+                name="spin"
+                :size="12"
+                class="animate-spin text-accent"
               />
-              <Play v-else class="h-3 w-3 text-[#3ddc84]" aria-hidden="true" />
+              <MagpieIcon v-else name="play" :size="12" class="text-success" />
               <span>{{ evalRunning ? "评测运行中..." : "一键运行评测" }}</span>
             </button>
           </div>

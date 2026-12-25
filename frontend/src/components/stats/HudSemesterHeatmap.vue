@@ -192,7 +192,6 @@ export function buildHourlyHeatmapCells(
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { Sparkles } from "lucide-vue-next";
 
 const props = withDefaults(
   defineProps<{
@@ -593,9 +592,8 @@ function handleLegendLevelClick(level: HudHeatmapLevel): void {
           <span
             v-if="activeModuleLabel"
             data-testid="heatmap-module-badge"
-            class="inline-flex items-center gap-1 rounded-[5px] bg-[#0a84ff]/15 px-1.5 py-0.5 text-[10.5px] font-medium text-[#64a8ff]"
+            class="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-[10.5px] font-medium text-accent-soft-foreground"
           >
-            <Sparkles class="h-2.5 w-2.5" aria-hidden="true" />
             <span>{{ activeModuleLabel }}</span>
           </span>
           <span

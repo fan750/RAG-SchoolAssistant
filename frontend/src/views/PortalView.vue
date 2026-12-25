@@ -1,26 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import {
-  AlertCircle,
-  BookOpen,
-  Bus,
-  Calendar,
-  Clock,
-  CreditCard,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  GraduationCap,
-  HeartPulse,
-  Library,
-  MapPin,
-  MessageSquareText,
-  RefreshCw,
-  Search,
-  Sparkles,
-  Star,
-} from "lucide-vue-next";
 
 import {
   fetchCampusAcademics,
@@ -47,6 +27,7 @@ import HCard from "../components/ui/HCard.vue";
 import HChip from "../components/ui/HChip.vue";
 import HSkeleton from "../components/ui/HSkeleton.vue";
 import HTabs, { type TabItem } from "../components/ui/HTabs.vue";
+import MagpieIcon from "../components/ui/MagpieIcon.vue";
 import { useAuthStore } from "../composables/useAuthStore";
 import { useCommandPalette } from "../composables/useCommandPalette";
 import {
@@ -583,18 +564,19 @@ onUnmounted(() => {
           @submit.prevent="jumpToAssistant(omnibarQuery)"
         >
           <div class="relative flex-1">
-            <Search
-              class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--hud-muted)]"
+            <MagpieIcon
+              name="search"
+              :size="14"
+              class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
             />
             <input
               v-model="omnibarQuery"
               type="text"
               placeholder="向同济 AI 助手提问（支持课表、作业、校车、讲座、评课）..."
-              class="h-11 w-full rounded-[10px] bg-[var(--hud-input)] pl-10 pr-4 text-[13.5px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+              class="h-11 w-full rounded-full bg-surface-secondary pl-10 pr-4 text-[13.5px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/35"
             />
           </div>
           <HButton type="submit" variant="solid" color="primary" size="lg" class="shrink-0">
-            <Sparkles class="h-4 w-4" />
             立即问助手
           </HButton>
         </form>
@@ -612,18 +594,13 @@ onUnmounted(() => {
       </div>
     </HCard>
 
-    <!-- Today Focus Strip: 4 clean metric cards -->
+    <!-- Today Focus Strip: 4 clean metric cards (zero decorative corner icon boxes) -->
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <HCard hoverable>
-        <div class="flex items-start justify-between gap-2">
-          <span class="text-xs font-medium text-[var(--hud-dim)]">当前教学周</span>
-          <div class="rounded-[8px] bg-[var(--hud-blue)]/14 p-2 text-[var(--hud-blue)]">
-            <Calendar class="h-4 w-4" />
-          </div>
-        </div>
+        <span class="text-xs font-medium text-muted">当前教学周</span>
         <HSkeleton v-if="overviewLoading" class="mt-3" height-class="h-6" />
         <template v-else>
-          <p class="mt-2.5 text-lg font-semibold tracking-tight text-[var(--hud-ink)] hud-tabular">
+          <p class="mt-2.5 text-lg font-semibold tracking-tight text-foreground hud-tabular">
             {{
               overviewEnvelope?.data?.calendarWeek.week !== null &&
               overviewEnvelope?.data?.calendarWeek.week !== undefined
@@ -631,23 +608,18 @@ onUnmounted(() => {
                 : calendarLabel
             }}
           </p>
-          <p class="mt-1 truncate text-xs text-[var(--hud-dim)]">
+          <p class="mt-1 truncate text-xs text-muted">
             {{ overviewEnvelope?.data?.calendarWeek.semester ?? calendarLabel }}
           </p>
         </template>
       </HCard>
 
       <HCard hoverable>
-        <div class="flex items-start justify-between gap-2">
-          <span class="text-xs font-medium text-[var(--hud-dim)]">今日课程与近期作业</span>
-          <div class="rounded-[8px] bg-[var(--hud-ok)]/14 p-2 text-[var(--hud-ok)]">
-            <Clock class="h-4 w-4" />
-          </div>
-        </div>
-        <p class="mt-2.5 text-lg font-semibold tracking-tight text-[var(--hud-ink)] hud-tabular">
+        <span class="text-xs font-medium text-muted">今日课程与近期作业</span>
+        <p class="mt-2.5 text-lg font-semibold tracking-tight text-foreground hud-tabular">
           {{ todayCourseCount }} 节课程 · {{ upcomingAssignmentCount }} 项作业
         </p>
-        <p class="mt-1 text-xs text-[var(--hud-dim)]">
+        <p class="mt-1 text-xs text-muted">
           {{
             todayEnvelope?.status === "login_required"
               ? "连接统一认证后自动同步个人日程"
@@ -657,37 +629,27 @@ onUnmounted(() => {
       </HCard>
 
       <HCard hoverable>
-        <div class="flex items-start justify-between gap-2">
-          <span class="text-xs font-medium text-[var(--hud-dim)]">一卡通与校车速览</span>
-          <div class="rounded-[8px] bg-[var(--hud-purple)]/14 p-2 text-[var(--hud-purple)]">
-            <CreditCard class="h-4 w-4" />
-          </div>
-        </div>
-        <p class="mt-2.5 text-lg font-semibold tracking-tight text-[var(--hud-ink)] hud-tabular">
+        <span class="text-xs font-medium text-muted">一卡通与校车速览</span>
+        <p class="mt-2.5 text-lg font-semibold tracking-tight text-foreground hud-tabular">
           {{ cardBalanceSummary }}
         </p>
-        <p class="mt-1 truncate text-xs text-[var(--hud-dim)]" :title="shuttleHintText">
+        <p class="mt-1 truncate text-xs text-muted" :title="shuttleHintText">
           {{ shuttleHintText }}
         </p>
       </HCard>
 
       <HCard hoverable>
-        <div class="flex items-start justify-between gap-2">
-          <span class="text-xs font-medium text-[var(--hud-dim)]">校内讲座与公告状态</span>
-          <div class="rounded-[8px] bg-[var(--hud-warn)]/14 p-2 text-[var(--hud-warn)]">
-            <AlertCircle class="h-4 w-4" />
-          </div>
-        </div>
-        <p class="mt-2.5 text-lg font-semibold tracking-tight text-[var(--hud-ink)] hud-tabular">
+        <span class="text-xs font-medium text-muted">校内讲座与公告状态</span>
+        <p class="mt-2.5 text-lg font-semibold tracking-tight text-foreground hud-tabular">
           {{ publishedEntryCount }} 条已核实
           <span
             v-if="pendingChangeEntryCount > 0"
-            class="ml-1 text-sm font-medium text-[var(--hud-warn)]"
+            class="ml-1 text-sm font-medium text-warning-soft-foreground"
           >
             · {{ pendingChangeEntryCount }} 待核实变更
           </span>
         </p>
-        <p class="mt-1 text-xs text-[var(--hud-dim)]">
+        <p class="mt-1 text-xs text-muted">
           改址待审公告自动隐藏未核实地点（BR-09）
         </p>
       </HCard>
@@ -702,7 +664,7 @@ onUnmounted(() => {
         size="sm"
         @click="loadOverview(); loadPublicEntries();"
       >
-        <RefreshCw class="h-3.5 w-3.5" />
+        <MagpieIcon name="sync" :size="12" />
         刷新公开概览
       </HButton>
     </div>
@@ -720,10 +682,7 @@ onUnmounted(() => {
         <HCard class="lg:col-span-5">
           <template #header>
             <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
-                <Clock class="h-4 w-4 text-[var(--hud-blue)]" />
-                <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">今日时间线</h2>
-              </div>
+              <h2 class="text-[13.5px] font-semibold text-foreground">今日时间线</h2>
               <HButton variant="ghost" color="default" size="sm" @click="loadToday()">
                 刷新
               </HButton>
@@ -761,10 +720,8 @@ onUnmounted(() => {
                         {{ course.time }}
                       </HBadge>
                     </div>
-                    <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--hud-dim)]">
-                      <span v-if="course.location" class="inline-flex items-center gap-1">
-                        <MapPin class="h-3 w-3" /> {{ course.location }}
-                      </span>
+                    <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                      <span v-if="course.location">{{ course.location }}</span>
                       <span v-if="course.teacher">{{ course.teacher }}</span>
                     </p>
                   </li>
@@ -805,10 +762,7 @@ onUnmounted(() => {
         <HCard class="lg:col-span-7">
           <template #header>
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
-                <BookOpen class="h-4 w-4 text-[var(--hud-ok)]" />
-                <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">Canvas 作业待办</h2>
-              </div>
+              <h2 class="text-[13.5px] font-semibold text-foreground">Canvas 作业待办</h2>
               <div class="flex items-center gap-1.5">
                 <HChip
                   :selected="assignmentScope === 'upcoming'"
@@ -888,8 +842,7 @@ onUnmounted(() => {
         <template #header>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <Calendar class="h-4 w-4 text-[var(--hud-blue)]" />
-              <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">一周课表总览（周一至周日）</h2>
+              <h2 class="text-[13.5px] font-semibold text-foreground">一周课表总览（周一至周日）</h2>
               <HBadge v-if="timetableEnvelope?.data?.weekLabel" color="default" size="sm">
                 {{ timetableEnvelope.data.weekLabel }}
               </HBadge>
@@ -958,8 +911,7 @@ onUnmounted(() => {
         <template #header>
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2">
-              <GraduationCap class="h-4 w-4 text-[var(--hud-blue)]" />
-              <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">成绩与学分进度</h2>
+              <h2 class="text-[13.5px] font-semibold text-foreground">成绩与学分进度</h2>
               <HBadge :color="gradesMasked ? 'secondary' : 'success'" size="sm">
                 {{ gradesMasked ? "隐私遮罩已开启" : "成绩可见" }}
               </HBadge>
@@ -972,12 +924,12 @@ onUnmounted(() => {
                 data-testid="toggle-grade-privacy"
                 @click="gradesMasked = !gradesMasked"
               >
-                <Eye v-if="gradesMasked" class="h-3.5 w-3.5" />
-                <EyeOff v-else class="h-3.5 w-3.5" />
+                <MagpieIcon v-if="gradesMasked" name="eye" :size="13" />
+                <MagpieIcon v-else name="eye-off" :size="13" />
                 {{ gradesMasked ? "显示成绩" : "隐藏成绩" }}
               </HButton>
               <HButton variant="bordered" color="default" size="sm" @click="loadAcademics()">
-                <RefreshCw class="h-3.5 w-3.5" />
+                <MagpieIcon name="sync" :size="12" />
                 同步
               </HButton>
             </div>
@@ -1107,35 +1059,28 @@ onUnmounted(() => {
         <!-- Library Hours + Clinic + Shuttle -->
         <HCard>
           <template #header>
-            <div class="flex items-center gap-2">
-              <Library class="h-4 w-4 text-[var(--hud-blue)]" />
-              <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">图书馆开馆与校园生活</h2>
-            </div>
+            <h2 class="text-[13.5px] font-semibold text-foreground">图书馆开馆与校园生活</h2>
           </template>
           <div class="space-y-2.5 text-xs">
-            <div class="rounded-[8px] bg-[var(--hud-sidebar)] p-3">
-              <p class="font-semibold text-[var(--hud-ink)]">四平路校区图书馆</p>
-              <p class="mt-1 text-[var(--hud-dim)]">
+            <div class="rounded-xl bg-surface-secondary p-3">
+              <p class="font-semibold text-foreground">四平路校区图书馆</p>
+              <p class="mt-1 text-muted">
                 {{ overviewEnvelope?.data?.libraryHoursSiping ?? "常规开放 08:00 - 22:00" }}
               </p>
             </div>
-            <div class="rounded-[8px] bg-[var(--hud-sidebar)] p-3">
-              <p class="font-semibold text-[var(--hud-ink)]">嘉定校区图书馆</p>
-              <p class="mt-1 text-[var(--hud-dim)]">
+            <div class="rounded-xl bg-surface-secondary p-3">
+              <p class="font-semibold text-foreground">嘉定校区图书馆</p>
+              <p class="mt-1 text-muted">
                 {{ overviewEnvelope?.data?.libraryHoursJiading ?? "常规开放 08:00 - 22:00" }}
               </p>
             </div>
-            <div class="rounded-[8px] bg-[var(--hud-blue)]/10 p-3">
-              <p class="inline-flex items-center gap-1.5 font-semibold text-[var(--hud-blue)]">
-                <Bus class="h-3.5 w-3.5" /> 校车与短驳提示
-              </p>
-              <p class="mt-1 text-[var(--hud-ink)]/90">{{ shuttleHintText }}</p>
+            <div class="rounded-xl bg-accent-soft p-3">
+              <p class="font-semibold text-accent-soft-foreground">校车与短驳提示</p>
+              <p class="mt-1 text-foreground/90">{{ shuttleHintText }}</p>
             </div>
-            <div class="rounded-[8px] bg-[var(--hud-ok)]/10 p-3">
-              <p class="inline-flex items-center gap-1.5 font-semibold text-[var(--hud-ok)]">
-                <HeartPulse class="h-3.5 w-3.5" /> 校医院就诊指南
-              </p>
-              <p class="mt-1 text-[var(--hud-ink)]/90">
+            <div class="rounded-xl bg-success-soft p-3">
+              <p class="font-semibold text-success-soft-foreground">校医院就诊指南</p>
+              <p class="mt-1 text-foreground/90">
                 {{ overviewEnvelope?.data?.clinicGuide ?? "门诊与急诊安排请以校医院最新公告为准" }}
               </p>
             </div>
@@ -1146,10 +1091,7 @@ onUnmounted(() => {
         <HCard class="lg:col-span-2">
           <template #header>
             <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
-                <BookOpen class="h-4 w-4 text-[var(--hud-ok)]" />
-                <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">余座总览与当前借阅</h2>
-              </div>
+              <h2 class="text-[13.5px] font-semibold text-foreground">余座总览与当前借阅</h2>
               <HButton variant="ghost" color="default" size="sm" @click="loadLibrarySeats()">
                 刷新
               </HButton>
@@ -1219,10 +1161,7 @@ onUnmounted(() => {
         <HCard class="lg:col-span-4">
           <template #header>
             <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
-                <CreditCard class="h-4 w-4 text-[var(--hud-purple)]" />
-                <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">校园一卡通</h2>
-              </div>
+              <h2 class="text-[13.5px] font-semibold text-foreground">校园一卡通</h2>
               <HButton variant="ghost" color="default" size="sm" @click="loadCard()">
                 刷新
               </HButton>
@@ -1253,10 +1192,7 @@ onUnmounted(() => {
 
         <HCard class="lg:col-span-8">
           <template #header>
-            <div class="flex items-center gap-2">
-              <Search class="h-4 w-4 text-[var(--hud-blue)]" />
-              <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">图书馆馆藏检索（免登录直查）</h2>
-            </div>
+            <h2 class="text-[13.5px] font-semibold text-foreground">图书馆馆藏检索（免登录直查）</h2>
           </template>
           <form class="flex gap-2" @submit.prevent="handleBookSearch">
             <input
@@ -1370,9 +1306,10 @@ onUnmounted(() => {
                 :href="notice.url"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="mt-1.5 inline-flex items-center gap-1 text-[var(--hud-blue)] hover:underline"
+                class="mt-1.5 inline-flex items-center gap-1 text-accent-soft-foreground hover:underline"
               >
-                阅读原文 <ExternalLink class="h-3 w-3" />
+                <span>阅读原文</span>
+                <MagpieIcon name="open" :size="11" />
               </a>
             </li>
           </ul>
@@ -1383,7 +1320,7 @@ onUnmounted(() => {
     <!-- TAB 4: 评课与百科 (YourTJ Browserless Community) -->
     <div v-else-if="activeTab === 'yourtj'" class="space-y-6">
       <div
-        class="flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-[var(--hud-warn)]/10 px-4 py-3 text-xs text-[var(--hud-ink)]"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-warning-soft px-4 py-3 text-xs text-foreground"
       >
         <div class="flex items-center gap-2">
           <HBadge color="warning" size="sm" dot>社区经验 · YourTJ</HBadge>
@@ -1395,9 +1332,10 @@ onUnmounted(() => {
           href="https://f.yourtj.de"
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex items-center gap-1 font-medium text-[var(--hud-warn)] hover:underline"
+          class="inline-flex items-center gap-1 font-medium text-warning-soft-foreground hover:underline"
         >
-          访问 YourTJ <ExternalLink class="h-3 w-3" />
+          <span>访问 YourTJ</span>
+          <MagpieIcon name="open" :size="11" />
         </a>
       </div>
 
@@ -1406,10 +1344,7 @@ onUnmounted(() => {
         <HCard>
           <template #header>
             <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
-                <Star class="h-4 w-4 text-[var(--hud-warn)]" />
-                <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">YourTJ 课程评价检索</h2>
-              </div>
+              <h2 class="text-[13.5px] font-semibold text-foreground">YourTJ 课程评价检索</h2>
               <HBadge color="warning" size="sm">社区经验 · YourTJ</HBadge>
             </div>
           </template>
@@ -1495,10 +1430,7 @@ onUnmounted(() => {
         <HCard>
           <template #header>
             <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
-                <BookOpen class="h-4 w-4 text-[var(--hud-dim)]" />
-                <h2 class="text-[13.5px] font-semibold text-[var(--hud-ink)]">YourTJ 校园生存百科</h2>
-              </div>
+              <h2 class="text-[13.5px] font-semibold text-foreground">YourTJ 校园生存百科</h2>
               <HBadge color="warning" size="sm">社区经验 · YourTJ</HBadge>
             </div>
           </template>
@@ -1583,7 +1515,7 @@ onUnmounted(() => {
           </HChip>
         </div>
         <HButton variant="bordered" color="default" size="sm" @click="loadPublicEntries()">
-          <RefreshCw class="h-3.5 w-3.5" />
+          <MagpieIcon name="sync" :size="12" />
           刷新公告
         </HButton>
       </div>
@@ -1628,21 +1560,16 @@ onUnmounted(() => {
             {{ item.title }}
           </h3>
 
-          <div class="mt-3 space-y-1.5 text-xs text-[var(--hud-dim)]">
-            <p v-if="item.confirmedTime" class="flex items-center gap-1.5">
-              <Clock class="h-3.5 w-3.5 text-[var(--hud-muted)]" />
-              <span>已确认时间：{{ item.confirmedTime }}</span>
+          <div class="mt-3 space-y-1.5 text-xs text-muted">
+            <p v-if="item.confirmedTime">
+              已确认时间：{{ item.confirmedTime }}
             </p>
-            <p
-              v-if="item.kind === 'published' && item.confirmedLocation"
-              class="flex items-center gap-1.5"
-            >
-              <MapPin class="h-3.5 w-3.5 text-[var(--hud-muted)]" />
-              <span>已确认地点：{{ item.confirmedLocation }}</span>
+            <p v-if="item.kind === 'published' && item.confirmedLocation">
+              已确认地点：{{ item.confirmedLocation }}
             </p>
             <div
               v-else-if="item.kind === 'pending_change'"
-              class="mt-2 rounded-[8px] bg-[var(--hud-warn)]/12 px-3 py-2 text-[var(--hud-warn)]"
+              class="mt-2 rounded-xl bg-warning-soft px-3 py-2 text-warning-soft-foreground"
             >
               {{ item.pendingNotice }}
             </div>
@@ -1654,10 +1581,10 @@ onUnmounted(() => {
                 :href="item.sourceUrl"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="inline-flex items-center gap-1 text-xs font-medium text-[var(--hud-dim)] hover:text-[var(--hud-blue)]"
+                class="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-accent-soft-foreground"
               >
-                查看原公告
-                <ExternalLink class="h-3.5 w-3.5" />
+                <span>查看原公告</span>
+                <MagpieIcon name="open" :size="12" />
               </a>
               <HButton
                 variant="flat"
@@ -1665,7 +1592,6 @@ onUnmounted(() => {
                 size="sm"
                 @click="jumpToAssistant(`关于「${item.title}」的最新时间、地点与注意事项是什么？`)"
               >
-                <MessageSquareText class="h-3.5 w-3.5" />
                 就此公告问助手
               </HButton>
             </div>

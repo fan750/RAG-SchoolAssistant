@@ -1,26 +1,10 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { routerKey } from "vue-router";
-import {
-  ArrowRight,
-  Bus,
-  CalendarDays,
-  Clock,
-  Compass,
-  CornerDownLeft,
-  GraduationCap,
-  History,
-  Hospital,
-  Megaphone,
-  MessageSquareText,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  X,
-} from "lucide-vue-next";
 
 import { useCommandPalette } from "../composables/useCommandPalette";
 import HBadge from "./ui/HBadge.vue";
+import MagpieIcon from "./ui/MagpieIcon.vue";
 
 type CommandGroupId = "quick_ai" | "navigation" | "campus_queries";
 
@@ -445,8 +429,8 @@ onUnmounted(() => {
         @keydown="handlePaletteKeydown"
       >
         <!-- Search Bar -->
-        <div class="flex items-center gap-2.5 border-b border-[var(--hud-hairline)] px-3.5 py-2.5">
-          <Search class="h-4 w-4 shrink-0 text-[var(--hud-blue)]" aria-hidden="true" />
+        <div class="flex items-center gap-2.5 border-b border-[var(--hud-hairline)] px-4 py-3">
+          <MagpieIcon name="search" :size="15" class="text-muted" />
           <input
             ref="searchInputRef"
             v-model="searchQuery"
@@ -465,10 +449,10 @@ onUnmounted(() => {
             v-if="searchQuery.length > 0"
             type="button"
             aria-label="清空搜索词"
-            class="rounded-[6px] p-1 text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/40 cursor-pointer"
+            class="rounded-full p-1 text-muted transition-colors hover:bg-default hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 cursor-pointer"
             @click="searchQuery = ''"
           >
-            <X class="h-3.5 w-3.5" />
+            <MagpieIcon name="close" :size="13" />
           </button>
           <kbd
             class="hidden shrink-0 rounded-[5px] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-dim)] sm:inline-block"
@@ -512,55 +496,13 @@ onUnmounted(() => {
               @mouseenter="activeIndex = item.flatIndex"
               @click="executeCommand(item)"
             >
-              <div class="flex min-w-0 flex-1 items-center gap-2.5">
-                <div
-                  :class="[
-                    'flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] transition-colors',
-                    activeIndex === item.flatIndex
-                      ? 'bg-[var(--hud-blue)] text-white'
-                      :'bg-[var(--hud-card)] text-[var(--hud-dim)]',
-                  ]"
-                >
-                  <Sparkles v-if="item.icon === 'sparkles'" class="h-3.5 w-3.5" aria-hidden="true" />
-                  <History v-else-if="item.icon === 'history'" class="h-3.5 w-3.5" aria-hidden="true" />
-                  <Compass v-else-if="item.icon === 'compass'" class="h-3.5 w-3.5" aria-hidden="true" />
-                  <MessageSquareText
-                    v-else-if="item.icon === 'chat'"
-                    class="h-3.5 w-3.5"
-                    aria-hidden="true"
-                  />
-                  <Megaphone
-                    v-else-if="item.icon === 'megaphone'"
-                    class="h-3.5 w-3.5"
-                    aria-hidden="true"
-                  />
-                  <ShieldCheck
-                    v-else-if="item.icon === 'shield'"
-                    class="h-3.5 w-3.5"
-                    aria-hidden="true"
-                  />
-                  <CalendarDays
-                    v-else-if="item.icon === 'calendar'"
-                    class="h-3.5 w-3.5"
-                    aria-hidden="true"
-                  />
-                  <Bus v-else-if="item.icon === 'bus'" class="h-3.5 w-3.5" aria-hidden="true" />
-                  <Hospital
-                    v-else-if="item.icon === 'hospital'"
-                    class="h-3.5 w-3.5"
-                    aria-hidden="true"
-                  />
-                  <GraduationCap v-else class="h-3.5 w-3.5" aria-hidden="true" />
-                </div>
-
-                <div class="flex min-w-0 flex-1 items-baseline gap-2">
-                  <span class="shrink-0 truncate max-w-[60%] text-[12.5px] font-medium text-[var(--hud-ink)]">
-                    {{ item.title }}
-                  </span>
-                  <span class="min-w-0 truncate text-[11px] text-[var(--hud-dim)]">
-                    {{ item.subtitle }}
-                  </span>
-                </div>
+              <div class="flex min-w-0 flex-1 items-baseline gap-2">
+                <span class="shrink-0 truncate max-w-[60%] text-[12.5px] font-medium text-foreground">
+                  {{ item.title }}
+                </span>
+                <span class="min-w-0 truncate text-[11px] text-muted">
+                  {{ item.subtitle }}
+                </span>
               </div>
 
               <div class="flex shrink-0 items-center gap-1.5">
@@ -570,15 +512,10 @@ onUnmounted(() => {
                 >
                   {{ item.badge }}
                 </HBadge>
-                <CornerDownLeft
-                  v-if="activeIndex === item.flatIndex"
-                  class="h-3.5 w-3.5 text-[var(--hud-blue)]"
-                  aria-hidden="true"
-                />
-                <ArrowRight
-                  v-else
-                  class="h-3.5 w-3.5 text-[var(--hud-muted)]"
-                  aria-hidden="true"
+                <MagpieIcon
+                  name="chev-right"
+                  :size="12"
+                  :class="activeIndex === item.flatIndex ? 'text-accent' : 'text-muted'"
                 />
               </div>
             </button>
@@ -615,8 +552,7 @@ onUnmounted(() => {
               <span>关闭面板</span>
             </span>
           </div>
-          <span class="inline-flex items-center gap-1.5 text-[var(--hud-muted)]">
-            <Clock class="h-3 w-3" aria-hidden="true" />
+          <span class="inline-flex items-center gap-1.5 text-muted">
             <span>全局快捷键</span>
             <kbd
               class="rounded-[5px] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-ink)]"

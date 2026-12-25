@@ -1,19 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import {
-  CheckCircle2,
-  ChevronRight,
-  Circle,
-  ExternalLink,
-  KeyRound,
-  Loader2,
-  LogOut,
-  RefreshCw,
-  ShieldCheck,
-  Terminal,
-  Wrench,
-  X,
-} from "lucide-vue-next";
 
 import "../style.css";
 import { useAuthStore } from "../composables/useAuthStore";
@@ -21,6 +7,7 @@ import { ROLE_LABELS } from "../types/domain";
 import HBadge, { type BadgeColor } from "./ui/HBadge.vue";
 import HButton from "./ui/HButton.vue";
 import HModal from "./ui/HModal.vue";
+import MagpieIcon from "./ui/MagpieIcon.vue";
 
 const auth = useAuthStore();
 const infoNotice = ref<string | null>(null);
@@ -155,42 +142,29 @@ async function handleLogout(): Promise<void> {
         class="rounded-[18px] bg-surface-secondary p-4 space-y-3.5"
       >
         <div class="flex items-start justify-between gap-3">
-          <div class="flex items-center gap-3 min-w-0">
-            <div
-              :class="[
-                'flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl',
-                auth.isAuthenticated.value
-                  ? 'bg-success-soft text-success-soft-foreground'
-                  : 'bg-accent-soft text-accent-soft-foreground',
-              ]"
-            >
-              <CheckCircle2 v-if="auth.isAuthenticated.value" class="h-5 w-5" />
-              <ShieldCheck v-else class="h-5 w-5" />
-            </div>
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <p class="text-[14px] font-semibold text-foreground truncate">
-                  {{
-                    auth.currentUser.value
-                      ? auth.currentUser.value.displayName
-                      : "一键连接同济校园账号"
-                  }}
-                </p>
-                <template v-if="auth.currentUser.value">
-                  <HBadge
-                    v-for="role in auth.currentUser.value.roles"
-                    :key="role"
-                    color="primary"
-                    size="sm"
-                  >
-                    {{ ROLE_LABELS[role] }}
-                  </HBadge>
-                </template>
-              </div>
-              <p class="mt-1 text-[12px] leading-[1.5] text-muted">
-                在官方 iam.tongji.edu.cn 登录一次，自动同步 1系统课表、Canvas 待办、一卡通与图书馆。
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <p class="text-[14px] font-semibold text-foreground truncate">
+                {{
+                  auth.currentUser.value
+                    ? auth.currentUser.value.displayName
+                    : "一键连接同济校园账号"
+                }}
               </p>
+              <template v-if="auth.currentUser.value">
+                <HBadge
+                  v-for="role in auth.currentUser.value.roles"
+                  :key="role"
+                  color="primary"
+                  size="sm"
+                >
+                  {{ ROLE_LABELS[role] }}
+                </HBadge>
+              </template>
             </div>
+            <p class="mt-1 text-[12px] leading-[1.5] text-muted">
+              在官方 iam.tongji.edu.cn 登录一次，自动同步 1系统课表、Canvas 待办、一卡通与图书馆。
+            </p>
           </div>
 
           <HButton
@@ -202,7 +176,7 @@ async function handleLogout(): Promise<void> {
             :loading="auth.loadingStatus.value"
             @click="handleProbeRefresh"
           >
-            <RefreshCw class="h-3.5 w-3.5" />
+            <MagpieIcon name="sync" :size="12" />
             探测状态
           </HButton>
         </div>
@@ -216,7 +190,6 @@ async function handleLogout(): Promise<void> {
           :loading="isInteractiveLoginActive || auth.actionLoading.value"
           @click="handleUnifiedLogin"
         >
-          <KeyRound class="h-4 w-4" />
           一键同济统一身份认证登录
         </HButton>
 
@@ -229,7 +202,7 @@ async function handleLogout(): Promise<void> {
         >
           <div class="flex items-center justify-between gap-2.5">
             <div class="flex min-w-0 items-center gap-2">
-              <Loader2 class="h-3.5 w-3.5 shrink-0 animate-spin text-accent" aria-hidden="true" />
+              <MagpieIcon name="spin" :size="13" class="animate-spin text-accent" />
               <p class="truncate text-[12px] font-medium text-foreground">
                 {{ auth.loginProgressMessage.value || "正在等待官方统一身份认证完成..." }}
               </p>
@@ -241,7 +214,6 @@ async function handleLogout(): Promise<void> {
               class="button button--tertiary button--sm !h-7 !px-2.5 !text-[11.5px] shrink-0 whitespace-nowrap cursor-pointer"
               @click="handleCancelLogin"
             >
-              <X class="h-3 w-3" aria-hidden="true" />
               <span>取消等待</span>
             </button>
           </div>
@@ -253,10 +225,11 @@ async function handleLogout(): Promise<void> {
               :data-stage-state="isStage1Complete ? 'done' : 'active'"
               class="flex items-center gap-2"
             >
-              <CheckCircle2
+              <MagpieIcon
                 v-if="isStage1Complete"
-                class="h-3.5 w-3.5 shrink-0 text-success"
-                aria-hidden="true"
+                name="check"
+                :size="13"
+                class="text-success"
               />
               <span
                 v-else
@@ -291,11 +264,13 @@ async function handleLogout(): Promise<void> {
                 <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-accent/45" />
                 <span class="relative h-2 w-2 rounded-full bg-accent" />
               </span>
-              <Circle
+              <span
                 v-else
-                class="h-3.5 w-3.5 shrink-0 text-muted"
+                class="flex h-3.5 w-3.5 shrink-0 items-center justify-center"
                 aria-hidden="true"
-              />
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-muted/60" />
+              </span>
               <span
                 :class="
                   isStage1Complete
@@ -313,7 +288,12 @@ async function handleLogout(): Promise<void> {
               data-stage-state="pending"
               class="flex items-center gap-2 text-muted"
             >
-              <Circle class="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
+              <span
+                class="flex h-3.5 w-3.5 shrink-0 items-center justify-center"
+                aria-hidden="true"
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-muted/60" />
+              </span>
               <span>自动同步课表、Canvas 与一卡通</span>
             </li>
           </ol>
@@ -355,7 +335,7 @@ async function handleLogout(): Promise<void> {
             data-testid="tongji-cli-builtin-badge"
             class="chip chip--default chip--soft chip--sm !px-2.5 !py-0.5 gap-1.5"
           >
-            <Terminal class="h-3 w-3 shrink-0" aria-hidden="true" />
+            <MagpieIcon name="cmd" :size="11" />
             <span>离线演示引擎就绪 · 支持本地预览</span>
           </span>
 
@@ -365,8 +345,8 @@ async function handleLogout(): Promise<void> {
             rel="noopener noreferrer"
             class="inline-flex items-center gap-1 text-accent-soft-foreground hover:underline"
           >
-            iam.tongji.edu.cn
-            <ExternalLink class="h-3 w-3" />
+            <span>iam.tongji.edu.cn</span>
+            <MagpieIcon name="open" :size="11" />
           </a>
         </div>
       </div>
@@ -394,13 +374,11 @@ async function handleLogout(): Promise<void> {
         <summary
           class="flex list-none items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] font-medium text-muted hover:text-foreground cursor-pointer select-none"
         >
-          <span class="inline-flex items-center gap-1.5">
-            <Wrench class="h-3.5 w-3.5" aria-hidden="true" />
-            <span>离线演示模式</span>
-          </span>
-          <ChevronRight
-            class="h-3.5 w-3.5 transition-transform duration-150 group-open:rotate-90"
-            aria-hidden="true"
+          <span>离线演示模式</span>
+          <MagpieIcon
+            name="chev-right"
+            :size="12"
+            class="transition-transform duration-150 group-open:rotate-90"
           />
         </summary>
         <div class="border-t border-[var(--hud-hairline)] px-3.5 py-3 space-y-2.5">
@@ -443,7 +421,6 @@ async function handleLogout(): Promise<void> {
         :loading="auth.actionLoading.value"
         @click="handleLogout"
       >
-        <LogOut class="h-3.5 w-3.5" />
         退出登录
       </HButton>
       <HButton variant="bordered" color="default" size="sm" @click="auth.closeAuthModal()">

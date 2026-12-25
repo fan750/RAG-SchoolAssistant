@@ -949,7 +949,7 @@ export function createFallbackHudSnapshot(): HudSnapshotData {
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { Settings } from "lucide-vue-next";
+import MagpieIcon from "../ui/MagpieIcon.vue";
 
 import { createConversation, streamConversationTurn } from "../../api/chat";
 import {
@@ -2116,7 +2116,7 @@ onUnmounted(() => {
                 class="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-muted hover:bg-default hover:text-foreground active:scale-[0.96] transition-all duration-150 cursor-pointer"
                 @click="handleOpenRoute('/settings')"
               >
-                <Settings class="h-3.5 w-3.5" aria-hidden="true" />
+                <MagpieIcon name="settings" :size="13" />
               </button>
 
               <button

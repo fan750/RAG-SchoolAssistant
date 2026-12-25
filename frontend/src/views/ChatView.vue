@@ -1,23 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import {
-  ArrowDown,
-  ArrowUp,
-  BookOpen,
-  Bus,
-  CalendarDays,
-  MessageSquare,
-  MessageSquarePlus,
-  PanelLeftClose,
-  PanelLeftOpen,
-  ShieldCheck,
-  Sparkles,
-  Square,
-  Star,
-  Trash2,
-  Zap,
-} from "lucide-vue-next";
 
 import {
   createConversation,
@@ -37,6 +20,7 @@ import HBadge from "../components/ui/HBadge.vue";
 import HButton from "../components/ui/HButton.vue";
 import HChip from "../components/ui/HChip.vue";
 import HModal from "../components/ui/HModal.vue";
+import MagpieIcon from "../components/ui/MagpieIcon.vue";
 import { useAuthStore } from "../composables/useAuthStore";
 import {
   type AnswerId,
@@ -605,7 +589,7 @@ onUnmounted(() => {
     >
       <div class="flex items-center gap-2">
         <HButton variant="solid" color="primary" size="md" full-width @click="handleNewConversation()">
-          <MessageSquarePlus class="h-4 w-4" />
+          <MagpieIcon name="plus" :size="13" />
           新建对话
         </HButton>
         <button
@@ -615,7 +599,7 @@ onUnmounted(() => {
           class="button button--ghost button--icon-only button--sm !h-8 !w-8 shrink-0 !rounded-full text-muted hover:text-foreground"
           @click="historySidebarOpen = false"
         >
-          <PanelLeftClose class="h-4 w-4" />
+          <MagpieIcon name="sidebar-toggle" :size="15" filled />
         </button>
       </div>
 
@@ -670,17 +654,14 @@ onUnmounted(() => {
             ]"
             @click="activeConversationId = conv.conversationId"
           >
-            <div class="flex min-w-0 flex-1 items-center gap-2">
-              <MessageSquare class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-foreground">
-                  {{ formatConversationLabel(conv) }}
-                </p>
-                <p class="mt-0.5 text-[10px] text-muted hud-tabular">
-                  {{ conv.sceneFilter ? SCENE_LABELS[conv.sceneFilter] : "全场景" }}
-                  · {{ conv.createdAt.slice(0, 10) }}
-                </p>
-              </div>
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-foreground">
+                {{ formatConversationLabel(conv) }}
+              </p>
+              <p class="mt-0.5 text-[10px] text-muted hud-tabular">
+                {{ conv.sceneFilter ? SCENE_LABELS[conv.sceneFilter] : "全场景" }}
+                · {{ conv.createdAt.slice(0, 10) }}
+              </p>
             </div>
             <button
               type="button"
@@ -688,7 +669,7 @@ onUnmounted(() => {
               class="button button--ghost button--icon-only button--sm !h-6 !w-6 shrink-0 !rounded-full text-muted opacity-0 group-hover:opacity-100 hover:bg-danger-soft hover:text-danger-soft-foreground transition-opacity"
               @click.stop="handleDeleteConversation(conv.conversationId)"
             >
-              <Trash2 class="h-3 w-3" />
+              <MagpieIcon name="trash" :size="13" />
             </button>
           </li>
         </ul>
@@ -708,7 +689,7 @@ onUnmounted(() => {
             class="button button--tertiary button--icon-only button--sm !h-7 !w-7 !rounded-full text-muted hover:text-foreground"
             @click="historySidebarOpen = true"
           >
-            <PanelLeftOpen class="h-3.5 w-3.5" />
+            <MagpieIcon name="sidebar-toggle" :size="15" />
           </button>
 
           <h1 class="truncate text-[13.5px] font-semibold text-foreground">
@@ -733,7 +714,7 @@ onUnmounted(() => {
           ]"
           @click="useTongjiCli = !useTongjiCli"
         >
-          <Zap class="h-3 w-3" aria-hidden="true" />
+          <MagpieIcon name="bolt" :size="12" />
           <span>tongji-cli 实时查课/作业/评课</span>
         </button>
       </header>
@@ -759,36 +740,26 @@ onUnmounted(() => {
             v-if="!auth.isAuthenticated.value"
             class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-accent-soft px-5 py-3.5"
           >
-            <div class="flex items-center gap-3 min-w-0">
-              <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-foreground">
-                <ShieldCheck class="h-4.5 w-4.5" />
-              </div>
-              <div class="min-w-0">
-                <p class="text-[13.5px] font-semibold text-foreground">先登录同济统一身份认证</p>
-                <p class="text-xs text-muted">
-                  登录后可实时调用 tongji-cli 查本人课表、Canvas 作业并保存多轮对话。
-                </p>
-              </div>
+            <div class="min-w-0">
+              <p class="text-[13.5px] font-semibold text-foreground">先登录同济统一身份认证</p>
+              <p class="text-xs text-muted">
+                登录后可实时调用 tongji-cli 查本人课表、Canvas 作业并保存多轮对话。
+              </p>
             </div>
             <HButton variant="solid" color="primary" size="sm" @click="auth.openAuthModal()">
               立即登录
             </HButton>
           </div>
 
-          <!-- Centered Modern HeroUI Empty State -->
+          <!-- Centered Clean HeroUI Empty State (Zero Decorative Icon Boxes) -->
           <div
             v-if="currentMessages.length === 0"
             class="my-auto flex flex-col items-center justify-center py-8 text-center"
           >
-            <div
-              class="flex h-12 w-12 items-center justify-center rounded-[18px] bg-accent-soft text-accent-soft-foreground"
-            >
-              <Sparkles class="h-6 w-6" />
-            </div>
-            <h2 class="mt-4 text-[22px] font-semibold tracking-tight text-foreground">
+            <h2 class="text-[22px] font-semibold tracking-tight text-foreground">
               今天想查点什么？
             </h2>
-            <p class="mt-1.5 max-w-md text-[13px] text-muted leading-relaxed">
+            <p class="mt-2 max-w-md text-[13px] text-muted leading-relaxed">
               实时联动 1系统课表、Canvas 待办、班车时刻与 YourTJ 选课口碑，每条校内结论均附带原文依据。
             </p>
 
@@ -797,22 +768,11 @@ onUnmounted(() => {
                 v-for="card in STARTER_CARDS"
                 :key="card.title"
                 type="button"
-                class="group flex items-start gap-3 rounded-[20px] bg-surface p-4 text-left transition-all duration-150 hover:bg-surface-hover active:scale-[0.985] cursor-pointer"
+                class="group rounded-[20px] bg-surface px-4 py-3.5 text-left transition-all duration-150 hover:bg-surface-hover active:scale-[0.985] cursor-pointer"
                 @click="sendQuestion(card.prompt)"
               >
-                <div
-                  class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface-secondary text-accent-soft-foreground group-hover:bg-accent-soft transition-colors"
-                  aria-hidden="true"
-                >
-                  <CalendarDays v-if="card.icon === 'schedule'" class="h-4 w-4" />
-                  <BookOpen v-else-if="card.icon === 'ddl'" class="h-4 w-4" />
-                  <Bus v-else-if="card.icon === 'bus'" class="h-4 w-4" />
-                  <Star v-else class="h-4 w-4" />
-                </div>
-                <div class="min-w-0">
-                  <p class="text-[13px] font-semibold text-foreground">{{ card.title }}</p>
-                  <p class="mt-0.5 text-[11.5px] text-muted line-clamp-1">{{ card.subtitle }}</p>
-                </div>
+                <p class="text-[13px] font-semibold text-foreground">{{ card.title }}</p>
+                <p class="mt-1 text-[11.5px] text-muted line-clamp-1">{{ card.subtitle }}</p>
               </button>
             </div>
           </div>
@@ -842,7 +802,7 @@ onUnmounted(() => {
           class="pointer-events-auto button button--secondary button--sm !h-7 !rounded-full !px-3 !text-xs shadow-lg"
           @click="scrollToBottom(true)"
         >
-          <ArrowDown class="h-3.5 w-3.5" />
+          <MagpieIcon name="down" :size="13" />
           <span>回到最新</span>
         </button>
       </div>
@@ -877,7 +837,7 @@ onUnmounted(() => {
                 data-testid="stop-stream-btn"
                 @click="stopStreaming()"
               >
-                <Square class="h-3 w-3 fill-current" />
+                <MagpieIcon name="stop" :size="12" />
                 停止生成
               </HButton>
               <button
@@ -887,7 +847,7 @@ onUnmounted(() => {
                 :disabled="inputQuestion.trim().length === 0"
                 class="button button--primary button--icon-only button--sm !h-8 !w-8 !rounded-full"
               >
-                <ArrowUp class="h-4 w-4 stroke-[2.4]" />
+                <MagpieIcon name="up" :size="14" />
               </button>
             </div>
           </div>

@@ -1,28 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import {
-  BarChart3,
-  BookOpen,
-  CalendarDays,
-  CheckCircle2,
-  ChevronRight,
-  Circle,
-  Droplets,
-  KeyRound,
-  Loader2,
-  LogOut,
-  Moon,
-  PanelLeft,
-  PanelRight,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-  Sun,
-  Terminal,
-  Trash2,
-  X,
-  Zap,
-} from "lucide-vue-next";
 
 import "../style.css";
 
@@ -39,6 +16,7 @@ import {
 } from "../components/hud/glow/glow-motion";
 import HBadge, { type BadgeColor } from "../components/ui/HBadge.vue";
 import HButton from "../components/ui/HButton.vue";
+import MagpieIcon from "../components/ui/MagpieIcon.vue";
 import { useAuthStore } from "../composables/useAuthStore";
 import {
   type HudTheme,
@@ -448,49 +426,36 @@ onUnmounted(() => {
 
       <div class="hud-settings-card">
         <div class="hud-settings-row flex-wrap">
-          <div class="flex items-center gap-3 min-w-0">
-            <div
-              :class="[
-                'flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px]',
-                auth.isAuthenticated.value
-                  ? 'bg-[var(--hud-ok-tint)] text-[var(--hud-ok)]'
-                  : 'bg-[var(--hud-blue-tint)] text-[var(--hud-blue)]',
-              ]"
-            >
-              <CheckCircle2 v-if="auth.isAuthenticated.value" class="h-4.5 w-4.5" />
-              <ShieldCheck v-else class="h-4.5 w-4.5" />
-            </div>
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="text-[13.5px] font-semibold text-[var(--hud-ink)]">
-                  {{
-                    auth.currentUser.value
-                      ? auth.currentUser.value.displayName
-                      : "未登录同济统一身份认证"
-                  }}
-                </span>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[13.5px] font-semibold text-foreground">
+                {{
+                  auth.currentUser.value
+                    ? auth.currentUser.value.displayName
+                    : "未登录同济统一身份认证"
+                }}
+              </span>
+              <HBadge
+                :color="auth.isAuthenticated.value ? 'success' : 'warning'"
+                size="sm"
+                dot
+              >
+                {{ auth.isAuthenticated.value ? "已认证" : "待认证" }}
+              </HBadge>
+              <template v-if="auth.currentUser.value">
                 <HBadge
-                  :color="auth.isAuthenticated.value ? 'success' : 'warning'"
+                  v-for="role in auth.currentUser.value.roles"
+                  :key="role"
+                  color="primary"
                   size="sm"
-                  dot
                 >
-                  {{ auth.isAuthenticated.value ? "已认证" : "待认证" }}
+                  {{ ROLE_LABELS[role] }}
                 </HBadge>
-                <template v-if="auth.currentUser.value">
-                  <HBadge
-                    v-for="role in auth.currentUser.value.roles"
-                    :key="role"
-                    color="primary"
-                    size="sm"
-                  >
-                    {{ ROLE_LABELS[role] }}
-                  </HBadge>
-                </template>
-              </div>
-              <p class="mt-0.5 text-[11.5px] text-[var(--hud-dim)]">
-                登录官方 iam.tongji.edu.cn 一次即可自动同步课表、Canvas 待办、一卡通与图书馆。
-              </p>
+              </template>
             </div>
+            <p class="mt-0.5 text-[11.5px] text-muted">
+              登录官方 iam.tongji.edu.cn 一次即可自动同步课表、Canvas 待办、一卡通与图书馆。
+            </p>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
@@ -503,7 +468,6 @@ onUnmounted(() => {
               :loading="isInteractiveLoginActive || auth.actionLoading.value"
               @click="handleOneClickAuth"
             >
-              <KeyRound class="h-3.5 w-3.5" />
               一键统一身份认证
             </HButton>
             <HButton
@@ -515,7 +479,7 @@ onUnmounted(() => {
               :loading="auth.loadingStatus.value"
               @click="handleResyncAuth"
             >
-              <RefreshCw class="h-3.5 w-3.5" />
+              <MagpieIcon name="sync" :size="12" />
               重新同步
             </HButton>
             <HButton
@@ -528,7 +492,6 @@ onUnmounted(() => {
               :loading="auth.actionLoading.value"
               @click="handleSignOut"
             >
-              <LogOut class="h-3.5 w-3.5" />
               退出登录
             </HButton>
           </div>
@@ -545,7 +508,7 @@ onUnmounted(() => {
           >
             <div class="flex items-center justify-between gap-2.5">
               <div class="flex min-w-0 items-center gap-2">
-                <Loader2 class="h-3.5 w-3.5 shrink-0 animate-spin text-accent" aria-hidden="true" />
+                <MagpieIcon name="spin" :size="13" class="animate-spin text-accent" />
                 <p class="truncate text-[12px] font-medium text-foreground">
                   {{ auth.loginProgressMessage.value || "正在等待官方统一身份认证完成..." }}
                 </p>
@@ -557,7 +520,6 @@ onUnmounted(() => {
                 class="button button--tertiary button--sm !h-7 !px-2.5 !text-[11.5px] shrink-0 whitespace-nowrap cursor-pointer"
                 @click="handleCancelOneClickAuth"
               >
-                <X class="h-3 w-3" aria-hidden="true" />
                 <span>取消等待</span>
               </button>
             </div>
@@ -568,10 +530,11 @@ onUnmounted(() => {
                 :data-stage-state="isStage1Complete ? 'done' : 'active'"
                 class="flex items-center gap-2"
               >
-                <CheckCircle2
+                <MagpieIcon
                   v-if="isStage1Complete"
-                  class="h-3.5 w-3.5 shrink-0 text-success"
-                  aria-hidden="true"
+                  name="check"
+                  :size="13"
+                  class="text-success"
                 />
                 <span
                   v-else
@@ -605,11 +568,13 @@ onUnmounted(() => {
                   <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-accent/45" />
                   <span class="relative h-2 w-2 rounded-full bg-accent" />
                 </span>
-                <Circle
+                <span
                   v-else
-                  class="h-3.5 w-3.5 shrink-0 text-muted"
+                  class="flex h-3.5 w-3.5 shrink-0 items-center justify-center"
                   aria-hidden="true"
-                />
+                >
+                  <span class="h-1.5 w-1.5 rounded-full bg-muted/60" />
+                </span>
                 <span
                   :class="
                     isStage1Complete
@@ -626,7 +591,12 @@ onUnmounted(() => {
                 data-stage-state="pending"
                 class="flex items-center gap-2 text-muted"
               >
-                <Circle class="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
+                <span
+                  class="flex h-3.5 w-3.5 shrink-0 items-center justify-center"
+                  aria-hidden="true"
+                >
+                  <span class="h-1.5 w-1.5 rounded-full bg-muted/60" />
+                </span>
                 <span>自动同步课表、Canvas 与一卡通</span>
               </li>
             </ol>
@@ -649,7 +619,7 @@ onUnmounted(() => {
               data-testid="settings-cli-builtin-badge"
               class="chip chip--default chip--soft chip--sm !px-2.5 !py-0.5 gap-1.5"
             >
-              <Terminal class="h-3 w-3 shrink-0" aria-hidden="true" />
+              <MagpieIcon name="cmd" :size="11" />
               <span>离线演示引擎就绪</span>
             </span>
           </div>
@@ -863,7 +833,7 @@ onUnmounted(() => {
                 size="sm"
                 @click="handleClearDormBinding"
               >
-                <Trash2 class="h-3.5 w-3.5" />
+                <MagpieIcon name="trash" :size="12" />
                 清除绑定
               </HButton>
               <HButton
@@ -875,7 +845,6 @@ onUnmounted(() => {
                 :loading="queryingDorm"
                 @click="handleSaveAndQueryDorm"
               >
-                <Zap class="h-3.5 w-3.5" />
                 保存并查询水电
               </HButton>
             </div>
@@ -904,7 +873,6 @@ onUnmounted(() => {
               <div
                 class="inline-flex items-center gap-1.5 rounded-full bg-surface-secondary px-3.5 py-1.5"
               >
-                <Zap class="h-3.5 w-3.5 text-warning" aria-hidden="true" />
                 <span class="text-[11.5px] text-muted">剩余电量</span>
                 <span
                   data-testid="dorm-electricity-value"
@@ -916,7 +884,6 @@ onUnmounted(() => {
               <div
                 class="inline-flex items-center gap-1.5 rounded-full bg-surface-secondary px-3.5 py-1.5"
               >
-                <Droplets class="h-3.5 w-3.5 text-accent" aria-hidden="true" />
                 <span class="text-[11.5px] text-muted">剩余水量</span>
                 <span
                   data-testid="dorm-water-value"
@@ -988,7 +955,6 @@ onUnmounted(() => {
               ]"
               @click="handleSelectEdgeSide('edge-right')"
             >
-              <PanelRight class="h-3.5 w-3.5" aria-hidden="true" />
               <span>屏幕右侧</span>
             </button>
             <button
@@ -1002,7 +968,6 @@ onUnmounted(() => {
               ]"
               @click="handleSelectEdgeSide('edge-left')"
             >
-              <PanelLeft class="h-3.5 w-3.5" aria-hidden="true" />
               <span>屏幕左侧</span>
             </button>
           </div>
@@ -1033,7 +998,6 @@ onUnmounted(() => {
               ]"
               @click="handleSelectTheme('dark')"
             >
-              <Moon class="h-3.5 w-3.5" aria-hidden="true" />
               <span>深色</span>
             </button>
             <button
@@ -1047,7 +1011,6 @@ onUnmounted(() => {
               ]"
               @click="handleSelectTheme('light')"
             >
-              <Sun class="h-3.5 w-3.5" aria-hidden="true" />
               <span>浅色</span>
             </button>
           </div>
@@ -1127,10 +1090,7 @@ onUnmounted(() => {
         <!-- Row 5: Demo Data Preview Switch -->
         <div class="hud-settings-row">
           <div class="space-y-0.5">
-            <div class="flex items-center gap-1.5">
-              <Sparkles class="h-3.5 w-3.5 text-[var(--hud-blue-text)]" aria-hidden="true" />
-              <p class="text-[13px] font-medium text-[var(--hud-ink)]">演示数据预览开关</p>
-            </div>
+            <p class="text-[13px] font-medium text-[var(--hud-ink)]">演示数据预览开关</p>
             <p class="text-[11.5px] text-[var(--hud-dim)]">
               未登录真实同济账号时，在看板与边栏浮窗中展示模拟课表、Canvas 待办、一卡通与宿舍水电卡片。
             </p>
@@ -1179,14 +1139,11 @@ onUnmounted(() => {
           class="hud-settings-row hover:bg-[var(--hud-card-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--hud-blue)]"
         >
           <div class="flex items-center gap-3 min-w-0">
-            <span
-              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-soft-foreground"
-              aria-hidden="true"
-            >
-              <BookOpen v-if="item.icon === 'portal'" class="h-3.5 w-3.5" />
-              <BarChart3 v-else-if="item.icon === 'stats'" class="h-3.5 w-3.5" />
-              <CalendarDays v-else-if="item.icon === 'organizer'" class="h-3.5 w-3.5" />
-              <ShieldCheck v-else class="h-3.5 w-3.5" />
+            <span class="inline-flex h-4 w-4 shrink-0 items-center justify-center text-muted" aria-hidden="true">
+              <MagpieIcon v-if="item.icon === 'portal'" name="library" :size="15" />
+              <MagpieIcon v-else-if="item.icon === 'stats'" name="usage" :size="15" />
+              <MagpieIcon v-else-if="item.icon === 'organizer'" name="doc" :size="15" />
+              <MagpieIcon v-else name="shield" :size="15" />
             </span>
             <div class="min-w-0">
               <p class="text-[13px] font-medium text-[var(--hud-ink)] truncate">
@@ -1197,7 +1154,7 @@ onUnmounted(() => {
               </p>
             </div>
           </div>
-          <ChevronRight class="h-4 w-4 shrink-0 text-[var(--hud-muted)]" aria-hidden="true" />
+          <MagpieIcon name="chev-right" :size="13" class="text-muted" />
         </RouterLink>
       </div>
     </section>
