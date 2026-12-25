@@ -33,8 +33,12 @@ private enum AppConstants {
     static let hudEdgeSideDefaultsKey = "hudEdgeSide"
     static let edgeVerticalRatioDefaultsKey = "edgeVerticalRatio"
     static let overlayDragThreshold: CGFloat = 4.0
-    static let overlaySnapDuration: TimeInterval = 0.16
-    static let overlayShrinkDelay: TimeInterval = 0.15
+    static let overlayHoverEdgeOpenDelay: TimeInterval = 0.04
+    static let overlayHoverOpenDelay: TimeInterval = 0.11
+    static let overlayHoverCollapseDelay: TimeInterval = 0.18
+    static let overlayShrinkDelay: TimeInterval = 0.18
+    static let overlaySnapDuration: TimeInterval = 0.22
+    static let overlayPointerPollInterval: TimeInterval = 0.032
 }
 
 enum HudSurfaceMode: String, CaseIterable {
@@ -81,18 +85,42 @@ enum HudSurfaceMode: String, CaseIterable {
 // MARK: - NotchGeometry
 
 struct NotchGeometry {
-    static let edgeCompactSize = NSSize(width: 192, height: 56)
-    static let edgeExpandedSize = NSSize(width: 528, height: 464)
-    static let edgeMinSize = NSSize(width: 140, height: 44)
-    static let edgeMaxSize = NSSize(width: 540, height: 480)
+    static let edgeCompactSize = NSSize(width: 68, height: 228)
+    static let edgeExpandedSize = NSSize(width: 556, height: 488)
+    static let edgeMinSize = NSSize(width: 48, height: 140)
+    static let edgeMaxSize = NSSize(width: 580, height: 520)
 
-    static let edgeLift: CGFloat = 4.0
+    static let edgeLift: CGFloat = 0.0
     static let defaultVerticalRatio: CGFloat = 0.70
     static let minVerticalRatio: CGFloat = 0.10
     static let maxVerticalRatio: CGFloat = 0.90
 
     static func edgeSize(expanded: Bool) -> NSSize {
         expanded ? edgeExpandedSize : edgeCompactSize
+    }
+
+    static func compactHitRect(for panelFrame: NSRect, mode: HudSurfaceMode) -> NSRect {
+        let width: CGFloat = 44.0
+        let height: CGFloat = 200.0
+        let y = panelFrame.midY - height / 2.0
+        switch mode.effectiveEdgeMode {
+        case .edgeLeft:
+            return NSRect(x: panelFrame.minX - 2.0, y: y, width: width, height: height)
+        case .edgeRight, .notch:
+            return NSRect(x: panelFrame.maxX + 2.0 - width, y: y, width: width, height: height)
+        }
+    }
+
+    static func expandedHitRect(for panelFrame: NSRect, mode: HudSurfaceMode) -> NSRect {
+        let width: CGFloat = 526.0
+        let height: CGFloat = 462.0
+        let y = panelFrame.midY - height / 2.0
+        switch mode.effectiveEdgeMode {
+        case .edgeLeft:
+            return NSRect(x: panelFrame.minX - 2.0, y: y, width: width, height: height)
+        case .edgeRight, .notch:
+            return NSRect(x: panelFrame.maxX + 2.0 - width, y: y, width: width, height: height)
+        }
     }
 
     static func defaultSize(for mode: HudSurfaceMode) -> NSSize {
@@ -197,6 +225,15 @@ struct NotchGeometry {
     }
 
     static func verifySelf() -> Bool {
+        guard edgeLift == 0.0,
+            edgeCompactSize == NSSize(width: 68, height: 228),
+            edgeExpandedSize == NSSize(width: 556, height: 488),
+            edgeMinSize == NSSize(width: 48, height: 140),
+            edgeMaxSize == NSSize(width: 580, height: 520)
+        else {
+            return false
+        }
+
         guard HudSurfaceMode.parse(nil) == .edgeRight,
             HudSurfaceMode.parse("notch") == .edgeRight,
             HudSurfaceMode.parse("edge-left") == .edgeLeft,
@@ -228,9 +265,9 @@ struct NotchGeometry {
             topSafeInset: 38
         )
         let expectedDefaultCenterY = mbpVisible.minY + mbpVisible.height * defaultVerticalRatio
-        guard edgeRightCompact.width == 192,
-            edgeRightCompact.height == 56,
-            edgeRightCompact.maxX == mbpVisible.maxX - edgeLift,
+        guard edgeRightCompact.width == 68,
+            edgeRightCompact.height == 228,
+            edgeRightCompact.maxX == mbpVisible.maxX,
             edgeRightCompact.midY == expectedDefaultCenterY
         else {
             return false
@@ -262,12 +299,43 @@ struct NotchGeometry {
             visibleFrame: mbpVisible,
             topSafeInset: 38
         )
-        guard edgeRightExpanded.width == 528,
-            edgeRightExpanded.height == 464,
-            edgeRightExpanded.maxX == mbpVisible.maxX - edgeLift,
+        guard edgeRightExpanded.width == 556,
+            edgeRightExpanded.height == 488,
+            edgeRightExpanded.maxX == mbpVisible.maxX,
             edgeRightExpanded.midY == expectedDefaultCenterY,
             edgeRightCompact.minY >= edgeRightExpanded.minY,
             edgeRightCompact.maxY <= edgeRightExpanded.maxY
+        else {
+            return false
+        }
+
+        // Verify right-edge and legacy `.notch` hit rects exclude glow padding and cover physical screen edge.
+        let rightCompactHit = compactHitRect(for: edgeRightCompact, mode: .edgeRight)
+        let notchCompactHit = compactHitRect(for: edgeRightCompact, mode: .notch)
+        guard rightCompactHit.equalTo(notchCompactHit),
+            rightCompactHit.width == 44,
+            rightCompactHit.height == 200,
+            rightCompactHit.minX == edgeRightCompact.maxX - 42,
+            rightCompactHit.maxX == edgeRightCompact.maxX + 2,
+            rightCompactHit.midY == edgeRightCompact.midY,
+            rightCompactHit.contains(NSPoint(x: mbpVisible.maxX, y: edgeRightCompact.midY)),
+            !rightCompactHit.contains(NSPoint(x: edgeRightCompact.minX + 10, y: edgeRightCompact.midY)),
+            !rightCompactHit.contains(NSPoint(x: edgeRightCompact.maxX - 10, y: edgeRightCompact.minY + 4))
+        else {
+            return false
+        }
+
+        let rightExpandedHit = expandedHitRect(for: edgeRightExpanded, mode: .edgeRight)
+        let notchExpandedHit = expandedHitRect(for: edgeRightExpanded, mode: .notch)
+        guard rightExpandedHit.equalTo(notchExpandedHit),
+            rightExpandedHit.width == 526,
+            rightExpandedHit.height == 462,
+            rightExpandedHit.minX == edgeRightExpanded.maxX - 524,
+            rightExpandedHit.maxX == edgeRightExpanded.maxX + 2,
+            rightExpandedHit.midY == edgeRightExpanded.midY,
+            rightExpandedHit.contains(rightCompactHit),
+            rightExpandedHit.contains(NSPoint(x: mbpVisible.maxX, y: edgeRightExpanded.midY)),
+            !rightExpandedHit.contains(NSPoint(x: edgeRightExpanded.minX + 4, y: edgeRightExpanded.midY))
         else {
             return false
         }
@@ -281,9 +349,9 @@ struct NotchGeometry {
             topSafeInset: 38
         )
         let expectedLowerCenterY = mbpVisible.minY + mbpVisible.height * 0.30
-        guard edgeLeftCompact.minX == mbpVisible.minX + edgeLift,
-            edgeLeftCompact.width == 192,
-            edgeLeftCompact.height == 56,
+        guard edgeLeftCompact.minX == mbpVisible.minX,
+            edgeLeftCompact.width == 68,
+            edgeLeftCompact.height == 228,
             edgeLeftCompact.midY == expectedLowerCenterY
         else {
             return false
@@ -297,14 +365,43 @@ struct NotchGeometry {
             visibleFrame: mbpVisible,
             topSafeInset: 38
         )
-        guard edgeLeftExpanded.minX == mbpVisible.minX + edgeLift,
-            edgeLeftExpanded.width == 528,
-            edgeLeftExpanded.height == 464,
+        guard edgeLeftExpanded.minX == mbpVisible.minX,
+            edgeLeftExpanded.width == 556,
+            edgeLeftExpanded.height == 488,
             edgeLeftExpanded.midY == expectedLowerCenterY
         else {
             return false
         }
 
+        // Verify left-edge hit rects cover physical left edge and exclude inward glow canvas.
+        let leftCompactHit = compactHitRect(for: edgeLeftCompact, mode: .edgeLeft)
+        let leftExpandedHit = expandedHitRect(for: edgeLeftExpanded, mode: .edgeLeft)
+        guard leftCompactHit.width == 44,
+            leftCompactHit.height == 200,
+            leftCompactHit.minX == edgeLeftCompact.minX - 2,
+            leftCompactHit.maxX == edgeLeftCompact.minX + 42,
+            leftCompactHit.midY == edgeLeftCompact.midY,
+            leftCompactHit.contains(NSPoint(x: mbpVisible.minX, y: edgeLeftCompact.midY)),
+            !leftCompactHit.contains(NSPoint(x: edgeLeftCompact.maxX - 10, y: edgeLeftCompact.midY)),
+            leftExpandedHit.width == 526,
+            leftExpandedHit.height == 462,
+            leftExpandedHit.minX == edgeLeftExpanded.minX - 2,
+            leftExpandedHit.maxX == edgeLeftExpanded.minX + 524,
+            leftExpandedHit.midY == edgeLeftExpanded.midY,
+            leftExpandedHit.contains(leftCompactHit),
+            !leftExpandedHit.contains(NSPoint(x: edgeLeftExpanded.maxX - 4, y: edgeLeftExpanded.midY))
+        else {
+            return false
+        }
+
+        let bottomClampedCompact = frame(
+            for: .edgeRight,
+            requestedSize: edgeCompactSize,
+            verticalRatio: 0.0,
+            screenFrame: mbpScreen,
+            visibleFrame: mbpVisible,
+            topSafeInset: 38
+        )
         let bottomClampedExpanded = frame(
             for: .edgeRight,
             requestedSize: edgeExpandedSize,
@@ -313,12 +410,23 @@ struct NotchGeometry {
             visibleFrame: mbpVisible,
             topSafeInset: 38
         )
-        guard bottomClampedExpanded.minY == mbpVisible.minY + edgeLift,
-            bottomClampedExpanded.maxY <= mbpVisible.maxY - edgeLift
+        guard bottomClampedExpanded.minY == mbpVisible.minY,
+            bottomClampedExpanded.maxY <= mbpVisible.maxY,
+            expandedHitRect(for: bottomClampedExpanded, mode: .edgeRight).contains(
+                compactHitRect(for: bottomClampedCompact, mode: .edgeRight)
+            )
         else {
             return false
         }
 
+        let topClampedCompact = frame(
+            for: .edgeRight,
+            requestedSize: edgeCompactSize,
+            verticalRatio: 1.0,
+            screenFrame: mbpScreen,
+            visibleFrame: mbpVisible,
+            topSafeInset: 38
+        )
         let topClampedExpanded = frame(
             for: .edgeRight,
             requestedSize: edgeExpandedSize,
@@ -327,8 +435,11 @@ struct NotchGeometry {
             visibleFrame: mbpVisible,
             topSafeInset: 38
         )
-        guard topClampedExpanded.maxY == mbpVisible.maxY - edgeLift,
-            topClampedExpanded.minY >= mbpVisible.minY + edgeLift
+        guard topClampedExpanded.maxY == mbpVisible.maxY,
+            topClampedExpanded.minY >= mbpVisible.minY,
+            expandedHitRect(for: topClampedExpanded, mode: .edgeRight).contains(
+                compactHitRect(for: topClampedCompact, mode: .edgeRight)
+            )
         else {
             return false
         }
@@ -349,7 +460,7 @@ struct NotchGeometry {
 
         let undersized = frame(
             for: .edgeLeft,
-            requestedSize: NSSize(width: 40, height: 20),
+            requestedSize: NSSize(width: 20, height: 20),
             verticalRatio: defaultVerticalRatio,
             screenFrame: mbpScreen,
             visibleFrame: mbpVisible,
@@ -379,8 +490,12 @@ struct NotchGeometry {
             visibleFrame: secondaryVisible,
             topSafeInset: 25
         )
-        guard secondaryLeft.minX == secondaryVisible.minX + edgeLift,
-            secondaryRight.maxX == secondaryVisible.maxX - edgeLift
+        let secondaryLeftHit = compactHitRect(for: secondaryLeft, mode: .edgeLeft)
+        let secondaryRightHit = compactHitRect(for: secondaryRight, mode: .edgeRight)
+        guard secondaryLeft.minX == secondaryVisible.minX,
+            secondaryRight.maxX == secondaryVisible.maxX,
+            secondaryLeftHit.contains(NSPoint(x: secondaryVisible.minX, y: secondaryLeft.midY)),
+            secondaryRightHit.contains(NSPoint(x: secondaryVisible.maxX, y: secondaryRight.midY))
         else {
             return false
         }
@@ -450,6 +565,7 @@ final class TongjiOverlayPanel: NSPanel {
         hidesOnDeactivate = false
         isMovableByWindowBackground = false
         isReleasedWhenClosed = false
+        acceptsMouseMovedEvents = true
         animationBehavior = .none
     }
 
@@ -475,9 +591,9 @@ final class TongjiOverlayPanel: NSPanel {
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = duration
                 context.timingFunction = CAMediaTimingFunction(
-                    controlPoints: 0.16,
-                    1.0,
-                    0.3,
+                    controlPoints: 0.2,
+                    0.8,
+                    0.2,
                     1.0
                 )
                 self.animator().setFrame(targetFrame, display: true)
@@ -636,6 +752,12 @@ final class LocalEngineManager: @unchecked Sendable {
         }
         if env["DATABASE_URL"] == nil || env["DATABASE_URL"]?.isEmpty == true {
             env["DATABASE_URL"] = "sqlite+pysqlite:///\(databasePath)"
+        }
+        if (env["TONGJI_CLI_BIN"] ?? "").isEmpty, let repoRoot = self.repoRoot {
+            let bundledBin = repoRoot.appendingPathComponent("backend/bin/tongji")
+            if FileManager.default.isExecutableFile(atPath: bundledBin.path) {
+                env["TONGJI_CLI_BIN"] = bundledBin.path
+            }
         }
         return env
     }
@@ -961,13 +1083,23 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var statusItem: NSStatusItem?
     private var hudModeMenuItem: NSMenuItem?
 
+    private struct NativeHoverEventDetail: Encodable {
+        let expanded: Bool
+        let mode: String
+    }
+
     private var mouseDownMonitor: Any?
+    private var globalPointerMonitor: Any?
     private var keyDownMonitor: Any?
     private var overlayDragMonitor: Any?
+    private var pointerPollTimer: DispatchSourceTimer?
     private var lastWorkbenchMouseDown: NSEvent?
     private var lastOverlayMouseDown: NSEvent?
     private var lastOverlayMouseDownScreenLocation: NSPoint?
     private var overlayDragging = false
+    private var hoverSuppressedUntilExit = false
+    private var pendingOpenWorkItem: DispatchWorkItem?
+    private var pendingCollapseWorkItem: DispatchWorkItem?
     private var pendingShrinkWorkItem: DispatchWorkItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -1017,9 +1149,17 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        pendingShrinkWorkItem?.cancel()
-        pendingShrinkWorkItem = nil
+        cancelOverlayHoverTimers()
+        stopPointerPollTimer()
+        if overlayDragging {
+            overlayDragging = false
+            NSCursor.arrow.set()
+        }
         stopOverlayDragMonitor()
+        if let monitor = globalPointerMonitor {
+            NSEvent.removeMonitor(monitor)
+            globalPointerMonitor = nil
+        }
         if let monitor = mouseDownMonitor {
             NSEvent.removeMonitor(monitor)
             mouseDownMonitor = nil
@@ -1084,18 +1224,42 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     private func installLocalEventMonitors() {
         mouseDownMonitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.leftMouseDown]
+            matching: [.mouseMoved, .mouseEntered, .mouseExited, .leftMouseDown, .rightMouseDown]
         ) { [weak self] event in
             guard let self else { return event }
-            if let window = event.window {
-                if window === self.workbenchWindow {
-                    self.lastWorkbenchMouseDown = event
-                } else if window === self.overlayPanel {
-                    self.lastOverlayMouseDown = event
-                    self.lastOverlayMouseDownScreenLocation = NSEvent.mouseLocation
+            switch event.type {
+            case .leftMouseDown:
+                if let window = event.window {
+                    if window === self.workbenchWindow {
+                        self.lastWorkbenchMouseDown = event
+                    } else if window === self.overlayPanel {
+                        self.lastOverlayMouseDown = event
+                        self.lastOverlayMouseDownScreenLocation = NSEvent.mouseLocation
+                    }
                 }
+                self.handlePointerClickOutsideCheck()
+            case .rightMouseDown:
+                self.handlePointerClickOutsideCheck()
+            case .mouseMoved, .mouseEntered, .mouseExited:
+                self.evaluateOverlayPointerHover()
+            default:
+                break
             }
             return event
+        }
+
+        globalPointerMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.mouseMoved, .leftMouseDown, .rightMouseDown]
+        ) { [weak self] event in
+            guard let self else { return }
+            switch event.type {
+            case .leftMouseDown, .rightMouseDown:
+                self.handlePointerClickOutsideCheck()
+            case .mouseMoved:
+                self.evaluateOverlayPointerHover()
+            default:
+                break
+            }
         }
 
         keyDownMonitor = NSEvent.addLocalMonitorForEvents(
@@ -1111,6 +1275,250 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
             }
             return event
         }
+
+        startPointerPollTimer()
+    }
+
+    // MARK: Native Overlay Hover Controller
+
+    private func startPointerPollTimer() {
+        stopPointerPollTimer()
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(
+            deadline: .now() + AppConstants.overlayPointerPollInterval,
+            repeating: AppConstants.overlayPointerPollInterval,
+            leeway: .milliseconds(8)
+        )
+        timer.setEventHandler { [weak self] in
+            self?.evaluateOverlayPointerHover()
+        }
+        timer.resume()
+        pointerPollTimer = timer
+    }
+
+    private func stopPointerPollTimer() {
+        pointerPollTimer?.cancel()
+        pointerPollTimer = nil
+    }
+
+    private func cancelOverlayHoverTimers() {
+        pendingOpenWorkItem?.cancel()
+        pendingOpenWorkItem = nil
+        pendingCollapseWorkItem?.cancel()
+        pendingCollapseWorkItem = nil
+        pendingShrinkWorkItem?.cancel()
+        pendingShrinkWorkItem = nil
+    }
+
+    private func evaluateOverlayPointerHover() {
+        guard let panel = overlayPanel else {
+            return
+        }
+        if overlayDragMonitor != nil && (NSEvent.pressedMouseButtons & 1) == 0 {
+            finishOverlayDrag(panel: panel)
+        }
+        guard isHudVisible,
+            engineReady,
+            !overlayDragging,
+            overlayDragMonitor == nil
+        else {
+            return
+        }
+
+        let mouse = NSEvent.mouseLocation
+
+        if hoverSuppressedUntilExit {
+            let insideCompact = NotchGeometry.compactHitRect(
+                for: panel.frame,
+                mode: hudMode
+            ).contains(mouse)
+            let insideExpanded = isHudExpanded
+                && NotchGeometry.expandedHitRect(
+                    for: panel.frame,
+                    mode: hudMode
+                ).contains(mouse)
+            if !insideCompact && !insideExpanded {
+                hoverSuppressedUntilExit = false
+            } else {
+                pendingOpenWorkItem?.cancel()
+                pendingOpenWorkItem = nil
+                return
+            }
+        }
+
+        if !isHudExpanded {
+            if (NSEvent.pressedMouseButtons & 1) != 0 {
+                pendingOpenWorkItem?.cancel()
+                pendingOpenWorkItem = nil
+                return
+            }
+
+            let hit = NotchGeometry.compactHitRect(for: panel.frame, mode: hudMode)
+            if hit.contains(mouse) {
+                if pendingOpenWorkItem == nil {
+                    let atEdge: Bool
+                    switch hudMode.effectiveEdgeMode {
+                    case .edgeRight, .notch:
+                        atEdge = abs(mouse.x - panel.frame.maxX) <= 3.0
+                    case .edgeLeft:
+                        atEdge = abs(mouse.x - panel.frame.minX) <= 3.0
+                    }
+                    let delay = atEdge
+                        ? AppConstants.overlayHoverEdgeOpenDelay
+                        : AppConstants.overlayHoverOpenDelay
+                    let workItem = DispatchWorkItem { [weak self] in
+                        guard let self else { return }
+                        self.pendingOpenWorkItem = nil
+                        guard self.isHudVisible,
+                            self.engineReady,
+                            !self.isHudExpanded,
+                            !self.overlayDragging,
+                            self.overlayDragMonitor == nil,
+                            !self.hoverSuppressedUntilExit,
+                            (NSEvent.pressedMouseButtons & 1) == 0,
+                            let currentPanel = self.overlayPanel,
+                            NotchGeometry.compactHitRect(
+                                for: currentPanel.frame,
+                                mode: self.hudMode
+                            ).contains(NSEvent.mouseLocation)
+                        else {
+                            return
+                        }
+                        self.setOverlayExpanded(true, notifyWeb: true)
+                    }
+                    pendingOpenWorkItem = workItem
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
+                }
+            } else {
+                pendingOpenWorkItem?.cancel()
+                pendingOpenWorkItem = nil
+            }
+            return
+        }
+
+        let inside = NotchGeometry.expandedHitRect(
+            for: panel.frame,
+            mode: hudMode
+        ).contains(mouse)
+        if inside || panel.allowsKeyboardInput {
+            pendingCollapseWorkItem?.cancel()
+            pendingCollapseWorkItem = nil
+            pendingShrinkWorkItem?.cancel()
+            pendingShrinkWorkItem = nil
+        } else if pendingCollapseWorkItem == nil {
+            let workItem = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.pendingCollapseWorkItem = nil
+                guard self.isHudExpanded,
+                    !self.overlayDragging,
+                    let currentPanel = self.overlayPanel,
+                    !currentPanel.allowsKeyboardInput,
+                    !NotchGeometry.expandedHitRect(
+                        for: currentPanel.frame,
+                        mode: self.hudMode
+                    ).contains(NSEvent.mouseLocation)
+                else {
+                    return
+                }
+                self.setOverlayExpanded(false, notifyWeb: true)
+            }
+            pendingCollapseWorkItem = workItem
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + AppConstants.overlayHoverCollapseDelay,
+                execute: workItem
+            )
+        }
+    }
+
+    private func handlePointerClickOutsideCheck() {
+        guard isHudExpanded, let panel = overlayPanel else {
+            return
+        }
+        let mouse = NSEvent.mouseLocation
+        guard !NotchGeometry.expandedHitRect(for: panel.frame, mode: hudMode).contains(mouse) else {
+            return
+        }
+        panel.setKeyboardFocus(enabled: false)
+        hudWebView?.evaluateJavaScript(
+            "document.activeElement?.blur?.();",
+            completionHandler: nil
+        )
+        pendingCollapseWorkItem?.cancel()
+        pendingCollapseWorkItem = nil
+        setOverlayExpanded(false, notifyWeb: true)
+    }
+
+    private func collapseOverlayForWorkbenchHandoff() {
+        let cursorNearStrip: Bool
+        if let panel = overlayPanel {
+            cursorNearStrip = NotchGeometry.compactHitRect(
+                for: panel.frame,
+                mode: hudMode
+            ).contains(NSEvent.mouseLocation)
+        } else {
+            cursorNearStrip = false
+        }
+
+        if isHudExpanded {
+            hoverSuppressedUntilExit = true
+            setOverlayExpanded(false, notifyWeb: true)
+        } else if pendingShrinkWorkItem != nil || cursorNearStrip {
+            hoverSuppressedUntilExit = true
+            pendingOpenWorkItem?.cancel()
+            pendingOpenWorkItem = nil
+        }
+    }
+
+    private func setOverlayExpanded(_ expanded: Bool, notifyWeb: Bool) {
+        pendingOpenWorkItem?.cancel()
+        pendingOpenWorkItem = nil
+        pendingCollapseWorkItem?.cancel()
+        pendingCollapseWorkItem = nil
+
+        if expanded {
+            guard !overlayDragging, overlayDragMonitor == nil else {
+                return
+            }
+            pendingShrinkWorkItem?.cancel()
+            pendingShrinkWorkItem = nil
+            isHudExpanded = true
+            hudSize = NotchGeometry.edgeExpandedSize
+            overlayPanel?.applyLayout(
+                mode: hudMode,
+                size: hudSize,
+                verticalRatio: edgeVerticalRatio,
+                animated: false
+            )
+            if notifyWeb {
+                dispatchNativeHoverEvent(expanded: true)
+            }
+            return
+        }
+
+        isHudExpanded = false
+        overlayPanel?.setKeyboardFocus(enabled: false)
+        if notifyWeb {
+            dispatchNativeHoverEvent(expanded: false)
+        }
+
+        pendingShrinkWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pendingShrinkWorkItem = nil
+            guard !self.isHudExpanded, !self.overlayDragging else { return }
+            self.hudSize = NotchGeometry.edgeCompactSize
+            self.overlayPanel?.applyLayout(
+                mode: self.hudMode,
+                size: self.hudSize,
+                verticalRatio: self.edgeVerticalRatio,
+                animated: false
+            )
+        }
+        pendingShrinkWorkItem = workItem
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + AppConstants.overlayShrinkDelay,
+            execute: workItem
+        )
     }
 
     private func stopOverlayDragMonitor() {
@@ -1127,6 +1535,8 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         guard wasDragging else {
             return
         }
+        NSCursor.arrow.set()
+        cancelOverlayHoverTimers()
 
         let centerPoint = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
         let targetScreen = targetScreenForOverlay(for: centerPoint)
@@ -1526,6 +1936,21 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         hudWebView?.evaluateJavaScript(script, completionHandler: nil)
     }
 
+    private func dispatchNativeHoverEvent(expanded: Bool) {
+        let detail = NativeHoverEventDetail(
+            expanded: expanded,
+            mode: hudMode.effectiveEdgeMode.rawValue
+        )
+        guard let jsonData = try? JSONEncoder().encode(detail),
+            let jsonLiteral = String(data: jsonData, encoding: .utf8)
+        else {
+            return
+        }
+        let script =
+            "window.dispatchEvent(new CustomEvent('tongji-hud:native-hover', { detail: \(jsonLiteral) }));"
+        hudWebView?.evaluateJavaScript(script, completionHandler: nil)
+    }
+
     // MARK: HudBridgeDelegate
 
     func handleResize(width: CGFloat, height: CGFloat, mode: HudSurfaceMode?) {
@@ -1545,6 +1970,10 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         if !wantsExpanded && pendingShrinkWorkItem != nil {
             return
         }
+        pendingOpenWorkItem?.cancel()
+        pendingOpenWorkItem = nil
+        pendingCollapseWorkItem?.cancel()
+        pendingCollapseWorkItem = nil
         if wantsExpanded {
             pendingShrinkWorkItem?.cancel()
             pendingShrinkWorkItem = nil
@@ -1561,50 +1990,22 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     func handleHudHoverChanged(expanded: Bool) {
         if expanded {
-            guard !overlayDragging, overlayDragMonitor == nil else {
+            guard !overlayDragging, overlayDragMonitor == nil, !hoverSuppressedUntilExit else {
                 return
             }
-            pendingShrinkWorkItem?.cancel()
-            pendingShrinkWorkItem = nil
-            isHudExpanded = true
-            hudSize = NotchGeometry.edgeExpandedSize
-            overlayPanel?.applyLayout(
-                mode: hudMode,
-                size: hudSize,
-                verticalRatio: edgeVerticalRatio,
-                animated: false
-            )
-            return
         }
-
-        isHudExpanded = false
-        overlayPanel?.setKeyboardFocus(enabled: false)
-        pendingShrinkWorkItem?.cancel()
-
-        let workItem = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.pendingShrinkWorkItem = nil
-            guard !self.isHudExpanded, !self.overlayDragging else { return }
-            self.hudSize = NotchGeometry.edgeCompactSize
-            self.overlayPanel?.applyLayout(
-                mode: self.hudMode,
-                size: self.hudSize,
-                verticalRatio: self.edgeVerticalRatio,
-                animated: false
-            )
-        }
-        pendingShrinkWorkItem = workItem
-        DispatchQueue.main.asyncAfter(
-            deadline: .now() + AppConstants.overlayShrinkDelay,
-            execute: workItem
-        )
+        setOverlayExpanded(expanded, notifyWeb: false)
     }
 
     func handleSetKeyboardFocus(enabled: Bool) {
         overlayPanel?.setKeyboardFocus(enabled: enabled)
+        if !enabled {
+            evaluateOverlayPointerHover()
+        }
     }
 
     func handleOpenRoute(path: String) {
+        collapseOverlayForWorkbenchHandoff()
         navigateWorkbench(to: path)
     }
 
@@ -1619,6 +2020,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     func handleOpenTongjiAuth() {
+        collapseOverlayForWorkbenchHandoff()
         showWorkbenchWindow()
         if workbenchLoaded {
             dispatchAuthModalEvent()
@@ -1632,9 +2034,9 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     func handleToggleHud() {
         isHudVisible.toggle()
+        hoverSuppressedUntilExit = false
+        cancelOverlayHoverTimers()
         if isHudVisible {
-            pendingShrinkWorkItem?.cancel()
-            pendingShrinkWorkItem = nil
             isHudExpanded = false
             hudSize = NotchGeometry.edgeCompactSize
             overlayPanel?.applyLayout(
@@ -1646,12 +2048,17 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
             overlayPanel?.orderFrontRegardless()
         } else {
             stopOverlayDragMonitor()
-            overlayDragging = false
-            pendingShrinkWorkItem?.cancel()
-            pendingShrinkWorkItem = nil
+            if overlayDragging {
+                overlayDragging = false
+                NSCursor.arrow.set()
+            }
+            let wasExpanded = isHudExpanded
             isHudExpanded = false
             hudSize = NotchGeometry.edgeCompactSize
             overlayPanel?.setKeyboardFocus(enabled: false)
+            if wasExpanded {
+                dispatchNativeHoverEvent(expanded: false)
+            }
             overlayPanel?.orderOut(nil)
         }
     }
@@ -1659,16 +2066,24 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     func handleSetMode(mode: HudSurfaceMode) {
         let resolvedMode = mode.effectiveEdgeMode
         stopOverlayDragMonitor()
-        overlayDragging = false
-        pendingShrinkWorkItem?.cancel()
-        pendingShrinkWorkItem = nil
+        if overlayDragging {
+            overlayDragging = false
+            NSCursor.arrow.set()
+        }
+        hoverSuppressedUntilExit = false
+        cancelOverlayHoverTimers()
 
+        let wasExpanded = isHudExpanded
         hudMode = resolvedMode
         isHudExpanded = false
         hudSize = NotchGeometry.defaultSize(for: resolvedMode)
+        overlayPanel?.setKeyboardFocus(enabled: false)
         persistHudPreferences()
         updateHudModeMenuItem()
 
+        if wasExpanded {
+            dispatchNativeHoverEvent(expanded: false)
+        }
         overlayPanel?.applyLayout(
             mode: hudMode,
             size: hudSize,
@@ -1680,6 +2095,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     func handleOpenQuickAsk(question: String, contextLabel: String) {
+        collapseOverlayForWorkbenchHandoff()
         showWorkbenchWindow()
         if workbenchLoaded {
             dispatchQuickAskEvent(question: question, contextLabel: contextLabel)
@@ -1722,6 +2138,10 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
         stopOverlayDragMonitor()
         overlayDragging = false
+        pendingOpenWorkItem?.cancel()
+        pendingOpenWorkItem = nil
+        pendingCollapseWorkItem?.cancel()
+        pendingCollapseWorkItem = nil
 
         if let pendingShrink = pendingShrinkWorkItem {
             pendingShrink.cancel()
@@ -1767,10 +2187,10 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
                         return event
                     }
                     self.overlayDragging = true
-                    self.pendingShrinkWorkItem?.cancel()
-                    self.pendingShrinkWorkItem = nil
+                    self.cancelOverlayHoverTimers()
                     self.isHudExpanded = false
                     panel.setKeyboardFocus(enabled: false)
+                    NSCursor.closedHand.set()
                 }
 
                 let targetScreen = self.targetScreenForOverlay(for: currentMouse)
@@ -1801,6 +2221,9 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         if webView === hudWebView {
             if webView.url?.host == "127.0.0.1" || webView.url?.host == "localhost" {
                 dispatchHudModeEvent(hudMode)
+                if isHudExpanded {
+                    dispatchNativeHoverEvent(expanded: true)
+                }
             }
             return
         }
