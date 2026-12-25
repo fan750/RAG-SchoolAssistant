@@ -17,7 +17,7 @@ import uuid
 import weakref
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import Request
@@ -84,7 +84,9 @@ CALENDAR_SUBCALL_TIMEOUT_SECONDS: float = 1.2
 CALENDAR_SUCCESS_CACHE_TTL_SECONDS: float = 300.0
 CALENDAR_FALLBACK_CACHE_TTL_SECONDS: float = 60.0
 HUD_L1_CACHE_TTL_SECONDS: float = 3.0
+HUD_SESSION_CACHE_TTL_SECONDS: float = 2.0
 _MAX_HUD_L1_CACHE_ENTRIES: int = 128
+_MAX_HUD_SESSION_CACHE_ENTRIES: int = 256
 SEMESTER_TOTAL_WEEKS: int = 18
 
 _WEEKDAY_ZH: dict[int, str] = {
@@ -159,9 +161,10 @@ class _CalendarCacheEntry:
 
 
 _HudDbVersionToken = tuple[int, int] | tuple[str, int]
-# Keyed by (id(db.get_bind()), sqlite_data_version, user_id_or_anon,
+# Keyed by (id(db.get_bind()), sqlite_data_version_or_scoped_gen, user_sig_or_anon,
 #           site_status_checked_at, range_param, app_authenticated)
 _HudL1CacheKey = tuple[int, _HudDbVersionToken, str, str, str, bool]
+_HudSessionCacheKey = tuple[int, uuid.UUID]
 
 
 @dataclass(slots=True)
@@ -170,31 +173,136 @@ class _HudL1CacheEntry:
     value: HudSnapshotResponse | HudStatisticsResponse
 
 
+@dataclass(slots=True)
+class _HudSessionCacheEntry:
+    cache_expires_at: float
+    last_write_gen: int
+    verified_conn_ids: set[int]
+    auth_stamp: tuple[Any, ...] | None
+    session_expires_at_utc: dt.datetime | None
+    profile: UserProfile | None
+
+
+@dataclass(slots=True)
+class _HudSnapshotStampState:
+    last_write_gen: int
+    verified_conn_ids: set[int]
+    stamp: tuple[Any, ...]
+    snapshot_gen: int
+
+
+_HUD_SNAPSHOT_STAMP_SQL = """
+SELECT
+    (SELECT count(*) FROM knowledge_entries),
+    (
+        SELECT count(*) FROM knowledge_entries
+        WHERE publish_status = 'published' AND visibility = 'public'
+    ),
+    coalesce((SELECT max(id) FROM knowledge_entries), ''),
+    coalesce((SELECT max(current_version_id) FROM knowledge_entries), ''),
+    coalesce((SELECT max(valid_until) FROM knowledge_entries), ''),
+    coalesce(
+        (
+            SELECT group_concat(
+                publish_status || ':' || visibility || ':' || coalesce(pending_fields, ''),
+                '|'
+            )
+            FROM knowledge_entries
+        ),
+        ''
+    ),
+    (SELECT count(*) FROM entry_versions),
+    (
+        SELECT count(*) FROM entry_versions
+        WHERE review_status = 'approved' AND index_status = 'indexed'
+    ),
+    coalesce((SELECT max(id) FROM entry_versions), ''),
+    coalesce((SELECT max(source_published_at) FROM entry_versions), ''),
+    coalesce(
+        (SELECT sum(length(title) + length(coalesce(structured_fields, ''))) FROM entry_versions),
+        0
+    ),
+    (SELECT count(*) FROM campus_events),
+    coalesce((SELECT max(id) FROM campus_events), ''),
+    coalesce((SELECT max(valid_until) FROM campus_events), ''),
+    coalesce((SELECT sum(length(title) + length(location_text)) FROM campus_events), 0),
+    (SELECT count(*) FROM event_subscriptions),
+    (SELECT count(*) FROM event_subscriptions WHERE status = 'active'),
+    coalesce((SELECT max(created_at) FROM event_subscriptions), ''),
+    (SELECT count(*) FROM subscription_notifications),
+    coalesce((SELECT max(id) FROM subscription_notifications), ''),
+    coalesce((SELECT max(sent_at) FROM subscription_notifications), ''),
+    (SELECT count(*) FROM qa_conversations),
+    (SELECT count(*) FROM qa_conversations WHERE deleted_at IS NULL),
+    coalesce((SELECT max(created_at) FROM qa_conversations), ''),
+    coalesce((SELECT max(deleted_at) FROM qa_conversations), ''),
+    (SELECT count(*) FROM qa_turns),
+    coalesce((SELECT max(id) FROM qa_turns), ''),
+    coalesce((SELECT max(received_at) FROM qa_turns), ''),
+    coalesce((SELECT max(completed_at) FROM qa_turns), ''),
+    (SELECT count(*) FROM qa_answers),
+    coalesce((SELECT max(id) FROM qa_answers), ''),
+    coalesce((SELECT sum(length(result_type)) FROM qa_answers), 0)
+"""
+
+_HUD_SESSION_AUTH_STAMP_SQL = """
+SELECT
+    s.user_id,
+    coalesce(s.revoked_at, ''),
+    coalesce(s.expires_at, ''),
+    coalesce(u.display_name, ''),
+    coalesce(u.status, ''),
+    coalesce(
+        (
+            SELECT group_concat(role_code, ',')
+            FROM (
+                SELECT role_code
+                FROM user_roles
+                WHERE user_id = s.user_id
+                ORDER BY role_code
+            )
+        ),
+        ''
+    )
+FROM app_sessions s
+LEFT JOIN users u ON u.id = s.user_id
+WHERE s.id = ?
+"""
+
+
 _CALENDAR_CACHE_LOCK = threading.Lock()
 _CALENDAR_CACHE: _CalendarCacheEntry | None = None
 
 _HUD_L1_CACHE_LOCK = threading.RLock()
 _HUD_L1_CACHE: dict[_HudL1CacheKey, _HudL1CacheEntry] = {}
+_HUD_SESSION_CACHE: dict[_HudSessionCacheKey, _HudSessionCacheEntry] = {}
+_HUD_SNAPSHOT_STAMP_STATE: dict[int, _HudSnapshotStampState] = {}
 _HUD_ENGINE_WRITE_GEN: dict[int, int] = {}
 _HUD_WATCHED_ENGINE_IDS: set[int] = set()
 
 
 def reset_hud_caches() -> None:
-    """Clear HUD in-memory calendar and L1 response micro-caches (primarily for tests)."""
+    """Clear HUD in-memory calendar, session, stamp, and L1 response micro-caches."""
     global _CALENDAR_CACHE
     with _CALENDAR_CACHE_LOCK:
         _CALENDAR_CACHE = None
     with _HUD_L1_CACHE_LOCK:
         _HUD_L1_CACHE.clear()
+        _HUD_SESSION_CACHE.clear()
+        _HUD_SNAPSHOT_STAMP_STATE.clear()
 
 
 def _evict_hud_engine_state(bind_id: int) -> None:
     with _HUD_L1_CACHE_LOCK:
         _HUD_WATCHED_ENGINE_IDS.discard(bind_id)
         _HUD_ENGINE_WRITE_GEN.pop(bind_id, None)
+        _HUD_SNAPSHOT_STAMP_STATE.pop(bind_id, None)
         stale_keys = [key for key in _HUD_L1_CACHE if key[0] == bind_id]
         for key in stale_keys:
             _HUD_L1_CACHE.pop(key, None)
+        stale_sessions = [s_key for s_key in _HUD_SESSION_CACHE if s_key[0] == bind_id]
+        for session_key in stale_sessions:
+            _HUD_SESSION_CACHE.pop(session_key, None)
 
 
 def _resolve_hud_engine(db: Session) -> Engine:
@@ -248,8 +356,8 @@ def _ensure_hud_engine_listener(engine: Engine) -> int:
     return bind_id
 
 
-def _read_hud_db_version(db: Session) -> tuple[int, _HudDbVersionToken] | None:
-    """Return `(bind_id, db_version_token)` or `None` when session has dirty/uncommitted writes."""
+def _read_hud_raw_db_state(db: Session) -> tuple[int, int, int, Any | None] | None:
+    """Return `(bind_id, sqlite_dv, write_gen, raw_sqlite_conn)` or `None` if session is dirty."""
     if db.new or db.dirty or db.deleted:
         return None
     engine = _resolve_hud_engine(db)
@@ -258,7 +366,7 @@ def _read_hud_db_version(db: Session) -> tuple[int, _HudDbVersionToken] | None:
     if engine.dialect.name != "sqlite":
         with _HUD_L1_CACHE_LOCK:
             write_gen = _HUD_ENGINE_WRITE_GEN.get(bind_id, 0)
-        return bind_id, ("pg", write_gen)
+        return bind_id, 0, write_gen, None
 
     conn = db.connection()
     dbapi_proxy = conn.connection
@@ -274,7 +382,11 @@ def _read_hud_db_version(db: Session) -> tuple[int, _HudDbVersionToken] | None:
         # Uncommitted flushed writes exist on this connection; bypass shared L1 cache.
         return None
 
-    row = raw.execute("PRAGMA data_version").fetchone()
+    cur = raw.execute("PRAGMA data_version")
+    try:
+        row = cur.fetchone()
+    finally:
+        cur.close()
     dv = int(row[0]) if row else 0
     prev_dv = rec_info.get("_hud_last_dv")
     with _HUD_L1_CACHE_LOCK:
@@ -282,7 +394,89 @@ def _read_hud_db_version(db: Session) -> tuple[int, _HudDbVersionToken] | None:
             _HUD_ENGINE_WRITE_GEN[bind_id] = _HUD_ENGINE_WRITE_GEN.get(bind_id, 0) + 1
         rec_info["_hud_last_dv"] = dv
         write_gen = _HUD_ENGINE_WRITE_GEN.get(bind_id, 0)
-    return bind_id, (dv, write_gen)
+    return bind_id, dv, write_gen, raw
+
+
+def _query_hud_snapshot_stamp(raw_conn: Any) -> tuple[Any, ...]:
+    """Read a <0.05ms SQLite stamp covering only tables read by `build_hud_snapshot`."""
+    cur = raw_conn.execute(_HUD_SNAPSHOT_STAMP_SQL)
+    try:
+        row = cur.fetchone()
+    finally:
+        cur.close()
+    return tuple(row) if row is not None else ()
+
+
+def _query_sqlite_session_auth_stamp(raw_conn: Any, session_uuid: uuid.UUID) -> tuple[Any, ...]:
+    """Read an O(1) PK-indexed SQLite stamp for one AppSession + User + UserRole."""
+    cur = raw_conn.execute(_HUD_SESSION_AUTH_STAMP_SQL, (session_uuid.hex,))
+    try:
+        row = cur.fetchone()
+    finally:
+        cur.close()
+    return tuple(row) if row is not None else ("missing",)
+
+
+def _read_hud_db_version(
+    db: Session,
+    *,
+    scope: Literal["full", "snapshot"] = "full",
+) -> tuple[int, _HudDbVersionToken] | None:
+    """Return `(bind_id, db_version_token)` or `None` when session has dirty/uncommitted writes.
+
+    When `scope="snapshot"` on SQLite, changes to `PRAGMA data_version` or engine write
+    generation are checked against a <0.05ms snapshot-relevant table stamp so unrelated
+    bulk writes (e.g. `eval_runs` / `eval_run_results`) do not thrash the snapshot L1 cache.
+    """
+    raw_state = _read_hud_raw_db_state(db)
+    if raw_state is None:
+        return None
+    bind_id, dv, write_gen, raw_conn = raw_state
+
+    if raw_conn is None:
+        return bind_id, ("pg", write_gen)
+
+    if scope != "snapshot":
+        return bind_id, (dv, write_gen)
+
+    conn_id = id(raw_conn)
+    with _HUD_L1_CACHE_LOCK:
+        state = _HUD_SNAPSHOT_STAMP_STATE.get(bind_id)
+        if (
+            state is not None
+            and state.last_write_gen == write_gen
+            and conn_id in state.verified_conn_ids
+        ):
+            return bind_id, ("snap", state.snapshot_gen)
+
+    new_stamp = _query_hud_snapshot_stamp(raw_conn)
+    with _HUD_L1_CACHE_LOCK:
+        current_write_gen = _HUD_ENGINE_WRITE_GEN.get(bind_id, 0)
+        if write_gen < current_write_gen:
+            return None
+        state = _HUD_SNAPSHOT_STAMP_STATE.get(bind_id)
+        if state is None:
+            _HUD_SNAPSHOT_STAMP_STATE[bind_id] = _HudSnapshotStampState(
+                last_write_gen=write_gen,
+                verified_conn_ids={conn_id},
+                stamp=new_stamp,
+                snapshot_gen=1,
+            )
+            return bind_id, ("snap", 1)
+
+        if new_stamp == state.stamp:
+            if write_gen > state.last_write_gen:
+                state.last_write_gen = write_gen
+                state.verified_conn_ids = {conn_id}
+            else:
+                state.verified_conn_ids.add(conn_id)
+            return bind_id, ("snap", state.snapshot_gen)
+
+        state.snapshot_gen += 1
+        state.stamp = new_stamp
+        state.last_write_gen = write_gen
+        state.verified_conn_ids = {conn_id}
+        return bind_id, ("snap", state.snapshot_gen)
 
 
 def _site_status_cache_token(cli: TongjiCliRunner, today: dt.date) -> str:
@@ -352,6 +546,14 @@ def _is_site_ready(raw_state: str) -> bool:
     return raw_state in ("authenticated", "ok")
 
 
+def _clone_user_profile(profile: UserProfile) -> UserProfile:
+    return UserProfile(
+        user_id=profile.user_id,
+        display_name=profile.display_name,
+        roles=list(profile.roles),
+    )
+
+
 def resolve_optional_user(
     request: Request,
     db: Session,
@@ -366,24 +568,111 @@ def resolve_optional_user(
     except ValueError:
         return None
 
-    app_session = db.get(AppSession, session_uuid)
+    raw_state = _read_hud_raw_db_state(db)
+    verified_auth_stamp: tuple[Any, ...] | None = None
+    if raw_state is not None:
+        bind_id, _dv, write_gen, raw_conn = raw_state
+        conn_id = id(raw_conn) if raw_conn is not None else 0
+        cache_key: _HudSessionCacheKey = (bind_id, session_uuid)
+        now_mono = time.monotonic()
+
+        with _HUD_L1_CACHE_LOCK:
+            cached_entry = _HUD_SESSION_CACHE.get(cache_key)
+            if cached_entry is not None and now_mono >= cached_entry.cache_expires_at:
+                _HUD_SESSION_CACHE.pop(cache_key, None)
+                cached_entry = None
+            elif (
+                cached_entry is not None
+                and cached_entry.last_write_gen == write_gen
+                and (raw_conn is None or conn_id in cached_entry.verified_conn_ids)
+            ):
+                if cached_entry.profile is None:
+                    return None
+                if (
+                    cached_entry.session_expires_at_utc is not None
+                    and cached_entry.session_expires_at_utc > utcnow()
+                ):
+                    return _clone_user_profile(cached_entry.profile)
+                _HUD_SESSION_CACHE.pop(cache_key, None)
+                return None
+
+        if (
+            cached_entry is not None
+            and raw_conn is not None
+            and cached_entry.auth_stamp is not None
+        ):
+            verified_auth_stamp = _query_sqlite_session_auth_stamp(raw_conn, session_uuid)
+            if verified_auth_stamp == cached_entry.auth_stamp:
+                with _HUD_L1_CACHE_LOCK:
+                    current_write_gen = _HUD_ENGINE_WRITE_GEN.get(bind_id, 0)
+                    if write_gen >= current_write_gen:
+                        if write_gen > cached_entry.last_write_gen:
+                            cached_entry.last_write_gen = write_gen
+                            cached_entry.verified_conn_ids = {conn_id}
+                        else:
+                            cached_entry.verified_conn_ids.add(conn_id)
+                if cached_entry.profile is None:
+                    return None
+                if (
+                    cached_entry.session_expires_at_utc is not None
+                    and cached_entry.session_expires_at_utc > utcnow()
+                ):
+                    return _clone_user_profile(cached_entry.profile)
+                with _HUD_L1_CACHE_LOCK:
+                    _HUD_SESSION_CACHE.pop(cache_key, None)
+                return None
+
+    now_utc = utcnow()
+    session_expires_at_utc: dt.datetime | None = None
+    resolved_profile: UserProfile | None = None
+
+    refresh_from_db = raw_state is not None
+    app_session = db.get(AppSession, session_uuid, populate_existing=refresh_from_db)
     if (
-        app_session is None
-        or app_session.revoked_at is not None
-        or _as_utc(app_session.expires_at) <= utcnow()
+        app_session is not None
+        and app_session.revoked_at is None
+        and _as_utc(app_session.expires_at) > now_utc
     ):
-        return None
+        session_expires_at_utc = _as_utc(app_session.expires_at)
+        user = db.get(User, app_session.user_id, populate_existing=refresh_from_db)
+        if user is not None and user.status == "active":
+            role_rows = db.scalars(
+                select(UserRole.role_code).where(UserRole.user_id == user.id)
+            ).all()
+            resolved_profile = UserProfile(
+                user_id=user.id,
+                display_name=user.display_name,
+                roles=sorted(role_rows),
+            )
 
-    user = db.get(User, app_session.user_id)
-    if user is None or user.status != "active":
-        return None
+    if raw_state is not None:
+        bind_id, _dv, write_gen, raw_conn = raw_state
+        conn_id = id(raw_conn) if raw_conn is not None else 0
+        if raw_conn is not None and verified_auth_stamp is None:
+            verified_auth_stamp = _query_sqlite_session_auth_stamp(raw_conn, session_uuid)
+        store_mono = time.monotonic()
+        with _HUD_L1_CACHE_LOCK:
+            if write_gen >= _HUD_ENGINE_WRITE_GEN.get(bind_id, 0):
+                if len(_HUD_SESSION_CACHE) >= _MAX_HUD_SESSION_CACHE_ENTRIES:
+                    expired_session_keys = [
+                        k for k, v in _HUD_SESSION_CACHE.items() if store_mono >= v.cache_expires_at
+                    ]
+                    for k in expired_session_keys:
+                        _HUD_SESSION_CACHE.pop(k, None)
+                    if len(_HUD_SESSION_CACHE) >= _MAX_HUD_SESSION_CACHE_ENTRIES:
+                        _HUD_SESSION_CACHE.clear()
+                _HUD_SESSION_CACHE[(bind_id, session_uuid)] = _HudSessionCacheEntry(
+                    cache_expires_at=store_mono + HUD_SESSION_CACHE_TTL_SECONDS,
+                    last_write_gen=write_gen,
+                    verified_conn_ids={conn_id} if raw_conn is not None else set(),
+                    auth_stamp=verified_auth_stamp,
+                    session_expires_at_utc=session_expires_at_utc,
+                    profile=_clone_user_profile(resolved_profile)
+                    if resolved_profile is not None
+                    else None,
+                )
 
-    role_rows = db.scalars(select(UserRole.role_code).where(UserRole.user_id == user.id)).all()
-    return UserProfile(
-        user_id=user.id,
-        display_name=user.display_name,
-        roles=sorted(role_rows),
-    )
+    return resolved_profile
 
 
 def _first_monday_on_or_after(year: int, month: int, day: int) -> dt.date:
@@ -949,8 +1238,13 @@ def _build_subscription_alerts(
 
         if pending:
             summary = f"{reason_text}；{_format_pending_labels_zh(pending)}待核实，请查看官方原文。"
+            alert_preview = (
+                f"待复核字段：{'、'.join(_FIELD_LABELS_ZH.get(f, f) for f in pending)}"
+                " · 旧值与待审新值已按 BR-09 隔离"
+            )
         else:
             summary = f"{reason_text}，地点：{event.location_text}。"
+            alert_preview = f"校内活动订阅提醒 · {reason_text}"
 
         severity: HudAlertSeverity = (
             "warning" if notif.trigger_reason in ("updated", "changed", "cancelled") else "info"
@@ -963,9 +1257,7 @@ def _build_subscription_alerts(
                 badge="活动订阅提醒",
                 title=f"订阅动态：{event.title}",
                 summary=summary,
-                command_preview=(
-                    f"events.notify --sub {str(sub.id)[:8]} --reason {notif.trigger_reason}"
-                ),
+                command_preview=alert_preview,
                 primary_action_label="查看活动",
                 primary_action_route="/portal",
                 secondary_action_label="打开活动源",
@@ -1121,10 +1413,14 @@ def build_hud_snapshot(
 
     user_profile = resolve_optional_user(request, db, settings)
     app_authenticated = user_profile is not None
-    user_key = str(user_profile.user_id) if user_profile is not None else "anon"
+    user_key = (
+        f"{user_profile.user_id}:{user_profile.display_name}:{','.join(user_profile.roles)}"
+        if user_profile is not None
+        else "anon"
+    )
 
     cache_key: _HudL1CacheKey | None = None
-    db_ver = _read_hud_db_version(db)
+    db_ver = _read_hud_db_version(db, scope="snapshot")
     if db_ver is not None:
         bind_id, sqlite_data_version = db_ver
         site_status_checked_at = _site_status_cache_token(cli, today)
@@ -1202,7 +1498,8 @@ def build_hud_snapshot(
                 title=version.title,
                 summary=_build_pending_summary(version, pending),
                 command_preview=(
-                    f"br09.guard --entry {str(entry.id)[:8]} --mask {','.join(pending)}"
+                    f"待复核字段：{'、'.join(_FIELD_LABELS_ZH.get(f, f) for f in pending)}"
+                    " · 旧值与待审新值已按 BR-09 隔离"
                 ),
                 primary_action_label="核对原文",
                 primary_action_route="/portal",
@@ -1224,7 +1521,9 @@ def build_hud_snapshot(
                     "当前处于公开只读访客模式。完成本机 tongji-cli 认证后，"
                     "可按需读取个人课表、Canvas 作业与一卡通状态（个人数据不落库）。"
                 ),
-                command_preview="tongji login --site jw && tongji status --json",
+                command_preview=(
+                    "同济统一身份认证（1.tongji.edu.cn · Canvas · 一卡通）· 本机只读会话同步"
+                ),
                 primary_action_label="立即认证",
                 primary_action_route="/workbench",
                 secondary_action_label="访问官方认证",

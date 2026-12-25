@@ -2135,7 +2135,7 @@ def _query_eval_kb_and_cases_stamp(db: Session, dataset_version: str) -> tuple[A
         """,
         (dataset_version, dataset_version),
     ).first()
-    return tuple(row) if row is not None else None
+    return (dataset_version, *row) if row is not None else None
 
 
 def _evict_eval_engine_state(bind_id: int) -> None:
@@ -3035,15 +3035,38 @@ def _compute_p95(values: list[float]) -> float:
     return round(ordered[idx], 2)
 
 
-def execute_eval_run(
+@dataclass(slots=True)
+class _ResolvedEvalContext:
+    engine: Engine
+    bind_id: int
+    sqlite_state: tuple[int, int, int, int, bool] | None
+    allow_cache: bool
+    bookmark_hit: bool
+    prior_cached_datasets: set[str]
+    current_eval_stamp: tuple[Any, ...] | None
+    corpus_key: tuple[int, int, int, str]
+    corpus: _EvalCorpusIndex
+    compiled_cases: tuple[_CachedEvalCase, ...]
+
+
+@dataclass(slots=True)
+class _EvaluatedModeArtifact:
+    eval_run_id: uuid.UUID
+    retrieval_mode: RetrievalMode
+    run_row: dict[str, Any]
+    result_rows: list[dict[str, Any]]
+    summary: dict[str, Any]
+    difficulty_rates: dict[str, float]
+    case_outcomes: dict[str, tuple[bool, Any, Any]]
+
+
+def _resolve_eval_context(
     db: Session,
     *,
-    actor_user_id: uuid.UUID,
-    dataset_version: str = DEFAULT_DATASET_VERSION,
-    retrieval_mode: RetrievalMode = "hybrid",
-) -> dict[str, Any]:
-    """Run offline evaluation across all cases in dataset_version for one retrieval mode."""
-    now = utcnow()
+    dataset_version: str,
+    now: dt.datetime,
+) -> _ResolvedEvalContext:
+    """Resolve/validate the eval corpus and compiled cases once per run or batch."""
     engine = _resolve_engine(db)
     bind_id = _ensure_eval_engine_listener(engine)
     has_dirty_session = bool(db.new or db.dirty or db.deleted)
@@ -3056,8 +3079,8 @@ def execute_eval_run(
     compiled_cases: tuple[_CachedEvalCase, ...] | None = None
     bookmark_hit = False
     prior_cached_datasets: set[str] = set()
-
     current_eval_stamp: tuple[Any, ...] | None = None
+
     if allow_cache and sqlite_state is not None:
         conn_id, dv, write_gen, tc, _ = sqlite_state
         with _EVAL_CACHE_LOCK:
@@ -3078,8 +3101,9 @@ def execute_eval_run(
                     prior_cached_datasets = set(bm.cached_datasets)
                     if dataset_version in bm.cached_datasets:
                         compiled_cases = _EVAL_CASES_CACHE.get((bind_id, dataset_version))
+            has_existing_stamp = bind_id in _EVAL_STAMP_BY_BIND
 
-        if corpus is None or compiled_cases is None:
+        if (corpus is None or compiled_cases is None) and has_existing_stamp:
             current_eval_stamp = _query_eval_kb_and_cases_stamp(db, dataset_version)
             if current_eval_stamp is not None:
                 with _EVAL_CACHE_LOCK:
@@ -3116,6 +3140,7 @@ def execute_eval_run(
                 bookmark_hit = False
                 corpus = None
                 corpus_key = None
+                current_eval_stamp = None
                 raw_cases = db.scalars(
                     select(EvalCase)
                     .where(EvalCase.dataset_version == dataset_version)
@@ -3143,10 +3168,33 @@ def execute_eval_run(
             allow_cache=allow_cache,
         )
 
-    query_embeddings, gw_cache_tag = _resolve_query_embeddings(compiled_cases, retrieval_mode)
+    return _ResolvedEvalContext(
+        engine=engine,
+        bind_id=bind_id,
+        sqlite_state=sqlite_state,
+        allow_cache=allow_cache,
+        bookmark_hit=bookmark_hit,
+        prior_cached_datasets=prior_cached_datasets,
+        current_eval_stamp=current_eval_stamp,
+        corpus_key=corpus_key,
+        corpus=corpus,
+        compiled_cases=compiled_cases,
+    )
 
+
+def _evaluate_mode_in_memory(
+    *,
+    compiled_cases: tuple[_CachedEvalCase, ...],
+    corpus: _EvalCorpusIndex,
+    retrieval_mode: RetrievalMode,
+    actor_user_id: uuid.UUID,
+    dataset_version: str,
+    query_embeddings: Sequence[list[float] | None],
+    gw_cache_tag: tuple[str, int] | None,
+    executed_at: dt.datetime,
+) -> _EvaluatedModeArtifact:
+    """Evaluate all compiled cases for one retrieval mode purely in memory."""
     eval_run_id = uuid.uuid4()
-    executed_at = utcnow()
     total_non_refusal = 0
     hit_count = 0
     checked_citations = 0
@@ -3155,6 +3203,8 @@ def execute_eval_run(
     passed_count = 0
     latencies: list[float] = []
     result_rows: list[dict[str, Any]] = []
+    diff_buckets: dict[str, list[bool]] = {}
+    case_outcomes: dict[str, tuple[bool, Any, Any]] = {}
 
     for case, q_vec in zip(compiled_cases, query_embeddings, strict=True):
         t0 = time.perf_counter()
@@ -3290,6 +3340,14 @@ def execute_eval_run(
         if passed:
             passed_count += 1
 
+        case_key_str = case.case_key or str(case.id)
+        case_outcomes[case_key_str] = (passed, case.scene, case.difficulty)
+        diff_label = case.difficulty or "basic"
+        if case.expect_refusal:
+            diff_buckets.setdefault(diff_label, []).append(refusal_ok)
+        else:
+            diff_buckets.setdefault(diff_label, []).append(hit)
+
         result_rows.append(
             {
                 "eval_run_id": eval_run_id,
@@ -3325,51 +3383,16 @@ def execute_eval_run(
     avg_latency_ms = round(sum(latencies) / len(latencies), 2) if latencies else 0.0
     p95_latency_ms = _compute_p95(latencies)
 
-    db.execute(
-        _EVAL_RUN_INSERT,
-        {
-            "id": eval_run_id,
-            "dataset_version": dataset_version,
-            "triggered_by_user_id": actor_user_id,
-            "hit_rate": _quantize_rate(hit_rate),
-            "citation_accuracy": _quantize_rate(citation_accuracy),
-            "refusal_accuracy": _quantize_rate(refusal_accuracy),
-            "executed_at": executed_at,
-        },
-    )
-    if result_rows:
-        db.execute(_EVAL_RUN_RESULT_INSERT, result_rows)
-    db.commit()
-
-    # If only our own EvalRun/EvalRunResult commit ran on this SQLite connection,
-    # bookmark it as clean so back-to-back modes (keyword -> vector -> hybrid) skip
-    # re-querying KB metadata and EvalCases.
-    if allow_cache and sqlite_state is not None:
-        conn_id_before, dv_before, gen_before, _tc_before, _ = sqlite_state
-        after_state = _read_sqlite_eval_conn_state(db, engine, bind_id)
-        if after_state is not None:
-            conn_id_after, dv_after, gen_after, tc_after, uncommitted_after = after_state
-            if (
-                not uncommitted_after
-                and conn_id_after == conn_id_before
-                and dv_after == dv_before
-                and gen_after == gen_before + 1
-            ):
-                next_datasets = (
-                    prior_cached_datasets | {dataset_version} if bookmark_hit else {dataset_version}
-                )
-                with _EVAL_CACHE_LOCK:
-                    if len(_EVAL_CLEAN_BOOKMARKS) >= _MAX_EVAL_BOOKMARK_ENTRIES:
-                        _EVAL_CLEAN_BOOKMARKS.clear()
-                    _EVAL_CLEAN_BOOKMARKS[(bind_id, conn_id_after)] = _EvalCleanBookmark(
-                        sqlite_data_version=dv_after,
-                        engine_write_gen=gen_after,
-                        total_changes=tc_after,
-                        corpus_key=corpus_key,
-                        cached_datasets=next_datasets,
-                    )
-
-    summary_dict = {
+    run_row = {
+        "id": eval_run_id,
+        "dataset_version": dataset_version,
+        "triggered_by_user_id": actor_user_id,
+        "hit_rate": _quantize_rate(hit_rate),
+        "citation_accuracy": _quantize_rate(citation_accuracy),
+        "refusal_accuracy": _quantize_rate(refusal_accuracy),
+        "executed_at": executed_at,
+    }
+    summary = {
         "run_id": str(eval_run_id),
         "dataset_version": dataset_version,
         "retrieval_mode": retrieval_mode,
@@ -3382,50 +3405,257 @@ def execute_eval_run(
         "p95_latency_ms": p95_latency_ms,
         "executed_at": executed_at.isoformat(),
     }
-
-    # Precompute immutable per-difficulty pass rates and lightweight per-case
-    # status tuples in memory so compare_eval_runs and /hud/statistics avoid
-    # ORM-reloading 150 newly inserted EvalRunResult rows.
-    diff_buckets: dict[str, list[bool]] = {}
-    case_outcomes: dict[str, tuple[bool, Any, Any]] = {}
-    for row_data in result_rows:
-        detail = row_data["detail_json"]
-        passed_flag = bool(row_data["passed"])
-        case_key_str = str(detail.get("case_key") or row_data["eval_case_id"])
-        case_outcomes[case_key_str] = (
-            passed_flag,
-            detail.get("scene"),
-            detail.get("difficulty"),
-        )
-        diff_label = str(detail.get("difficulty") or "basic")
-        if detail.get("has_evidence_expectation") is False:
-            diff_buckets.setdefault(diff_label, []).append(
-                bool(detail.get("refusal_ok", passed_flag))
-            )
-        else:
-            diff_buckets.setdefault(diff_label, []).append(bool(detail.get("hit", passed_flag)))
     difficulty_rates = {
-        diff_label: round(sum(1 for ok in flags if ok) / len(flags), 4)
-        for diff_label, flags in sorted(diff_buckets.items())
+        label: round(sum(1 for ok in flags if ok) / len(flags), 4)
+        for label, flags in sorted(diff_buckets.items())
         if flags
     }
+    return _EvaluatedModeArtifact(
+        eval_run_id=eval_run_id,
+        retrieval_mode=retrieval_mode,
+        run_row=run_row,
+        result_rows=result_rows,
+        summary=summary,
+        difficulty_rates=difficulty_rates,
+        case_outcomes=case_outcomes,
+    )
+
+
+def _record_eval_caches(
+    db: Session,
+    *,
+    ctx: _ResolvedEvalContext,
+    dataset_version: str,
+    artifacts: Sequence[_EvaluatedModeArtifact],
+    committed: bool,
+) -> None:
+    """Update clean SQLite bookmark, run summary cache, and KB/cases stamp cleanly."""
+    if committed and ctx.allow_cache and ctx.sqlite_state is not None:
+        conn_id_before, dv_before, gen_before, _tc_before, _ = ctx.sqlite_state
+        after_state = _read_sqlite_eval_conn_state(db, ctx.engine, ctx.bind_id)
+        if after_state is not None:
+            conn_id_after, dv_after, gen_after, tc_after, uncommitted_after = after_state
+            if (
+                not uncommitted_after
+                and conn_id_after == conn_id_before
+                and dv_after == dv_before
+                and gen_after == gen_before + 1
+            ):
+                next_datasets = (
+                    ctx.prior_cached_datasets | {dataset_version}
+                    if ctx.bookmark_hit
+                    else {dataset_version}
+                )
+                with _EVAL_CACHE_LOCK:
+                    if len(_EVAL_CLEAN_BOOKMARKS) >= _MAX_EVAL_BOOKMARK_ENTRIES:
+                        _EVAL_CLEAN_BOOKMARKS.clear()
+                    _EVAL_CLEAN_BOOKMARKS[(ctx.bind_id, conn_id_after)] = _EvalCleanBookmark(
+                        sqlite_data_version=dv_after,
+                        engine_write_gen=gen_after,
+                        total_changes=tc_after,
+                        corpus_key=ctx.corpus_key,
+                        cached_datasets=next_datasets,
+                    )
+
+    stamp_to_store = ctx.current_eval_stamp
+    if stamp_to_store is None and ctx.allow_cache and ctx.sqlite_state is not None:
+        with _EVAL_CACHE_LOCK:
+            existing_stamp = _EVAL_STAMP_BY_BIND.get(ctx.bind_id)
+            already_current = (
+                ctx.bookmark_hit
+                and existing_stamp is not None
+                and existing_stamp[1] == ctx.corpus_key
+                and bool(existing_stamp[0])
+                and existing_stamp[0][0] == dataset_version
+            )
+        if not already_current:
+            stamp_to_store = _query_eval_kb_and_cases_stamp(db, dataset_version)
 
     with _EVAL_CACHE_LOCK:
-        if len(_EVAL_RUN_SUMMARY_CACHE) >= _MAX_EVAL_RUN_SUMMARY_CACHE:
+        if len(_EVAL_RUN_SUMMARY_CACHE) + len(artifacts) > _MAX_EVAL_RUN_SUMMARY_CACHE:
             _EVAL_RUN_SUMMARY_CACHE.clear()
-        _EVAL_RUN_SUMMARY_CACHE[eval_run_id] = (
-            dict(summary_dict),
-            difficulty_rates,
-            case_outcomes,
-        )
-        if allow_cache and current_eval_stamp is not None:
-            _EVAL_STAMP_BY_BIND[bind_id] = (current_eval_stamp, corpus_key)
-        elif allow_cache and sqlite_state is not None:
-            fresh_stamp = _query_eval_kb_and_cases_stamp(db, dataset_version)
-            if fresh_stamp is not None:
-                _EVAL_STAMP_BY_BIND[bind_id] = (fresh_stamp, corpus_key)
+        for artifact in artifacts:
+            _EVAL_RUN_SUMMARY_CACHE[artifact.eval_run_id] = (
+                dict(artifact.summary),
+                dict(artifact.difficulty_rates),
+                dict(artifact.case_outcomes),
+            )
+        if ctx.allow_cache and stamp_to_store is not None:
+            _EVAL_STAMP_BY_BIND[ctx.bind_id] = (stamp_to_store, ctx.corpus_key)
 
-    return summary_dict
+
+_SQLITE_EVAL_RUN_INSERT_SQL = (
+    "INSERT INTO eval_runs "
+    "(id, dataset_version, triggered_by_user_id, hit_rate, citation_accuracy, "
+    "refusal_accuracy, executed_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+)
+_SQLITE_EVAL_RUN_RESULT_INSERT_SQL = (
+    "INSERT INTO eval_run_results "
+    "(eval_run_id, eval_case_id, turn_id, passed, detail_json) VALUES (?, ?, ?, ?, ?)"
+)
+
+
+def _persist_eval_artifacts(
+    db: Session,
+    artifacts: Sequence[_EvaluatedModeArtifact],
+) -> None:
+    """Persist EvalRun and EvalRunResult rows for one or more modes in the active transaction."""
+    if not artifacts:
+        return
+    conn = db.connection()
+    if conn.dialect.name == "sqlite":
+        run_params = [
+            (
+                artifact.eval_run_id.hex,
+                str(artifact.run_row["dataset_version"]),
+                artifact.run_row["triggered_by_user_id"].hex,
+                float(artifact.run_row["hit_rate"]),
+                float(artifact.run_row["citation_accuracy"]),
+                float(artifact.run_row["refusal_accuracy"]),
+                _as_utc(artifact.run_row["executed_at"])
+                .replace(tzinfo=None)
+                .strftime("%Y-%m-%d %H:%M:%S.%f"),
+            )
+            for artifact in artifacts
+        ]
+        result_params = [
+            (
+                artifact.eval_run_id.hex,
+                row["eval_case_id"].hex,
+                None,
+                1 if row["passed"] else 0,
+                json.dumps(row["detail_json"], ensure_ascii=False, separators=(",", ":")),
+            )
+            for artifact in artifacts
+            for row in artifact.result_rows
+        ]
+        conn.exec_driver_sql(_SQLITE_EVAL_RUN_INSERT_SQL, run_params)
+        if result_params:
+            conn.exec_driver_sql(_SQLITE_EVAL_RUN_RESULT_INSERT_SQL, result_params)
+        return
+
+    all_run_rows = [artifact.run_row for artifact in artifacts]
+    all_result_rows = [row for artifact in artifacts for row in artifact.result_rows]
+    db.execute(_EVAL_RUN_INSERT, all_run_rows)
+    if all_result_rows:
+        db.execute(_EVAL_RUN_RESULT_INSERT, all_result_rows)
+
+
+def execute_eval_run(
+    db: Session,
+    *,
+    actor_user_id: uuid.UUID,
+    dataset_version: str = DEFAULT_DATASET_VERSION,
+    retrieval_mode: RetrievalMode = "hybrid",
+    commit: bool = True,
+) -> dict[str, Any]:
+    """Run offline evaluation across all cases in dataset_version for one retrieval mode."""
+    now = utcnow()
+    ctx = _resolve_eval_context(db, dataset_version=dataset_version, now=now)
+    query_embeddings, gw_cache_tag = _resolve_query_embeddings(ctx.compiled_cases, retrieval_mode)
+    artifact = _evaluate_mode_in_memory(
+        compiled_cases=ctx.compiled_cases,
+        corpus=ctx.corpus,
+        retrieval_mode=retrieval_mode,
+        actor_user_id=actor_user_id,
+        dataset_version=dataset_version,
+        query_embeddings=query_embeddings,
+        gw_cache_tag=gw_cache_tag,
+        executed_at=utcnow(),
+    )
+
+    _persist_eval_artifacts(db, (artifact,))
+    if commit:
+        db.commit()
+
+    _record_eval_caches(
+        db,
+        ctx=ctx,
+        dataset_version=dataset_version,
+        artifacts=(artifact,),
+        committed=commit,
+    )
+    return artifact.summary
+
+
+def execute_eval_runs_batch(
+    db: Session,
+    *,
+    actor_user_id: uuid.UUID,
+    dataset_version: str = DEFAULT_DATASET_VERSION,
+    retrieval_modes: Sequence[RetrievalMode],
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Run multiple retrieval modes in one single-commit transaction and build comparison."""
+    ordered_modes: list[RetrievalMode] = []
+    for mode in retrieval_modes:
+        if mode not in ordered_modes:
+            ordered_modes.append(mode)
+
+    if not ordered_modes:
+        return [], compare_eval_runs(db, dataset_version=dataset_version)
+
+    now = utcnow()
+    ctx = _resolve_eval_context(db, dataset_version=dataset_version, now=now)
+
+    needs_vectors = any(m in ("vector", "hybrid") for m in ordered_modes)
+    empty_embeddings: list[list[float] | None] = [None] * len(ctx.compiled_cases)
+    if needs_vectors:
+        shared_embeddings, shared_gw_tag = _resolve_query_embeddings(ctx.compiled_cases, "hybrid")
+    else:
+        shared_embeddings, shared_gw_tag = empty_embeddings, None
+
+    base_executed_at = utcnow()
+    artifacts: list[_EvaluatedModeArtifact] = []
+    for idx, mode in enumerate(ordered_modes):
+        mode_embeddings = shared_embeddings if mode in ("vector", "hybrid") else empty_embeddings
+        mode_gw_tag = shared_gw_tag if mode in ("vector", "hybrid") else None
+        artifacts.append(
+            _evaluate_mode_in_memory(
+                compiled_cases=ctx.compiled_cases,
+                corpus=ctx.corpus,
+                retrieval_mode=mode,
+                actor_user_id=actor_user_id,
+                dataset_version=dataset_version,
+                query_embeddings=mode_embeddings,
+                gw_cache_tag=mode_gw_tag,
+                executed_at=base_executed_at + dt.timedelta(microseconds=idx),
+            )
+        )
+
+    _persist_eval_artifacts(db, artifacts)
+    db.commit()
+
+    _record_eval_caches(
+        db,
+        ctx=ctx,
+        dataset_version=dataset_version,
+        artifacts=artifacts,
+        committed=True,
+    )
+
+    latest_by_mode: dict[str, dict[str, Any] | None] = {
+        "keyword": None,
+        "vector": None,
+        "hybrid": None,
+    }
+    diff_tables: dict[str, dict[str, float]] = {}
+    per_mode_case: dict[str, dict[str, tuple[bool, Any, Any]]] = {}
+    for artifact in artifacts:
+        latest_by_mode[artifact.retrieval_mode] = dict(artifact.summary)
+        diff_tables[artifact.retrieval_mode] = dict(artifact.difficulty_rates)
+        per_mode_case[artifact.retrieval_mode] = dict(artifact.case_outcomes)
+
+    if all(latest_by_mode[m] is not None for m in ("keyword", "vector", "hybrid")):
+        comparison = _build_eval_comparison_dict(
+            dataset_version=dataset_version,
+            latest_by_mode=latest_by_mode,
+            diff_tables=diff_tables,
+            per_mode_case=per_mode_case,
+        )
+    else:
+        comparison = compare_eval_runs(db, dataset_version=dataset_version)
+
+    return [artifact.summary for artifact in artifacts], comparison
 
 
 def _summarize_persisted_eval_run(
@@ -3523,6 +3753,82 @@ def _difficulty_pass_rates(results: list[EvalRunResult]) -> dict[str, float]:
     }
 
 
+def _build_eval_comparison_dict(
+    *,
+    dataset_version: str,
+    latest_by_mode: dict[str, dict[str, Any] | None],
+    diff_tables: dict[str, dict[str, float]],
+    per_mode_case: dict[str, dict[str, tuple[bool, Any, Any]]],
+) -> dict[str, Any]:
+    """Assemble the canonical 3-mode comparison payload from mode summaries and outcomes."""
+    kw = latest_by_mode["keyword"]
+    vec = latest_by_mode["vector"]
+    hyb = latest_by_mode["hybrid"]
+
+    hyb_vs_kw_hit = round(hyb["hit_rate"] - kw["hit_rate"], 4) if (hyb and kw) else 0.0
+    hyb_vs_vec_hit = round(hyb["hit_rate"] - vec["hit_rate"], 4) if (hyb and vec) else 0.0
+    hyb_vs_kw_cite = (
+        round(hyb["citation_accuracy"] - kw["citation_accuracy"], 4) if (hyb and kw) else 0.0
+    )
+    hyb_vs_vec_cite = (
+        round(hyb["citation_accuracy"] - vec["citation_accuracy"], 4) if (hyb and vec) else 0.0
+    )
+    hyb_vs_kw_ref = (
+        round(hyb["refusal_accuracy"] - kw["refusal_accuracy"], 4) if (hyb and kw) else 0.0
+    )
+    hyb_vs_vec_ref = (
+        round(hyb["refusal_accuracy"] - vec["refusal_accuracy"], 4) if (hyb and vec) else 0.0
+    )
+
+    all_diffs = sorted({d for table in diff_tables.values() for d in table})
+    by_difficulty: dict[str, dict[str, float | None]] = {
+        diff: {
+            "keyword": diff_tables.get("keyword", {}).get(diff),
+            "vector": diff_tables.get("vector", {}).get(diff),
+            "hybrid": diff_tables.get("hybrid", {}).get(diff),
+        }
+        for diff in all_diffs
+    }
+
+    # Build per-case diffs where keyword, vector, and hybrid disagree
+    all_case_keys = sorted({ck for mapping in per_mode_case.values() for ck in mapping})
+    case_diffs: list[dict[str, Any]] = []
+    for ck in all_case_keys:
+        kw_r = per_mode_case.get("keyword", {}).get(ck)
+        vec_r = per_mode_case.get("vector", {}).get(ck)
+        hyb_r = per_mode_case.get("hybrid", {}).get(ck)
+        outcomes = {r[0] for r in (kw_r, vec_r, hyb_r) if r is not None}
+        if len(outcomes) > 1:
+            sample = hyb_r or kw_r or vec_r
+            case_diffs.append(
+                {
+                    "case_key": ck,
+                    "scene": sample[1] if sample is not None else None,
+                    "difficulty": sample[2] if sample is not None else None,
+                    "keyword_passed": kw_r[0] if kw_r is not None else None,
+                    "vector_passed": vec_r[0] if vec_r is not None else None,
+                    "hybrid_passed": hyb_r[0] if hyb_r is not None else None,
+                }
+            )
+
+    return {
+        "dataset_version": dataset_version,
+        "modes": latest_by_mode,
+        "deltas": {
+            "hybrid_vs_keyword_hit_delta": hyb_vs_kw_hit,
+            "hybrid_vs_vector_hit_delta": hyb_vs_vec_hit,
+            "hybrid_vs_keyword_citation_delta": hyb_vs_kw_cite,
+            "hybrid_vs_vector_citation_delta": hyb_vs_vec_cite,
+            "hybrid_vs_keyword_refusal_delta": hyb_vs_kw_ref,
+            "hybrid_vs_vector_refusal_delta": hyb_vs_vec_ref,
+        },
+        "hybrid_vs_keyword_hit_delta": hyb_vs_kw_hit,
+        "hybrid_vs_vector_hit_delta": hyb_vs_vec_hit,
+        "by_difficulty": by_difficulty,
+        "case_diffs": case_diffs,
+    }
+
+
 def compare_eval_runs(
     db: Session,
     dataset_version: str = DEFAULT_DATASET_VERSION,
@@ -3606,72 +3912,12 @@ def compare_eval_runs(
         if all(latest_by_mode[m] is not None for m in ("keyword", "vector", "hybrid")):
             break
 
-    kw = latest_by_mode["keyword"]
-    vec = latest_by_mode["vector"]
-    hyb = latest_by_mode["hybrid"]
-
-    hyb_vs_kw_hit = round(hyb["hit_rate"] - kw["hit_rate"], 4) if (hyb and kw) else 0.0
-    hyb_vs_vec_hit = round(hyb["hit_rate"] - vec["hit_rate"], 4) if (hyb and vec) else 0.0
-    hyb_vs_kw_cite = (
-        round(hyb["citation_accuracy"] - kw["citation_accuracy"], 4) if (hyb and kw) else 0.0
+    return _build_eval_comparison_dict(
+        dataset_version=dataset_version,
+        latest_by_mode=latest_by_mode,
+        diff_tables=diff_tables,
+        per_mode_case=per_mode_case,
     )
-    hyb_vs_vec_cite = (
-        round(hyb["citation_accuracy"] - vec["citation_accuracy"], 4) if (hyb and vec) else 0.0
-    )
-    hyb_vs_kw_ref = (
-        round(hyb["refusal_accuracy"] - kw["refusal_accuracy"], 4) if (hyb and kw) else 0.0
-    )
-    hyb_vs_vec_ref = (
-        round(hyb["refusal_accuracy"] - vec["refusal_accuracy"], 4) if (hyb and vec) else 0.0
-    )
-
-    all_diffs = sorted({d for table in diff_tables.values() for d in table})
-    by_difficulty: dict[str, dict[str, float | None]] = {
-        diff: {
-            "keyword": diff_tables.get("keyword", {}).get(diff),
-            "vector": diff_tables.get("vector", {}).get(diff),
-            "hybrid": diff_tables.get("hybrid", {}).get(diff),
-        }
-        for diff in all_diffs
-    }
-
-    # Build per-case diffs where keyword, vector, and hybrid disagree
-    all_case_keys = sorted({ck for mapping in per_mode_case.values() for ck in mapping})
-    case_diffs: list[dict[str, Any]] = []
-    for ck in all_case_keys:
-        kw_r = per_mode_case.get("keyword", {}).get(ck)
-        vec_r = per_mode_case.get("vector", {}).get(ck)
-        hyb_r = per_mode_case.get("hybrid", {}).get(ck)
-        outcomes = {r[0] for r in (kw_r, vec_r, hyb_r) if r is not None}
-        if len(outcomes) > 1:
-            sample = hyb_r or kw_r or vec_r
-            case_diffs.append(
-                {
-                    "case_key": ck,
-                    "scene": sample[1] if sample is not None else None,
-                    "difficulty": sample[2] if sample is not None else None,
-                    "keyword_passed": kw_r[0] if kw_r is not None else None,
-                    "vector_passed": vec_r[0] if vec_r is not None else None,
-                    "hybrid_passed": hyb_r[0] if hyb_r is not None else None,
-                }
-            )
-
-    return {
-        "dataset_version": dataset_version,
-        "modes": latest_by_mode,
-        "deltas": {
-            "hybrid_vs_keyword_hit_delta": hyb_vs_kw_hit,
-            "hybrid_vs_vector_hit_delta": hyb_vs_vec_hit,
-            "hybrid_vs_keyword_citation_delta": hyb_vs_kw_cite,
-            "hybrid_vs_vector_citation_delta": hyb_vs_vec_cite,
-            "hybrid_vs_keyword_refusal_delta": hyb_vs_kw_ref,
-            "hybrid_vs_vector_refusal_delta": hyb_vs_vec_ref,
-        },
-        "hybrid_vs_keyword_hit_delta": hyb_vs_kw_hit,
-        "hybrid_vs_vector_hit_delta": hyb_vs_vec_hit,
-        "by_difficulty": by_difficulty,
-        "case_diffs": case_diffs,
-    }
 
 
 # ---------------------------------------------------------------------------
