@@ -80,21 +80,27 @@ export function buildSpecularConicGradient(stops: readonly string[]): string {
   const lightened = normalized.map((stop) => lightenHexTowardWhite(stop, 0.45));
   const head = lightened[0];
   const segments = [...lightened, SPECULAR_CREST_RGBA, head];
-  return `conic-gradient(from var(--hud-conic-angle) at 50% 50%, ${segments.join(", ")})`;
+  return `conic-gradient(from 0deg at 50% 50%, ${segments.join(", ")})`;
 }
 </script>
 
 <script setup lang="ts">
 import { computed } from "vue";
 
-const props = defineProps<{
-  readonly edgeSide: EdgeDockSide;
-  readonly variant: HudGlowVariant;
-  readonly stops: readonly string[];
-  readonly active: boolean;
-  readonly pulseKey: number;
-  readonly roundedClass: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    readonly edgeSide: EdgeDockSide;
+    readonly variant: HudGlowVariant;
+    readonly stops: readonly string[];
+    readonly active: boolean;
+    readonly pulseKey: number;
+    readonly roundedClass: string;
+    readonly paused?: boolean;
+  }>(),
+  {
+    paused: false,
+  },
+);
 
 const ambientStyle = computed<Record<string, string>>(() => ({
   backgroundImage: buildAmbientHaloGradient(props.stops, props.variant),
@@ -125,12 +131,14 @@ const rimEdgePaddingClass = computed<string>(() =>
     data-testid="hud-glow-layer"
     :data-variant="variant"
     :data-active="active ? 'true' : 'false'"
+    :data-paused="paused ? 'true' : 'false'"
     :data-edge-side="edgeSide"
     :data-pulse-key="String(pulseKey)"
     aria-hidden="true"
     class="hud-glow-layer pointer-events-none absolute inset-0 overflow-visible"
+    :class="paused ? 'hud-glow-paused' : ''"
   >
-    <!-- Layer 1: Outward Gaussian Ambient Halo (z-0, breathes behind host glass into transparent NSPanel margin) -->
+    <!-- Layer 1: Outward Gaussian Ambient Halo (z-0, GPU-cached blur breathing purely via CALayer opacity) -->
     <div
       data-testid="hud-glow-ambient"
       class="hud-glow-ambient pointer-events-none absolute inset-0 z-0"
@@ -142,17 +150,18 @@ const rimEdgePaddingClass = computed<string>(() =>
       :style="ambientStyle"
     />
 
-    <!-- Layer 2: Flowing 1.25px Specular Conic Rim (z-20, border-masked liquid-light sheen) -->
+    <!-- Layer 2: Flowing 1.25px Specular Conic Rim (z-20, 0% CPU repaint via GPU transform-rotated rotor) -->
     <div
       data-testid="hud-glow-conic-rim"
-      class="hud-glow-conic-rim pointer-events-none absolute inset-0 z-20"
-      :class="[
-        roundedClass,
-        rimEdgePaddingClass,
-        active ? 'hud-conic-flow-active' : 'hud-conic-flow-calm',
-      ]"
-      :style="conicRimStyle"
-    />
+      class="hud-glow-conic-rim pointer-events-none absolute inset-0 z-20 overflow-hidden"
+      :class="[roundedClass, rimEdgePaddingClass]"
+    >
+      <div
+        class="hud-conic-rotor"
+        :class="active ? 'hud-conic-flow-active' : 'hud-conic-flow-calm'"
+        :style="conicRimStyle"
+      />
+    </div>
 
     <!-- Layer 3: 1.8s Bloom / Turn Alert Rim Flash Pulse (re-keyed on pulseKey > 0) -->
     <template v-if="pulseKey > 0">
@@ -178,19 +187,17 @@ const rimEdgePaddingClass = computed<string>(() =>
 </template>
 
 <style scoped>
-@property --hud-conic-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-
 .hud-glow-blur-strip {
   filter: blur(13px);
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
   will-change: opacity;
 }
 
 .hud-glow-blur-panel {
   filter: blur(18px);
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
   will-change: opacity;
 }
 
@@ -223,8 +230,18 @@ const rimEdgePaddingClass = computed<string>(() =>
 }
 
 .hud-glow-conic-rim {
-  opacity: 0.76;
-  will-change: opacity;
+  opacity: 0.78;
+}
+
+.hud-conic-rotor {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 720px;
+  height: 720px;
+  transform: translate3d(-50%, -50%, 0) rotate(0deg);
+  backface-visibility: hidden;
+  will-change: transform;
 }
 
 .hud-conic-flow-active {
@@ -233,6 +250,12 @@ const rimEdgePaddingClass = computed<string>(() =>
 
 .hud-conic-flow-calm {
   animation: hudConicSpin 7.2s linear infinite;
+}
+
+.hud-glow-paused .hud-glow-ambient,
+.hud-glow-paused .hud-conic-rotor,
+.hud-glow-paused .hud-glow-bloom-pulse {
+  animation-play-state: paused;
 }
 
 .hud-glow-bloom-pulse {
@@ -253,10 +276,10 @@ const rimEdgePaddingClass = computed<string>(() =>
 
 @keyframes hudConicSpin {
   0% {
-    --hud-conic-angle: 0deg;
+    transform: translate3d(-50%, -50%, 0) rotate(0deg);
   }
   100% {
-    --hud-conic-angle: 360deg;
+    transform: translate3d(-50%, -50%, 0) rotate(360deg);
   }
 }
 

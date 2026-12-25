@@ -1159,9 +1159,11 @@ const state1VerticalTextStyle: Readonly<Record<string, string>> = {
 };
 
 const state2ModuleEntranceClass = computed<string>(() =>
-  edgeSide.value === "edge-left"
-    ? "hud-module-enter-left"
-    : "hud-module-enter-right",
+  isExpanded.value
+    ? "hud-inner-visible"
+    : edgeSide.value === "edge-left"
+      ? "hud-inner-hidden-left"
+      : "hud-inner-hidden-right",
 );
 
 const state2WeekHeader = computed<string>(() => {
@@ -1815,23 +1817,29 @@ onUnmounted(() => {
     :data-expanded="isExpanded ? 'true' : 'false'"
     :data-class-state="classBanner.state"
     :style="rootTransformStyle"
-    class="hud-edge-root relative flex items-center overflow-visible select-none"
-    :class="edgeSide === 'edge-left' ? 'justify-start' : 'justify-end'"
+    class="hud-edge-root relative h-[488px] w-[556px] shrink-0 overflow-visible select-none pointer-events-none"
     @mouseleave="handleSurfaceMouseLeave"
     @keydown.escape="handleEscapeCollapse"
   >
-    <!-- STATE 1: Vertical Screen-Edge Tab (40px x 196px, Upright Vertical Chinese, Multi-Layer GPU Glow) -->
+    <!-- STATE 1: Always-Mounted Pre-Warmed Vertical Screen-Edge Tab (40px x 196px, Zero Flex Collision) -->
     <div
-      v-if="!isExpanded"
       data-testid="hud-state1-shell"
-      class="relative flex shrink-0 items-center overflow-visible"
-      :class="edgeSide === 'edge-left' ? 'justify-start' : 'justify-end'"
+      :data-visible="!isExpanded ? 'true' : 'false'"
+      :aria-hidden="isExpanded ? 'true' : 'false'"
+      class="hud-state1-shell absolute top-1/2 flex shrink-0 items-center overflow-visible"
+      :class="[
+        edgeSide === 'edge-left'
+          ? 'left-0 justify-start hud-origin-left hud-state1-edge-left'
+          : 'right-0 justify-end hud-origin-right hud-state1-edge-right',
+        !isExpanded ? 'hud-state1-visible' : 'hud-state1-hidden',
+      ]"
     >
       <HudGlowLayer
         :edge-side="edgeSide"
         variant="strip"
         :stops="glowStops"
         :active="isStripGlowActive"
+        :paused="isExpanded"
         :pulse-key="glowPulseKey"
         :rounded-class="dockRoundedClass"
       />
@@ -1839,9 +1847,9 @@ onUnmounted(() => {
       <div
         data-testid="hud-state1-pill"
         role="button"
-        tabindex="0"
+        :tabindex="isExpanded ? -1 : 0"
         :aria-label="`${state1AriaCourseText} · ${state1AriaDetailText}`"
-        class="hud-state1-pill relative z-10 w-[40px] h-[196px] shrink-0 overflow-hidden bg-[#111216]/95 backdrop-blur-2xl border border-white/[0.15] shadow-[0_10px_28px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.14)] flex flex-col items-center justify-between py-2.5 px-0.5 cursor-grab active:cursor-grabbing hover:brightness-110 active:scale-[0.985] transition-[filter,transform] duration-150"
+        class="hud-state1-pill hud-obsidian-strip relative z-10 w-[40px] h-[196px] shrink-0 overflow-hidden border border-white/[0.15] shadow-[0_10px_28px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.14)] flex flex-col items-center justify-between py-2.5 px-0.5 cursor-grab active:cursor-grabbing hover:brightness-110 active:scale-[0.985] transition-[filter,transform] duration-150"
         :class="
           edgeSide === 'edge-left'
             ? 'rounded-r-[16px] border-l-0 hud-origin-left'
@@ -1908,38 +1916,42 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- STATE 2: AgentHUD Spring Hover Panel (516px x 452px, STRICTLY overflow-hidden, ZERO Scroll!) -->
-    <Transition name="hud-state2-spring">
-      <div
-        v-if="isExpanded"
-        data-testid="hud-state2-shell"
-        class="hud-state2-shell relative flex shrink-0 items-center overflow-visible"
+    <!-- STATE 2: Always-Mounted Pre-Warmed 120Hz Liquid Morph Panel (516px x 452px, ZERO Scroll, ZERO v-if Mount Lag!) -->
+    <div
+      data-testid="hud-state2-shell"
+      :data-visible="isExpanded ? 'true' : 'false'"
+      :aria-hidden="!isExpanded ? 'true' : 'false'"
+      class="hud-state2-shell absolute top-1/2 flex shrink-0 items-center overflow-visible"
+      :class="[
+        edgeSide === 'edge-left'
+          ? 'left-0 justify-start hud-origin-left hud-shell-edge-left'
+          : 'right-0 justify-end hud-origin-right hud-shell-edge-right',
+        isExpanded ? 'hud-state2-visible' : 'hud-state2-hidden',
+      ]"
+    >
+      <HudGlowLayer
+        :edge-side="edgeSide"
+        variant="panel"
+        :stops="glowStops"
+        :active="isPanelGlowActive"
+        :paused="!isExpanded"
+        :pulse-key="glowPulseKey"
+        :rounded-class="dockRoundedClass"
+      />
+
+      <section
+        data-testid="hud-state2-panel"
+        :data-visible="isExpanded ? 'true' : 'false'"
+        aria-label="同济边栏悬浮速览面板"
+        class="hud-state2-panel hud-obsidian-panel relative z-10 h-[452px] w-[516px] shrink-0 overflow-hidden border border-[var(--hud-border-strong)] px-3 py-2 flex flex-col gap-1.5 text-[#f5f5f7] shadow-[0_22px_54px_rgba(0,0,0,0.58),inset_0_1px_0_rgba(255,255,255,0.08)]"
         :class="
           edgeSide === 'edge-left'
-            ? 'justify-start hud-origin-left hud-shell-edge-left'
-            : 'justify-end hud-origin-right hud-shell-edge-right'
+            ? 'rounded-r-[16px] border-l-0 hud-origin-left'
+            : 'rounded-l-[16px] border-r-0 hud-origin-right'
         "
+        @mouseenter="handlePanelMouseEnter"
+        @mouseleave="handleSurfaceMouseLeave"
       >
-        <HudGlowLayer
-          :edge-side="edgeSide"
-          variant="panel"
-          :stops="glowStops"
-          :active="isPanelGlowActive"
-          :pulse-key="glowPulseKey"
-          :rounded-class="dockRoundedClass"
-        />
-
-        <section
-          data-testid="hud-state2-panel"
-          aria-label="同济边栏悬浮速览面板"
-          class="hud-state2-panel relative z-10 h-[452px] w-[516px] shrink-0 overflow-hidden border border-[var(--hud-border-strong)] bg-[#161618]/96 backdrop-blur-2xl px-3 py-2 flex flex-col gap-1.5 text-[#f5f5f7] shadow-[0_22px_54px_rgba(0,0,0,0.58),inset_0_1px_0_rgba(255,255,255,0.08)]"
-          :class="
-            edgeSide === 'edge-left'
-              ? 'rounded-r-[16px] border-l-0 hud-origin-left'
-              : 'rounded-l-[16px] border-r-0 hud-origin-right'
-          "
-          @mouseenter="handlePanelMouseEnter"
-        >
           <!-- 1. Top Bar (h-[28px]) -->
           <header
             data-testid="hud-state2-topbar"
@@ -2439,7 +2451,6 @@ onUnmounted(() => {
           </div>
         </section>
       </div>
-    </Transition>
   </div>
 </template>
 
@@ -2447,6 +2458,18 @@ onUnmounted(() => {
 .hud-edge-root {
   --hud-border: rgba(255, 255, 255, 0.11);
   --hud-border-strong: rgba(255, 255, 255, 0.18);
+}
+
+.hud-obsidian-strip {
+  background:
+    radial-gradient(140% 50% at 0% 0%, rgba(255, 255, 255, 0.08), transparent 62%),
+    rgba(17, 18, 22, 0.96);
+}
+
+.hud-obsidian-panel {
+  background:
+    radial-gradient(90% 45% at 100% 0%, rgba(255, 255, 255, 0.055), transparent 60%),
+    rgba(20, 21, 25, 0.97);
 }
 
 .hud-tabular {
@@ -2468,78 +2491,118 @@ onUnmounted(() => {
   transform-origin: left center;
 }
 
-/* AgentHUD c06 Notch/Edge Spring Bloom: 0.36s open, 0.16s collapse */
-.hud-state2-spring-enter-active {
-  transition:
-    transform 0.36s cubic-bezier(0.2, 0.8, 0.2, 1),
-    opacity 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+/* Pre-warmed 120Hz GPU-only State 1 <-> State 2 continuous morph (zero v-if mount lag, zero flex collision) */
+.hud-state1-shell {
+  backface-visibility: hidden;
   will-change: transform, opacity;
 }
 
-.hud-state2-spring-leave-active {
+.hud-state1-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate3d(0, -50%, 0) scale3d(1, 1, 1);
   transition:
-    transform 0.16s cubic-bezier(0.32, 0, 0.67, 0),
-    opacity 0.14s cubic-bezier(0.32, 0, 0.67, 0);
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1) 60ms,
+    opacity 150ms ease-out 60ms,
+    visibility 0ms linear 50ms;
+}
+
+.hud-state1-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate3d(0, -50%, 0) scale3d(0.94, 0.94, 1);
+  transition:
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 100ms ease-out,
+    visibility 0ms linear 105ms;
+}
+
+.hud-state2-shell {
+  backface-visibility: hidden;
   will-change: transform, opacity;
 }
 
-.hud-shell-edge-right.hud-state2-spring-enter-from,
-.hud-shell-edge-right.hud-state2-spring-leave-to {
+.hud-state2-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate3d(0, -50%, 0) scale3d(1, 1, 1);
+  transition:
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0ms linear 0ms;
+}
+
+.hud-state2-hidden {
   opacity: 0;
-  transform: translate3d(10px, 0, 0) scale(0.88);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform 200ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 150ms ease-out,
+    visibility 0ms linear 200ms;
 }
 
-.hud-shell-edge-left.hud-state2-spring-enter-from,
-.hud-shell-edge-left.hud-state2-spring-leave-to {
+.hud-shell-edge-right.hud-state2-hidden {
+  transform: translate3d(18px, -50%, 0) scale3d(0.88, 0.88, 1);
+}
+
+.hud-shell-edge-left.hud-state2-hidden {
+  transform: translate3d(-18px, -50%, 0) scale3d(0.88, 0.88, 1);
+}
+
+/* Crisp subtle content glide synced with uniform 0.88 -> 1.0 AgentHUD bloom */
+.hud-inner-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 190ms cubic-bezier(0.22, 1, 0.36, 1) 45ms,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1) 35ms;
+}
+
+.hud-inner-hidden-right {
   opacity: 0;
-  transform: translate3d(-10px, 0, 0) scale(0.88);
+  transform: translate3d(6px, 0, 0);
+  transition:
+    opacity 95ms ease-out,
+    transform 120ms ease-out;
 }
 
-/* Staggered 5px inward module entrance over 0.22s */
-.hud-module-enter-right {
-  animation: hudModuleSlideFromRight 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.hud-module-enter-left {
-  animation: hudModuleSlideFromLeft 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+.hud-inner-hidden-left {
+  opacity: 0;
+  transform: translate3d(-6px, 0, 0);
+  transition:
+    opacity 95ms ease-out,
+    transform 120ms ease-out;
 }
 
 .hud-stagger-0 {
-  animation-delay: 0ms;
+  transition-delay: 25ms;
 }
 
 .hud-stagger-1 {
-  animation-delay: 22ms;
+  transition-delay: 42ms;
 }
 
 .hud-stagger-2 {
-  animation-delay: 44ms;
+  transition-delay: 56ms;
 }
 
 .hud-stagger-3 {
-  animation-delay: 66ms;
+  transition-delay: 70ms;
 }
 
-@keyframes hudModuleSlideFromRight {
-  0% {
-    opacity: 0.72;
-    transform: translate3d(5px, 0, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes hudModuleSlideFromLeft {
-  0% {
-    opacity: 0.72;
-    transform: translate3d(-5px, 0, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
+.hud-inner-hidden-right.hud-stagger-0,
+.hud-inner-hidden-right.hud-stagger-1,
+.hud-inner-hidden-right.hud-stagger-2,
+.hud-inner-hidden-right.hud-stagger-3,
+.hud-inner-hidden-left.hud-stagger-0,
+.hud-inner-hidden-left.hud-stagger-1,
+.hud-inner-hidden-left.hud-stagger-2,
+.hud-inner-hidden-left.hud-stagger-3 {
+  transition-delay: 0ms;
 }
 
 @keyframes hudStatusPulse {
@@ -2558,14 +2621,16 @@ onUnmounted(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .hud-state1-pill,
+  .hud-state1-shell,
   .hud-state2-panel,
-  .hud-state2-spring-enter-active,
-  .hud-state2-spring-leave-active {
+  .hud-state2-shell,
+  .hud-inner-visible,
+  .hud-inner-hidden-right,
+  .hud-inner-hidden-left {
     transition-duration: 0.01ms;
+    transition-delay: 0ms;
   }
 
-  .hud-module-enter-right,
-  .hud-module-enter-left,
   .hud-status-dot-pulse {
     animation: none;
   }

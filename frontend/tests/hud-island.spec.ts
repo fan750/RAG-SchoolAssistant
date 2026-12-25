@@ -706,9 +706,17 @@ describe("State 1: 40x196 Vertical Screen-Edge Tab, Upright Chinese Title & Ener
       false,
     );
 
-    const glow = inProgressWrapper.get('[data-testid="hud-glow-layer"]');
+    const glow = inProgressWrapper.get(
+      '[data-testid="hud-glow-layer"][data-variant="strip"]',
+    );
     expect(glow.attributes("data-variant")).toBe("strip");
     expect(glow.attributes("data-active")).toBe("true");
+    expect(glow.attributes("data-paused")).toBe("false");
+    expect(
+      inProgressWrapper
+        .get('[data-testid="hud-glow-layer"][data-variant="panel"]')
+        .attributes("data-paused"),
+    ).toBe("true");
 
     const pill = inProgressWrapper.get('[data-testid="hud-state1-pill"]');
     expect(pill.classes()).toContain("w-[40px]");
@@ -816,9 +824,9 @@ describe("State 1: 40x196 Vertical Screen-Edge Tab, Upright Chinese Title & Ener
       .get('[data-testid="hud-state1-drag-grip"]')
       .trigger("mouseenter");
     await nativeWrapper.get('[data-testid="hud-state1-pill"]').trigger("mouseenter");
-    expect(nativeWrapper.find('[data-testid="hud-state2-panel"]').exists()).toBe(
-      false,
-    );
+    expect(
+      nativeWrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+    ).toBe("false");
 
     await nativeWrapper
       .get('[data-testid="hud-state1-pill"]')
@@ -848,9 +856,9 @@ describe("State 1: 40x196 Vertical Screen-Edge Tab, Upright Chinese Title & Ener
     expect(
       browserWrapper.get('[data-testid="hud-edge-root"]').attributes("style"),
     ).toContain("translate3d(0, 65px, 0)");
-    expect(browserWrapper.find('[data-testid="hud-state2-panel"]').exists()).toBe(
-      false,
-    );
+    expect(
+      browserWrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+    ).toBe("false");
 
     window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
     browserWrapper.unmount();
@@ -909,14 +917,24 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
       },
     });
 
-    // Zero-click mouseenter immediately expands State 2 and triggers 1.8s bloom pulse
+    // Zero-click mouseenter immediately expands State 2 (pre-warmed, zero DOM mount lag) and triggers 1.8s bloom pulse
+    const prewarmedPanel = wrapper.get('[data-testid="hud-state2-panel"]');
+    expect(prewarmedPanel.attributes("data-visible")).toBe("false");
     await wrapper.get('[data-testid="hud-state1-pill"]').trigger("mouseenter");
 
-    const glow = wrapper.get('[data-testid="hud-glow-layer"]');
+    const glow = wrapper.get('[data-testid="hud-glow-layer"][data-variant="panel"]');
     expect(glow.attributes("data-variant")).toBe("panel");
+    expect(glow.attributes("data-paused")).toBe("false");
     expect(Number(glow.attributes("data-pulse-key"))).toBeGreaterThanOrEqual(1);
+    expect(
+      wrapper
+        .get('[data-testid="hud-glow-layer"][data-variant="strip"]')
+        .attributes("data-paused"),
+    ).toBe("true");
 
     const panel = wrapper.get('[data-testid="hud-state2-panel"]');
+    expect(panel.attributes("data-visible")).toBe("true");
+    expect(panel.element).toBe(prewarmedPanel.element);
     expect(panel.classes()).toContain("w-[516px]");
     expect(panel.classes()).toContain("h-[452px]");
     expect(panel.classes()).toContain("overflow-hidden");
@@ -1125,27 +1143,39 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
 
     // 1. Zero-click hover expands immediately and pulses glow
     await wrapper.get('[data-testid="hud-state1-pill"]').trigger("mouseenter");
-    expect(wrapper.find('[data-testid="hud-state2-panel"]').exists()).toBe(true);
+    expect(
+      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+    ).toBe("true");
     expect(wrapper.emitted("hover-change")?.slice(-1)[0]).toEqual([true]);
     const openPulseKey = Number(
-      wrapper.get('[data-testid="hud-glow-layer"]').attributes("data-pulse-key"),
+      wrapper
+        .get('[data-testid="hud-glow-layer"][data-variant="panel"]')
+        .attributes("data-pulse-key"),
     );
     expect(openPulseKey).toBe(1);
 
     // 2. Leave for 110ms (< 160ms) then re-enter -> cancels timer and stays open
     await wrapper.get('[data-testid="hud-edge-root"]').trigger("mouseleave");
     await vi.advanceTimersByTimeAsync(110);
-    expect(wrapper.find('[data-testid="hud-state2-panel"]').exists()).toBe(true);
+    expect(
+      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+    ).toBe("true");
 
     await wrapper.get('[data-testid="hud-state2-panel"]').trigger("mouseenter");
     await vi.advanceTimersByTimeAsync(250);
-    expect(wrapper.find('[data-testid="hud-state2-panel"]').exists()).toBe(true);
+    expect(
+      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+    ).toBe("true");
 
     // 3. Leave for full 160ms without focus -> collapses back to State 1 cleanly
     await wrapper.get('[data-testid="hud-edge-root"]').trigger("mouseleave");
     await vi.advanceTimersByTimeAsync(160);
-    expect(wrapper.find('[data-testid="hud-state2-panel"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="hud-state1-pill"]').exists()).toBe(true);
+    expect(
+      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+    ).toBe("false");
+    expect(
+      wrapper.get('[data-testid="hud-state1-shell"]').attributes("data-visible"),
+    ).toBe("true");
 
     // 4. Re-hover and focus inline chat input -> pins State 2 open even after mouseleave > 500ms
     await wrapper.get('[data-testid="hud-state1-pill"]').trigger("mouseenter");
@@ -1155,7 +1185,9 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
 
     await wrapper.get('[data-testid="hud-edge-root"]').trigger("mouseleave");
     await vi.advanceTimersByTimeAsync(600);
-    expect(wrapper.find('[data-testid="hud-state2-panel"]').exists()).toBe(true);
+    expect(
+      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+    ).toBe("true");
 
     // 5. Submit question -> streams inline SSE answer with #82aaff streaming outline + glow pulse
     await input.setValue("嘉定图书馆几点闭馆？");
@@ -1171,7 +1203,9 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
 
     await input.trigger("blur");
     await vi.advanceTimersByTimeAsync(500);
-    expect(wrapper.find('[data-testid="hud-state2-panel"]').exists()).toBe(true);
+    expect(
+      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+    ).toBe("true");
 
     sse.push(
       'event: answer.delta\ndata: {"delta":"嘉定校区图书馆今日开放至 22:00。"}\n\n',
@@ -1182,7 +1216,9 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
     );
     expect(
       Number(
-        wrapper.get('[data-testid="hud-glow-layer"]').attributes("data-pulse-key"),
+        wrapper
+          .get('[data-testid="hud-glow-layer"][data-variant="panel"]')
+          .attributes("data-pulse-key"),
       ),
     ).toBeGreaterThan(2);
 
@@ -1198,10 +1234,14 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
 
     // 6. After stream completes with pointer outside & input blurred -> collapses cleanly after 160ms
     await vi.advanceTimersByTimeAsync(159);
-    expect(wrapper.find('[data-testid="hud-state2-panel"]').exists()).toBe(true);
+    expect(
+      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+    ).toBe("true");
 
     await vi.advanceTimersByTimeAsync(1);
-    expect(wrapper.find('[data-testid="hud-state2-panel"]').exists()).toBe(false);
+    expect(
+      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+    ).toBe("false");
     expect(wrapper.emitted("hover-change")?.slice(-1)[0]).toEqual([false]);
     expect(wrapper.emitted("keyboard-focus")?.slice(-1)[0]).toEqual([false]);
 
@@ -1226,7 +1266,9 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
 
     // In native desktop mode, WebKit mouseenter does not fight AppKit HoverMachine
     await wrapper.get('[data-testid="hud-state1-pill"]').trigger("mouseenter");
-    expect(wrapper.find('[data-testid="hud-state2-panel"]').exists()).toBe(false);
+    expect(
+      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+    ).toBe("false");
 
     // Swift HoverMachine dispatches tongji-hud:native-hover { expanded: true }
     window.dispatchEvent(
@@ -1234,17 +1276,23 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
     );
     await flushPromises();
 
-    expect(wrapper.find('[data-testid="hud-state2-panel"]').exists()).toBe(true);
+    expect(
+      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+    ).toBe("true");
     expect(
       Number(
-        wrapper.get('[data-testid="hud-glow-layer"]').attributes("data-pulse-key"),
+        wrapper
+          .get('[data-testid="hud-glow-layer"][data-variant="panel"]')
+          .attributes("data-pulse-key"),
       ),
     ).toBe(1);
 
     // Spurious WebKit non-key mouseleave NEVER collapses State 2 in desktop mode!
     await wrapper.get('[data-testid="hud-edge-root"]').trigger("mouseleave");
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(wrapper.find('[data-testid="hud-state2-panel"]').exists()).toBe(true);
+    expect(
+      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+    ).toBe("true");
 
     // Focus chat input, then Swift HoverMachine dispatches { expanded: false } -> blurs, collapses & emits keyboard-focus(false)
     await wrapper.get('[data-testid="hud-inline-chat-input"]').trigger("focus");
@@ -1255,7 +1303,9 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
     );
     await flushPromises();
 
-    expect(wrapper.find('[data-testid="hud-state2-panel"]').exists()).toBe(false);
+    expect(
+      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+    ).toBe("false");
     expect(wrapper.emitted("keyboard-focus")?.slice(-1)[0]).toEqual([false]);
 
     // Clicking 设置 / 展开完整窗口 / 同济认证 in native desktop mode immediately sets isExpanded=false and emits hover-change(false)
@@ -1268,10 +1318,14 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
         new CustomEvent("tongji-hud:native-hover", { detail: { expanded: true } }),
       );
       await flushPromises();
-      expect(wrapper.find('[data-testid="hud-state2-panel"]').exists()).toBe(true);
+      expect(
+        wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+      ).toBe("true");
 
       await wrapper.get(`[data-testid="${testId}"]`).trigger("click");
-      expect(wrapper.find('[data-testid="hud-state2-panel"]').exists()).toBe(false);
+      expect(
+        wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+      ).toBe("false");
       expect(wrapper.emitted("hover-change")?.slice(-1)[0]).toEqual([false]);
     }
 

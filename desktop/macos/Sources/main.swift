@@ -33,12 +33,12 @@ private enum AppConstants {
     static let hudEdgeSideDefaultsKey = "hudEdgeSide"
     static let edgeVerticalRatioDefaultsKey = "edgeVerticalRatio"
     static let overlayDragThreshold: CGFloat = 4.0
-    static let overlayHoverEdgeOpenDelay: TimeInterval = 0.04
-    static let overlayHoverOpenDelay: TimeInterval = 0.11
-    static let overlayHoverCollapseDelay: TimeInterval = 0.18
-    static let overlayShrinkDelay: TimeInterval = 0.18
+    static let overlayHoverEdgeOpenDelay: TimeInterval = 0.035
+    static let overlayHoverOpenDelay: TimeInterval = 0.085
+    static let overlayHoverCollapseDelay: TimeInterval = 0.16
+    static let overlayShrinkDelay: TimeInterval = 0.24
     static let overlaySnapDuration: TimeInterval = 0.22
-    static let overlayPointerPollInterval: TimeInterval = 0.032
+    static let overlayPointerPollInterval: TimeInterval = 0.016
 }
 
 enum HudSurfaceMode: String, CaseIterable {
@@ -87,6 +87,8 @@ enum HudSurfaceMode: String, CaseIterable {
 struct NotchGeometry {
     static let edgeCompactSize = NSSize(width: 68, height: 228)
     static let edgeExpandedSize = NSSize(width: 556, height: 488)
+    /// Constant pre-allocated transparent NSPanel stage so hover expand/collapse never resizes WKWebView.
+    static let edgeStageSize = edgeExpandedSize
     static let edgeMinSize = NSSize(width: 48, height: 140)
     static let edgeMaxSize = NSSize(width: 580, height: 520)
 
@@ -96,7 +98,8 @@ struct NotchGeometry {
     static let maxVerticalRatio: CGFloat = 0.90
 
     static func edgeSize(expanded: Bool) -> NSSize {
-        expanded ? edgeExpandedSize : edgeCompactSize
+        _ = expanded
+        return edgeStageSize
     }
 
     static func compactHitRect(for panelFrame: NSRect, mode: HudSurfaceMode) -> NSRect {
@@ -126,7 +129,7 @@ struct NotchGeometry {
     static func defaultSize(for mode: HudSurfaceMode) -> NSSize {
         switch mode.effectiveEdgeMode {
         case .edgeLeft, .edgeRight, .notch:
-            return edgeCompactSize
+            return edgeStageSize
         }
     }
 
@@ -566,6 +569,7 @@ final class TongjiOverlayPanel: NSPanel {
         isMovableByWindowBackground = false
         isReleasedWhenClosed = false
         acceptsMouseMovedEvents = true
+        ignoresMouseEvents = true
         animationBehavior = .none
     }
 
@@ -1067,7 +1071,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     private let engine = LocalEngineManager()
     private var hudMode: HudSurfaceMode = .edgeRight
     private var edgeVerticalRatio: CGFloat = NotchGeometry.defaultVerticalRatio
-    private var hudSize: NSSize = NotchGeometry.edgeCompactSize
+    private var hudSize: NSSize = NotchGeometry.edgeStageSize
     private var isHudExpanded = false
     private var isHudVisible = true
     private var engineReady = false
@@ -1193,7 +1197,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         } else {
             edgeVerticalRatio = NotchGeometry.defaultVerticalRatio
         }
-        hudSize = NotchGeometry.edgeCompactSize
+        hudSize = NotchGeometry.edgeStageSize
     }
 
     private func persistHudPreferences() {
@@ -1287,7 +1291,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         timer.schedule(
             deadline: .now() + AppConstants.overlayPointerPollInterval,
             repeating: AppConstants.overlayPointerPollInterval,
-            leeway: .milliseconds(8)
+            leeway: .milliseconds(4)
         )
         timer.setEventHandler { [weak self] in
             self?.evaluateOverlayPointerHover()
@@ -1310,6 +1314,19 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         pendingShrinkWorkItem = nil
     }
 
+    private func syncOverlayMousePassThrough(panel: TongjiOverlayPanel, mouse: NSPoint) {
+        let activeHitRect = isHudExpanded
+            ? NotchGeometry.expandedHitRect(for: panel.frame, mode: hudMode)
+            : NotchGeometry.compactHitRect(for: panel.frame, mode: hudMode)
+        let shouldCaptureMouse = overlayDragging
+            || overlayDragMonitor != nil
+            || panel.allowsKeyboardInput
+            || activeHitRect.contains(mouse)
+        if panel.ignoresMouseEvents == shouldCaptureMouse {
+            panel.ignoresMouseEvents = !shouldCaptureMouse
+        }
+    }
+
     private func evaluateOverlayPointerHover() {
         guard let panel = overlayPanel else {
             return
@@ -1317,15 +1334,22 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         if overlayDragMonitor != nil && (NSEvent.pressedMouseButtons & 1) == 0 {
             finishOverlayDrag(panel: panel)
         }
-        guard isHudVisible,
-            engineReady,
+        let mouse = NSEvent.mouseLocation
+        guard isHudVisible else {
+            if !panel.ignoresMouseEvents {
+                panel.ignoresMouseEvents = true
+            }
+            return
+        }
+
+        syncOverlayMousePassThrough(panel: panel, mouse: mouse)
+
+        guard engineReady,
             !overlayDragging,
             overlayDragMonitor == nil
         else {
             return
         }
-
-        let mouse = NSEvent.mouseLocation
 
         if hoverSuppressedUntilExit {
             let insideCompact = NotchGeometry.compactHitRect(
@@ -1474,21 +1498,18 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         pendingOpenWorkItem = nil
         pendingCollapseWorkItem?.cancel()
         pendingCollapseWorkItem = nil
+        pendingShrinkWorkItem?.cancel()
+        pendingShrinkWorkItem = nil
 
         if expanded {
             guard !overlayDragging, overlayDragMonitor == nil else {
                 return
             }
-            pendingShrinkWorkItem?.cancel()
-            pendingShrinkWorkItem = nil
             isHudExpanded = true
-            hudSize = NotchGeometry.edgeExpandedSize
-            overlayPanel?.applyLayout(
-                mode: hudMode,
-                size: hudSize,
-                verticalRatio: edgeVerticalRatio,
-                animated: false
-            )
+            hudSize = NotchGeometry.edgeStageSize
+            if let panel = overlayPanel {
+                syncOverlayMousePassThrough(panel: panel, mouse: NSEvent.mouseLocation)
+            }
             if notifyWeb {
                 dispatchNativeHoverEvent(expanded: true)
             }
@@ -1497,28 +1518,12 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
         isHudExpanded = false
         overlayPanel?.setKeyboardFocus(enabled: false)
+        if let panel = overlayPanel {
+            syncOverlayMousePassThrough(panel: panel, mouse: NSEvent.mouseLocation)
+        }
         if notifyWeb {
             dispatchNativeHoverEvent(expanded: false)
         }
-
-        pendingShrinkWorkItem?.cancel()
-        let workItem = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.pendingShrinkWorkItem = nil
-            guard !self.isHudExpanded, !self.overlayDragging else { return }
-            self.hudSize = NotchGeometry.edgeCompactSize
-            self.overlayPanel?.applyLayout(
-                mode: self.hudMode,
-                size: self.hudSize,
-                verticalRatio: self.edgeVerticalRatio,
-                animated: false
-            )
-        }
-        pendingShrinkWorkItem = workItem
-        DispatchQueue.main.asyncAfter(
-            deadline: .now() + AppConstants.overlayShrinkDelay,
-            execute: workItem
-        )
     }
 
     private func stopOverlayDragMonitor() {
@@ -1533,28 +1538,34 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         let wasDragging = overlayDragging
         overlayDragging = false
         guard wasDragging else {
+            syncOverlayMousePassThrough(panel: panel, mouse: NSEvent.mouseLocation)
             return
         }
         NSCursor.arrow.set()
         cancelOverlayHoverTimers()
 
-        let centerPoint = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
+        let stripCenterX: CGFloat =
+            (hudMode.effectiveEdgeMode == .edgeLeft)
+            ? (panel.frame.minX + 20.0)
+            : (panel.frame.maxX - 20.0)
+        let centerPoint = NSPoint(x: stripCenterX, y: panel.frame.midY)
         let targetScreen = targetScreenForOverlay(for: centerPoint)
         let screenFrame = targetScreen?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let visibleFrame =
             targetScreen?.visibleFrame ?? NSRect(x: 0, y: 64, width: 1440, height: 798)
 
         let snappedMode: HudSurfaceMode =
-            (panel.frame.midX < screenFrame.midX) ? .edgeLeft : .edgeRight
+            (stripCenterX < screenFrame.midX) ? .edgeLeft : .edgeRight
         let newRatio = NotchGeometry.verticalRatio(for: panel.frame, in: visibleFrame)
 
         hudMode = snappedMode
         edgeVerticalRatio = newRatio
         isHudExpanded = false
-        hudSize = NotchGeometry.edgeCompactSize
+        hudSize = NotchGeometry.edgeStageSize
         persistHudPreferences()
         updateHudModeMenuItem()
 
+        dispatchHudModeEvent(snappedMode)
         panel.applyLayout(
             mode: snappedMode,
             size: hudSize,
@@ -1563,7 +1574,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
             animated: true,
             duration: AppConstants.overlaySnapDuration
         )
-        dispatchHudModeEvent(snappedMode)
+        syncOverlayMousePassThrough(panel: panel, mouse: NSEvent.mouseLocation)
     }
 
     // MARK: Window & Menu Construction
@@ -1954,6 +1965,8 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     // MARK: HudBridgeDelegate
 
     func handleResize(width: CGFloat, height: CGFloat, mode: HudSurfaceMode?) {
+        _ = width
+        _ = height
         guard !overlayDragging else {
             return
         }
@@ -1963,29 +1976,15 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
                 hudMode = resolved
                 persistHudPreferences()
                 updateHudModeMenuItem()
+                hudSize = NotchGeometry.edgeStageSize
+                overlayPanel?.applyLayout(
+                    mode: hudMode,
+                    size: hudSize,
+                    verticalRatio: edgeVerticalRatio,
+                    animated: false
+                )
             }
         }
-        let wantsExpanded = width > NotchGeometry.edgeCompactSize.width
-            || height > NotchGeometry.edgeCompactSize.height
-        if !wantsExpanded && pendingShrinkWorkItem != nil {
-            return
-        }
-        pendingOpenWorkItem?.cancel()
-        pendingOpenWorkItem = nil
-        pendingCollapseWorkItem?.cancel()
-        pendingCollapseWorkItem = nil
-        if wantsExpanded {
-            pendingShrinkWorkItem?.cancel()
-            pendingShrinkWorkItem = nil
-        }
-        isHudExpanded = wantsExpanded
-        hudSize = NSSize(width: width, height: height)
-        overlayPanel?.applyLayout(
-            mode: hudMode,
-            size: hudSize,
-            verticalRatio: edgeVerticalRatio,
-            animated: false
-        )
     }
 
     func handleHudHoverChanged(expanded: Bool) {
@@ -2038,7 +2037,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         cancelOverlayHoverTimers()
         if isHudVisible {
             isHudExpanded = false
-            hudSize = NotchGeometry.edgeCompactSize
+            hudSize = NotchGeometry.edgeStageSize
             overlayPanel?.applyLayout(
                 mode: hudMode,
                 size: hudSize,
@@ -2046,6 +2045,9 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
                 animated: false
             )
             overlayPanel?.orderFrontRegardless()
+            if let panel = overlayPanel {
+                syncOverlayMousePassThrough(panel: panel, mouse: NSEvent.mouseLocation)
+            }
         } else {
             stopOverlayDragMonitor()
             if overlayDragging {
@@ -2054,8 +2056,9 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
             }
             let wasExpanded = isHudExpanded
             isHudExpanded = false
-            hudSize = NotchGeometry.edgeCompactSize
+            hudSize = NotchGeometry.edgeStageSize
             overlayPanel?.setKeyboardFocus(enabled: false)
+            overlayPanel?.ignoresMouseEvents = true
             if wasExpanded {
                 dispatchNativeHoverEvent(expanded: false)
             }
@@ -2146,14 +2149,8 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         if let pendingShrink = pendingShrinkWorkItem {
             pendingShrink.cancel()
             pendingShrinkWorkItem = nil
-            hudSize = NotchGeometry.edgeCompactSize
-            panel.applyLayout(
-                mode: hudMode,
-                size: hudSize,
-                verticalRatio: edgeVerticalRatio,
-                animated: false
-            )
         }
+        panel.ignoresMouseEvents = false
 
         let mouseOrigin: NSPoint
         if let lastDown = lastOverlayMouseDown,
