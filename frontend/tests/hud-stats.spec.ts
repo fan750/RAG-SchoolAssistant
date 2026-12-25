@@ -2,15 +2,22 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import HudSemesterHeatmap, {
+  HEATMAP_CELL_HEIGHT,
+  HEATMAP_VIEWBOX_WIDTH,
+  HEATMAP_WEEK_CELL_WIDTH,
   HUD_HEATMAP_COLORS,
   HUD_HEATMAP_LEVELS,
   type HudHeatmapCell,
   type HudHeatmapSummary,
+  buildHourlyHeatmapCells,
 } from "../src/components/stats/HudSemesterHeatmap.vue";
 import HudSourceDonutAndBars, {
+  CHART_HEIGHT,
+  DONUT_SIZE,
   type HudDailyBar,
   type HudEvalComparison,
   type HudSourceShareItem,
+  expandHighDensityBars,
 } from "../src/components/stats/HudSourceDonutAndBars.vue";
 import HudStatsView, {
   SPARKLINE_BAR_COUNT,
@@ -473,7 +480,7 @@ describe("HudSemesterHeatmap component", () => {
     };
   }
 
-  it("renders 126 13px rx=3 emerald squares, weekday/week axes, hover popover, and borderless 4-column footer", async () => {
+  it("renders full-width 126 rx=3 emerald cells, [ 按教学周 | 按时段 ] 24px toggle, bottom-right legend, hover popover, and borderless 4-column footer", async () => {
     const { cells, summary } = getSampleHeatmapProps();
     const wrapper = mount(HudSemesterHeatmap, {
       props: {
@@ -486,25 +493,43 @@ describe("HudSemesterHeatmap component", () => {
 
     expect(wrapper.find("h2").text()).toBe("校历活跃热力图");
 
+    // Sleek 24px [ 按教学周 | 按时段 ] segmented toggle at top-right
+    const viewToggle = wrapper.find('[data-testid="heatmap-view-toggle"]');
+    expect(viewToggle.exists()).toBe(true);
+    expect(viewToggle.classes()).toContain("h-[24px]");
+    const weeksTab = wrapper.find('[data-testid="heatmap-view-weeks"]');
+    const hoursTab = wrapper.find('[data-testid="heatmap-view-hours"]');
+    expect(weeksTab.text()).toBe("按教学周");
+    expect(hoursTab.text()).toBe("按时段");
+    expect(weeksTab.attributes("aria-selected")).toBe("true");
+    expect(hoursTab.attributes("aria-selected")).toBe("false");
+
+    // Full-width responsive SVG viewBox spanning full 1112px inner card width
+    const heatmapSvg = wrapper.find('[data-testid="heatmap-svg"]');
+    expect(heatmapSvg.classes()).toContain("w-full");
+    expect(heatmapSvg.attributes("viewBox")).toContain(String(HEATMAP_VIEWBOX_WIDTH));
+    expect(HEATMAP_VIEWBOX_WIDTH).toBeGreaterThanOrEqual(1100);
+
     const renderedCells = wrapper.findAll('[data-testid="heatmap-cell"]');
     expect(renderedCells).toHaveLength(126);
-    expect(renderedCells[0]?.attributes("width")).toBe("13");
-    expect(renderedCells[0]?.attributes("height")).toBe("13");
+    expect(renderedCells[0]?.attributes("width")).toBe(String(HEATMAP_WEEK_CELL_WIDTH));
+    expect(renderedCells[0]?.attributes("height")).toBe(String(HEATMAP_CELL_HEIGHT));
     expect(renderedCells[0]?.attributes("rx")).toBe("3");
 
-    // Top-right Less [5 emerald squares] More legend
+    // Bottom-right Less [5 emerald squares] More legend
     const legend = wrapper.find('[data-testid="heatmap-legend"]');
     expect(legend.text()).toContain("少");
     expect(legend.text()).toContain("多");
     expect(legend.findAll("button")).toHaveLength(5);
 
-    // Weekday axis (周一, 周三, 周五) and week labels (第1周..第18周)
-    const svgText = wrapper.find('[data-testid="heatmap-svg"]').text();
+    // Weekday axis (周一, 周三, 周五), month transitions, and all 18 week headers (第1周..第18周)
+    const svgText = heatmapSvg.text();
     expect(svgText).toContain("周一");
     expect(svgText).toContain("周三");
     expect(svgText).toContain("周五");
     expect(svgText).toContain("第1周");
     expect(svgText).toContain("第18周");
+    expect(wrapper.findAll('[data-testid="heatmap-month-label"]').length).toBeGreaterThanOrEqual(4);
     expect(wrapper.findAll('[data-testid="heatmap-week-tick"]')).toHaveLength(18);
 
     // Borderless 4-column summary below single 1px hairline divider (zero nested boxes)
@@ -553,6 +578,25 @@ describe("HudSemesterHeatmap component", () => {
     // Legend square click filters intensity
     await wrapper.find('[data-testid="intensity-filter-4"]').trigger("click");
     expect(wrapper.find('[data-testid="heatmap-intensity-bar"]').text()).toContain("/ 126 天");
+
+    // Switch to [ 按时段 ] (24 hours x 7 weekdays = 168 slots) and verify exact sum conservation
+    const hourly = buildHourlyHeatmapCells(cells);
+    expect(hourly).toHaveLength(168);
+    const totalFromDays = cells.reduce((acc, item) => acc + item.count, 0);
+    const totalFromHours = hourly.reduce((acc, item) => acc + item.count, 0);
+    expect(totalFromHours).toBe(totalFromDays);
+
+    await hoursTab.trigger("click");
+    expect(hoursTab.attributes("aria-selected")).toBe("true");
+    const hourCells = wrapper.findAll('[data-testid="heatmap-hour-cell"]');
+    expect(hourCells).toHaveLength(168);
+    expect(wrapper.findAll('[data-testid="heatmap-hour-tick"]')).toHaveLength(8);
+
+    const morningSlot = wrapper.find('[data-testid="heatmap-hour-cell"][data-weekday="1"][data-hour="9"]');
+    expect(morningSlot.exists()).toBe(true);
+    await morningSlot.trigger("mouseenter");
+    expect(wrapper.find('[data-testid="heatmap-popover"]').text()).toContain("周一 · 09:00–10:00");
+    expect(wrapper.find('[data-testid="heatmap-readout"]').text()).toContain("周一 · 09:00–10:00");
   });
 });
 
@@ -573,7 +617,7 @@ describe("HudSourceDonutAndBars component", () => {
     };
   }
 
-  it("renders thin bars with dashed gridlines, 3-mode eval toggle + admin trigger, and 132px SVG donut with borderless legend", async () => {
+  it("renders thin bars with dashed gridlines, 54-bar high-density semester expansion, 3-mode eval toggle + admin trigger, and 124px SVG donut with borderless legend", async () => {
     const { dailyBars, evalComparison, sourceShare } = getSampleBottomProps();
     const wrapper = mount(HudSourceDonutAndBars, {
       props: {
@@ -583,9 +627,17 @@ describe("HudSourceDonutAndBars component", () => {
       },
     });
 
-    // Left 62% card: [ 每日负载 | 3 模式检索评测 ] segmented switcher
+    expect(CHART_HEIGHT).toBe(96);
+    expect(DONUT_SIZE).toBe(124);
+
+    // Left 62% card: [ 每日负载 | 3 模式检索评测 ] segmented switcher + bold 20px total figure
     expect(wrapper.find('[data-testid="chart-mode-daily-bars"]').text()).toBe("每日负载");
     expect(wrapper.find('[data-testid="chart-mode-eval"]').text()).toBe("3 模式检索评测");
+    const totalFig = wrapper.find('[data-testid="daily-bars-total-figure"]');
+    expect(totalFig.exists()).toBe(true);
+    expect(totalFig.classes()).toContain("text-[20px]");
+    expect(totalFig.text()).toBe("78");
+
     expect(wrapper.find('[data-testid="daily-bars-chart"]').exists()).toBe(true);
     expect(wrapper.findAll('[data-testid="daily-bars-gridline"]').length).toBeGreaterThanOrEqual(2);
 
@@ -594,6 +646,46 @@ describe("HudSourceDonutAndBars component", () => {
     await barColumns[0]?.trigger("click");
     expect(wrapper.find('[data-testid="daily-bar-readout"]').text()).toContain("04-02");
     expect(wrapper.find('[data-testid="daily-bar-readout"]').text()).toContain("合计 10");
+
+    // Verify 18-week semester data expands cleanly into 54 high-density cadence bars summing back to exact weekly totals
+    const semesterWeeklyBars: readonly HudDailyBar[] = Array.from({ length: 18 }, (_, idx) => {
+      const week = idx + 1;
+      return {
+        label: `第${week}周`,
+        schedule: 10 + (week % 5),
+        homework: 2 + (week % 3),
+        ragQa: 4 + (week % 6),
+        campusLife: 3 + (week % 4),
+      };
+    });
+    const expanded54 = expandHighDensityBars(semesterWeeklyBars);
+    expect(expanded54).toHaveLength(54);
+    for (let wkIdx = 0; wkIdx < semesterWeeklyBars.length; wkIdx += 1) {
+      const src = semesterWeeklyBars[wkIdx];
+      const slices = expanded54.filter((item) => item.sourceIndex === wkIdx);
+      expect(slices).toHaveLength(3);
+      if (src !== undefined) {
+        expect(slices.reduce((acc, s) => acc + s.schedule, 0)).toBe(src.schedule);
+        expect(slices.reduce((acc, s) => acc + s.homework, 0)).toBe(src.homework);
+        expect(slices.reduce((acc, s) => acc + s.ragQa, 0)).toBe(src.ragQa);
+        expect(slices.reduce((acc, s) => acc + s.campusLife, 0)).toBe(src.campusLife);
+      }
+    }
+
+    const semesterWrapper = mount(HudSourceDonutAndBars, {
+      props: {
+        dailyBars: semesterWeeklyBars,
+        evalComparison,
+        sourceShare,
+      },
+    });
+    expect(semesterWrapper.findAll('[data-testid="daily-bar-column"]')).toHaveLength(54);
+    const axisTicks = semesterWrapper.findAll('[data-testid="daily-bars-axis-tick"]');
+    expect(axisTicks[0]?.text()).toBe("第1周");
+    expect(axisTicks[axisTicks.length - 1]?.text()).toBe("第18周");
+    await semesterWrapper.findAll('[data-testid="daily-bar-column"]')[2]?.trigger("click");
+    expect(semesterWrapper.find('[data-testid="daily-bar-readout"]').text()).toContain("第1周 · 周末");
+    expect(semesterWrapper.find('[data-testid="daily-bar-readout"]').text()).toContain("第1周周计");
 
     // Switch to 3 模式检索评测
     await wrapper.find('[data-testid="chart-mode-eval"]').trigger("click");
@@ -614,10 +706,10 @@ describe("HudSourceDonutAndBars component", () => {
     await triggerBtn.trigger("click");
     expect(wrapper.emitted("trigger-eval")).toHaveLength(1);
 
-    // Right 38% card: 信息来源分布 with 132px SVG Donut (stroke-width="20") + borderless legend rows
+    // Right 38% card: 信息来源分布 with 124px SVG Donut (stroke-width="20") + borderless legend rows
     const donutSvg = wrapper.find('[data-testid="source-donut-svg"]');
-    expect(donutSvg.attributes("width")).toBe("132");
-    expect(donutSvg.attributes("height")).toBe("132");
+    expect(donutSvg.attributes("width")).toBe("124");
+    expect(donutSvg.attributes("height")).toBe("124");
 
     const segments = wrapper.findAll('[data-testid="donut-segment"]');
     expect(segments).toHaveLength(5);
@@ -731,6 +823,10 @@ describe("HudStatsView full view, 48-bar sparklines, 6-card service strip & admi
     expect(serviceStrip.exists()).toBe(true);
     expect(serviceStrip.text()).toContain("校内系统与检索引擎实时状态");
     expect(wrapper.find('[data-testid="service-health-source-tag"]').text()).toBe("实时快照已同步");
+
+    const serviceGrid = wrapper.find('[data-testid="service-health-grid"]');
+    expect(serviceGrid.exists()).toBe(true);
+    expect(serviceGrid.classes()).toContain("xl:grid-cols-6");
 
     const serviceCards = wrapper.findAll('[data-testid="service-health-card"]');
     expect(serviceCards).toHaveLength(6);
