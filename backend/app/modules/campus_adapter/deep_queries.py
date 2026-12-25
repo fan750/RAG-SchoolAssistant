@@ -668,7 +668,7 @@ def build_week_digest(
         total_courses += len(parsed_courses)
 
         raw_deadlines: list[Any] = []
-        for field_name in ("assignments", "deadlines", "chaoxing_assignments"):
+        for field_name in ("assignments", "deadlines"):
             candidate = row.get(field_name)
             if isinstance(candidate, list):
                 raw_deadlines.extend(candidate)

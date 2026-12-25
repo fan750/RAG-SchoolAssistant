@@ -123,6 +123,7 @@ class CampusPrefetchEngine:
             ("rooms_info", lambda: fetch_rooms_info(runner=cli)),
             ("library_hours_siping", lambda: cli.run(["library", "hours", "四平"])),
             ("library_hours_jiading", lambda: cli.run(["library", "hours", "嘉定"])),
+            ("yourtj_hot_topics", lambda: cli.run(["yourtj", "topics", "--sort", "hot"])),
         ]
         for query in self._top_course_queries:
             cleaned = query.strip()

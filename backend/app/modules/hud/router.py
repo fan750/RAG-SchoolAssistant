@@ -1,4 +1,4 @@
-"""DES-13 Tongji HUD FastAPI endpoints (live snapshot & semester statistics)."""
+"""DES-13 Tongji HUD FastAPI endpoints (live snapshot, statistics, student edge board)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,13 @@ from app.modules.hud.schemas import (
     HudStatsRange,
 )
 from app.modules.hud.service import build_hud_snapshot, build_hud_statistics
+from app.modules.hud.student_board import (
+    DormLocationsResponse,
+    StudentBoardResponse,
+    TimetableWeekMode,
+    build_student_board,
+    fetch_dorm_locations,
+)
 from app.persistence.database import get_db
 
 router = APIRouter(tags=["DES-13 Tongji HUD"])
@@ -34,3 +41,38 @@ def get_hud_statistics(
 ) -> HudStatisticsResponse:
     """Return Tongji semester rhythm heatmap, KPIs, 3-mode RAG eval, and source shares."""
     return build_hud_statistics(db, stats_range=stats_range)
+
+
+@router.get("/api/v1/hud/student-board", response_model=StudentBoardResponse)
+def get_hud_student_board(
+    request: Request,
+    week: TimetableWeekMode = Query(default="this"),
+    demo: bool = Query(default=False),
+    dorm_campus: str | None = Query(default=None, max_length=48),
+    dorm_building: str | None = Query(default=None, max_length=48),
+    dorm_floor: str | None = Query(default=None, max_length=48),
+    dorm_room: str | None = Query(default=None, max_length=48),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> StudentBoardResponse:
+    """Return non-blocking Tongji student board (timetable, Canvas, card, dorm, YourTJ)."""
+    return build_student_board(
+        request,
+        db,
+        settings,
+        week=week,
+        demo=demo,
+        dorm_campus=dorm_campus,
+        dorm_building=dorm_building,
+        dorm_floor=dorm_floor,
+        dorm_room=dorm_room,
+    )
+
+
+@router.get("/api/v1/hud/dorm-locations", response_model=DormLocationsResponse)
+def get_hud_dorm_locations(
+    campus: str | None = Query(default=None, max_length=48),
+    building: str | None = Query(default=None, max_length=48),
+) -> DormLocationsResponse:
+    """Return Tongji dorm campus/building/floor options with offline campus fallback."""
+    return fetch_dorm_locations(campus=campus, building=building)

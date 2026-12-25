@@ -25,6 +25,7 @@ from app.modules.campus_adapter.runner import (
     reset_site_status_cache,
 )
 from app.modules.campus_adapter.schemas import utc_iso_now
+from app.modules.hud.student_board import spawn_personal_cache_warmup
 from app.persistence.database import get_db
 from app.persistence.models import AppSession, User, UserRole, utcnow
 from app.persistence.seed import seed_fixed_roles
@@ -64,7 +65,7 @@ class TongjiAuthStatusResponse(BaseModel):
 class TongjiLoginRequest(BaseModel):
     """Request body for Tongji unified identity login via local tongji-cli browser."""
 
-    site: Literal["jw", "canvas", "all"] = "jw"
+    site: Literal["jw", "canvas", "all"] = "all"
     interactive: bool = True
     display_name: str | None = Field(default=None, max_length=64)
 
@@ -74,11 +75,22 @@ def reset_tongji_status_cache() -> None:
     reset_site_status_cache()
 
 
+_KNOWN_TONGJI_SITES: frozenset[str] = frozenset(
+    {"jw", "canvas", "space", "card", "library", "service", "stadium", "media", "yourtj"}
+)
+
+
+def _is_official_authenticated(site_states: dict[str, str]) -> bool:
+    return any(site_states.get(site) == "authenticated" for site in OFFICIAL_AUTH_SITES)
+
+
 def _extract_site_statuses(payload: dict[str, Any] | None) -> dict[str, str]:
     if not payload:
         return {}
     extracted: dict[str, str] = {}
     for site, entry in payload.items():
+        if site not in _KNOWN_TONGJI_SITES:
+            continue
         if not isinstance(entry, dict):
             continue
         raw_status = entry.get("status")
@@ -166,11 +178,45 @@ def _upsert_tongji_iam_user(
     return user, sorted(existing_roles)
 
 
+def _issue_tongji_iam_session(
+    db: Session,
+    settings: Settings,
+    response: Response,
+    display_name: str | None = None,
+) -> UserProfile:
+    user, assigned_roles = _upsert_tongji_iam_user(db, settings, display_name)
+    expires_at = utcnow() + dt.timedelta(hours=settings.session_ttl_hours)
+    app_session = AppSession(
+        user_id=user.id,
+        expires_at=expires_at,
+        redirect_path="/portal",
+    )
+    db.add(app_session)
+    db.commit()
+
+    response.set_cookie(
+        key=settings.session_cookie_name,
+        value=str(app_session.id),
+        httponly=True,
+        samesite="lax",
+        secure=settings.cookie_secure,
+        max_age=settings.session_ttl_hours * 3600,
+        path="/",
+    )
+    return UserProfile(
+        user_id=user.id,
+        display_name=user.display_name,
+        roles=assigned_roles,
+    )
+
+
 @router.get("/api/v1/auth/tongji/status", response_model=TongjiAuthStatusResponse)
 def get_tongji_auth_status(
     request: Request,
+    response: Response,
     probe: bool = Query(default=False),
     force: bool = Query(default=False),
+    auto_restore: bool = Query(default=False),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> TongjiAuthStatusResponse:
@@ -181,43 +227,29 @@ def get_tongji_auth_status(
 
     if not probe:
         sites, checked_at, _fresh = read_cached_site_statuses(cli_installed)
-        return TongjiAuthStatusResponse(
-            app_authenticated=user_profile is not None,
-            user=user_profile,
-            cli_installed=cli_installed,
-            sites=sites,
-            checked_at=checked_at,
-        )
+    elif not cli_installed:
+        sites = default_site_statuses(cli_installed=False)
+        checked_at = utc_iso_now()
+    else:
+        cached_sites, cached_at, is_fresh = read_cached_site_statuses(cli_installed=True)
+        if is_fresh and not force:
+            sites, checked_at = cached_sites, cached_at
+        else:
+            result = runner.run(["status"])
+            observed = _extract_site_statuses(result.payload)
+            if not observed:
+                observed = {"jw": result.status, "canvas": result.status}
+            sites, checked_at = record_site_statuses(observed, checked_at=result.fetched_at)
 
-    if not cli_installed:
-        return TongjiAuthStatusResponse(
-            app_authenticated=user_profile is not None,
-            user=user_profile,
-            cli_installed=False,
-            sites=default_site_statuses(cli_installed=False),
-            checked_at=utc_iso_now(),
-        )
+    if user_profile is None and auto_restore and _is_official_authenticated(sites):
+        user_profile = _issue_tongji_iam_session(db, settings, response)
+        spawn_personal_cache_warmup(runner)
 
-    cached_sites, cached_at, is_fresh = read_cached_site_statuses(cli_installed=True)
-    if is_fresh and not force:
-        return TongjiAuthStatusResponse(
-            app_authenticated=user_profile is not None,
-            user=user_profile,
-            cli_installed=True,
-            sites=cached_sites,
-            checked_at=cached_at,
-        )
-
-    result = runner.run(["status"])
-    observed = _extract_site_statuses(result.payload)
-    if not observed:
-        observed = {"jw": result.status, "canvas": result.status}
-    merged_sites, checked_at = record_site_statuses(observed, checked_at=result.fetched_at)
     return TongjiAuthStatusResponse(
         app_authenticated=user_profile is not None,
         user=user_profile,
-        cli_installed=True,
-        sites=merged_sites,
+        cli_installed=cli_installed,
+        sites=sites,
         checked_at=checked_at,
     )
 
@@ -229,19 +261,21 @@ def login_with_tongji_iam(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> TongjiAuthStatusResponse:
-    """Verify or trigger official Tongji IAM login via tongji-cli and issue an app session."""
+    """Verify or trigger official Tongji unified SSO via local tongji-cli and issue session."""
     runner = get_runner()
     cli_installed = runner.is_installed()
 
-    status_result = runner.run(["status", "--site", payload.site])
+    # Never pass `--site all` to tongji-cli; bare `status` / `login` performs unified Tongji SSO
+    # covering `jw` + `canvas` cleanly in one browser step.
+    status_args = ["status"] if payload.site == "all" else ["status", "--site", payload.site]
+    login_args = ["login"] if payload.site == "all" else ["login", "--site", payload.site]
+
+    status_result = runner.run(status_args)
     observed = _extract_site_statuses(status_result.payload)
     checked_at = status_result.fetched_at
 
-    def _is_official_authenticated(site_states: dict[str, str]) -> bool:
-        return any(site_states.get(site) == "authenticated" for site in OFFICIAL_AUTH_SITES)
-
     if not _is_official_authenticated(observed) and payload.interactive:
-        login_result = runner.run(["login", "--site", payload.site])
+        login_result = runner.run(login_args)
         login_observed = _extract_site_statuses(login_result.payload)
         observed.update(login_observed)
         checked_at = login_result.fetched_at
@@ -263,33 +297,12 @@ def login_with_tongji_iam(
             "尚未完成同济统一身份认证，请在官方认证窗口登录后重试",
         )
 
-    user, assigned_roles = _upsert_tongji_iam_user(db, settings, payload.display_name)
-    expires_at = utcnow() + dt.timedelta(hours=settings.session_ttl_hours)
-    app_session = AppSession(
-        user_id=user.id,
-        expires_at=expires_at,
-        redirect_path="/portal",
-    )
-    db.add(app_session)
-    db.commit()
-
-    response.set_cookie(
-        key=settings.session_cookie_name,
-        value=str(app_session.id),
-        httponly=True,
-        samesite="lax",
-        secure=settings.cookie_secure,
-        max_age=settings.session_ttl_hours * 3600,
-        path="/",
-    )
+    user_profile = _issue_tongji_iam_session(db, settings, response, payload.display_name)
+    spawn_personal_cache_warmup(runner)
 
     return TongjiAuthStatusResponse(
         app_authenticated=True,
-        user=UserProfile(
-            user_id=user.id,
-            display_name=user.display_name,
-            roles=assigned_roles,
-        ),
+        user=user_profile,
         cli_installed=cli_installed,
         sites=merged_sites,
         checked_at=checked_at,
