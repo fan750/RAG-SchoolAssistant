@@ -19,6 +19,8 @@ from app.modules.knowledge.publish.domain import EntryView, Evidence, ReadScope,
 from app.persistence.models import DocumentChunk, EntryVersion, KnowledgeEntry, utcnow
 
 RRF_K0 = 60
+_BOILERPLATE_WEIGHT = 0.15
+_LEXICAL_ANCHOR_MIN_SCORE = 4.0
 
 _CLAUSE_SPLIT_RE = re.compile(r"[。！？；;\n，,]+")
 _LOCATION_PREPOSITION_RE = re.compile(r"(?:举行地点|活动地点|讲座地点|地点|地址|场地|位于|在)")
@@ -34,6 +36,32 @@ _LOCATION_HINT_WORDS: tuple[str, ...] = (
     "礼堂",
     "校区",
 )
+_DOMAIN_BOILERPLATE_TOKENS: frozenset[str] = frozenset(
+    {
+        "同济",
+        "济大",
+        "大学",
+        "同济大学",
+        "校区",
+        "请问",
+        "通知",
+        "公告",
+        "关于",
+        "同",
+        "济",
+        "大",
+        "校",
+        "区",
+        "通",
+        "知",
+        "公",
+        "告",
+        "关",
+        "于",
+    }
+)
+_DOMAIN_BOILERPLATE_CHARS: frozenset[str] = frozenset("同济大学校区请问通知公告关于")
+_FACET_EXPANSION_TOKENS: frozenset[str] = frozenset({"时间", "地点", "报名", "办理"})
 _QUERY_STOPWORDS: frozenset[str] = frozenset(
     {
         "的",
@@ -173,12 +201,19 @@ def _cosine_similarity(left: list[float], right: list[float]) -> float:
     return dot / (norm_l * norm_r)
 
 
-def _meaningful_tokens(text: str) -> set[str]:
+def _raw_meaningful_tokens(text: str) -> set[str]:
     return {t for t in tokenize_for_search(text) if t not in _QUERY_STOPWORDS}
 
 
+def _meaningful_tokens(text: str) -> set[str]:
+    raw = _raw_meaningful_tokens(text)
+    if _has_specific_query_tokens(raw):
+        return {t for t in raw if not _is_boilerplate_token(t)}
+    return raw
+
+
 def _expand_query_tokens(query: str) -> set[str]:
-    tokens = _meaningful_tokens(query)
+    tokens = _raw_meaningful_tokens(query)
     if any(kw in query for kw in ("几点", "什么时候", "何时", "时间")):
         tokens.update({"时间"})
     if any(kw in query for kw in ("在哪", "哪里", "地点", "哪栋", "还是在")):
@@ -188,25 +223,111 @@ def _expand_query_tokens(query: str) -> set[str]:
     return tokens
 
 
-def _keyword_relevance(query_tokens: set[str], target_text: str, title: str = "") -> float:
+def _is_boilerplate_token(tok: str) -> bool:
+    if tok in _DOMAIN_BOILERPLATE_TOKENS:
+        return True
+    # Catch cross-boundary 2-char bigrams formed purely by adjacent boilerplate words
+    # (e.g. "学公" inside "同济大学公告").
+    return len(tok) == 2 and all(ch in _DOMAIN_BOILERPLATE_CHARS for ch in tok)
+
+
+def _has_specific_query_tokens(query_tokens: set[str]) -> bool:
+    return any(
+        len(tok) >= 2 and not _is_boilerplate_token(tok) and tok not in _FACET_EXPANSION_TOKENS
+        for tok in query_tokens
+    )
+
+
+def _compute_idf_map(doc_token_sets: list[set[str]]) -> dict[str, float]:
+    total_docs = len(doc_token_sets)
+    if total_docs < 2:
+        return {}
+    df: dict[str, int] = {}
+    for tokens in doc_token_sets:
+        for tok in tokens:
+            df[tok] = df.get(tok, 0) + 1
+    return {tok: math.log((total_docs + 1.0) / (count + 1.0)) + 0.5 for tok, count in df.items()}
+
+
+def _score_keyword_components(
+    query_tokens: set[str],
+    target_text: str,
+    title: str = "",
+    *,
+    idf_map: dict[str, float] | None = None,
+    target_tokens: set[str] | None = None,
+    title_tokens: set[str] | None = None,
+) -> tuple[float, float]:
+    """Return (total_keyword_score, specific_non_boilerplate_score) with IDF & boilerplate decay."""
     if not query_tokens:
-        return 0.0
-    target_tokens = _meaningful_tokens(target_text)
-    body_overlap = query_tokens & target_tokens
+        return 0.0, 0.0
+    body_tokens = (
+        target_tokens if target_tokens is not None else _raw_meaningful_tokens(target_text)
+    )
+    body_overlap = query_tokens & body_tokens
     if not body_overlap:
-        return 0.0
+        return 0.0, 0.0
+
     query_has_multi_char = any(len(tok) >= 2 for tok in query_tokens)
     if query_has_multi_char and not any(len(tok) >= 2 for tok in body_overlap):
-        return 0.0
-    # Weight body bigrams/words heavily; title overlap adds context only when chunk body matches
+        return 0.0, 0.0
+
+    attenuate_boilerplate = _has_specific_query_tokens(query_tokens)
+    if attenuate_boilerplate:
+        has_specific_multi_hit = any(
+            len(tok) >= 2 and not _is_boilerplate_token(tok) for tok in body_overlap
+        )
+        if not has_specific_multi_hit:
+            return 0.0, 0.0
+
     score = 0.0
+    specific_score = 0.0
     for tok in body_overlap:
-        score += 3.0 if len(tok) >= 2 else 0.7
+        base = 3.0 if len(tok) >= 2 else 0.7
+        idf = idf_map.get(tok, 1.0) if idf_map else 1.0
+        is_boiler = _is_boilerplate_token(tok)
+        if attenuate_boilerplate and is_boiler:
+            score += base * _BOILERPLATE_WEIGHT
+        else:
+            weighted = base * idf
+            score += weighted
+            if not is_boiler and tok not in _FACET_EXPANSION_TOKENS:
+                specific_score += weighted
+
     if title:
-        title_overlap = query_tokens & _meaningful_tokens(title)
+        resolved_title_tokens = (
+            title_tokens if title_tokens is not None else _raw_meaningful_tokens(title)
+        )
+        title_overlap = query_tokens & resolved_title_tokens
         for tok in title_overlap:
-            score += 1.0 if len(tok) >= 2 else 0.3
-    return score
+            base = 1.0 if len(tok) >= 2 else 0.3
+            idf = idf_map.get(tok, 1.0) if idf_map else 1.0
+            is_boiler = _is_boilerplate_token(tok)
+            if attenuate_boilerplate and is_boiler:
+                score += base * _BOILERPLATE_WEIGHT
+            else:
+                weighted = base * idf
+                score += weighted
+                if not is_boiler and tok not in _FACET_EXPANSION_TOKENS:
+                    specific_score += weighted
+
+    return score, specific_score
+
+
+def _keyword_relevance(
+    query_tokens: set[str],
+    target_text: str,
+    title: str = "",
+    *,
+    idf_map: dict[str, float] | None = None,
+) -> float:
+    total_score, _ = _score_keyword_components(
+        query_tokens,
+        target_text,
+        title=title,
+        idf_map=idf_map,
+    )
+    return total_score
 
 
 class KnowledgeReadService:
@@ -343,11 +464,17 @@ class KnowledgeReadService:
                 query_vector = None
 
         forbidden_cache: dict[uuid.UUID, tuple[list[str], list[str]]] = {}
-        kw_scored: list[tuple[float, str, uuid.UUID]] = []
-        vec_scored: list[tuple[float, str, uuid.UUID]] = []
+        prepared: list[
+            tuple[
+                KnowledgeEntry,
+                EntryVersion,
+                DocumentChunk,
+                str,
+                set[str],
+                set[str],
+            ]
+        ] = []
         row_map: dict[uuid.UUID, tuple[KnowledgeEntry, EntryVersion, DocumentChunk]] = {}
-        kw_score_map: dict[uuid.UUID, float] = {}
-        vec_score_map: dict[uuid.UUID, float] = {}
 
         for entry, version, chunk in rows:
             if entry.valid_until is not None and _as_utc(entry.valid_until) < now:
@@ -367,10 +494,35 @@ class KnowledgeReadService:
                 continue
 
             row_map[chunk.id] = (entry, version, chunk)
+            body_tokens = _raw_meaningful_tokens(safe_text)
+            title_tokens = _raw_meaningful_tokens(version.title)
+            prepared.append((entry, version, chunk, safe_text, body_tokens, title_tokens))
 
+        if not prepared:
+            return []
+
+        idf_map = _compute_idf_map(
+            [body_tokens | title_tokens for _, _, _, _, body_tokens, title_tokens in prepared]
+        )
+
+        kw_scored: list[tuple[float, str, uuid.UUID]] = []
+        vec_scored: list[tuple[float, str, uuid.UUID]] = []
+        kw_score_map: dict[uuid.UUID, float] = {}
+        specific_kw_map: dict[uuid.UUID, float] = {}
+        vec_score_map: dict[uuid.UUID, float] = {}
+
+        for _entry, version, chunk, safe_text, body_tokens, title_tokens in prepared:
             if mode in ("hybrid", "keyword_only"):
-                kw_val = _keyword_relevance(query_tokens, safe_text, title=version.title)
+                kw_val, specific_val = _score_keyword_components(
+                    query_tokens,
+                    safe_text,
+                    title=version.title,
+                    idf_map=idf_map,
+                    target_tokens=body_tokens,
+                    title_tokens=title_tokens,
+                )
                 kw_score_map[chunk.id] = kw_val
+                specific_kw_map[chunk.id] = specific_val
                 if kw_val > 0.0:
                     kw_scored.append((kw_val, str(chunk.id), chunk.id))
 
@@ -401,6 +553,14 @@ class KnowledgeReadService:
             rrf = (1.0 / (RRF_K0 + kr) if kr is not None else 0.0) + (
                 1.0 / (RRF_K0 + vr) if vr is not None else 0.0
             )
+            # Strong exact lexical anchor boost prevents random mock vectors from evicting
+            # top-2 non-boilerplate lexical hits out of the candidate read window.
+            if (
+                kr is not None
+                and kr <= 2
+                and specific_kw_map.get(chunk_id, 0.0) >= _LEXICAL_ANCHOR_MIN_SCORE
+            ):
+                rrf += 1.0 / (RRF_K0 + kr)
             hits.append(
                 SearchHit(
                     chunk_id=chunk_id,
@@ -534,8 +694,10 @@ class KnowledgeReadService:
             stmt = stmt.where(KnowledgeEntry.scene == scope.scene_filter)
 
         rows = self._db.execute(stmt).all()
-        query_tokens = _meaningful_tokens(query)
-        scored: list[tuple[float, str, EntryView, EntryVersion]] = []
+        query_tokens = _raw_meaningful_tokens(query)
+        prepared_entries: list[
+            tuple[KnowledgeEntry, EntryVersion, frozenset[str], str, set[str], set[str]]
+        ] = []
 
         for entry, version in rows:
             if entry.valid_until is not None and _as_utc(entry.valid_until) < now:
@@ -547,10 +709,28 @@ class KnowledgeReadService:
                 for k, v in public_fields.items()
                 if k not in pending_set and isinstance(v, str)
             )
-            score = _keyword_relevance(
+            combined_text = f"{version.title} {non_pending_text}".strip()
+            prepared_entries.append(
+                (
+                    entry,
+                    version,
+                    pending_set,
+                    combined_text,
+                    _raw_meaningful_tokens(combined_text),
+                    _raw_meaningful_tokens(version.title),
+                )
+            )
+
+        entry_idf = _compute_idf_map([toks for _, _, _, _, toks, _ in prepared_entries])
+        scored: list[tuple[float, str, EntryView, EntryVersion]] = []
+        for entry, version, pending_set, combined_text, body_toks, title_toks in prepared_entries:
+            score, _ = _score_keyword_components(
                 query_tokens,
-                f"{version.title} {non_pending_text}".strip(),
+                combined_text,
                 title=version.title,
+                idf_map=entry_idf,
+                target_tokens=body_toks,
+                title_tokens=title_toks,
             )
             if score >= 3.0:
                 view = EntryView(
