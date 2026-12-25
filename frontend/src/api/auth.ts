@@ -58,12 +58,19 @@ export function parseTongjiAuthStatus(raw: unknown): ParseResult<TongjiAuthStatu
 }
 
 export async function fetchTongjiAuthStatus(
-  options: FetchOptions & { readonly probe?: boolean } = {},
+  options: FetchOptions & {
+    readonly probe?: boolean | undefined;
+    readonly autoRestore?: boolean | undefined;
+  } = {},
 ): Promise<ParseResult<TongjiAuthStatus>> {
   const fetcher = options.fetcher ?? fetch;
-  const probeFlag = options.probe === true ? "true" : "false";
+  const qs = new URLSearchParams();
+  qs.set("probe", options.probe === true ? "true" : "false");
+  if (options.autoRestore === true) {
+    qs.set("auto_restore", "true");
+  }
   const response = await fetcher(
-    `/api/v1/auth/tongji/status?probe=${probeFlag}`,
+    `/api/v1/auth/tongji/status?${qs.toString()}`,
     buildRequestInit({ signal: options.signal }),
   );
   if (!response.ok) {
@@ -75,15 +82,15 @@ export async function fetchTongjiAuthStatus(
 
 export async function loginWithTongjiIam(
   payload: {
-    readonly site: TongjiLoginSite;
-    readonly interactive?: boolean;
+    readonly site?: TongjiLoginSite | undefined;
+    readonly interactive?: boolean | undefined;
     readonly displayName?: string | undefined;
-  },
+  } = {},
   options: FetchOptions = {},
 ): Promise<ParseResult<TongjiAuthStatus>> {
   const fetcher = options.fetcher ?? fetch;
   const bodyObj: Record<string, unknown> = {
-    site: payload.site,
+    site: payload.site ?? "all",
     interactive: payload.interactive ?? true,
   };
   if (payload.displayName !== undefined && payload.displayName.trim().length > 0) {

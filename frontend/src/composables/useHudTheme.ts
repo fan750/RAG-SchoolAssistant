@@ -5,7 +5,10 @@ import { isRecord } from "../api/guards";
 export const HUD_THEMES = ["dark", "light"] as const;
 export type HudTheme = (typeof HUD_THEMES)[number];
 
-export const HUD_SURFACE_MODES = ["notch", "edge-left", "edge-right"] as const;
+export const HUD_EDGE_MODES = ["edge-right", "edge-left"] as const;
+export type HudEdgeMode = (typeof HUD_EDGE_MODES)[number];
+
+export const HUD_SURFACE_MODES = ["edge-right", "edge-left", "notch"] as const;
 export type HudSurfaceMode = (typeof HUD_SURFACE_MODES)[number];
 
 export type NativeHudMessage =
@@ -29,6 +32,22 @@ export type NativeHudMessage =
     }
   | {
       readonly action: "openTongjiAuth";
+    }
+  | {
+      readonly action: "toggleHud";
+    }
+  | {
+      readonly action: "setMode";
+      readonly mode: HudEdgeMode;
+    }
+  | {
+      readonly action: "startWindowDrag";
+    }
+  | {
+      readonly action: "toggleWindowZoom";
+    }
+  | {
+      readonly action: "startOverlayDrag";
     };
 
 const THEME_STORAGE_KEY = "tongji-hud:theme";
@@ -38,8 +57,8 @@ function isHudTheme(value: unknown): value is HudTheme {
   return value === "dark" || value === "light";
 }
 
-function isHudSurfaceMode(value: unknown): value is HudSurfaceMode {
-  return value === "notch" || value === "edge-left" || value === "edge-right";
+export function normalizeHudSurfaceMode(value: unknown): HudEdgeMode {
+  return value === "edge-left" ? "edge-left" : "edge-right";
 }
 
 function safeReadStorage(key: string): string | null {
@@ -97,13 +116,19 @@ function resolveInitialTheme(): HudTheme {
   return isHudTheme(stored) ? stored : "dark";
 }
 
-function resolveInitialSurfaceMode(): HudSurfaceMode {
+function resolveInitialSurfaceMode(): HudEdgeMode {
   const stored = safeReadStorage(SURFACE_MODE_STORAGE_KEY);
-  return isHudSurfaceMode(stored) ? stored : "notch";
+  if (stored === "edge-left") {
+    return "edge-left";
+  }
+  if (stored === "notch") {
+    safeWriteStorage(SURFACE_MODE_STORAGE_KEY, "edge-right");
+  }
+  return "edge-right";
 }
 
 const theme = ref<HudTheme>(resolveInitialTheme());
-const hudSurfaceMode = ref<HudSurfaceMode>(resolveInitialSurfaceMode());
+const hudSurfaceMode = ref<HudEdgeMode>(resolveInitialSurfaceMode());
 const floatingHudVisible = ref<boolean>(false);
 const isDesktopApp = ref<boolean>(detectDesktopApp());
 
@@ -120,8 +145,15 @@ function toggleTheme(): void {
 }
 
 function setHudSurfaceMode(next: HudSurfaceMode): void {
-  hudSurfaceMode.value = next;
-  safeWriteStorage(SURFACE_MODE_STORAGE_KEY, next);
+  const normalized = normalizeHudSurfaceMode(next);
+  hudSurfaceMode.value = normalized;
+  safeWriteStorage(SURFACE_MODE_STORAGE_KEY, normalized);
+}
+
+function refreshSurfaceModeFromStorage(): HudEdgeMode {
+  const resolved = resolveInitialSurfaceMode();
+  hudSurfaceMode.value = resolved;
+  return resolved;
 }
 
 function toggleFloatingHud(): void {
@@ -174,7 +206,7 @@ function resetForTests(): void {
   safeRemoveStorage(THEME_STORAGE_KEY);
   safeRemoveStorage(SURFACE_MODE_STORAGE_KEY);
   theme.value = "dark";
-  hudSurfaceMode.value = "notch";
+  hudSurfaceMode.value = "edge-right";
   floatingHudVisible.value = false;
   isDesktopApp.value = detectDesktopApp();
   applyThemeToDocument("dark");
@@ -188,6 +220,7 @@ export function useHudTheme() {
     toggleTheme,
     hudSurfaceMode: readonly(hudSurfaceMode),
     setHudSurfaceMode,
+    refreshSurfaceModeFromStorage,
     floatingHudVisible: readonly(floatingHudVisible),
     toggleFloatingHud,
     setFloatingHudVisible,

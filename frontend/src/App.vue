@@ -5,6 +5,7 @@ import { Compass, Layers, Moon, Search, Sun } from "lucide-vue-next";
 
 import { fetchCampusOverview } from "./api/campus";
 import { isRecord } from "./api/guards";
+import { useStudentPrefs } from "./api/studentBoard";
 import CommandPalette from "./components/CommandPalette.vue";
 import HudNotchIsland, {
   type HudSnapshotData,
@@ -16,24 +17,29 @@ import QuickAskDrawer from "./components/QuickAskDrawer.vue";
 import TongjiAuthModal from "./components/TongjiAuthModal.vue";
 import { useAuthStore } from "./composables/useAuthStore";
 import { useCommandPalette } from "./composables/useCommandPalette";
-import { useHudTheme } from "./composables/useHudTheme";
+import {
+  normalizeHudSurfaceMode,
+  postNativeHudMessage,
+  useHudTheme,
+} from "./composables/useHudTheme";
 
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
 const palette = useCommandPalette();
 const hudTheme = useHudTheme();
+const studentPrefs = useStudentPrefs();
 const controller = new AbortController();
 
 let teardownPaletteShortcut: (() => void) | null = null;
 const previewSnapshot = ref<HudSnapshotData>(createFallbackHudSnapshot());
 
 const primaryNav = [
-  { to: "/workbench", label: "工作台" },
-  { to: "/stats", label: "校园统计" },
-  { to: "/portal", label: "校务驾驶舱" },
-  { to: "/organizer", label: "活动广场" },
-  { to: "/admin", label: "知识治理" },
+  { to: "/workbench", label: "今日与课表" },
+  { to: "/chat", label: "AI 助手" },
+  { to: "/portal", label: "校园百宝箱" },
+  { to: "/stats", label: "统计" },
+  { to: "/settings", label: "设置" },
 ] as const;
 
 const isChromelessHud = computed(() => route.meta["chromeless"] === true);
@@ -41,6 +47,36 @@ const isWorkbenchRoute = computed(() => route.path === "/workbench");
 const isFullBleedHudRoute = computed(
   () => route.path === "/workbench" || route.path === "/stats",
 );
+
+const previewEdgeDockClass = computed(() =>
+  hudTheme.hudSurfaceMode.value === "edge-left"
+    ? "left-0 top-[22%] justify-start"
+    : "right-0 top-[22%] justify-end",
+);
+
+function isInteractiveTitlebarTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    target.closest("button, a, input, select, textarea, [data-no-drag]") !== null
+  );
+}
+
+function handleTitlebarMouseDown(event: MouseEvent): void {
+  if (event.button !== 0) {
+    return;
+  }
+  if (isInteractiveTitlebarTarget(event.target)) {
+    return;
+  }
+  postNativeHudMessage({ action: "startWindowDrag" });
+}
+
+function handleTitlebarDoubleClick(event: MouseEvent): void {
+  if (isInteractiveTitlebarTarget(event.target)) {
+    return;
+  }
+  postNativeHudMessage({ action: "toggleWindowZoom" });
+}
 
 async function refreshPreviewSnapshot(): Promise<void> {
   try {
@@ -76,6 +112,14 @@ function handleNativeOpenQuickAsk(event: Event): void {
   palette.openQuickAsk("", "来自桌面 HUD 浮窗");
 }
 
+function handleNativeModeChange(event: Event): void {
+  if ("detail" in event && isRecord(event.detail)) {
+    const normalized = normalizeHudSurfaceMode(event.detail["mode"]);
+    hudTheme.setHudSurfaceMode(normalized);
+    studentPrefs.setEdgeSide(normalized);
+  }
+}
+
 function handlePreviewOpenRoute(path: string): void {
   hudTheme.setFloatingHudVisible(false);
   void router.push(path);
@@ -87,12 +131,26 @@ function handlePreviewQuickAsk(question: string, contextLabel: string): void {
 }
 
 function handlePreviewModeChange(nextMode: HudSurfaceMode): void {
-  hudTheme.setHudSurfaceMode(nextMode);
+  const normalized = normalizeHudSurfaceMode(nextMode);
+  hudTheme.setHudSurfaceMode(normalized);
+  studentPrefs.setEdgeSide(normalized);
 }
 
 function handleToggleFloatingHud(): void {
-  hudTheme.toggleFloatingHud();
+  if (!postNativeHudMessage({ action: "toggleHud" })) {
+    hudTheme.toggleFloatingHud();
+  }
 }
+
+watch(
+  () => studentPrefs.prefs.value.edgeSide,
+  (nextSide) => {
+    if (hudTheme.hudSurfaceMode.value !== nextSide) {
+      hudTheme.setHudSurfaceMode(nextSide);
+    }
+  },
+  { immediate: true },
+);
 
 watch(
   () => [hudTheme.floatingHudVisible.value, auth.authVersion.value] as const,
@@ -109,6 +167,7 @@ onMounted(async () => {
   if (typeof window !== "undefined") {
     window.addEventListener("tongji-hud:open-auth", handleNativeOpenAuth);
     window.addEventListener("tongji-hud:open-quick-ask", handleNativeOpenQuickAsk);
+    window.addEventListener("tongji-hud:mode-change", handleNativeModeChange);
   }
   await Promise.allSettled([
     auth.refreshStatus(false, controller.signal),
@@ -131,6 +190,7 @@ onUnmounted(() => {
   if (typeof window !== "undefined") {
     window.removeEventListener("tongji-hud:open-auth", handleNativeOpenAuth);
     window.removeEventListener("tongji-hud:open-quick-ask", handleNativeOpenQuickAsk);
+    window.removeEventListener("tongji-hud:mode-change", handleNativeModeChange);
   }
   controller.abort();
 });
@@ -149,10 +209,13 @@ onUnmounted(() => {
       isWorkbenchRoute ? 'h-screen overflow-hidden' : 'min-h-screen',
     ]"
   >
-    <!-- Single 38px macOS Window Titlebar (Agent-HUD parity) -->
+    <!-- Single 38px macOS Native Draggable Window Titlebar -->
     <header
+      data-window-drag
       class="sticky top-0 z-40 h-[38px] shrink-0 border-b border-[var(--hud-border)] bg-[var(--hud-sidebar)]/95 backdrop-blur-md select-none"
       style="-webkit-app-region: drag"
+      @mousedown="handleTitlebarMouseDown"
+      @dblclick="handleTitlebarDoubleClick"
     >
       <div
         :class="[
@@ -161,12 +224,10 @@ onUnmounted(() => {
         ]"
       >
         <!-- Left: Compact Brand + Teaching Week Dot -->
-        <div
-          class="flex min-w-0 items-center gap-2"
-          style="-webkit-app-region: no-drag"
-        >
+        <div class="flex min-w-0 items-center gap-2">
           <RouterLink
             to="/workbench"
+            style="-webkit-app-region: no-drag"
             class="inline-flex shrink-0 items-center gap-1.5 rounded-[6px] px-1 py-0.5 text-[12px] font-semibold tracking-tight text-[var(--hud-ink)] transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
           >
             <span
@@ -190,9 +251,10 @@ onUnmounted(() => {
           </span>
         </div>
 
-        <!-- Center: Authentic 26px macOS Segmented Navigation -->
+        <!-- Center: Authentic 26px macOS Student-First Segmented Navigation -->
         <nav
           aria-label="主导航"
+          data-no-drag
           class="hud-seg-track flex h-[26px] items-center gap-0.5 p-[2px]"
           style="-webkit-app-region: no-drag"
         >
@@ -208,16 +270,14 @@ onUnmounted(() => {
         </nav>
 
         <!-- Right: Minimal 26px Controls + Tongji IAM Capsule -->
-        <div
-          class="flex items-center justify-end gap-1.5"
-          style="-webkit-app-region: no-drag"
-        >
+        <div class="flex items-center justify-end gap-1.5">
           <button
             type="button"
             data-testid="toggle-floating-hud"
             :aria-pressed="hudTheme.floatingHudVisible.value"
-            aria-label="切换顶部刘海悬浮 HUD 预览"
-            title="刘海悬浮 HUD 预览"
+            aria-label="切换边栏浮窗"
+            title="边栏浮窗"
+            style="-webkit-app-region: no-drag"
             :class="[
               'inline-flex h-[26px] items-center gap-1 rounded-[6px] border px-2 text-[11.5px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]',
               hudTheme.floatingHudVisible.value
@@ -227,7 +287,7 @@ onUnmounted(() => {
             @click="handleToggleFloatingHud()"
           >
             <Layers class="h-3.5 w-3.5" aria-hidden="true" />
-            <span class="hidden xl:inline">浮窗</span>
+            <span class="hidden xl:inline">边栏浮窗</span>
           </button>
 
           <button
@@ -235,6 +295,7 @@ onUnmounted(() => {
             data-testid="open-command-palette"
             aria-label="打开全局校园搜索与快捷提问面板"
             title="全局速查与提问 (⌘K)"
+            style="-webkit-app-region: no-drag"
             class="inline-flex h-[26px] items-center gap-1 rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-2 text-[11px] font-medium text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)] cursor-pointer"
             @click="palette.openPalette()"
           >
@@ -247,6 +308,7 @@ onUnmounted(() => {
             data-testid="toggle-hud-theme"
             :aria-label="hudTheme.theme.value === 'dark' ? '切换浅色外观' : '切换深色外观'"
             :title="hudTheme.theme.value === 'dark' ? '切换浅色外观' : '切换深色外观'"
+            style="-webkit-app-region: no-drag"
             class="inline-flex h-[26px] w-[26px] items-center justify-center rounded-[6px] border border-transparent text-[var(--hud-dim)] transition-colors hover:border-[var(--hud-border)] hover:bg-[var(--hud-card)] hover:text-[var(--hud-ink)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
             @click="hudTheme.toggleTheme()"
           >
@@ -257,6 +319,7 @@ onUnmounted(() => {
           <button
             type="button"
             data-testid="open-tongji-auth"
+            style="-webkit-app-region: no-drag"
             :class="[
               'inline-flex h-[26px] items-center gap-1.5 rounded-[6px] border px-2 text-[11.5px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]',
               auth.isAuthenticated.value
@@ -284,11 +347,12 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <!-- In-browser Floating Notch / Edge HUD Preview Layer -->
+    <!-- In-browser Floating Screen-Edge HUD Preview Layer -->
     <div
       v-if="hudTheme.floatingHudVisible.value"
       data-testid="floating-hud-preview-layer"
-      class="pointer-events-none fixed inset-x-0 top-[42px] z-50 flex justify-center"
+      :data-edge-side="hudTheme.hudSurfaceMode.value"
+      :class="['pointer-events-none fixed z-50 flex', previewEdgeDockClass]"
     >
       <div class="pointer-events-auto">
         <HudNotchIsland

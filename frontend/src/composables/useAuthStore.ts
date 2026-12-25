@@ -21,14 +21,27 @@ export function useAuthStore() {
   const isAuthenticated = computed(() => authStatus.value?.appAuthenticated === true);
   const currentUser = computed(() => authStatus.value?.user ?? null);
 
-  async function refreshStatus(probe = false, signal?: AbortSignal): Promise<boolean> {
+  async function refreshStatus(
+    probe = false,
+    signal?: AbortSignal,
+    autoRestore?: boolean,
+  ): Promise<boolean> {
     loadingStatus.value = true;
     authError.value = null;
     try {
-      const options = signal !== undefined ? { probe, signal } : { probe };
+      const shouldAutoRestore =
+        autoRestore !== undefined ? autoRestore : !isAuthenticated.value;
+      const options =
+        signal !== undefined
+          ? { probe, autoRestore: shouldAutoRestore, signal }
+          : { probe, autoRestore: shouldAutoRestore };
       const result = await fetchTongjiAuthStatus(options);
       if (result.ok) {
+        const wasAuthenticated = authStatus.value?.appAuthenticated === true;
         authStatus.value = result.value;
+        if (wasAuthenticated !== result.value.appAuthenticated) {
+          authVersion.value += 1;
+        }
         return true;
       }
       authError.value = result.reason;
@@ -44,7 +57,7 @@ export function useAuthStore() {
   }
 
   async function signInWithTongji(
-    site: TongjiLoginSite,
+    site: TongjiLoginSite = "all",
     displayName?: string,
   ): Promise<boolean> {
     actionLoading.value = true;
@@ -91,7 +104,7 @@ export function useAuthStore() {
     authError.value = null;
     try {
       await logoutSession();
-      await refreshStatus(false);
+      await refreshStatus(false, undefined, false);
       authVersion.value += 1;
     } finally {
       actionLoading.value = false;

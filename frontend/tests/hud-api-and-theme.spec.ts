@@ -265,11 +265,11 @@ describe("useHudTheme & Native WebKit Bridge", () => {
     vi.restoreAllMocks();
   });
 
-  it("defaults to dark theme, syncs document data-theme, and persists surface mode", () => {
+  it("defaults to dark theme and edge-right surface mode, migrates legacy notch storage, and persists edge side", () => {
     const hud = useHudTheme();
     expect(hud.theme.value).toBe("dark");
     expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(hud.hudSurfaceMode.value).toBe("notch");
+    expect(hud.hudSurfaceMode.value).toBe("edge-right");
     expect(hud.floatingHudVisible.value).toBe(false);
 
     hud.toggleTheme();
@@ -281,7 +281,17 @@ describe("useHudTheme & Native WebKit Bridge", () => {
     expect(hud.theme.value).toBe("dark");
     expect(document.documentElement.dataset.theme).toBe("dark");
 
-    hud.setHudSurfaceMode("edge-right");
+    hud.setHudSurfaceMode("edge-left");
+    expect(hud.hudSurfaceMode.value).toBe("edge-left");
+    expect(window.localStorage.getItem("tongji-hud:surface-mode")).toBe("edge-left");
+
+    // Legacy notch mode migrates cleanly to edge-right
+    hud.setHudSurfaceMode("notch");
+    expect(hud.hudSurfaceMode.value).toBe("edge-right");
+    expect(window.localStorage.getItem("tongji-hud:surface-mode")).toBe("edge-right");
+
+    window.localStorage.setItem("tongji-hud:surface-mode", "notch");
+    expect(hud.refreshSurfaceModeFromStorage()).toBe("edge-right");
     expect(hud.hudSurfaceMode.value).toBe("edge-right");
     expect(window.localStorage.getItem("tongji-hud:surface-mode")).toBe("edge-right");
 
@@ -291,11 +301,11 @@ describe("useHudTheme & Native WebKit Bridge", () => {
     expect(hud.floatingHudVisible.value).toBe(false);
   });
 
-  it("detects desktop app flag and forwards native bridge messages safely", () => {
+  it("detects desktop app flag and forwards native bridge messages including window drag and edge controls safely", () => {
     const hud = useHudTheme();
     expect(hud.isDesktopApp.value).toBe(false);
     expect(
-      postNativeHudMessage({ action: "resize", width: 470, height: 420, mode: "notch" }),
+      postNativeHudMessage({ action: "resize", width: 528, height: 464, mode: "edge-right" }),
     ).toBe(false);
 
     Reflect.set(window, "__TONGJI_HUD_DESKTOP__", true);
@@ -311,9 +321,23 @@ describe("useHudTheme & Native WebKit Bridge", () => {
       },
     });
 
-    const delivered = postNativeHudMessage({ action: "openRoute", path: "/stats" });
-    expect(delivered).toBe(true);
-    expect(postMessageSpy).toHaveBeenCalledWith({ action: "openRoute", path: "/stats" });
+    expect(postNativeHudMessage({ action: "openRoute", path: "/settings" })).toBe(true);
+    expect(postMessageSpy).toHaveBeenCalledWith({ action: "openRoute", path: "/settings" });
+
+    expect(postNativeHudMessage({ action: "startWindowDrag" })).toBe(true);
+    expect(postMessageSpy).toHaveBeenCalledWith({ action: "startWindowDrag" });
+
+    expect(postNativeHudMessage({ action: "toggleWindowZoom" })).toBe(true);
+    expect(postMessageSpy).toHaveBeenCalledWith({ action: "toggleWindowZoom" });
+
+    expect(postNativeHudMessage({ action: "startOverlayDrag" })).toBe(true);
+    expect(postMessageSpy).toHaveBeenCalledWith({ action: "startOverlayDrag" });
+
+    expect(postNativeHudMessage({ action: "toggleHud" })).toBe(true);
+    expect(postMessageSpy).toHaveBeenCalledWith({ action: "toggleHud" });
+
+    expect(postNativeHudMessage({ action: "setMode", mode: "edge-left" })).toBe(true);
+    expect(postMessageSpy).toHaveBeenCalledWith({ action: "setMode", mode: "edge-left" });
 
     const throwingSpy = vi.fn(() => {
       throw new Error("bridge disconnected");
