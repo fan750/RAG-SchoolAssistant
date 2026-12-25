@@ -1,46 +1,48 @@
 # `zhenluo` 分支开发记录与 `tongji-cli` 集成说明
 
-本说明记录本地 `zhenluo` 分支在 [概要设计规约](概要设计规约-v0.1-草稿.md)、[详细设计规约](详细设计规约-v0.1-草稿.md)、[ADR 提案](ADR-v0.1-草稿.md) 与 [API 契约](API契约-v0.1-草稿.md) 基础上落地的全栈实现、同济统一身份认证接入方案、精炼校园工作台设计、助手工具路由机制，以及后续向 `main` 拆分 PR 的路线。
+本说明记录本地 `zhenluo` 分支在 [概要设计规约](概要设计规约-v0.1-草稿.md)、[详细设计规约](详细设计规约-v0.1-草稿.md)、[ADR 提案](ADR-v0.1-草稿.md) 与 [API 契约](API契约-v0.1-草稿.md) 基础上落地的两轮全栈实现、同济统一身份认证接入方案、专业版校园工作台、多轮追问与只读工具编排、50 题三路检索评测、安全与非功能自检，以及后续向 `main` 拆分 PR 的路线。
 
 ## 1. 同济统一身份认证登录机制
 
-后端 `DES-01` 模块在保留标准 OAuth2 回调与本地 Mock 降级测试路径的基础上，新增 `backend/app/modules/auth/tongji_iam.py` 对接同济统一身份认证 `iam.tongji.edu.cn`：
+后端 `DES-01` 模块保留标准 OAuth2 回调与本地 Mock 降级测试路径，并在 `backend/app/modules/auth/tongji_iam.py` 接入同济统一身份认证 `iam.tongji.edu.cn`：
 
-- **快速状态探查。** `GET /api/v1/auth/tongji/status` 检查应用 `campus_session` Cookie 并返回 `tongji-cli` 安装状态及各站点会话缓存，默认不主动拉起无头浏览器以保证首屏秒开；传入 `probe=true` 时触发 `tongji status --json` 刷新 `jw` 与 `canvas` 会话状态，结果缓存 60 秒。
-- **官方窗口认证登录。** `POST /api/v1/auth/tongji/login` 先核验本地同济会话，未登录且 `interactive=true` 时调用 `tongji login --site jw --json` 唤起同济官方认证窗口，密码与二次验证均停留在浏览器内，绝不经过本项目服务端表单。认证成功后通过 `hash_campus_uid` 将本地主体映射为内部 `users.id` 并签发 `HttpOnly`、`SameSite=Lax` 的 `campus_session` Cookie。
+- **快速状态探查。** `GET /api/v1/auth/tongji/status` 校验应用 `campus_session` Cookie 并返回 `tongji-cli` 安装状态与各站点会话缓存，默认不主动拉起无头浏览器以保证首屏加载速度；传入 `probe=true` 时触发 `tongji status --json` 刷新 `jw` 与 `canvas` 会话状态，结果缓存 60 秒。
+- **官方窗口认证登录。** `POST /api/v1/auth/tongji/login` 先核验本机同济会话，未登录且 `interactive=true` 时调用 `tongji login --site jw --json` 打开同济官方认证窗口，账号密码与二次验证均停留在浏览器内，不经过本项目服务端表单。认证完成后通过 `hash_campus_uid` 将本地主体映射为内部 `users.id` 并签发 `HttpOnly`、`SameSite=Lax` 的 `campus_session` Cookie。
 
-## 2. `tongji-cli` 只读适配与数据隔离
+## 2. `tongji-cli` 只读适配、深度校园查询与安全边界
 
-`backend/app/modules/campus_adapter/` 按 `ADR-004` 与 `Issue #12` 实现物理隔离的只读适配端口：
+`backend/app/modules/campus_adapter/` 遵循 `ADR-004` 与 `Issue #12` 维持只读适配端口与共享知识库的物理隔离：
 
-- **白名单与无 Shell 调用。** `runner.py` 仅允许 `status`、`login`、`calendar`、`today`、`week`、`jw` 只读查询、`canvas` 只读查询、`library` 只读查询、`bus`、`clinic`、`card balance`、`notices search`、`service find` 与 `yourtj` 公开只读命令，禁止任何 `shell=True` 调用与续借、提交、选课、预约等写操作。
-- **浏览器锁与分类缓存。** 所有依赖 Chrome 专用配置目录的命令共用模块级 `threading.Lock`，避免并发触发 `SingletonLock` 冲突；纯 HTTP 公开命令并发执行并启用 60 至 300 秒内存 TTL 缓存。
-- **隐私与知识库隔离。** 个人课表、成绩、作业、借阅与一卡通数据仅实时透传给当前已认证用户，绝不写入 `knowledge_entries`、`document_chunks` 或 `qa_turns` 日志，落实 `ADR-004` 与 `UNF-04`。
+- **严格只读白名单与参数防护。** `runner.py` 仅放行 `status`、`login`、`calendar`、`today`、`week`、`jw` 只读查询、`canvas` 只读查询、`library` 只读查询、`bus next` 与 `bus shuttle`、`rooms` 公开教室查询、`sports hours` 与 `sports venues`、`clinic`、`card balance`、`notices search`、`service find` 以及 `yourtj` 公开只读命令。`classify_whitelisted_command` 拒绝 `sports reserve`、`library seats reserve` 等一切写操作，拦截 `--password`、`--cookie`、`--token`、`--apply`、`--submit` 等禁止参数，并拒绝所有参数中的 Shell 元字符。
+- **浏览器锁与分类缓存。** 依赖 Chrome 配置目录的命令统一竞争模块级 `BROWSER_LOCK`，避免并发触发 `SingletonLock` 冲突；纯 HTTP 公开命令并发执行并启用 60 至 300 秒内存 TTL 缓存。
+- **深度校园工作台接口。** `deep_queries.py` 与 `deep_router.py` 提供 `GET /api/v1/campus-services/week-digest` 七日课表摘要与跨校区连课风险检测、`GET /api/v1/campus-services/courses/explore` 聚合 YourTJ 评课与 PK 公开排课目录、`GET /api/v1/campus-services/life/shuttle` 11 与 14 号线地铁短驳及 6 秒限时降级定班车、`GET /api/v1/campus-services/life/rooms` 教学楼与教室查询，以及 `GET /api/v1/campus-services/life/sports` 体育场馆开放时段。
+- **隐私与知识库隔离。** 个人课表、成绩、作业、借阅与一卡通数据仅实时返回给当前已认证用户，绝不写入 `knowledge_entries`、`document_chunks` 或 `qa_turns` 日志。`backend/app/core/privacy.py` 在写日志和持久层前脱敏 18 位身份证号、11 位手机号与学工号。
 
 ## 3. 精炼校园工作台与 HeroUI 风格前端
 
-前端 `frontend/` 引入 Tailwind CSS v4 与 `lucide-vue-next`，在 `frontend/src/components/ui/` 沉淀 `HCard`、`HBadge`、`HButton`、`HTabs`、`HChip`、`HSkeleton`、`HModal` 一组 HeroUI 风格无冗余原语，将分散在 1 系统、Canvas、图书馆与社区的常用信息整合到单一工作台：
+前端 `frontend/` 使用 Vue 3、严格模式 TypeScript、Tailwind CSS v4 与 `lucide-vue-next`，在 `frontend/src/components/ui/` 提供 `HCard`、`HBadge`、`HButton`、`HTabs`、`HChip`、`HSkeleton`、`HModal` 基础组件，并在全局挂载 `CommandPalette.vue` 与 `QuickAskDrawer.vue`：
 
 | 页面路由 | 核心能力 | 相对传统 1 系统的精炼点 |
 | --- | --- | --- |
-| `/portal` | 顶部教学周胶囊、助手直达提问栏、今日焦点四卡与 5 个分栏工作台 | 一屏汇总当日课表、7 天内 Canvas 作业倒计时、成绩默认隐私遮罩、图书馆余座与找书、YourTJ 社区评课速查及 `BR-09` 改址待核实公告 |
-| `/chat` | 多会话侧栏、场景筛选、`tongji-cli` 开关、SSE 流式输出与停止生成 | 同步展示 `tongji-cli` 实时工具调用徽标、校方与社区来源区分、五类互斥结果标签、可折叠原文引用卡片、有用性反馈、纠错与拒答人工咨询 |
-| `/admin` | 待审版本队列、版本差异、切片预览、低置信海报字段标红与快速导入 | 直接在界面复演同 URL 讲座从 A 改址到 B 的待审、索引失败重试与单事务切版全链路 |
-| `/organizer` | 活动发布与有效期规则入口 | 与组织者权限 `GuardG0` 衔接，为后续 `v0.2` 活动服务增量预留界面位 |
+| 全局顶栏与浮层 | 顶部教学周胶囊、`Command+K` 全局指令面板与右侧滑出式流式快捷问答抽屉 | 任意页面按下 `Command+K` 或 `Ctrl+K` 即可跳转模块或直接调用 `tongji-cli` 与知识库发起流式问答 |
+| `/portal` | 助手直达栏、焦点四卡、周一至周日 12 节可视化课表矩阵、7 日作业紧急度视图、跨校区连课告警、校园生活速查卡与选课决策探索器 | 一屏汇总个人日程、跨校区风险、校车短驳与降级提示、教学楼教室、体育场馆、成绩隐私遮罩、YourTJ 社区评课与 PK 排课，以及 `BR-09` 改址待核实公告 |
+| `/chat` | 多会话侧栏、场景筛选、`tongji-cli` 开关、多轮追问、SSE 流式输出与刷新历史恢复 | 实时展示 `tongji-cli` 工具调用徽标、校方与社区来源标识、五类互斥结果标签、原文引用定位、有用性反馈、纠错与拒答咨询 |
+| `/organizer` | 活动与讲座发布、有效期校验、活动发现与订阅管理、变更通知徽标、归属权编辑以及场馆路线抽屉 | 落实 `DES-07` 与 `BR-10` 归属权控制，地图坐标缺失或服务降级时按 `D-3` 展示文字交通指引 |
+| `/admin` | 知识治理与审核工作台、问答质量看板、50 题三路检索对比基准与敏感内容复核队列 | 同页复演改址待审、索引重试、过期清理 `UC-10`，并可一键运行 `keyword`、`vector` 与 `hybrid` 三路对比柱状图 |
 
-## 4. 后端模块结构与可维护性边界
+## 4. 后端模块结构与质量评测闭环
 
-后端坚持 `ADR-001` 模块化单体边界，各子域互不直接跨表写数据：
+后端按 `ADR-001` 划分为清晰的模块化单体子域，由 `backend/app/main.py` 统一挂载路由与组合工具调度器：
 
-- `backend/app/modules/knowledge/ingest/` 负责 `DES-02` 来源限速同步、SHA-256 去重、批量导入与海报低置信抽取。
-- `backend/app/modules/knowledge/publish/` 负责 `DES-03` 段落与表头保留切片、RRF 混合检索 `K=20, k0=60, N=5`、`BR-09` 待核实字段隔离、单事务切版与 `retry-index` 无伪造审核重试。
-- `backend/app/modules/qa/orchestrator/turns.py` 负责 `DES-05` 问答轮次编排，通过 `set_campus_tool_runner` 依赖注入接入 `route_and_execute_tongji_tools`，在不耦合 `campus_adapter` 内部实现的前提下让助手同时掌握校内审核知识库与 `tongji-cli` 实时查询。
-- `backend/app/modules/qa/feedback_support/` 负责 `DES-06` 幂等反馈、非空纠错单与拒答咨询工单。
-- `backend/app/external_gateways/llm_client.py` 负责 `DES-11` OpenAI 兼容模型客户端，本地可对接 `http://127.0.0.1:3425/v1` 等兼容网关，离线或 `LLM_PROVIDER=mock` 时自动确定性降级，保证测试零抖动。
+- `backend/app/modules/knowledge/ingest/` 与 `publish/` 分别实现 `DES-02` 采集导入与 `DES-03` 切片索引、RRF 混合检索、`BR-09` 待核实字段隔离与单事务切版。
+- `backend/app/modules/qa/orchestrator/planner.py` 与 `agent_tools.py` 实现最多 5 轮已完成历史的指代消解规划器与只读工具调度器。规划器仅读取历史用户问题与引用条目标题，严禁把旧回答正文当作检索证据；`turns.py` 在检索与工具调用前使用消解后的查询，同时在 `QaTurn` 中保留脱敏后的原始提问。
+- `backend/app/modules/events/service.py` 与 `navigation_and_subs.py` 实现 `DES-07` 活动更新鉴权、订阅与变更提醒、场馆管理、`D-3` 降级导航以及 `POST /api/v1/admin/entries/run-expiry` 过期清理。
+- `backend/app/modules/ops/` 实现 `DES-08` 问答质量聚合看板、敏感内容复核处理与 50 题同济离线评测基准，详见 [离线评测集 50 题说明](../05-测试/离线评测集-50题-v0.1.md)。
+- `scripts/audit_pii_and_security.py` 与 `backend/tests/test_nfr_concurrency_and_security.py` 提供密钥与隐私静态审计、`UNF-01` 时延基线、`UNF-03` 50 并发压测及 `UNF-04` 权限与脱敏矩阵回归，详见 [自动化验收与非功能自检说明](../05-测试/自动化验收与非功能自检说明.md)。
 
-## 5. 本地一键启动与调试步骤
+## 5. 本地一键启动与自检命令
 
-在仓库根目录执行以下命令即可在本机启动完整前后端服务：
+在仓库根目录依次执行以下命令即可启动本机前后端服务：
 
 1. 初始化本地 SQLite 数据库并写入固定角色与演示知识条目：
 
@@ -63,16 +65,29 @@ DATABASE_URL=sqlite+pysqlite:///./campus_rag_dev.db uv --directory backend run u
 npm --prefix frontend run dev
 ```
 
+4. 全量静态与自动化回归门禁命令：
+
+```sh
+python3 scripts/check_docs_and_contracts.py
+python3 scripts/audit_pii_and_security.py
+uv --directory backend run ruff check app tests alembic
+uv --directory backend run mypy app
+uv --directory backend run pytest -q
+npm --prefix frontend run typecheck && npm --prefix frontend run test && npm --prefix frontend run build
+```
+
 ## 6. 面向 `main` 的清晰 PR 拆分建议
 
-待基础 PR `#81` 与 `#82` 合入 `main` 后，可按 [AGENTS.md](../../AGENTS.md) 分支命名规范将 `zhenluo` 上的提交拆为 4 个职责单一、互不冲突的 PR 送审：
+待基础 PR `#81` 与 `#82` 合入 `main` 后，可按 [AGENTS.md](../../AGENTS.md) 规范将 `zhenluo` 上的提交拆为 6 个职责清晰的 PR 逐步送审：
 
-1. `feat/campus-tongji-adapter`：包含 `backend/app/modules/campus_adapter/`、`backend/app/modules/auth/tongji_iam.py` 与 29 项单元测试。
-2. `feat/rag-publish-and-qa`：包含 `DES-02`、`DES-03`、`DES-05`、`DES-06`、`llm_client.py`、`demo_seed.py` 与端到端改址测试。
-3. `feat/frontend-heroui-cockpit`：包含 `frontend/` 全部 HeroUI 风格组件、校园工作台、助手界面、管理后台与 19 项 Vitest 测试。
-4. `feat/app-integration-and-docs`：包含 `backend/app/main.py`、`backend/app/cli.py` 主路由串联与本开发说明文档。
+1. `feat/campus-tongji-adapter`：包含同济统一认证、`tongji-cli` 只读适配器、深度校园查询接口与对应单测。
+2. `feat/rag-publish-and-qa`：包含 `DES-02`、`DES-03`、`DES-05`、`DES-06`、多轮规划器、工具调度器与改址测试。
+3. `feat/events-venues-and-subs`：包含 `DES-07` 活动发布更新、订阅通知、场馆降级导航与 `UC-10` 过期清理。
+4. `feat/ops-quality-and-eval50`：包含 `DES-08` 50 题评测集、三路检索对比基准、质量看板与复核接口。
+5. `feat/frontend-heroui-cockpit`：包含全部 HeroUI 风格组件、专业版校园工作台、`Command+K` 面板、快捷抽屉与管理面板。
+6. `feat/security-nfr-and-docs`：包含隐私安全静态审计脚本、50 并发与权限回归套件、主路由接线以及配套设计测试文档。
 
 ## AI 使用声明
 
-- 工具与用途：Antigravity 基于 Gemini 4 通过 `/swarm` 并行协作完成各模块编码、集成测试与本说明文档起草。
+- 工具与用途：Antigravity 基于 Gemini 4 通过多波次 `/swarm` 并行协作完成两轮全栈编码、评测基准建设、安全自检脚本与本说明文档更新。
 - 人工审定人：待 `TTAWDTT` 审阅并在向 `main` 发起 PR 前人工确认签字。
