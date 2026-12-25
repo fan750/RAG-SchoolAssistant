@@ -17,6 +17,10 @@ from app.modules.knowledge.publish.domain import ChunkDraft, EmbeddedChunk
 from app.persistence.models import EntryVersion
 
 _TABLE_SEP_RE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$")
+_HTML_BLOCK_TAG_RE = re.compile(
+    r"<(?:p|div|table|tr|td|th|h[1-6]|li|br|html|body|section|article)\b",
+    re.IGNORECASE,
+)
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[。！？；;])\s*|\n+")
 _WORD_OR_CJK_RE = re.compile(r"[A-Za-z0-9]+|[\u4e00-\u9fff]+")
 
@@ -284,10 +288,8 @@ class ChunkBuilder:
         snapshot_uris: list[str] | None = None,
     ) -> list[ChunkDraft]:
         """Deterministically split version content into paragraph and table chunks."""
-        resolved_text, media_type = self._resolve_raw_text(version, raw_text, snapshot_uris)
-        if media_type == "text/html" or (
-            "<p" in resolved_text.lower() or "<table" in resolved_text.lower()
-        ):
+        resolved_text, _media_type = self._resolve_raw_text(version, raw_text, snapshot_uris)
+        if _HTML_BLOCK_TAG_RE.search(resolved_text) is not None:
             normalized = _html_to_markdown_text(resolved_text)
         else:
             normalized = resolved_text.replace("\r\n", "\n").replace("\r", "\n")
@@ -297,15 +299,19 @@ class ChunkBuilder:
         paragraph_no = 0
         table_idx = 0
         current_para_lines: list[str] = []
+        pending_heading: str | None = None
 
         def _flush_paragraph() -> None:
-            nonlocal paragraph_no
+            nonlocal paragraph_no, pending_heading
             if not current_para_lines:
                 return
             joined = " ".join(line.strip() for line in current_para_lines if line.strip()).strip()
             current_para_lines.clear()
             if not joined:
                 return
+            if pending_heading:
+                joined = f"{pending_heading}：{joined}"
+                pending_heading = None
             paragraph_no += 1
             parts = _split_long_paragraph(joined, self.max_paragraph_chars)
             for idx, part in enumerate(parts, start=1):
@@ -355,15 +361,7 @@ class ChunkBuilder:
                 _flush_paragraph()
                 heading = stripped.lstrip("#").strip()
                 if heading:
-                    paragraph_no += 1
-                    drafts.append(
-                        ChunkDraft(
-                            chunk_index=len(drafts),
-                            chunk_text=heading,
-                            locator=f"正文第 {paragraph_no} 段",
-                            table_payload=None,
-                        )
-                    )
+                    pending_heading = heading
                 i += 1
                 continue
 
@@ -371,6 +369,16 @@ class ChunkBuilder:
             i += 1
 
         _flush_paragraph()
+        if pending_heading:
+            paragraph_no += 1
+            drafts.append(
+                ChunkDraft(
+                    chunk_index=len(drafts),
+                    chunk_text=pending_heading,
+                    locator=f"正文第 {paragraph_no} 段",
+                    table_payload=None,
+                )
+            )
 
         # Optional structured tables attached under structured_fields["_tables"]
         raw_tables = (version.structured_fields or {}).get("_tables")

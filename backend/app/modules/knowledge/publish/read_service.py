@@ -177,21 +177,35 @@ def _meaningful_tokens(text: str) -> set[str]:
     return {t for t in tokenize_for_search(text) if t not in _QUERY_STOPWORDS}
 
 
+def _expand_query_tokens(query: str) -> set[str]:
+    tokens = _meaningful_tokens(query)
+    if any(kw in query for kw in ("几点", "什么时候", "何时", "时间")):
+        tokens.update({"时间"})
+    if any(kw in query for kw in ("在哪", "哪里", "地点", "哪栋", "还是在")):
+        tokens.update({"地点"})
+    if any(kw in query for kw in ("报名", "办理", "预约", "补办")):
+        tokens.update({"报名", "办理"})
+    return tokens
+
+
 def _keyword_relevance(query_tokens: set[str], target_text: str, title: str = "") -> float:
     if not query_tokens:
         return 0.0
     target_tokens = _meaningful_tokens(target_text)
-    title_tokens = _meaningful_tokens(title) if title else set()
     body_overlap = query_tokens & target_tokens
-    title_overlap = query_tokens & title_tokens
-    if not body_overlap and not title_overlap:
+    if not body_overlap:
         return 0.0
-    # Weight bigrams and multi-char tokens higher than single CJK characters
+    query_has_multi_char = any(len(tok) >= 2 for tok in query_tokens)
+    if query_has_multi_char and not any(len(tok) >= 2 for tok in body_overlap):
+        return 0.0
+    # Weight body bigrams/words heavily; title overlap adds context only when chunk body matches
     score = 0.0
     for tok in body_overlap:
-        score += 2.0 if len(tok) >= 2 else 0.6
-    for tok in title_overlap:
-        score += 2.5 if len(tok) >= 2 else 0.8
+        score += 3.0 if len(tok) >= 2 else 0.7
+    if title:
+        title_overlap = query_tokens & _meaningful_tokens(title)
+        for tok in title_overlap:
+            score += 1.0 if len(tok) >= 2 else 0.3
     return score
 
 
@@ -318,7 +332,7 @@ class KnowledgeReadService:
         if not rows:
             return []
 
-        query_tokens = _meaningful_tokens(query)
+        query_tokens = _expand_query_tokens(query)
         query_vector: list[float] | None = None
         if mode in ("hybrid", "vector_only"):
             try:
@@ -366,6 +380,9 @@ class KnowledgeReadService:
                 vec_scored.append((vec_val, str(chunk.id), chunk.id))
 
         kw_scored.sort(key=lambda item: (-item[0], item[1]))
+        if kw_scored:
+            top_kw = kw_scored[0][0]
+            kw_scored = [item for item in kw_scored if item[0] >= top_kw * 0.35]
         vec_scored.sort(key=lambda item: (-item[0], item[1]))
 
         kw_ranks: dict[uuid.UUID, int] = {
@@ -530,8 +547,12 @@ class KnowledgeReadService:
                 for k, v in public_fields.items()
                 if k not in pending_set and isinstance(v, str)
             )
-            score = _keyword_relevance(query_tokens, non_pending_text, title=version.title)
-            if score >= 1.5:
+            score = _keyword_relevance(
+                query_tokens,
+                f"{version.title} {non_pending_text}".strip(),
+                title=version.title,
+            )
+            if score >= 3.0:
                 view = EntryView(
                     entry_id=entry.id,
                     current_version_id=version.id,
@@ -584,7 +605,7 @@ class KnowledgeReadService:
             if not is_expired:
                 continue
             score = _keyword_relevance(query_tokens, version.title, title=version.title)
-            if score >= 1.5:
+            if score >= 3.0:
                 matched.append((score, entry, version))
 
         matched.sort(key=lambda item: (-item[0], str(item[1].id)))

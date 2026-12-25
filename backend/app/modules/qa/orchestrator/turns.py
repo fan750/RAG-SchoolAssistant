@@ -8,11 +8,11 @@ import re
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import func, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
@@ -140,16 +140,11 @@ def set_pre_commit_hook(hook: PreCommitHook | None) -> None:
 
 
 class TurnCreateRequest(BaseModel):
-    question: str = Field(min_length=1, max_length=2000)
+    question: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+    ]
     stream: bool = True
     use_tongji_cli: bool = True
-
-    @field_validator("question")
-    @classmethod
-    def _validate_non_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("提问内容不能为空")
-        return value
 
 
 class ConfirmedFactItem(BaseModel):
@@ -313,17 +308,26 @@ def _hits_moderation_rule(text: str) -> bool:
     return any(trigger in lowered for trigger in _MODERATION_TRIGGERS)
 
 
-def _evidence_matches_query(query: str, ev: Evidence) -> bool:
+def _entry_relevance_score(query: str, title: str, text: str) -> float:
     q_tokens = _meaningful_tokens(query)
     if not q_tokens:
-        return False
-    doc_tokens = _meaningful_tokens(f"{ev.source_title} {ev.chunk_text}")
+        return 0.0
+    doc_tokens = _meaningful_tokens(f"{title} {text}")
     overlap = q_tokens & doc_tokens
     if not overlap:
-        return False
-    # Require at least one multi-char meaningful token OR 2+ overlapping meaningful tokens
-    score = sum(2.0 if len(tok) >= 2 else 0.75 for tok in overlap)
-    return score >= 1.5
+        return 0.0
+    query_multi = {tok for tok in q_tokens if len(tok) >= 2}
+    overlap_multi = query_multi & doc_tokens
+    if not overlap_multi:
+        return 0.0
+    coverage = len(overlap_multi) / max(1, len(query_multi))
+    if len(overlap_multi) < 2 and coverage < 0.30:
+        return 0.0
+    return sum(2.5 if len(tok) >= 2 else 0.5 for tok in overlap)
+
+
+def _evidence_matches_query(query: str, ev: Evidence) -> bool:
+    return _entry_relevance_score(query, ev.source_title, ev.chunk_text) >= 2.5
 
 
 def _extract_continuous_excerpt(chunk_text: str, anchor: str | None, max_len: int = 200) -> str:
@@ -408,12 +412,28 @@ def _default_draft_claims(
     if not relevant:
         return []
 
+    # Scope multi-facet claim extraction to the best-matching entry so we never mix
+    # time from entry X with location from unrelated entry Y (#74 §4.2).
+    entry_scores: dict[uuid.UUID, float] = {}
+    by_entry: dict[uuid.UUID, list[Evidence]] = {}
+    for ev in relevant:
+        by_entry.setdefault(ev.entry_id, []).append(ev)
+    for eid, ev_list in by_entry.items():
+        combined_text = " ".join(e.chunk_text for e in ev_list)
+        entry_scores[eid] = _entry_relevance_score(
+            question,
+            ev_list[0].source_title,
+            combined_text,
+        )
+    best_entry_id = max(entry_scores, key=lambda eid: (entry_scores[eid], -len(str(eid))))
+    target_evidences = by_entry[best_entry_id]
+
     claims: list[Claim] = []
     for facet in allowed_items:
-        value, ev = _extract_facet_value_and_chunk(facet, relevant, version_map)
-        if not value or ev is None:
+        value, matched_ev = _extract_facet_value_and_chunk(facet, target_evidences, version_map)
+        if not value or matched_ev is None:
             continue
-        entry_prefix = f"entry_{str(ev.entry_id)[:8]}"
+        entry_prefix = f"entry_{str(matched_ev.entry_id)[:8]}"
         if facet == "time":
             statement = f"时间为 {value}。"
         elif facet == "location":
@@ -421,12 +441,12 @@ def _default_draft_claims(
         elif facet == "registration":
             statement = f"办理/报名方式：{value}。"
         else:
-            statement = f"{ev.source_title}：{value}"
+            statement = f"{matched_ev.source_title}：{value}"
         claims.append(
             Claim(
                 fact_key=f"{entry_prefix}.{facet}",
                 statement=statement,
-                candidate_chunk_ids=(ev.chunk_id,),
+                candidate_chunk_ids=(matched_ev.chunk_id,),
             )
         )
     return claims
