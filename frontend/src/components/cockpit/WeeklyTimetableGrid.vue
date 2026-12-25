@@ -100,15 +100,15 @@ function campusBadgeColor(campus: TongjiCampus): BadgeColor {
 function campusBlockClasses(campus: TongjiCampus): string {
   switch (campus) {
     case "四平":
-      return "border-blue-200/90 bg-blue-50/80 text-blue-950 hover:border-blue-300";
+      return "border-[var(--hud-blue,#0a84ff)]/30 bg-[var(--hud-blue,#0a84ff)]/12 text-[var(--hud-ink)] hover:border-[var(--hud-blue,#0a84ff)]/55 hover:bg-[var(--hud-blue,#0a84ff)]/18";
     case "嘉定":
-      return "border-violet-200/90 bg-violet-50/80 text-violet-950 hover:border-violet-300";
+      return "border-[var(--hud-purple,#b699eb)]/30 bg-[var(--hud-purple,#b699eb)]/12 text-[var(--hud-ink)] hover:border-[var(--hud-purple,#b699eb)]/55 hover:bg-[var(--hud-purple,#b699eb)]/18";
     case "彰武":
-      return "border-emerald-200/90 bg-emerald-50/80 text-emerald-950 hover:border-emerald-300";
+      return "border-[var(--hud-ok,#3ddc84)]/30 bg-[var(--hud-ok,#3ddc84)]/12 text-[var(--hud-ink)] hover:border-[var(--hud-ok,#3ddc84)]/55 hover:bg-[var(--hud-ok,#3ddc84)]/18";
     case "沪西":
-      return "border-amber-200/90 bg-amber-50/80 text-amber-950 hover:border-amber-300";
+      return "border-[var(--hud-warn,#ffd23f)]/30 bg-[var(--hud-warn,#ffd23f)]/12 text-[var(--hud-ink)] hover:border-[var(--hud-warn,#ffd23f)]/55 hover:bg-[var(--hud-warn,#ffd23f)]/18";
     case "未知":
-      return "border-zinc-200/90 bg-zinc-50/90 text-zinc-900 hover:border-zinc-300";
+      return "border-[var(--hud-border)] bg-[var(--hud-card)] text-[var(--hud-ink)] hover:border-[var(--hud-dim)]/50 hover:bg-[var(--hud-card-hover)]";
     default: {
       const _exhaustive: never = campus;
       return _exhaustive;
@@ -475,12 +475,12 @@ onUnmounted(() => {
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
-          <div class="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-[#006FEE]">
+          <div class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[var(--hud-blue,#0a84ff)]/15 text-[var(--hud-blue,#0a84ff)]">
             <Calendar class="h-4 w-4" />
           </div>
           <div>
             <div class="flex flex-wrap items-center gap-2">
-              <h2 class="text-sm font-semibold text-zinc-900">同济 7 日课表矩阵与截止倒计时</h2>
+              <h2 class="text-[13px] font-semibold text-[var(--hud-ink)]">同济 7 日课表矩阵与截止倒计时</h2>
               <HBadge v-if="digestData?.weekLabel" color="primary" size="sm">
                 {{ digestData.weekLabel }}
               </HBadge>
@@ -488,7 +488,7 @@ onUnmounted(() => {
                 {{ formatCampusStatusLabel(envelope.status) }}
               </HBadge>
             </div>
-            <p class="text-xs text-zinc-500">
+            <p class="text-[11px] text-[var(--hud-dim)]">
               周一至周日 1–12 节可视化排课 · 自动识别跨校区换乘冲突与 Canvas 7 日截止紧急度
             </p>
           </div>
@@ -533,15 +533,15 @@ onUnmounted(() => {
     <div
       v-if="!authenticated"
       data-testid="timetable-unauth-gate"
-      class="rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50/50 via-white to-violet-50/30 p-6 text-center"
+      class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-6 text-center"
     >
-      <div class="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-100/80 text-[#006FEE]">
+      <div class="mx-auto flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--hud-blue,#0a84ff)]/15 text-[var(--hud-blue,#0a84ff)]">
         <Lock class="h-5 w-5" />
       </div>
-      <h3 class="mt-3 text-sm font-semibold text-zinc-900">
+      <h3 class="mt-3 text-[13px] font-semibold text-[var(--hud-ink)]">
         登录同济统一身份认证，解锁本周 12 节课表矩阵与 7 日截止倒计时
       </h3>
-      <p class="mx-auto mt-1.5 max-w-lg text-xs text-zinc-500">
+      <p class="mx-auto mt-1.5 max-w-lg text-xs text-[var(--hud-dim)]">
         比 1.tongji.edu.cn 更直观：自动按校区着色（四平蓝 / 嘉定紫 / 彰武绿 / 沪西琥珀）、标注跨校区连堂风险、提取空闲自习段并汇总 Canvas 7 日紧急截止任务。
       </p>
       <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -564,7 +564,7 @@ onUnmounted(() => {
           href="https://1.tongji.edu.cn/workbench"
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+          class="inline-flex items-center gap-1 rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-3 py-1.5 text-xs font-medium text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)]"
         >
           打开 1.tongji.edu.cn
           <ExternalLink class="h-3.5 w-3.5" />
@@ -580,10 +580,10 @@ onUnmounted(() => {
     <!-- Login required / unavailable / error -->
     <div
       v-else-if="envelope?.status === 'login_required'"
-      class="rounded-2xl border border-blue-100 bg-blue-50/40 p-5 text-center"
+      class="rounded-[10px] border border-[var(--hud-blue,#0a84ff)]/30 bg-[var(--hud-blue,#0a84ff)]/10 p-5 text-center"
     >
-      <p class="text-sm font-medium text-zinc-900">同济校务登录态已过期，请重新连接统一身份认证</p>
-      <p class="mt-1 text-xs text-zinc-500">
+      <p class="text-[13px] font-medium text-[var(--hud-ink)]">同济校务登录态已过期，请重新连接统一身份认证</p>
+      <p class="mt-1 text-xs text-[var(--hud-dim)]">
         {{ envelope.notice ?? "需重新授权后同步本周课表与 Canvas 截止列表。" }}
       </p>
       <div class="mt-3">
@@ -596,14 +596,14 @@ onUnmounted(() => {
     <div
       v-else-if="error !== null || envelope?.status === 'unavailable' || envelope?.status === 'unverified'"
       role="alert"
-      class="rounded-2xl border border-amber-200/80 bg-amber-50/50 p-5"
+      class="rounded-[10px] border border-[var(--hud-warn,#ffd23f)]/30 bg-[var(--hud-warn,#ffd23f)]/10 p-4"
     >
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="flex items-start gap-2.5">
-          <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-[var(--hud-warn,#ffd23f)]" />
           <div>
-            <p class="text-sm font-medium text-zinc-900">暂未能拉取本周课表与截止总览</p>
-            <p class="mt-1 text-xs text-zinc-600">
+            <p class="text-[13px] font-medium text-[var(--hud-ink)]">暂未能拉取本周课表与截止总览</p>
+            <p class="mt-1 text-xs text-[var(--hud-dim)]">
               {{ envelope?.notice ?? error ?? "请稍后重试或前往官方门户核对。" }}
             </p>
           </div>
@@ -620,22 +620,22 @@ onUnmounted(() => {
       <!-- 7-Day Urgency Summary Bar -->
       <div
         data-testid="week-summary-bar"
-        class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 bg-zinc-50/70 px-4 py-3"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] px-3.5 py-2.5"
       >
         <div class="flex flex-wrap items-center gap-3 text-xs">
-          <span class="inline-flex items-center gap-1.5 font-semibold text-zinc-900 tabular-nums">
-            <Calendar class="h-3.5 w-3.5 text-[#006FEE]" />
+          <span class="inline-flex items-center gap-1.5 font-semibold text-[var(--hud-ink)] hud-tabular">
+            <Calendar class="h-3.5 w-3.5 text-[var(--hud-blue,#0a84ff)]" />
             本周 {{ digestData.totalCourses }} 节课
           </span>
-          <span class="text-zinc-300">|</span>
-          <span class="inline-flex items-center gap-1.5 font-semibold text-zinc-900 tabular-nums">
-            <Timer class="h-3.5 w-3.5 text-amber-600" />
+          <span class="h-3.5 w-px bg-[var(--hud-hairline)]" aria-hidden="true" />
+          <span class="inline-flex items-center gap-1.5 font-semibold text-[var(--hud-ink)] hud-tabular">
+            <Timer class="h-3.5 w-3.5 text-[var(--hud-warn,#ffd23f)]" />
             7日截止 {{ digestData.totalDeadlines }} 项
             <HBadge v-if="urgentCount > 0" color="danger" size="sm">
               {{ urgentCount }} 项加急
             </HBadge>
           </span>
-          <span class="text-zinc-300">|</span>
+          <span class="h-3.5 w-px bg-[var(--hud-hairline)]" aria-hidden="true" />
           <HBadge
             v-if="allCrossCampusWarnings.length > 0"
             color="warning"
@@ -655,7 +655,7 @@ onUnmounted(() => {
             size="sm"
           >
             {{ campus }}
-            <span v-if="campusCounts[campus] > 0" class="tabular-nums">
+            <span v-if="campusCounts[campus] > 0" class="hud-tabular">
               {{ campusCounts[campus] }}
             </span>
           </HBadge>
@@ -666,16 +666,16 @@ onUnmounted(() => {
       <div
         v-if="allCrossCampusWarnings.length > 0"
         data-testid="cross-campus-warning-banner"
-        class="rounded-2xl border border-amber-300/80 bg-gradient-to-r from-amber-50/90 to-rose-50/60 p-4"
+        class="rounded-[10px] border border-[var(--hud-warn,#ffd23f)]/35 bg-[var(--hud-warn,#ffd23f)]/10 p-3.5"
       >
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="flex items-start gap-2.5">
-            <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-[var(--hud-warn,#ffd23f)]" />
             <div class="space-y-1">
-              <p class="text-xs font-semibold text-amber-950">
+              <p class="text-xs font-semibold text-[var(--hud-warn,#ffd23f)]">
                 检测到跨校区连续课程冲突，建议提前规划校车/地铁换乘
               </p>
-              <ul class="space-y-0.5 text-xs text-amber-900/90">
+              <ul class="space-y-0.5 text-xs text-[var(--hud-ink)]">
                 <li v-for="(warn, idx) in allCrossCampusWarnings" :key="idx">
                   • {{ warn }}
                 </li>
@@ -697,27 +697,27 @@ onUnmounted(() => {
 
       <!-- VIEW 1: Mon-Sun x 12-Section Timetable Matrix -->
       <div v-if="activeView === 'grid'" data-testid="timetable-matrix-view" class="space-y-4">
-        <div class="overflow-x-auto rounded-2xl border border-zinc-200/80 bg-white">
+        <div class="overflow-x-auto rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-input)]">
           <div class="min-w-[820px]">
             <!-- Header Row -->
-            <div class="grid grid-cols-[4.5rem_repeat(7,minmax(0,1fr))] border-b border-zinc-200/80 bg-zinc-50/80">
-              <div class="flex items-center justify-center border-r border-zinc-200/70 py-2.5 text-[11px] font-medium text-zinc-500">
+            <div class="grid grid-cols-[4.5rem_repeat(7,minmax(0,1fr))] border-b border-[var(--hud-border)] bg-[var(--hud-sidebar)]">
+              <div class="flex items-center justify-center border-r border-[var(--hud-hairline)] py-2 text-[11px] font-medium text-[var(--hud-dim)]">
                 节次
               </div>
               <div
                 v-for="day in normalizedDays"
                 :key="day.weekday"
-                class="flex flex-col items-center justify-center border-r border-zinc-200/60 px-2 py-2 last:border-r-0"
+                class="flex flex-col items-center justify-center border-r border-[var(--hud-hairline)] px-2 py-2 last:border-r-0"
               >
                 <div class="flex items-center gap-1">
-                  <span class="text-xs font-semibold text-zinc-900">{{ day.weekdayLabel }}</span>
+                  <span class="text-xs font-semibold text-[var(--hud-ink)]">{{ day.weekdayLabel }}</span>
                   <span
                     v-if="day.crossCampusWarning !== null"
-                    class="h-2 w-2 rounded-full bg-amber-500"
+                    class="h-1.5 w-1.5 rounded-full bg-[var(--hud-warn,#ffd23f)]"
                     :title="day.crossCampusWarning"
                   />
                 </div>
-                <span class="text-[11px] text-zinc-400 tabular-nums">
+                <span class="text-[11px] text-[var(--hud-muted)] hud-tabular">
                   {{ formatDateShort(day.date) ?? `${day.courses.length} 节` }}
                 </span>
               </div>
@@ -727,21 +727,23 @@ onUnmounted(() => {
             <div class="grid grid-cols-[4.5rem_repeat(7,minmax(0,1fr))]">
               <!-- Left Axis: Sections 1..12 -->
               <div
-                class="grid border-r border-zinc-200/70 bg-zinc-50/40"
+                class="grid border-r border-[var(--hud-hairline)] bg-[var(--hud-sidebar)]"
                 style="grid-template-rows: repeat(12, minmax(2.75rem, auto))"
               >
                 <div
                   v-for="sec in SECTIONS"
                   :key="sec.num"
                   :class="[
-                    'flex flex-col items-center justify-center border-b border-zinc-100 px-1 text-center',
-                    sec.num === 4 || sec.num === 9 ? 'border-b-zinc-300/80' : '',
+                    'flex flex-col items-center justify-center border-b px-1 text-center',
+                    sec.num === 4 || sec.num === 9
+                      ? 'border-b-[var(--hud-border)]'
+                      : 'border-b-[var(--hud-hairline)]',
                   ]"
                 >
-                  <span class="text-[11px] font-semibold text-zinc-700 tabular-nums">
+                  <span class="text-[11px] font-semibold text-[var(--hud-dim)] hud-tabular">
                     {{ sec.num }}
                   </span>
-                  <span class="text-[10px] text-zinc-400 tabular-nums">{{ sec.start }}</span>
+                  <span class="text-[10px] text-[var(--hud-muted)] hud-tabular">{{ sec.start }}</span>
                 </div>
               </div>
 
@@ -749,7 +751,7 @@ onUnmounted(() => {
               <div
                 v-for="layout in dayLayouts"
                 :key="`col-${layout.day.weekday}`"
-                class="relative grid border-r border-zinc-200/60 last:border-r-0"
+                class="relative grid border-r border-[var(--hud-hairline)] last:border-r-0"
                 style="grid-template-rows: repeat(12, minmax(2.75rem, auto))"
               >
                 <!-- Subtle background slot guidelines -->
@@ -758,8 +760,10 @@ onUnmounted(() => {
                   :key="`slot-${layout.day.weekday}-${sec.num}`"
                   :style="{ gridRow: `${sec.num} / span 1`, gridColumn: '1' }"
                   :class="[
-                    'border-b border-zinc-100/90',
-                    sec.num === 4 || sec.num === 9 ? 'border-b-zinc-200/90' : '',
+                    'border-b',
+                    sec.num === 4 || sec.num === 9
+                      ? 'border-b-[var(--hud-border)]'
+                      : 'border-b-[var(--hud-hairline)]',
                   ]"
                 />
 
@@ -769,14 +773,14 @@ onUnmounted(() => {
                   :key="`${layout.day.weekday}-${item.course.name}-${idx}`"
                   :style="{ gridRow: `${item.startRow} / span ${item.span}`, gridColumn: '1' }"
                   :class="[
-                    'z-10 m-1 flex flex-col justify-between rounded-xl border p-2 text-left transition-colors',
+                    'z-10 m-1 flex flex-col justify-between rounded-[8px] border p-2 text-left transition-colors',
                     campusBlockClasses(item.course.campus),
                   ]"
                   data-testid="timetable-course-card"
                 >
                   <div class="space-y-1">
                     <div class="flex items-start justify-between gap-1">
-                      <p class="line-clamp-2 text-xs font-semibold leading-snug">
+                      <p class="line-clamp-2 text-xs font-semibold leading-snug text-[var(--hud-ink)]">
                         {{ item.course.name }}
                       </p>
                       <HBadge :color="campusBadgeColor(item.course.campus)" size="sm">
@@ -785,22 +789,22 @@ onUnmounted(() => {
                     </div>
                     <p
                       v-if="item.course.location !== null"
-                      class="flex items-center gap-1 text-[11px] opacity-80"
+                      class="flex items-center gap-1 text-[11px] text-[var(--hud-dim)]"
                     >
                       <MapPin class="h-3 w-3 shrink-0" />
                       <span class="truncate">{{ item.course.location }}</span>
                     </p>
-                    <p v-if="item.course.timeRange !== null" class="text-[10px] opacity-75 tabular-nums">
+                    <p v-if="item.course.timeRange !== null" class="text-[10px] text-[var(--hud-dim)] hud-tabular">
                       {{ item.course.timeRange }}
                     </p>
                   </div>
                   <div class="mt-1.5 flex items-center justify-between gap-1">
-                    <span class="truncate text-[10px] opacity-75">
+                    <span class="truncate text-[10px] text-[var(--hud-muted)]">
                       {{ item.course.teacher ?? "" }}
                     </span>
                     <button
                       type="button"
-                      class="inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-white/80 px-1.5 py-0.5 text-[10px] font-medium text-[#006FEE] ring-1 ring-inset ring-blue-200/80 hover:bg-white cursor-pointer"
+                      class="inline-flex shrink-0 items-center gap-0.5 rounded-[6px] border border-[var(--hud-blue,#0a84ff)]/30 bg-[var(--hud-blue,#0a84ff)]/15 px-1.5 py-0.5 text-[10px] font-medium text-[var(--hud-blue,#0a84ff)] transition-colors hover:bg-[var(--hud-blue,#0a84ff)]/25 cursor-pointer"
                       @click="askAboutCourse(item.course, layout.day.weekdayLabel)"
                     >
                       <Sparkles class="h-2.5 w-2.5" />
@@ -816,18 +820,18 @@ onUnmounted(() => {
         <!-- Unslotted Courses Fallback (courses without section bounds) -->
         <div
           v-if="hasUnslottedCourses"
-          class="rounded-2xl border border-zinc-200/80 bg-zinc-50/60 p-3.5"
+          class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5"
         >
-          <p class="text-xs font-semibold text-zinc-700">其他弹性时段课程</p>
+          <p class="text-xs font-semibold text-[var(--hud-dim)]">其他弹性时段课程</p>
           <div class="mt-2 flex flex-wrap gap-2">
             <template v-for="layout in dayLayouts" :key="`unslotted-${layout.day.weekday}`">
               <div
                 v-for="(course, idx) in layout.unslotted"
                 :key="`u-${layout.day.weekday}-${idx}`"
-                class="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs"
+                class="flex items-center gap-2 rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-2.5 py-1.5 text-xs"
               >
-                <span class="font-medium text-zinc-500">{{ layout.day.weekdayLabel }}</span>
-                <span class="font-semibold text-zinc-900">{{ course.name }}</span>
+                <span class="font-medium text-[var(--hud-dim)]">{{ layout.day.weekdayLabel }}</span>
+                <span class="font-semibold text-[var(--hud-ink)]">{{ course.name }}</span>
                 <HBadge :color="campusBadgeColor(course.campus)" size="sm">
                   {{ course.campus }}
                 </HBadge>
@@ -840,11 +844,11 @@ onUnmounted(() => {
         <div
           v-if="freeBlockEntries.length > 0"
           data-testid="free-blocks-bar"
-          class="rounded-2xl border border-zinc-200/70 bg-zinc-50/60 p-3.5"
+          class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3.5"
         >
           <div class="flex flex-wrap items-center gap-2">
-            <span class="inline-flex items-center gap-1 text-xs font-medium text-zinc-600">
-              <Clock class="h-3.5 w-3.5 text-emerald-600" />
+            <span class="inline-flex items-center gap-1 text-xs font-medium text-[var(--hud-dim)]">
+              <Clock class="h-3.5 w-3.5 text-[var(--hud-ok,#3ddc84)]" />
               本周空闲自习段（点击问助手找空教室）：
             </span>
             <HChip
@@ -899,17 +903,20 @@ onUnmounted(() => {
 
         <p
           v-if="filteredDeadlines.length === 0"
-          class="rounded-2xl border border-zinc-200/70 bg-zinc-50/70 px-4 py-6 text-center text-xs text-zinc-500"
+          class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] px-4 py-6 text-center text-xs text-[var(--hud-dim)]"
         >
           当前筛选下暂无 7 日内到期的作业或截止事项。
         </p>
 
-        <ul v-else class="space-y-2.5">
+        <ul
+          v-else
+          class="overflow-hidden rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] divide-y divide-[var(--hud-hairline)]"
+        >
           <li
             v-for="(deadline, idx) in filteredDeadlines"
             :key="`${deadline.title}-${idx}`"
             data-testid="deadline-row"
-            class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 bg-white px-4 py-3 transition-colors hover:border-zinc-300"
+            class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[var(--hud-card-hover)]"
           >
             <div class="min-w-0 space-y-1">
               <div class="flex flex-wrap items-center gap-2">
@@ -918,15 +925,15 @@ onUnmounted(() => {
                 </HBadge>
                 <span
                   v-if="formatHoursRemaining(deadline.hoursRemaining) !== null"
-                  class="text-xs font-medium text-zinc-600 tabular-nums"
+                  class="text-xs font-medium text-[var(--hud-dim)] hud-tabular"
                 >
                   {{ formatHoursRemaining(deadline.hoursRemaining) }}
                 </span>
               </div>
-              <p class="text-sm font-semibold text-zinc-900">{{ deadline.title }}</p>
-              <p class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-zinc-500">
+              <p class="text-[13px] font-semibold text-[var(--hud-ink)]">{{ deadline.title }}</p>
+              <p class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--hud-dim)]">
                 <span v-if="deadline.course !== null">{{ deadline.course }}</span>
-                <span v-if="deadline.dueAt !== null" class="tabular-nums">
+                <span v-if="deadline.dueAt !== null" class="hud-tabular">
                   截止：{{ deadline.dueAt }}
                 </span>
               </p>
@@ -948,9 +955,9 @@ onUnmounted(() => {
 
     <div
       v-else
-      class="rounded-2xl border border-dashed border-zinc-200 bg-zinc-50/50 px-4 py-6 text-center"
+      class="rounded-[10px] border border-dashed border-[var(--hud-border)] bg-[var(--hud-sidebar)] px-4 py-6 text-center"
     >
-      <p class="text-xs text-zinc-500">点击加载本周 7 日课表矩阵与 Canvas 截止提醒。</p>
+      <p class="text-xs text-[var(--hud-dim)]">点击加载本周 7 日课表矩阵与 Canvas 截止提醒。</p>
       <div class="mt-3">
         <HButton variant="bordered" color="primary" size="sm" @click="loadWeekDigest()">
           <RefreshCw class="h-3.5 w-3.5" />
