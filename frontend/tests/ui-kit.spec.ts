@@ -23,9 +23,9 @@ describe("Agent-HUD themed Vue 3 UI primitives", () => {
     expect(wrapper.text()).toContain("主体内容");
     expect(wrapper.text()).toContain("底部操作");
     const classStr = wrapper.classes().join(" ");
-    expect(classStr).toContain("rounded-[10px]");
+    expect(classStr).toContain("rounded-[12px]");
     expect(classStr).toContain("bg-[var(--hud-card)]");
-    expect(classStr).toContain("border-[var(--hud-border)]");
+    expect(classStr).not.toContain("border ");
     expect(classStr).toContain("text-[var(--hud-ink)]");
     expect(classStr).not.toContain("bg-white");
     wrapper.unmount();
@@ -72,7 +72,8 @@ describe("Agent-HUD themed Vue 3 UI primitives", () => {
     });
     const denyClasses = denyBtn.classes().join(" ");
     expect(denyClasses).toContain("bg-[var(--hud-crit-tint)]");
-    expect(denyClasses).toContain("border-[var(--hud-crit-ring)]");
+    expect(denyClasses).toContain("text-[var(--hud-crit-text)]");
+    expect(denyClasses).not.toContain("border");
     denyBtn.unmount();
 
     const loadingBtn = mount(HButton, {
@@ -99,7 +100,8 @@ describe("Agent-HUD themed Vue 3 UI primitives", () => {
     const buttons = wrapper.findAll("button[role='tab']");
     expect(buttons).toHaveLength(2);
     expect(buttons[0]?.attributes("aria-selected")).toBe("true");
-    expect(buttons[0]?.classes().join(" ")).toContain("bg-[var(--hud-card-hover)]");
+    expect(buttons[0]?.classes().join(" ")).toContain("bg-[var(--hud-seg-active)]");
+    expect(buttons[0]?.classes().join(" ")).not.toContain("ring-1");
     await buttons[1]?.trigger("click");
     expect(wrapper.emitted("update:modelValue")).toEqual([["tab2"]]);
     wrapper.unmount();
@@ -130,7 +132,7 @@ describe("Agent-HUD themed Vue 3 UI primitives", () => {
     const dialog = wrapper.find("[role='dialog']");
     expect(dialog.exists()).toBe(true);
     expect(wrapper.text()).toContain("测试弹窗");
-    expect(dialog.html()).toContain("var(--hud-elevated)");
+    expect(dialog.html()).toContain("var(--hud-card)");
     expect(dialog.html()).not.toContain("bg-white");
 
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));

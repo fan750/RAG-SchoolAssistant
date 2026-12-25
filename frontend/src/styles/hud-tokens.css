@@ -8,36 +8,34 @@
     "Hiragino Sans GB", "Segoe UI", system-ui, sans-serif;
   --hud-font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
 
-  /* Quiet obsidian-slate surfaces modeled on yetone/magpie */
-  --hud-bg: #1a1a1e;
-  --hud-sidebar: #1b1c20;
-  --hud-rail: #17171b;
+  /* Flat tonal obsidian-slate elevation ramp (distinguished purely by surface fill, zero card/button borders) */
+  --hud-bg: #141418;
+  --hud-sidebar: #1a1b20;
+  --hud-rail: #17181d;
   --hud-notch: #000000;
-  --hud-panel: #1b1c20;
-  --hud-elevated: #27282e;
-  --hud-card: #232327;
-  --hud-card-2: #1f1f23;
-  --hud-card-hover: #2b2c32;
-  --hud-card-subtle: rgba(255, 255, 255, 0.028);
-  --hud-card-tinted: rgba(10, 132, 255, 0.085);
-  --hud-card-tinted-border: rgba(10, 132, 255, 0.24);
-  --hud-pill: #2d2d33;
-  --hud-pill-hover: #36363d;
+  --hud-panel: #18191f;
+  --hud-elevated: #282a33;
+  --hud-card: #202128;
+  --hud-card-2: #252730;
+  --hud-card-hover: #2a2c36;
+  --hud-card-subtle: #1a1b21;
+  --hud-card-tinted: rgba(10, 132, 255, 0.12);
+  --hud-card-tinted-border: transparent;
+  --hud-pill: #2a2c36;
+  --hud-pill-hover: #343744;
 
-  /* Crisp quiet hairlines (magpie --line / --line-2) */
-  --hud-border: #333339;
-  --hud-border-strong: rgba(255, 255, 255, 0.14);
-  --hud-hairline: #2c2c32;
-  --hud-input: #191a1e;
-  --hud-backdrop: rgba(0, 0, 0, 0.56);
+  /* Ultra-subtle structural hairlines (used only for timetable grid & list separators, never card/button outlines) */
+  --hud-border: transparent;
+  --hud-border-strong: rgba(255, 255, 255, 0.08);
+  --hud-hairline: rgba(255, 255, 255, 0.055);
+  --hud-input: #16171d;
+  --hud-backdrop: rgba(0, 0, 0, 0.6);
 
-  /* Magpie segmented control & card-edge polish */
-  --hud-seg-bg: rgba(255, 255, 255, 0.035);
-  --hud-seg-active: rgba(255, 255, 255, 0.14);
-  --hud-seg-active-shadow:
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.09),
-    0 1px 2px rgba(0, 0, 0, 0.32);
-  --hud-card-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  /* Flat tonal segmented control & zero-border elevation */
+  --hud-seg-bg: #1c1d24;
+  --hud-seg-active: #2f323e;
+  --hud-seg-active-shadow: none;
+  --hud-card-edge: none;
 
   --hud-scroll-thumb: rgba(255, 255, 255, 0.16);
   --hud-scroll-thumb-hover: rgba(255, 255, 255, 0.28);
@@ -104,48 +102,41 @@
   --hud-morph-ease: cubic-bezier(0.77, 0, 0.175, 1);
   --hud-duration-island: 0.36s;
 
-  --hud-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24);
-  --hud-shadow-card-hover: 0 6px 18px rgba(0, 0, 0, 0.34);
-  --hud-shadow-modal:
-    0 20px 52px rgba(0, 0, 0, 0.56),
-    0 2px 8px rgba(0, 0, 0, 0.28),
-    0 0 0 0.5px rgba(255, 255, 255, 0.1);
-  --hud-shadow-panel:
-    0 18px 44px rgba(0, 0, 0, 0.55),
-    0 2px 8px rgba(0, 0, 0, 0.3),
-    0 0 0 0.5px rgba(255, 255, 255, 0.1);
+  --hud-shadow-card: none;
+  --hud-shadow-card-hover: none;
+  --hud-shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.58);
+  --hud-shadow-panel: 0 20px 48px rgba(0, 0, 0, 0.56);
 }
 
 [data-theme="light"] {
   color-scheme: light;
 
-  --hud-bg: #f4f4f6;
-  --hud-sidebar: #f0f0f3;
-  --hud-rail: #e9e9ee;
+  /* Flat tonal alabaster-mist elevation ramp (cards & buttons separated by fill, zero borders) */
+  --hud-bg: #eceef3;
+  --hud-sidebar: #e3e6ee;
+  --hud-rail: #dfe2eb;
   --hud-notch: #000000;
-  --hud-panel: #f2f2f5;
+  --hud-panel: #eaedf3;
   --hud-elevated: #ffffff;
   --hud-card: #ffffff;
-  --hud-card-2: #f9f9fb;
-  --hud-card-hover: #f5f5f8;
-  --hud-card-subtle: rgba(0, 0, 0, 0.025);
-  --hud-card-tinted: rgba(0, 122, 255, 0.055);
-  --hud-card-tinted-border: rgba(0, 122, 255, 0.22);
-  --hud-pill: #f1f1f4;
-  --hud-pill-hover: #e9e9ee;
+  --hud-card-2: #f4f5f9;
+  --hud-card-hover: #e4e7f0;
+  --hud-card-subtle: #f3f4f8;
+  --hud-card-tinted: rgba(0, 122, 255, 0.09);
+  --hud-card-tinted-border: transparent;
+  --hud-pill: #e4e7f0;
+  --hud-pill-hover: #d8dce8;
 
-  --hud-border: #e3e3e8;
-  --hud-border-strong: rgba(0, 0, 0, 0.14);
-  --hud-hairline: #ececf0;
-  --hud-input: #ffffff;
-  --hud-backdrop: rgba(15, 23, 42, 0.3);
+  --hud-border: transparent;
+  --hud-border-strong: rgba(0, 0, 0, 0.08);
+  --hud-hairline: rgba(0, 0, 0, 0.06);
+  --hud-input: #eef0f5;
+  --hud-backdrop: rgba(15, 23, 42, 0.32);
 
-  --hud-seg-bg: #e6e6eb;
+  --hud-seg-bg: #e1e4ed;
   --hud-seg-active: #ffffff;
-  --hud-seg-active-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.12),
-    0 0 0 0.5px rgba(0, 0, 0, 0.07);
-  --hud-card-edge: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --hud-seg-active-shadow: none;
+  --hud-card-edge: none;
 
   --hud-scroll-thumb: rgba(0, 0, 0, 0.16);
   --hud-scroll-thumb-hover: rgba(0, 0, 0, 0.28);
@@ -204,16 +195,10 @@
   --hud-heat-3: #30a14e;
   --hud-heat-4: #216e39;
 
-  --hud-shadow-card: 0 1px 2px rgba(16, 24, 40, 0.05);
-  --hud-shadow-card-hover: 0 4px 12px rgba(16, 24, 40, 0.08);
-  --hud-shadow-modal:
-    0 16px 44px rgba(20, 22, 30, 0.16),
-    0 2px 8px rgba(20, 22, 30, 0.06),
-    0 0 0 0.5px rgba(20, 22, 30, 0.1);
-  --hud-shadow-panel:
-    0 16px 44px rgba(20, 22, 30, 0.16),
-    0 2px 8px rgba(20, 22, 30, 0.06),
-    0 0 0 0.5px rgba(20, 22, 30, 0.1);
+  --hud-shadow-card: none;
+  --hud-shadow-card-hover: none;
+  --hud-shadow-modal: 0 20px 52px rgba(20, 22, 30, 0.18);
+  --hud-shadow-panel: 0 18px 44px rgba(20, 22, 30, 0.16);
 }
 
 @layer base {
@@ -372,15 +357,13 @@
     color: var(--hud-ink);
   }
 
-  /* Quiet elevated card with Magpie's subtle hairline rim */
+  /* Flat tonal card surface (zero border, lifted purely by fill step) */
   .hud-card-surface {
     background-color: var(--hud-card);
-    border: 1px solid var(--hud-border);
-    border-radius: 11px;
+    border: none;
+    border-radius: 12px;
     color: var(--hud-ink);
-    transition:
-      background-color 150ms var(--hud-ease-island),
-      border-color 150ms var(--hud-ease-island);
+    transition: background-color 150ms var(--hud-ease-island);
   }
 
   .hud-card-surface:hover {
@@ -415,16 +398,16 @@
     background: transparent;
   }
 
-  /* Magpie-style quiet segmented control */
+  /* Flat tonal segmented control (zero border) */
   .hud-seg-track {
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    min-height: 26px;
-    padding: 2px;
-    border-radius: 8px;
+    min-height: 28px;
+    padding: 3px;
+    border-radius: 9px;
     background-color: var(--hud-seg-bg);
-    border: 1px solid var(--hud-hairline);
+    border: none;
   }
 
   .hud-seg-pill {
@@ -470,12 +453,12 @@
     background-color: var(--hud-seg-active);
   }
 
-  /* Magpie grouped settings card with 12px radius and hairline dividers */
+  /* Flat tonal grouped settings card with 12px radius (zero outer border) */
   .hud-settings-card {
     border-radius: 12px;
     overflow: hidden;
     background-color: var(--hud-card);
-    border: 1px solid var(--hud-border);
+    border: none;
     color: var(--hud-ink);
   }
 
@@ -507,11 +490,12 @@
     transition: background-color 140ms var(--hud-ease-island);
   }
 
-  /* Magpie compact window list & row primitives */
+  /* Flat tonal compact window list & row primitives (zero border / inset rim) */
   .magpie-panel-card {
-    background-color: #25262c;
-    border-radius: 10px;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.065);
+    background-color: var(--hud-card);
+    border-radius: 11px;
+    border: none;
+    box-shadow: none;
   }
 
   .magpie-panel-row {
@@ -519,15 +503,15 @@
   }
 
   .magpie-panel-row + .magpie-panel-row {
-    border-top: 1px solid rgba(255, 255, 255, 0.055);
+    border-top: 1px solid var(--hud-hairline);
   }
 
   .magpie-panel-row:hover {
-    background-color: rgba(255, 255, 255, 0.045);
+    background-color: var(--hud-card-hover);
   }
 
   .magpie-panel-row:active {
-    background-color: rgba(255, 255, 255, 0.08);
+    background-color: var(--hud-pill-hover);
   }
 
   .magpie-view-enter {

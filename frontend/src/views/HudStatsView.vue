@@ -1161,7 +1161,7 @@ onUnmounted(() => {
           <span
             v-if="stats !== null"
             data-testid="stats-semester-pill"
-            class="hidden sm:inline-flex h-[26px] items-center rounded-[7px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-2.5 text-[11.5px] font-medium text-[var(--hud-dim)] hud-tabular"
+            class="hidden sm:inline-flex h-[26px] items-center rounded-[7px] bg-[var(--hud-card)] px-2.5 text-[11.5px] font-medium text-[var(--hud-dim)] hud-tabular"
           >
             {{ stats.semesterLabel }} · 第 {{ stats.currentWeek }} 周
           </span>
@@ -1191,7 +1191,7 @@ onUnmounted(() => {
             data-testid="stats-refresh-btn"
             aria-label="刷新校园统计数据"
             :disabled="loading"
-            class="inline-flex h-[26px] items-center gap-1 rounded-[7px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-2.5 text-[12px] font-medium text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)] disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--hud-blue)]"
+            class="inline-flex h-[26px] items-center gap-1 rounded-[7px] bg-[var(--hud-card)] px-2.5 text-[12px] font-medium text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)] disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--hud-blue)]"
             @click="loadStatistics(selectedRange, true)"
           >
             <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': loading }" aria-hidden="true" />
@@ -1205,7 +1205,7 @@ onUnmounted(() => {
         v-if="errorMessage !== null"
         role="alert"
         data-testid="stats-error-banner"
-        class="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#ff453a]/35 bg-[#ff453a]/12 px-3.5 py-2.5 text-[12px] text-[#ff6961]"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-[#ff453a]/12 px-3.5 py-2.5 text-[12px] text-[#ff6961]"
       >
         <div class="flex items-center gap-2 min-w-0">
           <AlertCircle class="h-4 w-4 shrink-0 text-[#ff453a]" aria-hidden="true" />
@@ -1214,7 +1214,7 @@ onUnmounted(() => {
         <button
           type="button"
           data-testid="stats-retry-btn"
-          class="h-[24px] rounded-[6px] border border-[#ff453a]/40 px-2.5 text-[11px] font-medium text-[var(--hud-ink)] cursor-pointer hover:bg-[#ff453a]/15"
+          class="h-[24px] rounded-[6px] px-2.5 text-[11px] font-medium text-[var(--hud-ink)] cursor-pointer hover:bg-[#ff453a]/15"
           @click="loadStatistics(selectedRange, true)"
         >
           重试
@@ -1233,11 +1233,11 @@ onUnmounted(() => {
           <div
             v-for="idx in 5"
             :key="`kpi-skel-${idx}`"
-            class="h-[132px] rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-card)] animate-pulse"
+            class="h-[132px] rounded-[10px] bg-[var(--hud-card)] animate-pulse"
           />
         </div>
         <div
-          class="h-[236px] rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-card)] animate-pulse"
+          class="h-[236px] rounded-[10px] bg-[var(--hud-card)] animate-pulse"
         />
       </div>
 
@@ -1253,7 +1253,7 @@ onUnmounted(() => {
             :key="card.kpi.id"
             data-testid="kpi-card"
             :data-kpi-id="card.kpi.id"
-            class="rounded-[10px] border bg-[var(--hud-card)] px-3 py-2.5 flex flex-col justify-between transition-colors"
+            class="rounded-[10px] bg-[var(--hud-card)] px-3 py-2.5 flex flex-col justify-between transition-colors"
             :style="{
               borderColor: card.focused ? card.stroke : 'var(--hud-border)',
             }"
@@ -1335,7 +1335,7 @@ onUnmounted(() => {
         <section
           data-testid="hud-service-health-strip"
           aria-label="校内系统与检索引擎实时状态"
-          class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-3.5 py-2.5"
+          class="rounded-[10px] bg-[var(--hud-card)] px-3.5 py-2.5"
         >
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <div class="flex flex-wrap items-baseline gap-2 min-w-0">
@@ -1363,7 +1363,7 @@ onUnmounted(() => {
               :key="svc.id"
               data-testid="service-health-card"
               :data-service-id="svc.id"
-              class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-bg)]/45 px-2 py-2 flex flex-col justify-between gap-1.5 min-w-0"
+              class="rounded-[8px] bg-[var(--hud-bg)]/45 px-2 py-2 flex flex-col justify-between gap-1.5 min-w-0"
             >
               <div class="flex items-baseline justify-between gap-1 min-w-0">
                 <div class="flex items-center gap-1 min-w-0">

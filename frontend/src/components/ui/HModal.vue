@@ -60,14 +60,14 @@ onUnmounted(() => {
       />
       <div
         :class="[
-          'relative z-10 w-full rounded-[14px] bg-[var(--hud-elevated)]/95 backdrop-blur-xl',
-          'border border-[var(--hud-border)] text-[var(--hud-ink)] shadow-[var(--hud-shadow-modal)]',
+          'relative z-10 w-full rounded-[16px] bg-[var(--hud-card)]',
+          'text-[var(--hud-ink)] shadow-[var(--hud-shadow-modal)]',
           'max-h-[90vh] flex flex-col overflow-hidden',
           maxWidthClass,
         ]"
       >
         <div
-          class="flex items-start justify-between gap-4 border-b border-[var(--hud-hairline)] px-5 py-3.5"
+          class="flex items-start justify-between gap-4 px-5 py-4"
         >
           <div class="min-w-0">
             <h2

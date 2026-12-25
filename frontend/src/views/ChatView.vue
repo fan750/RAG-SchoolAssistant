@@ -503,10 +503,10 @@ onUnmounted(() => {
           :aria-checked="useTongjiCli"
           data-testid="toggle-tongji-cli"
           :class="[
-            'inline-flex items-center gap-2 rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+            'inline-flex items-center gap-2 rounded-[8px] px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer',
             useTongjiCli
-              ? 'border-[var(--hud-blue)]/40 bg-[var(--hud-blue)]/14 text-[var(--hud-ink)]'
-              : 'border-[var(--hud-border)] bg-[var(--hud-card)] text-[var(--hud-dim)]',
+              ?'bg-[var(--hud-blue)]/14 text-[var(--hud-ink)]'
+              :'bg-[var(--hud-card)] text-[var(--hud-dim)]',
           ]"
           @click="useTongjiCli = !useTongjiCli"
         >
@@ -533,7 +533,7 @@ onUnmounted(() => {
     <div
       v-if="toastMessage"
       role="status"
-      class="rounded-[10px] border border-[var(--hud-ok)]/35 bg-[var(--hud-ok)]/12 px-4 py-2.5 text-xs font-medium text-[var(--hud-ok)]"
+      class="rounded-[10px] bg-[var(--hud-ok)]/12 px-4 py-2.5 text-xs font-medium text-[var(--hud-ok)]"
     >
       {{ toastMessage }}
     </div>
@@ -580,13 +580,13 @@ onUnmounted(() => {
             </p>
             <p
               v-else-if="!auth.isAuthenticated.value"
-              class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3 text-xs text-[var(--hud-dim)]"
+              class="rounded-[8px] bg-[var(--hud-sidebar)] p-3 text-xs text-[var(--hud-dim)]"
             >
               登录后自动隔离保存本人多轮问答历史。
             </p>
             <p
               v-else-if="conversations.length === 0"
-              class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-3 text-xs text-[var(--hud-dim)]"
+              class="rounded-[8px] bg-[var(--hud-sidebar)] p-3 text-xs text-[var(--hud-dim)]"
             >
               暂无会话，点击上方「新建对话」或直接提问即可开始。
             </p>
@@ -595,10 +595,10 @@ onUnmounted(() => {
                 v-for="conv in conversations"
                 :key="conv.conversationId"
                 :class="[
-                  'group flex items-center justify-between gap-2 rounded-[8px] border px-2.5 py-2 text-xs transition-colors cursor-pointer',
+                  'group flex items-center justify-between gap-2 rounded-[8px] px-2.5 py-2 text-xs transition-colors cursor-pointer',
                   activeConversationId === conv.conversationId
-                    ? 'border-[var(--hud-blue)]/40 bg-[var(--hud-blue)]/14 text-[var(--hud-ink)] font-medium'
-                    : 'border-transparent text-[var(--hud-dim)] hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)]',
+                    ?'bg-[var(--hud-blue)]/14 text-[var(--hud-ink)] font-medium'
+                    :'text-[var(--hud-dim)] hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)]',
                 ]"
                 @click="activeConversationId = conv.conversationId"
               >
@@ -695,7 +695,7 @@ onUnmounted(() => {
               rows="2"
               maxlength="2000"
               placeholder="输入校园问题（支持多轮追问），按 Enter 发送、Shift+Enter 换行..."
-              class="w-full resize-none rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3.5 py-2.5 text-[13.5px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+              class="w-full resize-none rounded-[8px] bg-[var(--hud-input)] px-3.5 py-2.5 text-[13.5px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
               @keydown="handleComposerKeydown"
             />
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -750,7 +750,7 @@ onUnmounted(() => {
           <select
             id="correction-type"
             v-model="correctionReportType"
-            class="mt-1.5 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-[13px] text-[var(--hud-ink)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+            class="mt-1.5 w-full rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-[13px] text-[var(--hud-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
           >
             <option v-for="code in CORRECTION_REPORT_TYPES" :key="code" :value="code">
               {{ CORRECTION_REPORT_LABELS[code] }}
@@ -768,7 +768,7 @@ onUnmounted(() => {
             rows="4"
             maxlength="1000"
             placeholder="请说明错误字段、正确信息来源或最新通知链接..."
-            class="mt-1.5 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3.5 py-2.5 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+            class="mt-1.5 w-full rounded-[8px] bg-[var(--hud-input)] px-3.5 py-2.5 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
           />
         </div>
 

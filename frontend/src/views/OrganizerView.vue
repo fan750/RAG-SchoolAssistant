@@ -164,7 +164,7 @@ onUnmounted(() => {
               v-model="titleInput"
               type="text"
               placeholder="例如：同济软件工程前沿分享会"
-              class="mt-1 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+              class="mt-1 w-full rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
             />
           </div>
 
@@ -175,7 +175,7 @@ onUnmounted(() => {
                 id="org-start"
                 v-model="startsAtInput"
                 type="datetime-local"
-                class="mt-1 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+                class="mt-1 w-full rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
               />
             </div>
             <div>
@@ -184,7 +184,7 @@ onUnmounted(() => {
                 id="org-valid"
                 v-model="validUntilInput"
                 type="datetime-local"
-                class="mt-1 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+                class="mt-1 w-full rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
               />
             </div>
           </div>
@@ -196,7 +196,7 @@ onUnmounted(() => {
               v-model="locationInput"
               type="text"
               placeholder="例如：嘉定校区济事楼 417"
-              class="mt-1 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+              class="mt-1 w-full rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
             />
           </div>
 
@@ -209,7 +209,7 @@ onUnmounted(() => {
               v-model="sourceUrlInput"
               type="url"
               placeholder="https://..."
-              class="mt-1 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+              class="mt-1 w-full rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
             />
           </div>
 
@@ -220,7 +220,7 @@ onUnmounted(() => {
               v-model="bodyInput"
               rows="4"
               placeholder="输入主讲人、报名方式、签到要求与注意事项..."
-              class="mt-1 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+              class="mt-1 w-full rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
             />
           </div>
 
@@ -289,7 +289,7 @@ onUnmounted(() => {
               </p>
               <p
                 v-else-if="item.kind === 'pending_change'"
-                class="rounded-[8px] border border-[var(--hud-warn)]/35 bg-[var(--hud-warn)]/12 px-3 py-1.5 text-[var(--hud-warn)]"
+                class="rounded-[8px] bg-[var(--hud-warn)]/12 px-3 py-1.5 text-[var(--hud-warn)]"
               >
                 {{ item.pendingNotice }}
               </p>

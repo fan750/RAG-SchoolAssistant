@@ -559,7 +559,7 @@ onUnmounted(() => {
       ref="sidebarElRef"
       data-testid="magpie-sidebar"
       data-vt-name="side"
-      class="fixed inset-y-0 left-0 z-30 flex flex-col border-r border-[var(--hud-hairline)] bg-[var(--hud-sidebar)] select-none"
+      class="fixed inset-y-0 left-0 z-30 flex flex-col bg-[var(--hud-sidebar)] select-none"
       :style="{ width: `${magpieNav.sidebarWidth.value}px` }"
     >
       <!-- Sidebar Top Row: macOS Traffic-Light Safe Brand + Sidebar Toggle -->
@@ -683,12 +683,12 @@ onUnmounted(() => {
       </div>
 
       <!-- Sidebar Foot: Quiet Live Tongji Status Row (modeled on magpie .side-gw) -->
-      <div class="shrink-0 border-t border-[var(--hud-hairline)] px-2.5 py-2">
+      <div class="shrink-0 px-2.5 py-2">
         <button
           type="button"
           data-testid="sidebar-tongji-status"
           data-nav-torch-row
-          class="flex h-[28px] w-full items-center gap-2 rounded-[7px] px-2 text-left text-[11.5px] text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-pill)] hover:text-[var(--hud-ink)] cursor-pointer"
+          class="flex h-[30px] w-full items-center gap-2 rounded-[8px] bg-[var(--hud-card)] px-2.5 text-left text-[11.5px] text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)] cursor-pointer"
           @click="auth.openAuthModal()"
         >
           <span
@@ -730,7 +730,7 @@ onUnmounted(() => {
       <!-- Unified 44px macOS Native Draggable Window Titlebar -->
       <header
         data-window-drag
-        class="sticky top-0 z-40 h-[44px] shrink-0 border-b border-[var(--hud-hairline)] bg-[var(--hud-bg)]/92 backdrop-blur-md select-none"
+        class="sticky top-0 z-40 h-[44px] shrink-0 bg-[var(--hud-bg)]/94 backdrop-blur-md select-none"
         style="-webkit-app-region: drag"
         @mousedown="handleTitlebarMouseDown"
         @dblclick="handleTitlebarDoubleClick"
@@ -818,20 +818,20 @@ onUnmounted(() => {
             </template>
           </div>
 
-          <!-- CENTER (Topbar Mode only): Quiet Magpie Segmented Strip with Gliding Thumb -->
+          <!-- CENTER (Topbar Mode only): Quiet Flat Tonal Segmented Strip with Gliding Thumb -->
           <nav
             v-if="!isSidebarMode"
             ref="topbarNavRef"
             aria-label="主导航"
             data-testid="magpie-topbar-nav"
             data-no-drag
-            class="magpie-seg relative inline-flex h-[28px] items-center p-[2px]"
+            class="magpie-seg relative inline-flex h-[30px] items-center rounded-[9px] bg-[var(--hud-seg-bg)] p-[3px]"
             style="-webkit-app-region: no-drag"
           >
             <span
               data-testid="magpie-top-thumb"
               aria-hidden="true"
-              class="magpie-seg-thumb pointer-events-none absolute top-[2px] bottom-[2px] left-0 z-0 rounded-[6px]"
+              class="magpie-seg-thumb pointer-events-none absolute top-[3px] bottom-[3px] left-0 z-0 rounded-[6px]"
               :class="topThumbReady ? 'magpie-seg-thumb-animated' : ''"
               :style="{
                 opacity: topThumbVisible ? '1' : '0',
@@ -872,8 +872,8 @@ onUnmounted(() => {
               :class="[
                 'inline-flex h-[26px] items-center gap-1 rounded-[7px] px-2 text-[11.5px] font-medium transition-all duration-150 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]',
                 hudTheme.floatingHudVisible.value
-                  ? 'bg-[var(--hud-ok-tint)] text-[var(--hud-ok)] shadow-[inset_0_0_0_1px_var(--hud-ok-ring)]'
-                  : 'text-[var(--hud-dim)] hover:bg-[var(--hud-pill)] hover:text-[var(--hud-ink)]',
+                  ? 'bg-[var(--hud-ok-tint)] text-[var(--hud-ok)] hover:bg-[var(--hud-ok-tint-hover)]'
+                  : 'bg-[var(--hud-pill)] text-[var(--hud-dim)] hover:bg-[var(--hud-pill-hover)] hover:text-[var(--hud-ink)]',
               ]"
               @click="handleToggleFloatingHud()"
             >
@@ -887,7 +887,7 @@ onUnmounted(() => {
               aria-label="打开全局校园搜索与快捷提问面板"
               title="全局速查与提问 (⌘K)"
               style="-webkit-app-region: no-drag"
-              class="inline-flex h-[26px] items-center gap-1 rounded-[7px] bg-[var(--hud-pill)] px-2 text-[11px] font-medium text-[var(--hud-dim)] shadow-[inset_0_0_0_0.5px_var(--hud-border)] transition-all duration-150 hover:bg-[var(--hud-pill-hover)] hover:text-[var(--hud-ink)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)] cursor-pointer"
+              class="inline-flex h-[26px] items-center gap-1 rounded-[7px] bg-[var(--hud-pill)] px-2 text-[11px] font-medium text-[var(--hud-dim)] transition-all duration-150 hover:bg-[var(--hud-pill-hover)] hover:text-[var(--hud-ink)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)] cursor-pointer"
               @click="palette.openPalette()"
             >
               <Search class="h-3 w-3" aria-hidden="true" />
@@ -900,7 +900,7 @@ onUnmounted(() => {
               :aria-label="hudTheme.theme.value === 'dark' ? '切换浅色外观' : '切换深色外观'"
               :title="hudTheme.theme.value === 'dark' ? '切换浅色外观' : '切换深色外观'"
               style="-webkit-app-region: no-drag"
-              class="inline-flex h-[26px] w-[26px] items-center justify-center rounded-[7px] text-[var(--hud-dim)] transition-all duration-150 hover:bg-[var(--hud-pill)] hover:text-[var(--hud-ink)] active:scale-[0.96] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
+              class="inline-flex h-[26px] w-[26px] items-center justify-center rounded-[7px] bg-[var(--hud-pill)] text-[var(--hud-dim)] transition-all duration-150 hover:bg-[var(--hud-pill-hover)] hover:text-[var(--hud-ink)] active:scale-[0.96] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
               @click="hudTheme.toggleTheme()"
             >
               <Sun v-if="hudTheme.theme.value === 'dark'" class="h-3.5 w-3.5" aria-hidden="true" />
@@ -912,10 +912,10 @@ onUnmounted(() => {
               data-testid="open-tongji-auth"
               style="-webkit-app-region: no-drag"
               :class="[
-                'inline-flex h-[26px] items-center gap-1.5 rounded-[7px] px-2 text-[11.5px] font-medium transition-all duration-150 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]',
+                'inline-flex h-[26px] items-center gap-1.5 rounded-[7px] px-2.5 text-[11.5px] font-medium transition-all duration-150 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]',
                 auth.isAuthenticated.value
-                  ? 'bg-[var(--hud-ok-tint)] text-[var(--hud-ok)] shadow-[inset_0_0_0_1px_var(--hud-ok-ring)]'
-                  : 'bg-[var(--hud-pill)] text-[var(--hud-ink)] shadow-[inset_0_0_0_0.5px_var(--hud-border)] hover:bg-[var(--hud-pill-hover)]',
+                  ? 'bg-[var(--hud-ok-tint)] text-[var(--hud-ok)] hover:bg-[var(--hud-ok-tint-hover)]'
+                  : 'bg-[var(--hud-pill)] text-[var(--hud-ink)] hover:bg-[var(--hud-pill-hover)]',
               ]"
               @click="auth.openAuthModal()"
             >

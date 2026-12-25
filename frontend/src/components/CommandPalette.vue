@@ -441,7 +441,7 @@ onUnmounted(() => {
 
       <!-- Spotlight / Raycast Panel -->
       <div
-        class="relative z-10 flex w-full max-w-2xl flex-col overflow-hidden rounded-[12px] border border-[var(--hud-border)] bg-[var(--hud-panel)]/95 text-[var(--hud-ink)] shadow-[var(--hud-shadow-panel)] backdrop-blur-xl"
+        class="relative z-10 flex w-full max-w-2xl flex-col overflow-hidden rounded-[12px] bg-[var(--hud-panel)]/95 text-[var(--hud-ink)] shadow-[var(--hud-shadow-panel)] backdrop-blur-xl"
         @keydown="handlePaletteKeydown"
       >
         <!-- Search Bar -->
@@ -471,7 +471,7 @@ onUnmounted(() => {
             <X class="h-3.5 w-3.5" />
           </button>
           <kbd
-            class="hidden shrink-0 rounded-[5px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-dim)] sm:inline-block"
+            class="hidden shrink-0 rounded-[5px] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-dim)] sm:inline-block"
           >
             Esc
           </kbd>
@@ -503,11 +503,11 @@ onUnmounted(() => {
               :aria-selected="activeIndex === item.flatIndex"
               :data-testid="`palette-item-${item.id}`"
               :class="[
-                'flex w-full min-h-[32px] items-center justify-between gap-2.5 rounded-[7px] border px-2.5 py-1 text-left transition-colors cursor-pointer',
+                'flex w-full min-h-[32px] items-center justify-between gap-2.5 rounded-[7px] px-2.5 py-1 text-left transition-colors cursor-pointer',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/40',
                 activeIndex === item.flatIndex
-                  ? 'border-[var(--hud-blue)]/40 bg-[var(--hud-blue)]/14 text-[var(--hud-ink)]'
-                  : 'border-transparent bg-transparent hover:bg-[var(--hud-card-hover)]',
+                  ?'bg-[var(--hud-blue)]/14 text-[var(--hud-ink)]'
+                  :'bg-transparent hover:bg-[var(--hud-card-hover)]',
               ]"
               @mouseenter="activeIndex = item.flatIndex"
               @click="executeCommand(item)"
@@ -518,7 +518,7 @@ onUnmounted(() => {
                     'flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] transition-colors',
                     activeIndex === item.flatIndex
                       ? 'bg-[var(--hud-blue)] text-white'
-                      : 'border border-[var(--hud-border)] bg-[var(--hud-card)] text-[var(--hud-dim)]',
+                      :'bg-[var(--hud-card)] text-[var(--hud-dim)]',
                   ]"
                 >
                   <Sparkles v-if="item.icon === 'sparkles'" class="h-3.5 w-3.5" aria-hidden="true" />
@@ -592,7 +592,7 @@ onUnmounted(() => {
           <div class="flex flex-wrap items-center gap-3">
             <span class="inline-flex items-center gap-1">
               <kbd
-                class="rounded-[5px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-ink)]"
+                class="rounded-[5px] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-ink)]"
               >
                 ↑↓
               </kbd>
@@ -600,7 +600,7 @@ onUnmounted(() => {
             </span>
             <span class="inline-flex items-center gap-1">
               <kbd
-                class="rounded-[5px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-ink)]"
+                class="rounded-[5px] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-ink)]"
               >
                 ↵
               </kbd>
@@ -608,7 +608,7 @@ onUnmounted(() => {
             </span>
             <span class="inline-flex items-center gap-1">
               <kbd
-                class="rounded-[5px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-ink)]"
+                class="rounded-[5px] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-ink)]"
               >
                 Esc
               </kbd>
@@ -619,7 +619,7 @@ onUnmounted(() => {
             <Clock class="h-3 w-3" aria-hidden="true" />
             <span>全局快捷键</span>
             <kbd
-              class="rounded-[5px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-ink)]"
+              class="rounded-[5px] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-ink)]"
             >
               ⌘K
             </kbd>

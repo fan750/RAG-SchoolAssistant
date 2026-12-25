@@ -779,7 +779,7 @@ describe("State 1: 40x196 Vertical Screen-Edge Tab, Upright Chinese Title & Ener
     expect(pill.classes()).toContain("h-[196px]");
     expect(pill.classes()).toContain("overflow-hidden");
     expect(pill.classes()).toContain("rounded-l-[16px]");
-    expect(pill.classes()).toContain("border-r-0");
+    expect(pill.classes()).not.toContain("border");
     assertZeroScrollAcrossSubtree(root.element);
 
     const spine = inProgressWrapper.get('[data-testid="hud-state1-energy-spine"]');
@@ -813,7 +813,7 @@ describe("State 1: 40x196 Vertical Screen-Edge Tab, Upright Chinese Title & Ener
     });
     const leftPill = upcomingWrapper.get('[data-testid="hud-state1-pill"]');
     expect(leftPill.classes()).toContain("rounded-r-[16px]");
-    expect(leftPill.classes()).toContain("border-l-0");
+    expect(leftPill.classes()).not.toContain("border");
     const leftSpine = upcomingWrapper.get('[data-testid="hud-state1-energy-spine"]');
     expect(leftSpine.classes()).toContain("left-0");
     expect(leftSpine.attributes("style")).toContain("height: 55%");
@@ -1294,7 +1294,8 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
     ).toBe("true");
     expect(
       wrapper.get('[data-testid="hud-module-chat"]').classes().join(" "),
-    ).toContain("border-[#82aaff]/75");
+    ).toContain("bg-[#222838]");
+    expect(wrapper.get('[data-testid="hud-module-chat"]').classes()).not.toContain("border");
 
     await input.trigger("blur");
     await vi.advanceTimersByTimeAsync(500);

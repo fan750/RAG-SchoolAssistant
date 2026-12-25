@@ -484,13 +484,13 @@ function formatDormReadout(electricityText: string, waterText: string): string {
 function resolveUrgencyBadgeClasses(urgency: TodoUrgency): string {
   switch (urgency) {
     case "critical":
-      return "bg-[#ff453a]/18 text-[#ff6961] border border-[#ff453a]/35";
+      return "bg-[#ff453a]/18 text-[#ff6961]";
     case "high":
-      return "bg-[#ffd23f]/16 text-[#ffd23f] border border-[#ffd23f]/35";
+      return "bg-[#ffd23f]/16 text-[#ffd23f]";
     case "medium":
-      return "bg-[#0a84ff]/16 text-[#64a8ff] border border-[#0a84ff]/30";
+      return "bg-[#0a84ff]/16 text-[#64a8ff]";
     case "low":
-      return "bg-white/[0.06] text-[#98989d] border border-white/[0.08]";
+      return "bg-white/[0.08] text-[#98989d]";
     default: {
       const _exhaustive: never = urgency;
       return _exhaustive;
@@ -1248,13 +1248,13 @@ const state2ClassPillText = computed<string>(() =>
 const state2ClassPillStyle = computed<string>(() => {
   switch (classBanner.value.state) {
     case "in_progress":
-      return "bg-[#3ddc84]/16 text-[#3ddc84] border-[#3ddc84]/35";
+      return "bg-[#3ddc84]/18 text-[#3ddc84]";
     case "upcoming":
-      return "bg-[#0a84ff]/16 text-[#64a8ff] border-[#0a84ff]/35";
+      return "bg-[#0a84ff]/18 text-[#64a8ff]";
     case "done_today":
-      return "bg-[#82aaff]/14 text-[#82aaff] border-[#82aaff]/30";
+      return "bg-[#82aaff]/16 text-[#82aaff]";
     case "auth_required":
-      return "bg-[#ffd23f]/14 text-[#ffd23f] border-[#ffd23f]/30";
+      return "bg-[#ffd23f]/16 text-[#ffd23f]";
     default: {
       const _exhaustive: never = classBanner.value.state;
       return _exhaustive;
@@ -1379,12 +1379,12 @@ const placedMiniCourses = computed<readonly PlacedMiniCourse[]>(() => {
 
 function resolveCourseCellClasses(slot: StudentCourseSlot): string {
   if (slot.isCurrent) {
-    return "bg-[#6fd99b]/18 text-[#6fd99b] shadow-[inset_0_0_0_1px_rgba(111,217,155,0.42)] font-semibold";
+    return "bg-[#6fd99b]/22 text-[#6fd99b] font-semibold";
   }
   if (slot.isNext) {
-    return "bg-[#0a84ff]/18 text-[#7cb6ff] shadow-[inset_0_0_0_1px_rgba(10,132,255,0.44)] font-semibold";
+    return "bg-[#0a84ff]/22 text-[#7cb6ff] font-semibold";
   }
-  return "bg-[#2e3038] text-[#ededf1] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] hover:bg-[#383a44]";
+  return "bg-[#2e313c] text-[#ededf1] hover:bg-[#393d4a]";
 }
 
 function triggerGlowPulse(): void {
@@ -1947,11 +1947,11 @@ onUnmounted(() => {
         role="button"
         :tabindex="isExpanded ? -1 : 0"
         :aria-label="`${state1AriaCourseText} · ${state1AriaDetailText}`"
-        class="hud-state1-pill hud-obsidian-strip relative z-10 w-[40px] h-[196px] shrink-0 overflow-hidden border border-white/[0.15] shadow-[0_10px_28px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.14)] flex flex-col items-center justify-between py-2.5 px-0.5 cursor-grab active:cursor-grabbing hover:brightness-110 active:scale-[0.985] transition-[filter,transform] duration-150"
+        class="hud-state1-pill hud-obsidian-strip relative z-10 w-[40px] h-[196px] shrink-0 overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.48)] flex flex-col items-center justify-between py-2.5 px-0.5 cursor-grab active:cursor-grabbing hover:brightness-110 active:scale-[0.985] transition-[filter,transform] duration-150"
         :class="
           edgeSide === 'edge-left'
-            ? 'rounded-r-[16px] border-l-0 hud-origin-left'
-            : 'rounded-l-[16px] border-r-0 hud-origin-right'
+            ? 'rounded-r-[16px] hud-origin-left'
+            : 'rounded-l-[16px] hud-origin-right'
         "
         @mouseenter="handlePillMouseEnter"
         @mousedown="handlePillMouseDown"
@@ -2051,7 +2051,7 @@ onUnmounted(() => {
         data-testid="hud-state2-panel"
         :data-visible="isExpanded ? 'true' : 'false'"
         aria-label="同济边栏悬浮速览面板"
-        class="hud-state2-panel hud-obsidian-panel relative z-10 h-[452px] w-[516px] shrink-0 overflow-hidden px-3 py-2 flex flex-col gap-1.5 text-[#ededf1] shadow-[0_18px_48px_rgba(0,0,0,0.58),0_2px_8px_rgba(0,0,0,0.32),inset_0_0_0_1px_rgba(255,255,255,0.085)]"
+        class="hud-state2-panel hud-obsidian-panel relative z-10 h-[452px] w-[516px] shrink-0 overflow-hidden px-3 py-2 flex flex-col gap-1.5 text-[#ededf1] shadow-[0_18px_48px_rgba(0,0,0,0.58)]"
         :class="
           edgeSide === 'edge-left'
             ? 'rounded-r-[14px] hud-origin-left'
@@ -2084,7 +2084,7 @@ onUnmounted(() => {
 
               <span
                 data-testid="hud-state2-class-pill"
-                class="hud-tabular min-w-0 truncate rounded-full border px-2 py-0.5 text-[10.5px] font-medium"
+                class="hud-tabular min-w-0 truncate rounded-full px-2 py-0.5 text-[10.5px] font-medium"
                 :class="state2ClassPillStyle"
               >
                 {{ state2ClassPillText }}
@@ -2096,7 +2096,7 @@ onUnmounted(() => {
                 v-if="!isBoardAuthenticated"
                 type="button"
                 data-testid="hud-state2-auth-btn"
-                class="h-[22px] shrink-0 rounded-[6px] bg-[#0a84ff]/16 px-2 text-[10.5px] font-semibold text-[#7cb6ff] shadow-[inset_0_0_0_1px_rgba(10,132,255,0.34)] hover:bg-[#0a84ff]/24 active:scale-[0.97] transition-all duration-150 cursor-pointer"
+                class="h-[22px] shrink-0 rounded-[6px] bg-[#0a84ff]/18 px-2 text-[10.5px] font-semibold text-[#7cb6ff] hover:bg-[#0a84ff]/28 active:scale-[0.97] transition-all duration-150 cursor-pointer"
                 @click="handleOpenAuth"
               >
                 同济认证
@@ -2107,7 +2107,7 @@ onUnmounted(() => {
                 data-testid="hud-state2-settings-btn"
                 aria-label="打开设置"
                 title="设置"
-                class="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6px] text-[#9c9ca6] hover:bg-[#2e2f36] hover:text-[#ededf1] active:scale-[0.96] transition-all duration-150 cursor-pointer"
+                class="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6px] text-[#9c9ca6] hover:bg-[#2c2f3a] hover:text-[#ededf1] active:scale-[0.96] transition-all duration-150 cursor-pointer"
                 @click="handleOpenRoute('/settings')"
               >
                 <Settings class="h-3.5 w-3.5" aria-hidden="true" />
@@ -2116,7 +2116,7 @@ onUnmounted(() => {
               <button
                 type="button"
                 data-testid="hud-state2-expand-btn"
-                class="inline-flex h-[22px] shrink-0 items-center gap-0.5 rounded-[6px] bg-[#2e2f36] px-2 text-[10.5px] font-medium text-[#ededf1] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.09),0_1px_2px_rgba(0,0,0,0.28)] hover:bg-[#383942] active:scale-[0.97] transition-all duration-150 cursor-pointer"
+                class="inline-flex h-[22px] shrink-0 items-center gap-0.5 rounded-[6px] bg-[#2a2c36] px-2 text-[10.5px] font-medium text-[#ededf1] hover:bg-[#353845] active:scale-[0.97] transition-all duration-150 cursor-pointer"
                 @click="handleOpenRoute('/workbench')"
               >
                 <span>展开完整窗口</span>
@@ -2249,7 +2249,7 @@ onUnmounted(() => {
                   <button
                     type="button"
                     data-testid="hud-timetable-auth-cta"
-                    class="pointer-events-auto rounded-full bg-[#1b1c20]/95 px-3 py-1 text-[10.5px] font-medium text-[#7cb6ff] shadow-[inset_0_0_0_1px_rgba(10,132,255,0.34),0_4px_12px_rgba(0,0,0,0.3)] hover:bg-[#0a84ff]/20 active:scale-[0.97] transition-all duration-150 cursor-pointer"
+                    class="pointer-events-auto rounded-full bg-[#2a2d38] px-3 py-1 text-[10.5px] font-medium text-[#7cb6ff] hover:bg-[#0a84ff]/24 active:scale-[0.97] transition-all duration-150 cursor-pointer"
                     @click="handleOpenAuth"
                   >
                     一键同济认证同步课表
@@ -2409,7 +2409,7 @@ onUnmounted(() => {
                     v-if="!isBoardAuthenticated || board.canvasTodos.status === 'login_required'"
                     type="button"
                     data-testid="hud-canvas-auth-cta"
-                    class="rounded-full bg-[#0a84ff]/14 px-2.5 py-1 text-[10.5px] font-medium text-[#7cb6ff] shadow-[inset_0_0_0_1px_rgba(10,132,255,0.34)] hover:bg-[#0a84ff]/22 active:scale-[0.97] transition-all duration-150 cursor-pointer"
+                    class="rounded-full bg-[#0a84ff]/18 px-2.5 py-1 text-[10.5px] font-medium text-[#7cb6ff] hover:bg-[#0a84ff]/26 active:scale-[0.97] transition-all duration-150 cursor-pointer"
                     @click="handleOpenAuth"
                   >
                     登录同步 Canvas 作业
@@ -2483,16 +2483,14 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- 3. Bottom Module 6: Inline Assistant Chat (h-[72px], recessed Magpie composer bar) -->
+          <!-- 3. Bottom Module 6: Inline Assistant Chat (h-[72px], flat tonal composer card) -->
           <div
             data-testid="hud-module-chat"
             :data-streaming="isChatStreaming ? 'true' : 'false'"
-            class="hud-stagger-3 h-[72px] shrink-0 rounded-[10px] border bg-[#212227] px-2.5 py-1.5 flex flex-col justify-between overflow-hidden transition-[border-color,box-shadow] duration-200"
+            class="hud-stagger-3 h-[72px] shrink-0 rounded-[11px] px-2.5 py-1.5 flex flex-col justify-between overflow-hidden transition-colors duration-200"
             :class="[
               state2ModuleEntranceClass,
-              isChatStreaming
-                ? 'border-[#82aaff]/75 shadow-[0_0_16px_rgba(130,170,255,0.24),inset_0_1px_0_rgba(130,170,255,0.22)]'
-                : 'border-white/[0.065] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]',
+              isChatStreaming ? 'bg-[#222838]' : 'bg-[#202128]',
             ]"
           >
             <!-- Top Line (h-[24px]): Streaming/Verified Reply Preview OR Quick Prompt Chips -->
@@ -2544,14 +2542,14 @@ onUnmounted(() => {
                 :key="chip.id"
                 type="button"
                 data-testid="hud-inline-prompt-chip"
-                class="h-[20px] shrink-0 rounded-full bg-[#2d2d33] px-2 text-[10px] font-medium text-[#b9b9c1] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.08)] hover:bg-[#36363d] hover:text-[#ededf1] active:scale-[0.97] transition-all duration-150 cursor-pointer"
+                class="h-[20px] shrink-0 rounded-full bg-[#2a2c36] px-2 text-[10px] font-medium text-[#b9b9c1] hover:bg-[#353845] hover:text-[#ededf1] active:scale-[0.97] transition-all duration-150 cursor-pointer"
                 @click="handlePromptChipClick(chip)"
               >
                 {{ chip.label }}
               </button>
             </div>
 
-            <!-- Bottom Line (h-[30px]): Recessed Magpie Input + Tactile Send Button -->
+            <!-- Bottom Line (h-[30px]): Recessed Flat Tonal Input + Send Button -->
             <form
               data-testid="hud-inline-chat-form"
               class="h-[30px] shrink-0 flex items-center gap-1.5 overflow-hidden"
@@ -2564,7 +2562,7 @@ onUnmounted(() => {
                 data-testid="hud-inline-chat-input"
                 placeholder="向同济助手提问，Enter 发送..."
                 autocomplete="off"
-                class="h-[26px] min-w-0 flex-1 rounded-[7px] bg-[#18191d] px-2.5 text-[11.5px] text-[#ededf1] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] placeholder:text-[#787882] focus:shadow-[inset_0_0_0_1px_rgba(10,132,255,0.68)] focus:outline-none transition-shadow duration-150"
+                class="h-[26px] min-w-0 flex-1 rounded-[7px] bg-[#16171d] px-2.5 text-[11.5px] text-[#ededf1] placeholder:text-[#787882] focus:bg-[#1a1c24] focus:outline-none focus:ring-2 focus:ring-[#0a84ff]/45 transition-colors duration-150"
                 @focus="handleChatInputFocus"
                 @blur="handleChatInputBlur"
               />
@@ -2586,18 +2584,16 @@ onUnmounted(() => {
 
 <style scoped>
 .hud-edge-root {
-  --hud-border: rgba(255, 255, 255, 0.11);
-  --hud-border-strong: rgba(255, 255, 255, 0.18);
+  --hud-border: transparent;
+  --hud-border-strong: rgba(255, 255, 255, 0.08);
 }
 
 .hud-obsidian-strip {
-  background-color: #16171b;
+  background-color: #191a20;
 }
 
 .hud-obsidian-panel {
-  background:
-    radial-gradient(85% 40% at 100% 0%, rgba(255, 255, 255, 0.035), transparent 60%),
-    rgba(27, 28, 32, 0.975);
+  background-color: #16171d;
 }
 
 .hud-tabular {

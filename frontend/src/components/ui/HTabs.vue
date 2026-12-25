@@ -33,7 +33,7 @@ function selectTab(id: string): void {
   <div
     role="tablist"
     :aria-label="ariaLabel"
-    class="hud-seg-track flex-wrap border border-[var(--hud-border)]"
+    class="hud-seg-track flex-wrap"
   >
     <button
       v-for="tab in items"
@@ -45,8 +45,8 @@ function selectTab(id: string): void {
         'hud-seg-pill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/50',
         size === 'sm' ? 'h-[20px] px-2.5 text-[11.5px]' : 'h-[22px] px-3 text-[12px]',
         tab.id === modelValue
-          ? 'hud-seg-pill-active bg-[var(--hud-card-hover)] text-[var(--hud-ink)] ring-1 ring-inset ring-[var(--hud-border)]'
-          : 'text-[var(--hud-dim)] hover:text-[var(--hud-ink)] hover:bg-[var(--hud-card)]',
+          ? 'hud-seg-pill-active bg-[var(--hud-seg-active)] text-[var(--hud-ink)]'
+          : 'text-[var(--hud-dim)] hover:text-[var(--hud-ink)] hover:bg-[var(--hud-card-hover)]',
       ]"
       @click="selectTab(tab.id)"
     >

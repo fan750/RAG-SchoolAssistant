@@ -477,10 +477,11 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     expect(firstUrl).toContain("week=this");
     expect(firstUrl).toContain("dorm_room=422");
 
-    // 2. Top Hero Summary Strip (4 cards)
+    // 2. Top Hero Summary Strip (4 cards, flat borderless tonal fills)
     const heroClass = wrapper.find("[data-testid='hero-card-class']");
     expect(heroClass.attributes("data-class-state")).toBe("in_progress");
-    expect(heroClass.classes().join(" ")).toContain("border-[#3ddc84]/45");
+    expect(heroClass.classes().join(" ")).toContain("bg-[#3ddc84]/[0.14]");
+    expect(heroClass.classes()).not.toContain("border");
     expect(wrapper.find("[data-testid='hero-class-name']").text()).toBe("数据结构与算法");
     expect(wrapper.find("[data-testid='hero-class-status']").text()).toContain("正在上课");
     expect(wrapper.find("[data-testid='hero-class-campus']").text()).toBe("嘉定");
@@ -520,7 +521,8 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     expect(ongoingCard?.attributes("data-start-section")).toBe("3");
     expect(ongoingCard?.attributes("data-end-section")).toBe("4");
     expect(nextCard?.text()).toContain("计算机网络");
-    expect(nextCard?.classes().join(" ")).toContain("border-[#0a84ff]/55");
+    expect(nextCard?.classes().join(" ")).toContain("bg-[#0a84ff]/18");
+    expect(nextCard?.classes()).not.toContain("border");
     // 9-11 evening course renders once across exact rows 9..11 (grid-row: 9 / 12).
     const eveningCard = courseCards.find((c) => c.text().includes("人工智能前沿讲座"));
     expect(eveningCard?.attributes("data-start-section")).toBe("9");

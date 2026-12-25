@@ -428,7 +428,7 @@ onUnmounted(() => {
 
           <div class="flex shrink-0 items-center gap-1.5">
             <kbd
-              class="hidden rounded-[5px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-dim)] sm:inline-block"
+              class="hidden rounded-[5px] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-dim)] sm:inline-block"
             >
               Esc
             </kbd>
@@ -479,7 +479,7 @@ onUnmounted(() => {
           <div
             v-if="!auth.isAuthenticated.value"
             data-testid="quick-ask-auth-guard"
-            class="rounded-[10px] border border-[var(--hud-blue)]/35 bg-[var(--hud-card)] p-4 space-y-3"
+            class="rounded-[10px] bg-[var(--hud-card)] p-4 space-y-3"
           >
             <div class="flex items-start gap-3">
               <div
@@ -514,7 +514,7 @@ onUnmounted(() => {
           <div
             v-if="noticeBanner"
             role="status"
-            class="rounded-[8px] border border-[var(--hud-ok)]/35 bg-[var(--hud-ok)]/12 px-3.5 py-2 text-xs text-[var(--hud-ok)]"
+            class="rounded-[8px] bg-[var(--hud-ok)]/12 px-3.5 py-2 text-xs text-[var(--hud-ok)]"
           >
             {{ noticeBanner }}
           </div>
@@ -522,7 +522,7 @@ onUnmounted(() => {
           <!-- Empty State Hints -->
           <div
             v-if="messages.length === 0"
-            class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-card)] p-4 space-y-2.5"
+            class="rounded-[10px] bg-[var(--hud-card)] p-4 space-y-2.5"
           >
             <p class="text-xs font-semibold text-[var(--hud-ink)]">快捷提问示例</p>
             <p class="text-xs leading-relaxed text-[var(--hud-dim)]">
@@ -533,7 +533,7 @@ onUnmounted(() => {
                 v-for="sample in quickSuggestions"
                 :key="sample"
                 type="button"
-                class="rounded-full border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-1 text-xs text-[var(--hud-ink)] transition-colors hover:border-[var(--hud-blue)]/50 hover:bg-[var(--hud-blue)]/14 hover:text-[var(--hud-blue)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/40 cursor-pointer"
+                class="rounded-full bg-[var(--hud-input)] px-3 py-1 text-xs text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-blue)]/14 hover:text-[var(--hud-blue)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/40 cursor-pointer"
                 @click="applySuggestion(sample)"
               >
                 {{ sample }}
@@ -564,11 +564,11 @@ onUnmounted(() => {
               :aria-checked="useTongjiCli"
               data-testid="quick-ask-tongji-cli-toggle"
               :class="[
-                'inline-flex items-center gap-2 rounded-[7px] border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+                'inline-flex items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/40',
                 useTongjiCli
-                  ? 'border-[var(--hud-blue)]/40 bg-[var(--hud-blue)]/14 text-[var(--hud-ink)]'
-                  : 'border-[var(--hud-border)] bg-[var(--hud-card)] text-[var(--hud-dim)]',
+                  ?'bg-[var(--hud-blue)]/14 text-[var(--hud-ink)]'
+                  :'bg-[var(--hud-card)] text-[var(--hud-dim)]',
               ]"
               @click="useTongjiCli = !useTongjiCli"
             >
@@ -610,21 +610,21 @@ onUnmounted(() => {
               aria-label="输入快捷提问内容"
               data-testid="quick-ask-input"
               placeholder="输入校园问题，按 Enter 发送，Shift+Enter 换行..."
-              class="w-full resize-none rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] transition-colors focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+              class="w-full resize-none rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
               @keydown="handleTextareaKeydown"
             />
 
             <div class="flex items-center justify-between gap-2">
               <span class="inline-flex items-center gap-1.5 text-[11px] text-[var(--hud-muted)]">
                 <kbd
-                  class="rounded-[5px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-dim)]"
+                  class="rounded-[5px] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-dim)]"
                 >
                   ↵
                 </kbd>
                 <span>发送</span>
                 <span aria-hidden="true">·</span>
                 <kbd
-                  class="rounded-[5px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-dim)]"
+                  class="rounded-[5px] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-dim)]"
                 >
                   ⌘K
                 </kbd>

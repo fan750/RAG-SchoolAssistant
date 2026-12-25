@@ -36,10 +36,10 @@ function formatTime(iso: string): string {
 
   <div
     v-else-if="envelope?.status === 'login_required'"
-    class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)]/70 p-5 text-center"
+    class="rounded-[10px] bg-[var(--hud-sidebar)]/70 p-5 text-center"
   >
     <div
-      class="mx-auto flex h-10 w-10 items-center justify-center rounded-[10px] border border-[var(--hud-blue)]/30 bg-[var(--hud-blue)]/14 text-[var(--hud-blue)]"
+      class="mx-auto flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--hud-blue)]/14 text-[var(--hud-blue)]"
     >
       <Lock class="h-4 w-4" />
     </div>
@@ -61,7 +61,7 @@ function formatTime(iso: string): string {
         :href="envelope.officialPortalUrl"
         target="_blank"
         rel="noopener noreferrer"
-        class="inline-flex h-7 items-center gap-1 rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-2.5 text-[12px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-card-hover)]"
+        class="inline-flex h-7 items-center gap-1 rounded-[6px] bg-[var(--hud-card)] px-2.5 text-[12px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-card-hover)]"
       >
         {{ portalLabel ?? "打开官方门户" }}
         <ExternalLink class="h-3.5 w-3.5 text-[var(--hud-dim)]" />
@@ -71,7 +71,7 @@ function formatTime(iso: string): string {
 
   <div
     v-else-if="error || envelope?.status === 'unavailable' || envelope?.status === 'unverified'"
-    class="rounded-[10px] border border-[var(--hud-warn)]/30 bg-[var(--hud-warn)]/10 p-4"
+    class="rounded-[10px] bg-[var(--hud-warn)]/10 p-4"
   >
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="flex items-start gap-2.5">
@@ -98,7 +98,7 @@ function formatTime(iso: string): string {
           :href="envelope.officialPortalUrl"
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex h-7 items-center gap-1 rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-2.5 text-[12px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-card-hover)]"
+          class="inline-flex h-7 items-center gap-1 rounded-[6px] bg-[var(--hud-card)] px-2.5 text-[12px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-card-hover)]"
         >
           官方门户
           <ExternalLink class="h-3.5 w-3.5 text-[var(--hud-dim)]" />
@@ -110,7 +110,7 @@ function formatTime(iso: string): string {
   <div v-else class="space-y-3">
     <div
       v-if="envelope?.notice"
-      class="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--hud-warn)]/30 bg-[var(--hud-warn)]/10 px-3 py-1.5 text-[12px] text-[var(--hud-ink)]"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-[8px] bg-[var(--hud-warn)]/10 px-3 py-1.5 text-[12px] text-[var(--hud-ink)]"
     >
       <span>{{ envelope.notice }}</span>
       <span class="text-[11px] text-[var(--hud-dim)] hud-tabular">

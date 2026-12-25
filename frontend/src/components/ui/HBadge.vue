@@ -18,18 +18,12 @@ const props = withDefaults(
 );
 
 const COLOR_CLASSES: Record<BadgeColor, string> = {
-  primary:
-    "bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)] ring-1 ring-inset ring-[var(--hud-blue-ring)]",
-  success:
-    "bg-[var(--hud-ok-tint)] text-[var(--hud-ok-text)] ring-1 ring-inset ring-[var(--hud-ok-ring)]",
-  warning:
-    "bg-[var(--hud-warn-tint)] text-[var(--hud-warn-text)] ring-1 ring-inset ring-[var(--hud-warn-ring)]",
-  danger:
-    "bg-[var(--hud-crit-tint)] text-[var(--hud-crit-text)] ring-1 ring-inset ring-[var(--hud-crit-ring)]",
-  secondary:
-    "bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)] ring-1 ring-inset ring-[var(--hud-purple-ring)]",
-  default:
-    "bg-[var(--hud-card-hover)] text-[var(--hud-dim)] ring-1 ring-inset ring-[var(--hud-border)]",
+  primary: "bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)]",
+  success: "bg-[var(--hud-ok-tint)] text-[var(--hud-ok-text)]",
+  warning: "bg-[var(--hud-warn-tint)] text-[var(--hud-warn-text)]",
+  danger: "bg-[var(--hud-crit-tint)] text-[var(--hud-crit-text)]",
+  secondary: "bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)]",
+  default: "bg-[var(--hud-pill)] text-[var(--hud-dim)]",
 };
 
 const DOT_CLASSES: Record<BadgeColor, string> = {

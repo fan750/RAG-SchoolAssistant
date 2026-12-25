@@ -41,29 +41,21 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
 
 const VARIANT_CLASSES: Record<ButtonVariant, Record<ButtonColor, string>> = {
   solid: {
-    primary: "bg-[var(--hud-blue)] text-white hover:bg-[var(--hud-blue-hover)] shadow-2xs",
-    secondary:
-      "bg-[var(--hud-purple)] text-[var(--hud-purple-ink)] hover:opacity-90 shadow-2xs",
-    success: "bg-[#3ddc84] text-[#0b1a10] hover:bg-[#32cc77] font-semibold shadow-2xs",
-    warning: "bg-[var(--hud-warn)] text-[var(--hud-warn-ink)] hover:opacity-90 shadow-2xs",
-    danger:
-      "bg-[var(--hud-crit-tint)] border border-[var(--hud-crit-ring)] text-[var(--hud-crit-text)] hover:bg-[var(--hud-crit-tint-hover)]",
-    default:
-      "bg-[var(--hud-elevated)] border border-[var(--hud-border)] text-[var(--hud-ink)] hover:bg-[var(--hud-card-hover)] hover:border-[var(--hud-border-strong)]",
+    primary: "bg-[var(--hud-blue)] text-white hover:bg-[var(--hud-blue-hover)]",
+    secondary: "bg-[var(--hud-purple)] text-[var(--hud-purple-ink)] hover:opacity-90",
+    success: "bg-[#3ddc84] text-[#0b1a10] hover:bg-[#32cc77] font-semibold",
+    warning: "bg-[var(--hud-warn)] text-[var(--hud-warn-ink)] hover:opacity-90",
+    danger: "bg-[var(--hud-crit-tint)] text-[var(--hud-crit-text)] hover:bg-[var(--hud-crit-tint-hover)]",
+    default: "bg-[var(--hud-pill)] text-[var(--hud-ink)] hover:bg-[var(--hud-pill-hover)]",
   },
   bordered: {
-    primary:
-      "bg-[var(--hud-card)] border border-[var(--hud-blue-ring)] text-[var(--hud-blue-text)] hover:bg-[var(--hud-blue-tint)]",
+    primary: "bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)] hover:bg-[var(--hud-blue-tint-hover)]",
     secondary:
-      "bg-[var(--hud-card)] border border-[var(--hud-purple-ring)] text-[var(--hud-purple-text)] hover:bg-[var(--hud-purple-tint)]",
-    success:
-      "bg-[var(--hud-card)] border border-[var(--hud-ok-ring)] text-[var(--hud-ok-text)] hover:bg-[var(--hud-ok-tint)]",
-    warning:
-      "bg-[var(--hud-card)] border border-[var(--hud-warn-ring)] text-[var(--hud-warn-text)] hover:bg-[var(--hud-warn-tint)]",
-    danger:
-      "bg-[var(--hud-crit-tint)] border border-[var(--hud-crit-ring)] text-[var(--hud-crit-text)] hover:bg-[var(--hud-crit-tint-hover)]",
-    default:
-      "bg-[var(--hud-card)] border border-[var(--hud-border)] text-[var(--hud-ink)] hover:bg-[var(--hud-card-hover)] hover:border-[var(--hud-border-strong)]",
+      "bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)] hover:bg-[var(--hud-purple-tint-hover)]",
+    success: "bg-[var(--hud-ok-tint)] text-[var(--hud-ok-text)] hover:bg-[var(--hud-ok-tint-hover)]",
+    warning: "bg-[var(--hud-warn-tint)] text-[var(--hud-warn-text)] hover:bg-[var(--hud-warn-tint-hover)]",
+    danger: "bg-[var(--hud-crit-tint)] text-[var(--hud-crit-text)] hover:bg-[var(--hud-crit-tint-hover)]",
+    default: "bg-[var(--hud-pill)] text-[var(--hud-ink)] hover:bg-[var(--hud-pill-hover)]",
   },
   flat: {
     primary: "bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)] hover:bg-[var(--hud-blue-tint-hover)]",
@@ -71,9 +63,8 @@ const VARIANT_CLASSES: Record<ButtonVariant, Record<ButtonColor, string>> = {
       "bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)] hover:bg-[var(--hud-purple-tint-hover)]",
     success: "bg-[var(--hud-ok-tint)] text-[var(--hud-ok-text)] hover:bg-[var(--hud-ok-tint-hover)]",
     warning: "bg-[var(--hud-warn-tint)] text-[var(--hud-warn-text)] hover:bg-[var(--hud-warn-tint-hover)]",
-    danger:
-      "bg-[var(--hud-crit-tint)] border border-[var(--hud-crit-ring)] text-[var(--hud-crit-text)] hover:bg-[var(--hud-crit-tint-hover)]",
-    default: "bg-[var(--hud-card)] text-[var(--hud-ink)] hover:bg-[var(--hud-card-hover)]",
+    danger: "bg-[var(--hud-crit-tint)] text-[var(--hud-crit-text)] hover:bg-[var(--hud-crit-tint-hover)]",
+    default: "bg-[var(--hud-pill)] text-[var(--hud-ink)] hover:bg-[var(--hud-pill-hover)]",
   },
   ghost: {
     primary: "bg-transparent text-[var(--hud-blue-text)] hover:bg-[var(--hud-blue-tint)]",
@@ -81,8 +72,7 @@ const VARIANT_CLASSES: Record<ButtonVariant, Record<ButtonColor, string>> = {
     success: "bg-transparent text-[var(--hud-ok-text)] hover:bg-[var(--hud-ok-tint)]",
     warning: "bg-transparent text-[var(--hud-warn-text)] hover:bg-[var(--hud-warn-tint)]",
     danger: "bg-transparent text-[var(--hud-crit-text)] hover:bg-[var(--hud-crit-tint)]",
-    default:
-      "bg-transparent text-[var(--hud-dim)] hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)]",
+    default: "bg-transparent text-[var(--hud-dim)] hover:bg-[var(--hud-pill)] hover:text-[var(--hud-ink)]",
   },
 };
 

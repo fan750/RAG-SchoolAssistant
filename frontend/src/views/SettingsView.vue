@@ -541,7 +541,7 @@ onUnmounted(() => {
           <div
             data-testid="tongji-login-progress-card"
             :data-login-phase="auth.loginPhase.value"
-            class="hud-glow-card-upcoming rounded-[10px] border border-[#0a84ff]/38 bg-[#0a84ff]/[0.07] p-3 space-y-2.5"
+            class="hud-glow-card-upcoming rounded-[10px] bg-[#0a84ff]/[0.12] p-3 space-y-2.5"
           >
             <div class="flex items-center justify-between gap-2.5">
               <div class="flex min-w-0 items-center gap-2">
@@ -554,7 +554,7 @@ onUnmounted(() => {
               <button
                 type="button"
                 data-testid="tongji-login-cancel-btn"
-                class="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-[6px] border border-[var(--hud-border-strong)] bg-[var(--hud-card)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-card-hover)] cursor-pointer"
+                class="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-[7px] bg-[var(--hud-pill)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-pill-hover)] cursor-pointer"
                 @click="handleCancelOneClickAuth"
               >
                 <X class="h-3 w-3" aria-hidden="true" />
@@ -639,7 +639,7 @@ onUnmounted(() => {
             <span
               v-if="hasBuiltInCliEngine"
               data-testid="settings-cli-builtin-badge"
-              class="inline-flex items-center gap-1.5 rounded-full border border-[#3ddc84]/30 bg-[#3ddc84]/12 px-2.5 py-0.5 text-[11px] font-medium text-[#3ddc84]"
+              class="inline-flex items-center gap-1.5 rounded-full bg-[#3ddc84]/14 px-2.5 py-0.5 text-[11px] font-medium text-[#3ddc84]"
             >
               <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3ddc84]" aria-hidden="true" />
               <span>内置 tongji-cli 引擎 · 开箱即用</span>
@@ -647,7 +647,7 @@ onUnmounted(() => {
             <span
               v-else
               data-testid="settings-cli-builtin-badge"
-              class="inline-flex items-center gap-1.5 rounded-full border border-[var(--hud-border)] bg-[var(--hud-card-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--hud-dim)]"
+              class="inline-flex items-center gap-1.5 rounded-full bg-[var(--hud-pill)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--hud-dim)]"
             >
               <Terminal class="h-3 w-3 shrink-0" aria-hidden="true" />
               <span>离线演示引擎就绪</span>
@@ -658,7 +658,7 @@ onUnmounted(() => {
               v-for="svc in connectedServices"
               :key="svc.key"
               :data-testid="`settings-service-${svc.key}`"
-              class="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--hud-border)] bg-[var(--hud-card-subtle)] px-2.5 py-1 text-[12px]"
+              class="inline-flex items-center gap-1.5 rounded-[8px] bg-[var(--hud-card-2)] px-2.5 py-1 text-[12px]"
             >
               <span class="font-medium text-[var(--hud-ink)]">{{ svc.label }}</span>
               <HBadge :color="badgeColorForSiteState(svc.state)" size="sm" dot>
@@ -715,7 +715,7 @@ onUnmounted(() => {
                 list="dorm-campuses-list"
                 maxlength="48"
                 placeholder="例如：嘉定校区"
-                class="w-full rounded-[7px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-2.5 py-1.5 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+                class="w-full rounded-[8px] bg-[var(--hud-input)] px-2.5 py-1.5 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/35"
                 @blur="handleCampusBlur"
                 @keydown.enter.prevent="handleSaveAndQueryDorm"
               />
@@ -739,7 +739,7 @@ onUnmounted(() => {
                 list="dorm-buildings-list"
                 maxlength="48"
                 placeholder="例如：友园8号楼"
-                class="w-full rounded-[7px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-2.5 py-1.5 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+                class="w-full rounded-[8px] bg-[var(--hud-input)] px-2.5 py-1.5 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/35"
                 @blur="handleBuildingBlur"
                 @keydown.enter.prevent="handleSaveAndQueryDorm"
               />
@@ -760,7 +760,7 @@ onUnmounted(() => {
                 list="dorm-floors-list"
                 maxlength="48"
                 placeholder="例如：4层"
-                class="w-full rounded-[7px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-2.5 py-1.5 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+                class="w-full rounded-[8px] bg-[var(--hud-input)] px-2.5 py-1.5 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/35"
                 @keydown.enter.prevent="handleSaveAndQueryDorm"
               />
               <datalist id="dorm-floors-list">
@@ -779,7 +779,7 @@ onUnmounted(() => {
                 type="text"
                 maxlength="48"
                 placeholder="例如：422"
-                class="w-full rounded-[7px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-2.5 py-1.5 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+                class="w-full rounded-[8px] bg-[var(--hud-input)] px-2.5 py-1.5 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/35"
                 @keydown.enter.prevent="handleSaveAndQueryDorm"
               />
             </div>
@@ -797,10 +797,10 @@ onUnmounted(() => {
               type="button"
               :data-testid="`dorm-campus-chip-${campus}`"
               :class="[
-                'rounded-[6px] border px-2 py-0.5 text-[11.5px] transition-colors cursor-pointer',
+                'rounded-[7px] px-2.5 py-1 text-[11.5px] font-medium transition-colors cursor-pointer',
                 dormCampus.trim() === campus
-                  ? 'border-[var(--hud-blue-ring)] bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)]'
-                  : 'border-[var(--hud-border)] bg-[var(--hud-card-subtle)] text-[var(--hud-dim)] hover:text-[var(--hud-ink)]',
+                  ? 'bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)]'
+                  : 'bg-[var(--hud-pill)] text-[var(--hud-dim)] hover:bg-[var(--hud-pill-hover)] hover:text-[var(--hud-ink)]',
               ]"
               @click="handleSelectCampus(campus)"
             >
@@ -818,10 +818,10 @@ onUnmounted(() => {
               :key="building"
               type="button"
               :class="[
-                'rounded-[6px] border px-2 py-0.5 text-[11.5px] transition-colors cursor-pointer',
+                'rounded-[7px] px-2.5 py-1 text-[11.5px] font-medium transition-colors cursor-pointer',
                 dormBuilding.trim() === building
-                  ? 'border-[var(--hud-blue-ring)] bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)]'
-                  : 'border-[var(--hud-border)] bg-[var(--hud-card-subtle)] text-[var(--hud-dim)] hover:text-[var(--hud-ink)]',
+                  ? 'bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)]'
+                  : 'bg-[var(--hud-pill)] text-[var(--hud-dim)] hover:bg-[var(--hud-pill-hover)] hover:text-[var(--hud-ink)]',
               ]"
               @click="handleSelectBuilding(building)"
             >
@@ -839,10 +839,10 @@ onUnmounted(() => {
               :key="floor"
               type="button"
               :class="[
-                'rounded-[6px] border px-2 py-0.5 text-[11.5px] transition-colors cursor-pointer',
+                'rounded-[7px] px-2.5 py-1 text-[11.5px] font-medium transition-colors cursor-pointer',
                 dormFloor.trim() === floor
-                  ? 'border-[var(--hud-blue-ring)] bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)]'
-                  : 'border-[var(--hud-border)] bg-[var(--hud-card-subtle)] text-[var(--hud-dim)] hover:text-[var(--hud-ink)]',
+                  ? 'bg-[var(--hud-blue-tint)] text-[var(--hud-blue-text)]'
+                  : 'bg-[var(--hud-pill)] text-[var(--hud-dim)] hover:bg-[var(--hud-pill-hover)] hover:text-[var(--hud-ink)]',
               ]"
               @click="handleSelectFloor(floor)"
             >
@@ -902,7 +902,7 @@ onUnmounted(() => {
             </div>
             <div class="flex flex-wrap items-center gap-3 hud-tabular">
               <div
-                class="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-3 py-1.5"
+                class="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--hud-card-2)] px-3 py-1.5"
               >
                 <Zap class="h-3.5 w-3.5 text-[var(--hud-warn)]" aria-hidden="true" />
                 <span class="text-[11.5px] text-[var(--hud-dim)]">剩余电量</span>
@@ -914,7 +914,7 @@ onUnmounted(() => {
                 </span>
               </div>
               <div
-                class="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-3 py-1.5"
+                class="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--hud-card-2)] px-3 py-1.5"
               >
                 <Droplets class="h-3.5 w-3.5 text-[var(--hud-blue)]" aria-hidden="true" />
                 <span class="text-[11.5px] text-[var(--hud-dim)]">剩余水量</span>
@@ -1143,10 +1143,10 @@ onUnmounted(() => {
             aria-label="演示数据预览开关"
             :aria-checked="studentPrefs.prefs.value.demoMode"
             :class="[
-              'relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full border transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]',
+              'relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]',
               studentPrefs.prefs.value.demoMode
-                ? 'border-[var(--hud-blue)] bg-[var(--hud-blue)]'
-                : 'border-[var(--hud-border-strong)] bg-[var(--hud-seg-bg)]',
+                ? 'bg-[var(--hud-blue)]'
+                : 'bg-[var(--hud-pill)]',
             ]"
             @click="handleToggleDemoMode"
           >

@@ -411,7 +411,7 @@ onUnmounted(() => {
       <div
         v-if="statusBanner"
         role="status"
-        class="rounded-[10px] border border-[var(--hud-ok)]/35 bg-[var(--hud-ok)]/12 px-4 py-3 text-xs font-medium text-[var(--hud-ok)]"
+        class="rounded-[10px] bg-[var(--hud-ok)]/12 px-4 py-3 text-xs font-medium text-[var(--hud-ok)]"
       >
         {{ statusBanner }}
       </div>
@@ -419,7 +419,7 @@ onUnmounted(() => {
       <div
         v-if="queueError"
         role="alert"
-        class="rounded-[10px] border border-[var(--hud-crit)]/35 bg-[var(--hud-crit)]/12 px-4 py-3 text-xs text-[var(--hud-crit)]"
+        class="rounded-[10px] bg-[var(--hud-crit)]/12 px-4 py-3 text-xs text-[var(--hud-crit)]"
       >
         {{ queueError }}
       </div>
@@ -448,10 +448,10 @@ onUnmounted(() => {
               :key="item.versionId"
               type="button"
               :class="[
-                'w-full rounded-[8px] border p-3 text-left transition-colors cursor-pointer space-y-2',
+                'w-full rounded-[8px] p-3 text-left transition-colors cursor-pointer space-y-2',
                 selectedVersion?.versionId === item.versionId
-                  ? 'border-[var(--hud-blue)] bg-[var(--hud-blue)]/14 ring-1 ring-[var(--hud-blue)]/25'
-                  : 'border-[var(--hud-border)] bg-[var(--hud-card)] hover:bg-[var(--hud-card-hover)]',
+                  ?'bg-[var(--hud-blue)]/14'
+                  :'bg-[var(--hud-card)] hover:bg-[var(--hud-card-hover)]',
               ]"
               @click="selectQueueItem(item)"
             >
@@ -514,7 +514,7 @@ onUnmounted(() => {
                     :href="selectedVersion.sourceUrl"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="inline-flex items-center gap-1 rounded-[6px] border border-[var(--hud-border)] bg-[var(--hud-card)] px-2.5 py-1 text-xs font-medium text-[var(--hud-ink)] hover:bg-[var(--hud-card-hover)]"
+                    class="inline-flex items-center gap-1 rounded-[6px] bg-[var(--hud-card)] px-2.5 py-1 text-xs font-medium text-[var(--hud-ink)] hover:bg-[var(--hud-card-hover)]"
                   >
                     原文链接 <ExternalLink class="h-3.5 w-3.5" />
                   </a>
@@ -525,7 +525,7 @@ onUnmounted(() => {
                 <div
                   v-if="detailError"
                   role="alert"
-                  class="rounded-[8px] border border-[var(--hud-crit)]/35 bg-[var(--hud-crit)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit)]"
+                  class="rounded-[8px] bg-[var(--hud-crit)]/12 px-3.5 py-2.5 text-xs text-[var(--hud-crit)]"
                 >
                   {{ detailError }}
                 </div>
@@ -533,7 +533,7 @@ onUnmounted(() => {
                 <!-- Low-Confidence Fields Alert (UC-24) -->
                 <div
                   v-if="selectedVersion.lowConfidenceFields.length > 0"
-                  class="rounded-[10px] border border-[var(--hud-crit)]/35 bg-[var(--hud-crit)]/10 p-4 space-y-2.5"
+                  class="rounded-[10px] bg-[var(--hud-crit)]/10 p-4 space-y-2.5"
                 >
                   <div class="flex items-center gap-2 text-xs font-semibold text-[var(--hud-crit)]">
                     <AlertOctagon class="h-4 w-4 shrink-0" />
@@ -553,7 +553,7 @@ onUnmounted(() => {
                 </div>
 
                 <!-- Diff Summary -->
-                <div class="rounded-[10px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-4 space-y-3">
+                <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-4 space-y-3">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2 text-xs font-semibold text-[var(--hud-ink)]">
                       <FileDiff class="h-4 w-4 text-[var(--hud-blue)]" />
@@ -620,7 +620,7 @@ onUnmounted(() => {
                         :id="`field-${fieldKey}`"
                         v-model="editableFields[fieldKey]"
                         type="text"
-                        class="w-full rounded-[7px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-1.5 text-xs text-[var(--hud-ink)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+                        class="w-full rounded-[7px] bg-[var(--hud-input)] px-3 py-1.5 text-xs text-[var(--hud-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
                       />
                     </div>
                   </div>
@@ -634,7 +634,7 @@ onUnmounted(() => {
                   </div>
                   <p
                     v-if="selectedVersion.chunkPreviews.length === 0"
-                    class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)] p-4 text-xs text-[var(--hud-dim)]"
+                    class="rounded-[8px] bg-[var(--hud-sidebar)] p-4 text-xs text-[var(--hud-dim)]"
                   >
                     暂无可预览切片（若为无文字层扫描件需人工补录后入库）。
                   </p>
@@ -642,7 +642,7 @@ onUnmounted(() => {
                     <div
                       v-for="chunk in selectedVersion.chunkPreviews"
                       :key="chunk.chunkIndex"
-                      class="rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-sidebar)]/70 p-3.5 text-xs space-y-2"
+                      class="rounded-[8px] bg-[var(--hud-sidebar)]/70 p-3.5 text-xs space-y-2"
                     >
                       <div class="flex items-center justify-between gap-2">
                         <HBadge color="default" size="sm">
@@ -653,13 +653,13 @@ onUnmounted(() => {
                         {{ chunk.chunkText }}
                       </p>
                       <div v-if="chunk.tableHeaders.length > 0" class="overflow-x-auto pt-1">
-                        <table class="min-w-full border border-[var(--hud-border)] text-[11px]">
+                        <table class="min-w-full text-[11px]">
                           <thead class="bg-[var(--hud-card)]">
                             <tr>
                               <th
                                 v-for="(h, i) in chunk.tableHeaders"
                                 :key="i"
-                                class="border border-[var(--hud-border)] px-2 py-1 text-left font-semibold text-[var(--hud-dim)]"
+                                class="px-2 py-1 text-left font-semibold text-[var(--hud-dim)]"
                               >
                                 {{ h }}
                               </th>
@@ -670,7 +670,7 @@ onUnmounted(() => {
                               <td
                                 v-for="(cell, cIdx) in row"
                                 :key="cIdx"
-                                class="border border-[var(--hud-border)] px-2 py-1 text-[var(--hud-ink)]"
+                                class="px-2 py-1 text-[var(--hud-ink)]"
                               >
                                 {{ cell }}
                               </td>
@@ -692,7 +692,7 @@ onUnmounted(() => {
                     v-model="reviewComment"
                     type="text"
                     placeholder="例如：已核对官网原公告，确认新场地无误"
-                    class="mt-1.5 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3.5 py-2 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+                    class="mt-1.5 w-full rounded-[8px] bg-[var(--hud-input)] px-3.5 py-2 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
                   />
                 </div>
               </div>
@@ -787,7 +787,7 @@ onUnmounted(() => {
       @close="importModalOpen = false"
     >
       <div class="space-y-4 text-[var(--hud-ink)]">
-        <div class="flex items-center justify-between rounded-[8px] border border-[var(--hud-blue)]/30 bg-[var(--hud-blue)]/12 px-3.5 py-2 text-xs text-[var(--hud-ink)]">
+        <div class="flex items-center justify-between rounded-[8px] bg-[var(--hud-blue)]/12 px-3.5 py-2 text-xs text-[var(--hud-ink)]">
           <span>一键填充「同 URL 讲座改址 + 低置信度字段」演示样例</span>
           <HButton variant="flat" color="primary" size="sm" @click="applyVenueChangePreset">
             填入演示样例
@@ -803,7 +803,7 @@ onUnmounted(() => {
               type="text"
               aria-label="新版本标题"
               placeholder="例如：周五人工智能前沿学术讲座"
-              class="mt-1 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+              class="mt-1 w-full rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
             />
           </div>
           <div>
@@ -811,7 +811,7 @@ onUnmounted(() => {
             <select
               id="imp-scene"
               v-model="importScene"
-              class="mt-1 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+              class="mt-1 w-full rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
             >
               <option v-for="scene in SCENE_CODES" :key="scene" :value="scene">
                 {{ SCENE_LABELS[scene] }}
@@ -829,7 +829,7 @@ onUnmounted(() => {
               id="imp-url"
               v-model="importSourceUrl"
               type="url"
-              class="mt-1 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+              class="mt-1 w-full rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
             />
           </div>
           <div>
@@ -838,7 +838,7 @@ onUnmounted(() => {
               id="imp-unit"
               v-model="importPublisher"
               type="text"
-              class="mt-1 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+              class="mt-1 w-full rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
             />
           </div>
         </div>
@@ -852,7 +852,7 @@ onUnmounted(() => {
               id="imp-time"
               v-model="importTime"
               type="text"
-              class="mt-1 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+              class="mt-1 w-full rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
             />
           </div>
           <div>
@@ -863,7 +863,7 @@ onUnmounted(() => {
               id="imp-loc"
               v-model="importLocation"
               type="text"
-              class="mt-1 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+              class="mt-1 w-full rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
             />
           </div>
         </div>
@@ -875,7 +875,7 @@ onUnmounted(() => {
             v-model="importRawText"
             rows="4"
             placeholder="粘贴公告正文文本，系统将按段落切分并计算内容指纹..."
-            class="mt-1 w-full rounded-[8px] border border-[var(--hud-border)] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:border-[var(--hud-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+            class="mt-1 w-full rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-xs text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
           />
         </div>
 
