@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+SELF_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+BACKEND_DIR="$(dirname -- "$SELF_DIR")"
+export PYTHONPATH="${BACKEND_DIR}/vendor${PYTHONPATH:+:${PYTHONPATH}}"
+if [ -x "${BACKEND_DIR}/.venv/bin/python" ]; then
+  exec "${BACKEND_DIR}/.venv/bin/python" -m tongji_cli "$@"
+fi
+exec python3 -m tongji_cli "$@"

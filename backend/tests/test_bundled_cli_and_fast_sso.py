@@ -1,0 +1,519 @@
+"""Tests for bundled MIT tongji-cli (zero chaoxing) and <10 ms non-blocking async Tongji SSO."""
+
+from __future__ import annotations
+
+import importlib
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Callable, Generator, Sequence
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.main import create_app
+from app.modules.auth.tongji_iam import (
+    reset_tongji_login_flow,
+    reset_tongji_status_cache,
+)
+from app.modules.campus_adapter.runner import (
+    BUNDLED_TONGJI_BIN,
+    CliRunResult,
+    TongjiCliRunner,
+    classify_whitelisted_command,
+    record_site_statuses,
+    reset_runner,
+    set_runner,
+)
+from app.modules.campus_adapter.schemas import CampusServiceStatus, utc_iso_now
+from app.persistence.models import AppSession
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+VENDOR_TONGJI_DIR = BACKEND_DIR / "vendor" / "tongji_cli"
+
+
+class BlockingStubRunner(TongjiCliRunner):
+    """Deterministic in-memory runner for async SSO lifecycle verification."""
+
+    def __init__(
+        self,
+        handler: Callable[[tuple[str, ...]], CliRunResult],
+        *,
+        installed: bool = True,
+        bundled: bool = True,
+    ) -> None:
+        super().__init__(binary="/fake/bin/tongji")
+        self._handler = handler
+        self._installed = installed
+        self._bundled = bundled
+        self.calls: list[tuple[str, ...]] = []
+        self._calls_lock = threading.Lock()
+
+    def is_installed(self) -> bool:
+        return self._installed
+
+    def is_bundled(self) -> bool:
+        return self._bundled
+
+    def run(
+        self,
+        args: Sequence[str],
+        *,
+        timeout: float | None = None,
+        timeout_override: float | None = None,
+        timeout_seconds: float | None = None,
+        cache_ttl_seconds: float | None = None,
+        use_cache: bool = True,
+    ) -> CliRunResult:
+        _ = (timeout, timeout_override, timeout_seconds, cache_ttl_seconds, use_cache)
+        classify_whitelisted_command(args)
+        normalized = tuple(tok for tok in args if tok != "--json")
+        with self._calls_lock:
+            self.calls.append(normalized)
+        return self._handler(normalized)
+
+
+def _cli_result(
+    cmd: tuple[str, ...],
+    payload: dict[str, Any] | None,
+    *,
+    status: CampusServiceStatus = "ok",
+    notice: str | None = None,
+    returncode: int = 0,
+) -> CliRunResult:
+    return CliRunResult(
+        command=(*cmd, "--json"),
+        status=status,
+        fetched_at=utc_iso_now(),
+        payload=payload,
+        notice=notice,
+        returncode=returncode,
+    )
+
+
+def _wait_until(predicate: Callable[[], bool], *, timeout: float = 3.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return
+        time.sleep(0.01)
+    raise AssertionError("Timed out waiting for async login condition")
+
+
+@pytest.fixture()
+def sso_client(
+    db_session_factory: sessionmaker[Session],
+) -> Generator[TestClient, None, None]:
+    _ = db_session_factory
+    reset_runner()
+    reset_tongji_status_cache()
+    app = create_app()
+    try:
+        with TestClient(app) as client:
+            yield client
+    finally:
+        set_runner(None)
+        reset_tongji_status_cache()
+
+
+# ---------------------------------------------------------------------------
+# 1. Bundled CLI binary resolution & standalone execution
+# ---------------------------------------------------------------------------
+
+
+def test_bundled_cli_resolves_with_empty_path_and_preserves_explicit_overrides(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert BUNDLED_TONGJI_BIN.is_file()
+    assert os.access(BUNDLED_TONGJI_BIN, os.X_OK)
+
+    monkeypatch.delenv("TONGJI_CLI_BIN", raising=False)
+    monkeypatch.setenv("PATH", "")
+
+    default_runner = TongjiCliRunner()
+    assert default_runner.resolve_binary() == str(BUNDLED_TONGJI_BIN)
+    assert default_runner.is_installed() is True
+    assert default_runner.is_bundled() is True
+
+    # Explicit binary overrides must stay intact for existing unit tests.
+    explicit_fake = TongjiCliRunner(binary="/fake/bin/tongji")
+    assert explicit_fake.resolve_binary() == "/fake/bin/tongji"
+    assert explicit_fake.is_bundled() is False
+
+    explicit_empty = TongjiCliRunner(binary="")
+    assert explicit_empty.resolve_binary() is None
+    assert explicit_empty.is_installed() is False
+    assert explicit_empty.is_bundled() is False
+
+    # TONGJI_CLI_BIN overrides discovery; pointing it to bundled bin still marks is_bundled=True.
+    monkeypatch.setenv("TONGJI_CLI_BIN", str(BUNDLED_TONGJI_BIN))
+    env_bundled_runner = TongjiCliRunner()
+    assert env_bundled_runner.resolve_binary() == str(BUNDLED_TONGJI_BIN)
+    assert env_bundled_runner.is_bundled() is True
+
+    monkeypatch.setenv("TONGJI_CLI_BIN", "/custom/override/tongji")
+    env_custom_runner = TongjiCliRunner()
+    assert env_custom_runner.resolve_binary() == "/custom/override/tongji"
+    assert env_custom_runner.is_bundled() is False
+
+
+def test_bundled_cli_standalone_help_and_zero_chaoxing_in_vendor() -> None:
+    license_file = VENDOR_TONGJI_DIR / "LICENSE"
+    assert license_file.is_file()
+    assert "MIT License" in license_file.read_text(encoding="utf-8")
+    assert not (VENDOR_TONGJI_DIR / "chaoxing.py").exists()
+
+    pattern = re.compile(r"chaoxing|学习通", re.IGNORECASE)
+    offenders: list[str] = []
+    for path in sorted(VENDOR_TONGJI_DIR.rglob("*")):
+        if path.is_dir() or "__pycache__" in path.parts or path.suffix == ".pyc":
+            continue
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        if pattern.search(text):
+            offenders.append(str(path.relative_to(BACKEND_DIR)))
+    assert offenders == [], f"Unexpected chaoxing/学习通 hits in vendored CLI: {offenders}"
+
+    completed = subprocess.run(
+        [str(BUNDLED_TONGJI_BIN), "--help"],
+        env={"PATH": "/usr/bin:/bin", "HOME": os.environ.get("HOME", "/tmp")},
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert "chaoxing" not in completed.stdout.lower()
+    assert "学习通" not in completed.stdout
+
+    rejected_site = subprocess.run(
+        [str(BUNDLED_TONGJI_BIN), "login", "--site", "chaoxing"],
+        env={"PATH": "/usr/bin:/bin", "HOME": os.environ.get("HOME", "/tmp")},
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert rejected_site.returncode != 0
+
+
+def test_vendored_browser_session_and_auth_optimizations(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    vendor_root = str(BACKEND_DIR / "vendor")
+    added = False
+    if vendor_root not in sys.path:
+        sys.path.insert(0, vendor_root)
+        added = True
+    try:
+        browser_session = importlib.import_module("tongji_cli.browser_session")
+        auth_mod = importlib.import_module("tongji_cli.auth")
+
+        # SITES puts jw first and excludes chaoxing.
+        site_keys = list(auth_mod.SITES.keys())
+        assert "chaoxing" not in site_keys
+        assert site_keys[:2] == ["jw", "canvas"]
+
+        # open_session uses --new-window for interactive login and --restore-last-session otherwise.
+        captured_calls: list[dict[str, Any]] = []
+
+        class _FakeChromium:
+            def launch_persistent_context(self, profile: Path, **kwargs: Any) -> str:
+                captured_calls.append({"profile": profile, **kwargs})
+                return "ctx"
+
+        fake_engine = SimpleNamespace(chromium=_FakeChromium())
+        browser_session.open_session(fake_engine, tmp_path, interactive=True)
+        browser_session.open_session(fake_engine, tmp_path, interactive=False)
+        assert captured_calls[0]["args"] == ["--new-window"]
+        assert captured_calls[0]["headless"] is False
+        assert captured_calls[1]["args"] == ["--restore-last-session"]
+        assert captured_calls[1]["headless"] is True
+
+        # _default_channel falls back to chromium when Chrome is absent.
+        monkeypatch.setattr(browser_session.Path, "exists", lambda _self: False)
+        monkeypatch.setattr(browser_session.shutil, "which", lambda _name: None)
+        assert browser_session._default_channel() == "chromium"
+
+        # visit() uses 0.15s unauthenticated settle delay and 200ms poll interval.
+        wait_timeouts: list[int] = []
+
+        class _HeadlessLoginPage:
+            url = "https://iam.tongji.edu.cn/idp/authcenter/ActionAuthChain"
+
+            def goto(self, _url: str, **_kwargs: Any) -> None:
+                return None
+
+            def wait_for_timeout(self, ms: int) -> None:
+                wait_timeouts.append(ms)
+                time.sleep(ms / 1000.0)
+
+        t_visit = time.perf_counter()
+        visit_state = auth_mod.visit(_HeadlessLoginPage(), "jw", interactive=False)
+        visit_elapsed = time.perf_counter() - t_visit
+        assert visit_state == "login_required"
+        assert wait_timeouts and all(ms == 200 for ms in wait_timeouts)
+        assert visit_elapsed < 1.0, f"Headless visit took {visit_elapsed:.2f}s"
+
+        # signed_in_queries inspects cookies before closing (no post-close status subprocess).
+        visited_sites: list[str] = []
+        closed = {"flag": False}
+
+        class _FakePage:
+            def bring_to_front(self) -> None:
+                return None
+
+            def is_closed(self) -> bool:
+                return False
+
+        class _FakeContext:
+            def __init__(self) -> None:
+                self.pages = [_FakePage()]
+
+            def cookies(self) -> list[dict[str, str]]:
+                assert not closed["flag"], "cookies() must be inspected BEFORE context.close()"
+                return [{"name": "CASTGC", "domain": ".tongji.edu.cn"}]
+
+            def close(self) -> None:
+                closed["flag"] = True
+
+        class _FakePlaywrightCM:
+            def __enter__(self) -> object:
+                return object()
+
+            def __exit__(self, *_exc: object) -> None:
+                return None
+
+        monkeypatch.setattr(auth_mod, "PROFILE", tmp_path / "profile")
+        monkeypatch.setattr(auth_mod, "sync_playwright", lambda: _FakePlaywrightCM())
+        monkeypatch.setattr(
+            auth_mod,
+            "open_session",
+            lambda _engine, _profile, **_kwargs: _FakeContext(),
+        )
+
+        def _fake_visit(_page: object, site: str, interactive: bool) -> str:
+            assert interactive is True
+            visited_sites.append(site)
+            return "authenticated"
+
+        monkeypatch.setattr(auth_mod, "visit", _fake_visit)
+
+        def _forbid_subprocess_run(*_args: object, **_kwargs: object) -> None:
+            raise AssertionError("signed_in_queries must not run post-close status subprocess")
+
+        monkeypatch.setattr(auth_mod.subprocess, "run", _forbid_subprocess_run)
+        monkeypatch.setattr(auth_mod.subprocess, "Popen", lambda *_a, **_kw: None)
+
+        args = SimpleNamespace(command="login", site=None, preview=True)
+        result = auth_mod.signed_in_queries(args, None, lambda *_a: None)
+        assert visited_sites == ["jw", "canvas"]
+        assert closed["flag"] is True
+        assert result["jw"]["after_restart"] == "authenticated"
+        assert result["canvas"]["after_restart"] == "authenticated"
+    finally:
+        if added and vendor_root in sys.path:
+            sys.path.remove(vendor_root)
+
+
+# ---------------------------------------------------------------------------
+# 2. Non-blocking <10 ms async Tongji SSO endpoints
+# ---------------------------------------------------------------------------
+
+
+def test_async_sso_start_dedup_progress_and_auto_session_issue(
+    sso_client: TestClient,
+    db_session: Session,
+) -> None:
+    started_login = threading.Event()
+    finish_login = threading.Event()
+
+    def handler(cmd: tuple[str, ...]) -> CliRunResult:
+        assert cmd == ("login",), f"Async start must invoke only login, never status: {cmd}"
+        started_login.set()
+        assert finish_login.wait(timeout=3.0)
+        return _cli_result(
+            cmd,
+            {
+                "jw": {"status": "authenticated", "after_restart": "authenticated"},
+                "canvas": {"status": "authenticated", "after_restart": "authenticated"},
+            },
+            status="ok",
+        )
+
+    stub = BlockingStubRunner(handler, installed=True, bundled=True)
+    set_runner(stub)
+
+    # Warm up TestClient/DB pool with status check and confirm cli_bundled=True.
+    status_resp = sso_client.get("/api/v1/auth/tongji/status")
+    assert status_resp.status_code == 200
+    assert status_resp.json()["cli_bundled"] is True
+
+    # 1. POST /login/start returns immediately (< 10 ms) without blocking on login.
+    t0 = time.perf_counter()
+    start_resp = sso_client.post("/api/v1/auth/tongji/login/start")
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    assert start_resp.status_code == 200
+    assert elapsed_ms < 10.0, f"POST /login/start took {elapsed_ms:.2f} ms (expected < 10 ms)"
+
+    start_body = start_resp.json()
+    flow_id = start_body["flow_id"]
+    assert flow_id
+    assert start_body["phase"] == "launching_browser"
+    assert start_body["app_authenticated"] is False
+    assert start_body["cli_installed"] is True
+    assert start_body["cli_bundled"] is True
+
+    # Worker reaches waiting_user_login and runs ONLY `login` (never `status` first).
+    assert started_login.wait(timeout=2.0)
+    prog_waiting = sso_client.get("/api/v1/auth/tongji/login/progress")
+    assert prog_waiting.status_code == 200
+    assert prog_waiting.json()["phase"] == "waiting_user_login"
+    assert prog_waiting.json()["flow_id"] == flow_id
+    assert prog_waiting.json()["app_authenticated"] is False
+    assert "campus_session" not in prog_waiting.cookies
+    assert stub.calls == [("login",)]
+
+    # 2. Idempotent deduplication: repeated /login/start returns the same flow without spawning.
+    t_dup = time.perf_counter()
+    dup_resp = sso_client.post("/api/v1/auth/tongji/login/start", json={"site": "all"})
+    dup_ms = (time.perf_counter() - t_dup) * 1000.0
+    assert dup_resp.status_code == 200
+    assert dup_ms < 10.0
+    assert dup_resp.json()["flow_id"] == flow_id
+    assert dup_resp.json()["phase"] == "waiting_user_login"
+    assert stub.calls == [("login",)]
+
+    # 3. Completing login transitions progress to authenticated and auto-issues cookie.
+    finish_login.set()
+    _wait_until(
+        lambda: (
+            sso_client.get("/api/v1/auth/tongji/login/progress").json()["phase"] == "authenticated"
+        )
+    )
+    # After _wait_until saw authenticated, session cookie is already attached to sso_client!
+    prog_done = sso_client.get("/api/v1/auth/tongji/login/progress")
+    assert prog_done.status_code == 200
+    done_body = prog_done.json()
+    assert done_body["phase"] == "authenticated"
+    assert done_body["app_authenticated"] is True
+    assert done_body["user"]["display_name"] == "同济统一认证用户"
+    assert done_body["sites"]["jw"] == "authenticated"
+    assert done_body["sites"]["canvas"] == "authenticated"
+    assert "campus_session" in sso_client.cookies
+    assert len(db_session.scalars(select(AppSession)).all()) == 1
+    assert all(call[0] != "status" for call in stub.calls)
+
+
+def test_async_sso_start_fresh_cache_fast_path_under_10ms(
+    sso_client: TestClient,
+    db_session: Session,
+) -> None:
+    def fail_if_called(cmd: tuple[str, ...]) -> CliRunResult:
+        raise AssertionError(f"Fresh cached auth must not call CLI: {cmd}")
+
+    stub = BlockingStubRunner(fail_if_called, installed=True, bundled=True)
+    set_runner(stub)
+    record_site_statuses({"jw": "authenticated", "canvas": "authenticated"})
+
+    # Warm up FastAPI/SQLite path before strict latency check.
+    assert sso_client.get("/api/v1/auth/tongji/status").status_code == 200
+
+    t0 = time.perf_counter()
+    resp = sso_client.post(
+        "/api/v1/auth/tongji/login/start",
+        json={"site": "all", "display_name": "同济测试用户"},
+    )
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    assert resp.status_code == 200
+    assert elapsed_ms < 10.0, f"Cached /login/start took {elapsed_ms:.2f} ms"
+    body = resp.json()
+    assert body["phase"] == "authenticated"
+    assert body["app_authenticated"] is True
+    assert body["user"]["display_name"] == "同济测试用户"
+    assert body["cli_bundled"] is True
+    assert "campus_session" in resp.cookies
+    assert stub.calls == []
+    assert len(db_session.scalars(select(AppSession)).all()) == 1
+
+
+def test_async_sso_cancel_prevents_late_completion_and_allows_fresh_restart(
+    sso_client: TestClient,
+    db_session: Session,
+) -> None:
+    entered = threading.Event()
+    release_first = threading.Event()
+    attempt = {"count": 0}
+
+    def handler(cmd: tuple[str, ...]) -> CliRunResult:
+        attempt["count"] += 1
+        if attempt["count"] == 1:
+            entered.set()
+            assert release_first.wait(timeout=3.0)
+            return _cli_result(
+                cmd,
+                {"jw": {"status": "authenticated", "after_restart": "authenticated"}},
+                status="ok",
+            )
+        return _cli_result(
+            cmd,
+            {"jw": {"status": "login_required"}},
+            status="login_required",
+            notice="用户关闭了认证窗口",
+            returncode=1,
+        )
+
+    stub = BlockingStubRunner(handler, installed=True, bundled=True)
+    set_runner(stub)
+
+    first = sso_client.post("/api/v1/auth/tongji/login/start", json={"site": "jw"})
+    assert first.status_code == 200
+    first_flow_id = first.json()["flow_id"]
+    assert entered.wait(timeout=2.0)
+
+    cancel_resp = sso_client.post("/api/v1/auth/tongji/login/cancel")
+    assert cancel_resp.status_code == 200
+    cancel_body = cancel_resp.json()
+    assert cancel_body["flow_id"] == first_flow_id
+    assert cancel_body["phase"] == "cancelled"
+    assert cancel_body["message"] == "已取消本次登录等待"
+    assert cancel_body["app_authenticated"] is False
+
+    # Even after the cancelled worker returns authenticated, cancelled flow stays cancelled.
+    release_first.set()
+    time.sleep(0.05)
+    after_cancel = sso_client.get("/api/v1/auth/tongji/login/progress")
+    assert after_cancel.status_code == 200
+    assert after_cancel.json()["phase"] == "cancelled"
+    assert after_cancel.json()["app_authenticated"] is False
+    assert "campus_session" not in sso_client.cookies
+    assert db_session.scalars(select(AppSession)).all() == []
+
+    # Starting a new login after cancel allocates a new flow_id and surfaces failure cleanly.
+    second = sso_client.post("/api/v1/auth/tongji/login/start", json={"site": "jw"})
+    assert second.status_code == 200
+    second_flow_id = second.json()["flow_id"]
+    assert second_flow_id != first_flow_id
+
+    _wait_until(
+        lambda: sso_client.get("/api/v1/auth/tongji/login/progress").json()["phase"] == "failed"
+    )
+    failed_body = sso_client.get("/api/v1/auth/tongji/login/progress").json()
+    assert failed_body["phase"] == "failed"
+    assert failed_body["app_authenticated"] is False
+    assert "关闭" in failed_body["message"]
+    assert stub.calls == [("login", "--site", "jw"), ("login", "--site", "jw")]
+
+    # Reset clears flow back to idle.
+    reset_tongji_login_flow()
+    idle_body = sso_client.get("/api/v1/auth/tongji/login/progress").json()
+    assert idle_body["phase"] == "idle"
+    assert idle_body["flow_id"] == ""

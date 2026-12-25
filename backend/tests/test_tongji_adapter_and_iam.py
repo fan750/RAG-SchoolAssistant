@@ -9,6 +9,7 @@ import threading
 import time
 from collections.abc import Callable, Generator
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -340,6 +341,10 @@ def test_runner_parses_nonzero_json_and_maps_singleton_lock_timeout_and_missing_
 
     # 4. Missing CLI binary -> unavailable
     monkeypatch.delenv("TONGJI_CLI_BIN", raising=False)
+    monkeypatch.setattr(
+        "app.modules.campus_adapter.runner.BUNDLED_TONGJI_BIN",
+        Path("/nonexistent/tongji"),
+    )
     monkeypatch.setattr("shutil.which", lambda _name: None)
     missing_runner = TongjiCliRunner()
     assert missing_runner.is_installed() is False

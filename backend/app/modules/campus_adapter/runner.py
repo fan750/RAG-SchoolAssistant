@@ -25,6 +25,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from app.core.privacy import sanitize_question
@@ -37,6 +38,8 @@ from app.modules.campus_adapter.schemas import (
 logger = logging.getLogger(__name__)
 
 _ORIG_SUBPROCESS_RUN = subprocess.run
+
+BUNDLED_TONGJI_BIN: Path = Path(__file__).resolve().parents[3] / "bin" / "tongji"
 
 HTTP_TIMEOUT_SECONDS: float = 12.0
 FAST_HTTP_TIMEOUT_SECONDS: float = 2.5
@@ -726,7 +729,21 @@ class TongjiCliRunner:
         env_bin = os.environ.get("TONGJI_CLI_BIN")
         if env_bin:
             return env_bin
+        if BUNDLED_TONGJI_BIN.is_file() and os.access(BUNDLED_TONGJI_BIN, os.X_OK):
+            return str(BUNDLED_TONGJI_BIN)
         return shutil.which("tongji")
+
+    def is_bundled(self) -> bool:
+        binary = self.resolve_binary()
+        if not binary:
+            return False
+        candidate = binary if os.path.sep in binary else shutil.which(binary)
+        if not candidate:
+            return False
+        try:
+            return Path(candidate).resolve() == BUNDLED_TONGJI_BIN.resolve()
+        except OSError:
+            return False
 
     def is_installed(self) -> bool:
         binary = self.resolve_binary()
