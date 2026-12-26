@@ -1,7 +1,7 @@
 """Strict read-only tongji-cli runner with browser lock, SWR L1 cache, and circuit breaker.
 
 Enforces ADR-004:
-- Only whitelisted read-only subcommands execute via `subprocess.run(..., shell=False)`.
+- Only whitelisted read-only subcommands execute with `shell=False`.
 - Write / submit / withdraw / reserve / apply / send / renew commands are strictly rejected.
 - Browser-backed commands serialize on a module-level threading lock to avoid Chrome SingletonLock
   collisions on the shared persistent profile.
@@ -20,10 +20,13 @@ import os
 import re
 import shutil
 import subprocess
+import sys
+import tempfile
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -39,8 +42,10 @@ logger = logging.getLogger(__name__)
 
 _ORIG_SUBPROCESS_RUN = subprocess.run
 
-BUNDLED_TONGJI_BIN: Path = Path(__file__).resolve().parents[3] / "bin" / "tongji"
-
+_BACKEND_DIR = Path(__file__).resolve().parents[3]
+BUNDLED_TONGJI_BIN = _BACKEND_DIR / "bin" / "tongji"
+_VENDOR_DIR = _BACKEND_DIR / "vendor"
+_NO_CONSOLE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 HTTP_TIMEOUT_SECONDS: float = 12.0
 FAST_HTTP_TIMEOUT_SECONDS: float = 8.0
 DORM_BROWSER_TIMEOUT_SECONDS: float = 25.0
@@ -69,6 +74,7 @@ BROWSER_WHITELIST: frozenset[tuple[str, ...]] = frozenset(
         ("jw", "schemes"),
         ("jw", "exams"),
         ("canvas", "assignments"),
+        ("canvas", "assignment"),
         ("canvas", "courses"),
         ("library", "loans"),
         ("library", "seats"),
@@ -170,8 +176,10 @@ _ALLOWED_STATUS_SITES: frozenset[str] = frozenset(
     }
 )
 
+_BOARD_SITES = ("jw", "canvas", "card")
+
 _ALLOWED_FLAGS_BY_PREFIX: dict[tuple[str, ...], frozenset[str]] = {
-    ("board-sync",): frozenset({"--week"}),
+    ("board-sync",): frozenset({"--week", "--site"}),
     ("today",): frozenset(),
     ("week",): frozenset(),
     ("yourtj", "topics"): frozenset({"--sort", "--category", "--page"}),
@@ -188,10 +196,41 @@ _SENSITIVE_TEXT_RE = re.compile(
 
 # Module-level Chrome profile serialization lock (ADR-004 / SingletonLock guard).
 BROWSER_LOCK = threading.Lock()
+_BROWSER_QUEUE = threading.Condition()
+_PENDING_LOGINS = 0
 _CACHE_LOCK = threading.Lock()
 _SITE_STATUS_LOCK = threading.Lock()
 _CACHE_RESET_HOOKS_LOCK = threading.Lock()
 _CACHE_RESET_HOOKS: list[Callable[[], None]] = []
+
+
+class _LoginCancelled(Exception):
+    pass
+
+
+@contextmanager
+def _browser_turn(login: bool, cancel_event: threading.Event | None) -> Iterator[None]:
+    """Let login take the next free turn without interrupting an active profile."""
+    global _PENDING_LOGINS
+    with _BROWSER_QUEUE:
+        if login:
+            _PENDING_LOGINS += 1
+        try:
+            while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise _LoginCancelled
+                if (login or not _PENDING_LOGINS) and BROWSER_LOCK.acquire(blocking=False):
+                    break
+                _BROWSER_QUEUE.wait(timeout=0.1)
+        finally:
+            if login:
+                _PENDING_LOGINS -= 1
+    try:
+        yield
+    finally:
+        with _BROWSER_QUEUE:
+            BROWSER_LOCK.release()
+            _BROWSER_QUEUE.notify_all()
 
 
 def is_live_subprocess() -> bool:
@@ -391,6 +430,7 @@ class SwrMemoCache:
         compute: Callable[[], CampusServiceEnvelope],
         *,
         active: bool,
+        force: bool = False,
         should_cache: Callable[[CampusServiceEnvelope], bool] | None = None,
     ) -> CampusServiceEnvelope:
         if not active:
@@ -400,7 +440,7 @@ class SwrMemoCache:
         should_refresh = False
         refresh_epoch = 0
         with self._lock:
-            entry = self._entries.get(key)
+            entry = None if force else self._entries.get(key)
             if entry is not None:
                 if now < entry.fresh_until:
                     self._entries.move_to_end(key)
@@ -550,6 +590,17 @@ def classify_whitelisted_command(args: Sequence[str]) -> tuple[tuple[str, ...], 
         attempted = " ".join(cleaned[:2])
         raise CommandNotAllowedError(f"命令不在只读白名单中: {attempted}")
 
+    if prefix == ("canvas", "assignment"):
+        if not (
+            len(cleaned) == 6
+            and cleaned[2] == "show"
+            and cleaned[4] == "--course"
+            and re.fullmatch(r"[1-9][0-9]*", cleaned[3])
+            and re.fullmatch(r"[1-9][0-9]*", cleaned[5])
+        ):
+            raise CommandNotAllowedError("仅支持按作业和课程编号查看 Canvas 作业详情")
+        return prefix, True
+
     allowed_nested = _ALLOWED_NESTED_SUBCOMMANDS.get(prefix)
     if allowed_nested is not None:
         if len(cleaned) < 3 or cleaned[2] not in allowed_nested:
@@ -574,13 +625,14 @@ def classify_whitelisted_command(args: Sequence[str]) -> tuple[tuple[str, ...], 
                     raise CommandNotAllowedError(
                         "--meter 需要依次提供校区、楼栋、楼层、房号 4 个参数"
                     )
-            if prefix in {("status",), ("login",)} and flag_name == "--site":
+            if prefix in {("status",), ("login",), ("board-sync",)} and flag_name == "--site":
                 site_value: str | None = None
                 if "=" in token:
                     site_value = token.split("=", 1)[1]
                 elif idx + 1 < len(cleaned):
                     site_value = cleaned[idx + 1]
-                if site_value not in _ALLOWED_STATUS_SITES:
+                sites = _BOARD_SITES if prefix == ("board-sync",) else _ALLOWED_STATUS_SITES
+                if site_value not in sites:
                     raise CommandNotAllowedError(f"不支持的站点标识: {site_value}")
 
     return prefix, prefix in BROWSER_WHITELIST
@@ -773,6 +825,74 @@ def _map_non_json_failure(stderr: str, stdout: str) -> tuple[CampusServiceStatus
     )
 
 
+BoardUpdate = Callable[[str, dict[str, Any]], None]
+
+
+def _run_with_progress(
+    command: list[str],
+    env: dict[str, str] | None,
+    timeout: float,
+    on_browser_ready: Callable[[], None] | None,
+    cancel_event: threading.Event | None,
+    on_board_update: BoardUpdate | None,
+) -> subprocess.CompletedProcess[str]:
+    with tempfile.TemporaryDirectory(prefix="tongji-") as directory:
+        ready = Path(directory) / "ready"
+        child_env = (os.environ if env is None else env).copy()
+        if on_browser_ready is not None:
+            child_env["TONGJI_LOGIN_READY_FILE"] = str(ready)
+        if on_board_update is not None:
+            child_env["TONGJI_BOARD_PROGRESS_DIR"] = directory
+        pending = set(_BOARD_SITES)
+
+        with subprocess.Popen(
+            command,
+            shell=False,
+            creationflags=_NO_CONSOLE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=child_env,
+            text=True,
+            encoding="utf-8",
+        ) as process:
+            deadline = time.monotonic() + timeout
+            try:
+                while True:
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise _LoginCancelled
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise subprocess.TimeoutExpired(command, timeout)
+                    try:
+                        stdout, stderr = process.communicate(timeout=min(0.05, remaining))
+                    except subprocess.TimeoutExpired:
+                        if on_browser_ready is not None and ready.exists():
+                            on_browser_ready()
+                            on_browser_ready = None
+                        if on_board_update is not None:
+                            _publish_progress(Path(directory), pending, on_board_update)
+                        continue
+                    if on_board_update is not None:
+                        _publish_progress(Path(directory), pending, on_board_update)
+                    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+
+
+def _publish_progress(directory: Path, pending: set[str], publish: BoardUpdate) -> None:
+    # The bundled CLI atomically renames one JSON file per completed site.
+    for site in _BOARD_SITES:
+        if site not in pending:
+            continue
+        path = directory / f"{site}.json"
+        if path.is_file():
+            block = _parse_json_stdout(path.read_text(encoding="utf-8"))
+            pending.remove(site)
+            if block is not None:
+                publish(site, block)
+
+
 class TongjiCliRunner:
     """Thread-safe read-only adapter executing whitelisted `tongji` CLI commands."""
 
@@ -829,6 +949,10 @@ class TongjiCliRunner:
         env_bin = os.environ.get("TONGJI_CLI_BIN")
         if env_bin:
             return env_bin
+        if sys.platform == "win32":
+            if (_VENDOR_DIR / "tongji_cli" / "__main__.py").is_file():
+                return sys.executable
+            return shutil.which("tongji")
         if BUNDLED_TONGJI_BIN.is_file() and os.access(BUNDLED_TONGJI_BIN, os.X_OK):
             return str(BUNDLED_TONGJI_BIN)
         return shutil.which("tongji")
@@ -837,6 +961,8 @@ class TongjiCliRunner:
         binary = self.resolve_binary()
         if not binary:
             return False
+        if sys.platform == "win32":
+            return binary == sys.executable
         candidate = binary if os.path.sep in binary else shutil.which(binary)
         if not candidate:
             return False
@@ -898,6 +1024,9 @@ class TongjiCliRunner:
         timeout_seconds: float | None = None,
         cache_ttl_seconds: float | None = None,
         use_cache: bool = True,
+        on_browser_ready: Callable[[], None] | None = None,
+        cancel_event: threading.Event | None = None,
+        on_board_update: BoardUpdate | None = None,
     ) -> CliRunResult:
         """Validate whitelist, apply SWR/circuit-breaker policy, run subprocess, normalize."""
         prefix, is_browser = classify_whitelisted_command(args)
@@ -965,8 +1094,25 @@ class TongjiCliRunner:
             exec_epoch = self._cache_epoch
 
         if is_browser:
-            with BROWSER_LOCK:
-                result = self._exec_subprocess(binary, cmd_tuple, prefix, effective_timeout)
+            try:
+                with _browser_turn(prefix == ("login",), cancel_event):
+                    result = self._exec_subprocess(
+                        binary,
+                        cmd_tuple,
+                        prefix,
+                        effective_timeout,
+                        on_browser_ready,
+                        cancel_event,
+                        on_board_update,
+                    )
+            except _LoginCancelled:
+                return CliRunResult(
+                    command=cmd_tuple,
+                    status="unavailable",
+                    fetched_at=utc_iso_now(),
+                    payload=None,
+                    notice="已取消本次登录",
+                )
         else:
             result = self._exec_subprocess(binary, cmd_tuple, prefix, effective_timeout)
 
@@ -1104,17 +1250,41 @@ class TongjiCliRunner:
         cmd_tuple: tuple[str, ...],
         prefix: tuple[str, ...],
         timeout: float,
+        on_browser_ready: Callable[[], None] | None = None,
+        cancel_event: threading.Event | None = None,
+        on_board_update: BoardUpdate | None = None,
     ) -> CliRunResult:
         started = time.monotonic()
-        try:
-            completed = subprocess.run(
-                [binary, *cmd_tuple],
-                shell=False,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                check=False,
+        command = [binary, *cmd_tuple]
+        env = None
+        if sys.platform == "win32" and binary == sys.executable:
+            command = [binary, "-m", "tongji_cli", *cmd_tuple]
+            env = os.environ.copy()
+            env["PYTHONUTF8"] = "1"
+            env["PYTHONPATH"] = os.pathsep.join(
+                filter(None, (str(_VENDOR_DIR), env.get("PYTHONPATH")))
             )
+        try:
+            if (
+                on_browser_ready is not None
+                or cancel_event is not None
+                or on_board_update is not None
+            ):
+                completed = _run_with_progress(
+                    command, env, timeout, on_browser_ready, cancel_event, on_board_update
+                )
+            else:
+                completed = subprocess.run(
+                    command,
+                    shell=False,
+                    creationflags=_NO_CONSOLE,
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    encoding="utf-8" if env else None,
+                    timeout=timeout,
+                    check=False,
+                )
         except FileNotFoundError:
             logger.warning("tongji-cli binary not found for prefix=%s", " ".join(prefix))
             return CliRunResult(

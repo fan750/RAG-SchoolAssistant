@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import datetime as dt
+import uuid
 
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.persistence.models import EntryVersion, KnowledgeEntry, utcnow
+from app.persistence.models import EntryVersion, KnowledgeEntry, QaTurn, utcnow
 
 
 def test_public_portal_hides_pending_location_and_blocks_non_public(
@@ -117,3 +118,34 @@ def test_conversation_ownership_isolation_returns_404_not_403(client: TestClient
     deleted = client.delete(f"/api/v1/conversations/{conv_id}")
     assert deleted.status_code == 204
     assert client.get(f"/api/v1/conversations/{conv_id}").status_code == 404
+
+
+def test_history_summarizes_the_first_sanitized_question_for_its_owner(
+    client: TestClient, db_session: Session
+) -> None:
+    client.get(
+        "/api/v1/auth/callback",
+        params={"code": "mock:history-owner:同学:user"},
+        follow_redirects=False,
+    )
+    target = client.post("/api/v1/conversations", json={}).json()["id"]
+    blank = client.post("/api/v1/conversations", json={}).json()["id"]
+    title = "[REDACTED_ID] 补选截止日期？"
+    for index, text in enumerate((title, "有什么限制？"), start=1):
+        db_session.add(
+            QaTurn(
+                conversation_id=uuid.UUID(target),
+                turn_index=index,
+                sanitized_question=text,
+                verification_status="completed",
+            )
+        )
+    db_session.commit()
+    rows = client.get("/api/v1/conversations").json()
+    assert [(r["id"], r["title"]) for r in rows] == [(blank, None), (target, title)]
+    client.get(
+        "/api/v1/auth/callback",
+        params={"code": "mock:other-student:另一位同学:user"},
+        follow_redirects=False,
+    )
+    assert client.get("/api/v1/conversations").json() == []

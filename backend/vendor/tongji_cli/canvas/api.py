@@ -123,7 +123,12 @@ def assignment(data, course):
             "submission_state": sub.get("workflow_state"), "url": data["html_url"]}
 
 
-def tasks(context, start_day, days, selector=None, overdue=False, state="active"):
+def board_tasks(context, day):
+    """Fetch seven Shanghai calendar days and older missing work in one pass per active course."""
+    return tasks(context, day, 7, include_backlog=True)
+
+
+def tasks(context, start_day, days, selector=None, overdue=False, state="active", *, include_backlog=False):
     available = courses(context, state)
     if selector:
         available = [select_course(available, selector, state)]
@@ -141,12 +146,16 @@ def tasks(context, start_day, days, selector=None, overdue=False, state="active"
                     continue
             item = assignment(row, course)
             due = item["due"]
-            if overdue:
-                excused = (row.get("submission") or {}).get("excused")
-                if excused or not (due and due < as_of and item["submitted"] is False):
-                    continue
-            elif days and not (due and start <= due < end):
+            if (overdue or include_backlog) and (row.get("submission") or {}).get("excused"):
                 continue
+            if overdue:
+                if not (due and due < as_of and item["submitted"] is False):
+                    continue
+            elif days:
+                in_window = due and start <= due < end
+                unresolved = include_backlog and due and due < start and item["submitted"] is not True
+                if not (in_window or unresolved):
+                    continue
             result.append(item)
     return sorted(result, key=lambda item: (item["due"] is None, item["due"] or "", item["title"]))
 

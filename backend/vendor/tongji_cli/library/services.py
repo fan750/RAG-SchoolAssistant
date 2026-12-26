@@ -5,6 +5,7 @@ from urllib.parse import quote
 
 from playwright.sync_api import Error, sync_playwright
 
+from tongji_cli.browser_session import launch_ephemeral_browser
 from tongji_cli.common import QueryUnavailable
 
 
@@ -20,7 +21,7 @@ def run(args):
         return [{"title": "同济大学图书馆空间预约", "url": SEATS, "action": "opened"}]
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(channel="chrome")
+            browser = launch_ephemeral_browser(pw)
             page = browser.new_page()
             page.set_default_timeout(16000)
             if args.operation == "hours":

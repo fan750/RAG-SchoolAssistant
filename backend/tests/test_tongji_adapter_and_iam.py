@@ -456,7 +456,7 @@ def test_tongji_iam_status_probe_caching_and_login_flow(
     login_body = resp_login.json()
     assert login_body["app_authenticated"] is True
     assert login_body["user"]["display_name"] == "同济统一认证用户"
-    assert login_body["user"]["roles"] == ["kb_admin", "organizer", "user"]
+    assert login_body["user"]["roles"] == ["user"]
     assert login_body["sites"]["jw"] == "authenticated"
 
     # Verify DB hash matches hash_campus_uid("tongji-iam:local-profile", salt).
@@ -468,7 +468,7 @@ def test_tongji_iam_status_probe_caching_and_login_flow(
     roles = sorted(
         db_session.scalars(select(UserRole.role_code).where(UserRole.user_id == users[0].id)).all()
     )
-    assert roles == ["kb_admin", "organizer", "user"]
+    assert roles == ["user"]
 
     # Subsequent probe=false sees the active session cookie without invoking CLI.
     calls_before = len(stub.calls)

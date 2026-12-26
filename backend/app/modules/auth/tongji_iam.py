@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.privacy import hash_campus_uid
+from app.modules.auth.guard import resolve_optional_actor
 from app.modules.auth.router import UserProfile
 from app.modules.campus_adapter.runner import (
     CORE_SITE_KEYS,
@@ -40,7 +41,7 @@ router = APIRouter(tags=["DES-01 Tongji IAM"])
 
 TONGJI_IAM_SUBJECT_KEY = "tongji-iam:local-profile"
 TONGJI_IAM_DEFAULT_DISPLAY_NAME = "同济统一认证用户"
-TONGJI_IAM_DEFAULT_ROLES: tuple[str, ...] = ("user", "organizer", "kb_admin")
+TONGJI_IAM_DEFAULT_ROLES: tuple[str, ...] = ("user",)
 OFFICIAL_AUTH_SITES: tuple[str, ...] = ("jw", "canvas")
 
 TongjiLoginPhase = Literal[
@@ -114,6 +115,7 @@ class _TongjiLoginFlowState:
     site: Literal["jw", "canvas", "space", "all"] = "all"
     display_name: str | None = None
     sites: dict[str, str] = field(default_factory=dict)
+    cancel_event: threading.Event = field(default_factory=threading.Event)
 
 
 _LOGIN_FLOW_LOCK = threading.Lock()
@@ -170,16 +172,17 @@ def reset_tongji_login_flow() -> None:
     """Clear the in-memory non-blocking Tongji login flow state (primarily for tests)."""
     global _LOGIN_FLOW_STATE
     with _LOGIN_FLOW_LOCK:
+        _LOGIN_FLOW_STATE.cancel_event.set()
         _LOGIN_FLOW_STATE = _TongjiLoginFlowState()
 
 
 def reset_tongji_status_cache() -> None:
-    """Clear the in-memory Tongji site status cache and login flow state (primarily for tests)."""
+    """Stop active logins and discard cached site status without touching browser cookies."""
     global _STATUS_PROBE_RESULT
     with _STATUS_PROBE_LOCK:
         _STATUS_PROBE_RESULT = None
-    reset_site_status_cache()
     reset_tongji_login_flow()
+    reset_site_status_cache()
 
 
 _KNOWN_TONGJI_SITES: frozenset[str] = frozenset(
@@ -232,49 +235,32 @@ def _resolve_optional_user(
     response: Response | None = None,
 ) -> UserProfile | None:
     """Resolve current user from `campus_session` cookie without raising 401 on absence."""
-    raw_session_id = request.cookies.get(settings.session_cookie_name)
-    if not raw_session_id:
+    actor = resolve_optional_actor(request, db, settings)
+    if actor is None:
         return None
-    try:
-        session_uuid = uuid.UUID(raw_session_id)
-    except ValueError:
-        return None
-
-    app_session = db.get(AppSession, session_uuid)
-    now_utc = utcnow()
-    if (
-        app_session is None
-        or app_session.revoked_at is not None
-        or _as_utc(app_session.expires_at) <= now_utc
-    ):
-        return None
-
-    user = db.get(User, app_session.user_id)
-    if user is None or user.status != "active":
-        return None
-
-    # Sliding expiration: silently extend active sessions once half their TTL has elapsed.
     if response is not None and not (db.new or db.dirty or db.deleted):
-        remaining = _as_utc(app_session.expires_at) - now_utc
-        half_ttl = dt.timedelta(hours=settings.session_ttl_hours) / 2
-        if remaining < half_ttl:
-            app_session.expires_at = now_utc + dt.timedelta(hours=settings.session_ttl_hours)
+        session = db.get(AppSession, actor.session_id)
+        ttl = dt.timedelta(hours=settings.session_ttl_hours)
+        if session is not None and _as_utc(session.expires_at) - utcnow() < ttl / 2:
+            session.expires_at = utcnow() + ttl
             db.commit()
-            response.set_cookie(
-                key=settings.session_cookie_name,
-                value=str(app_session.id),
-                httponly=True,
-                samesite="lax",
-                secure=settings.cookie_secure,
-                max_age=settings.session_ttl_hours * 3600,
-                path="/",
-            )
-
-    role_rows = db.scalars(select(UserRole.role_code).where(UserRole.user_id == user.id)).all()
+            _set_session_cookie(response, settings, session.id)
     return UserProfile(
-        user_id=user.id,
-        display_name=user.display_name,
-        roles=sorted(role_rows),
+        user_id=actor.user_id,
+        display_name=actor.display_name,
+        roles=sorted(actor.roles),
+    )
+
+
+def _set_session_cookie(response: Response, settings: Settings, session_id: uuid.UUID) -> None:
+    response.set_cookie(
+        key=settings.session_cookie_name,
+        value=str(session_id),
+        httponly=True,
+        samesite="lax",
+        secure=settings.cookie_secure,
+        max_age=settings.session_ttl_hours * 3600,
+        path="/",
     )
 
 
@@ -283,12 +269,12 @@ def _upsert_tongji_iam_user(
     settings: Settings,
     display_name: str | None,
 ) -> tuple[User, list[str]]:
-    seed_fixed_roles(db)
     uid_hash = hash_campus_uid(TONGJI_IAM_SUBJECT_KEY, settings.campus_uid_hash_salt)
     cleaned_name = display_name.strip() if display_name and display_name.strip() else None
 
     user = db.scalar(select(User).where(User.campus_uid_hash == uid_hash))
     if user is None:
+        seed_fixed_roles(db)
         user = User(
             campus_uid_hash=uid_hash,
             display_name=cleaned_name or TONGJI_IAM_DEFAULT_DISPLAY_NAME,
@@ -328,15 +314,7 @@ def _issue_tongji_iam_session(
     db.add(app_session)
     db.commit()
 
-    response.set_cookie(
-        key=settings.session_cookie_name,
-        value=str(app_session.id),
-        httponly=True,
-        samesite="lax",
-        secure=settings.cookie_secure,
-        max_age=settings.session_ttl_hours * 3600,
-        path="/",
-    )
+    _set_session_cookie(response, settings, app_session.id)
     return UserProfile(
         user_id=user.id,
         display_name=user.display_name,
@@ -360,7 +338,7 @@ def get_tongji_auth_status(
     cli_installed = runner.is_installed()
 
     if not probe:
-        sites, checked_at, _fresh = read_cached_site_statuses(cli_installed)
+        sites, checked_at, is_fresh = read_cached_site_statuses(cli_installed)
         if (
             user_profile is not None
             and user_profile.display_name not in DEMO_DISPLAY_NAMES
@@ -372,6 +350,7 @@ def get_tongji_auth_status(
         ):
             spawn_personal_cache_warmup(runner)
     elif not cli_installed:
+        is_fresh = False
         sites = default_site_statuses(cli_installed=False)
         checked_at = utc_iso_now()
     else:
@@ -382,8 +361,9 @@ def get_tongji_auth_status(
             # Release pooled DB connection before potentially slow browser subprocess.
             release_read_session_if_clean(db)
             sites, checked_at = _run_singleflight_status_probe(runner)
+            is_fresh = True
 
-    if _is_official_authenticated(sites):
+    if _is_official_authenticated(sites) and is_fresh:
         if user_profile is None and auto_restore:
             user_profile = _issue_tongji_iam_session(db, settings, response)
         if probe or (auto_restore and user_profile is not None):
@@ -421,12 +401,14 @@ def login_with_tongji_iam(
     observed = _extract_site_statuses(status_result.payload)
     checked_at = status_result.fetched_at
 
-    if not _is_official_authenticated(observed) and payload.interactive:
+    if not _login_succeeded(observed, payload.site) and payload.interactive:
         login_result = runner.run(login_args)
         login_observed = _extract_site_statuses(login_result.payload)
         observed.update(login_observed)
         checked_at = login_result.fetched_at
 
+    if _login_succeeded(observed, payload.site) and payload.site != "space":
+        runner.clear_cache()
     if observed:
         merged_sites, checked_at = record_site_statuses(observed, checked_at=checked_at)
     else:
@@ -437,7 +419,7 @@ def login_with_tongji_iam(
             checked_at=checked_at,
         )
 
-    if not _is_official_authenticated(observed):
+    if not _login_succeeded(observed, payload.site):
         raise AppError(
             401,
             "TONGJI_IAM_LOGIN_REQUIRED",
@@ -457,76 +439,73 @@ def login_with_tongji_iam(
     )
 
 
-def _is_flow_still_active(flow_id: str) -> bool:
-    """Return True while `flow_id` remains the active uncancelled login flow (caller holds lock)."""
-    return _LOGIN_FLOW_STATE.flow_id == flow_id and _LOGIN_FLOW_STATE.phase != "cancelled"
+def _login_succeeded(sites: dict[str, str], target_site: str) -> bool:
+    if target_site == "all":
+        return _is_official_authenticated(sites)
+    return sites.get(target_site) == "authenticated"
+
+
+def _login_message(sites: dict[str, str], target_site: str) -> str:
+    if target_site == "space":
+        return "已连接空间预约"
+    if sites.get("jw") != "authenticated":
+        return "已连接 Canvas，教务尚未连接"
+    if sites.get("canvas") in {"unverified", "unreachable"}:
+        return "已连接教务，正在同步 Canvas"
+    if sites.get("canvas") != "authenticated":
+        return "已连接教务，Canvas 尚未连接"
+    return "已登录，正在同步课表和 Canvas"
 
 
 def _run_tongji_login_worker(
     *,
-    flow_id: str,
+    flow: _TongjiLoginFlowState,
     runner: TongjiCliRunner,
     login_args: list[str],
-    target_site: Literal["jw", "canvas", "space", "all"],
 ) -> None:
-    with _LOGIN_FLOW_LOCK:
-        if _LOGIN_FLOW_STATE.flow_id != flow_id or _LOGIN_FLOW_STATE.phase != "launching_browser":
-            return
-        _LOGIN_FLOW_STATE.phase = "waiting_user_login"
-        _LOGIN_FLOW_STATE.message = "请在弹出的同济官方窗口完成登录，完成后将自动同步课表与 Canvas"
-        _LOGIN_FLOW_STATE.updated_at = utc_iso_now()
+    def browser_ready() -> None:
+        with _LOGIN_FLOW_LOCK:
+            if flow.phase == "launching_browser":
+                flow.phase = "waiting_user_login"
+                flow.message = "请在同济认证窗口完成登录"
+                flow.updated_at = utc_iso_now()
 
     try:
-        login_result = runner.run(login_args)
+        result = runner.run(
+            login_args, on_browser_ready=browser_ready, cancel_event=flow.cancel_event
+        )
     except Exception:
         logger.warning("background tongji login worker failed", exc_info=True)
         with _LOGIN_FLOW_LOCK:
-            if not _is_flow_still_active(flow_id):
-                return
-            _LOGIN_FLOW_STATE.phase = "failed"
-            _LOGIN_FLOW_STATE.message = "同济统一身份认证启动失败，请重试"
-            _LOGIN_FLOW_STATE.updated_at = utc_iso_now()
+            if not flow.cancel_event.is_set():
+                flow.phase = "failed"
+                flow.message = "同济统一身份认证启动失败，请重试"
+                flow.updated_at = utc_iso_now()
         return
 
+    observed = _extract_site_statuses(result.payload)
+    authenticated = _login_succeeded(observed, flow.site)
+    if not observed:
+        targets = OFFICIAL_AUTH_SITES if flow.site == "all" else (flow.site,)
+        observed = {site: result.status for site in targets}
     with _LOGIN_FLOW_LOCK:
-        if not _is_flow_still_active(flow_id):
+        if flow.cancel_event.is_set():
             return
+        if authenticated and flow.site != "space":
+            runner.clear_cache()
+        flow.sites, flow.updated_at = record_site_statuses(observed, checked_at=result.fetched_at)
+        if not authenticated:
+            flow.phase = "failed"
+            notice = result.notice or ""
+            if not notice or "校园服务暂未返回有效结构化数据" in notice:
+                notice = "未能确认登录状态，请重新打开同济认证窗口"
+            flow.message = notice
+            return
+        flow.phase = "authenticated"
+        flow.message = _login_message(flow.sites, flow.site)
 
-    observed = _extract_site_statuses(login_result.payload)
-    checked_at = login_result.fetched_at
-    if observed:
-        merged_sites, checked_at = record_site_statuses(observed, checked_at=checked_at)
-    else:
-        target_sites = OFFICIAL_AUTH_SITES if target_site == "all" else (target_site,)
-        merged_sites, checked_at = record_site_statuses(
-            {site: login_result.status for site in target_sites},
-            checked_at=checked_at,
-        )
-
-    authenticated = (
-        _are_target_sites_authenticated(observed, target_site)
-        if target_site == "space"
-        else _is_official_authenticated(observed)
-    )
-    if authenticated:
+    if flow.site != "space":
         spawn_personal_cache_warmup(runner)
-    with _LOGIN_FLOW_LOCK:
-        if not _is_flow_still_active(flow_id):
-            return
-        _LOGIN_FLOW_STATE.sites = dict(merged_sites)
-        _LOGIN_FLOW_STATE.updated_at = checked_at
-        if authenticated:
-            _LOGIN_FLOW_STATE.phase = "authenticated"
-            _LOGIN_FLOW_STATE.message = "同济统一身份认证已完成，正在自动同步课表与 Canvas"
-        else:
-            _LOGIN_FLOW_STATE.phase = "failed"
-            raw_notice = login_result.notice or ""
-            if not raw_notice or "校园服务暂未返回有效结构化数据" in raw_notice:
-                _LOGIN_FLOW_STATE.message = (
-                    "认证窗口未返回有效登录状态，请重新点击一键认证并在弹出窗口完成登录。"
-                )
-            else:
-                _LOGIN_FLOW_STATE.message = raw_notice
 
 
 @router.post("/api/v1/auth/tongji/login/start", response_model=TongjiLoginProgressResponse)
@@ -537,123 +516,82 @@ def start_tongji_login_flow(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> TongjiLoginProgressResponse:
-    """Start non-blocking official Tongji unified SSO in < 10 ms without pre-login status call."""
+    """Start the official login directly. The CLI reports when its window is ready."""
+    global _LOGIN_FLOW_STATE
     runner = get_runner()
     cli_installed = runner.is_installed()
-    cli_bundled = _is_runner_bundled(runner)
     user_profile = _resolve_optional_user(request, db, settings)
-    cached_sites, _cached_at, is_fresh = read_cached_site_statuses(cli_installed)
-
-    if is_fresh and _are_target_sites_authenticated(cached_sites, payload.site):
-        user_profile = _issue_tongji_iam_session(db, settings, response, payload.display_name)
-        spawn_personal_cache_warmup(runner)
-        now_iso = utc_iso_now()
-        flow_id = str(uuid.uuid4())
-        ready_message = "同济统一身份认证已就绪，正在同步课表与 Canvas"
-        with _LOGIN_FLOW_LOCK:
-            _LOGIN_FLOW_STATE.flow_id = flow_id
-            _LOGIN_FLOW_STATE.phase = "authenticated"
-            _LOGIN_FLOW_STATE.message = ready_message
-            _LOGIN_FLOW_STATE.started_at = now_iso
-            _LOGIN_FLOW_STATE.updated_at = now_iso
-            _LOGIN_FLOW_STATE.site = payload.site
-            _LOGIN_FLOW_STATE.display_name = payload.display_name
-            _LOGIN_FLOW_STATE.sites = dict(cached_sites)
-        return TongjiLoginProgressResponse(
-            flow_id=flow_id,
-            phase="authenticated",
-            message=ready_message,
-            started_at=now_iso,
-            updated_at=now_iso,
-            app_authenticated=True,
-            user=user_profile,
-            cli_installed=cli_installed,
-            cli_bundled=cli_bundled,
-            sites=cached_sites,
-        )
-
-    if not cli_installed:
-        now_iso = utc_iso_now()
-        flow_id = str(uuid.uuid4())
-        fail_message = "未检测到内置 tongji 认证引擎，请检查运行环境"
-        with _LOGIN_FLOW_LOCK:
-            _LOGIN_FLOW_STATE.flow_id = flow_id
-            _LOGIN_FLOW_STATE.phase = "failed"
-            _LOGIN_FLOW_STATE.message = fail_message
-            _LOGIN_FLOW_STATE.started_at = now_iso
-            _LOGIN_FLOW_STATE.updated_at = now_iso
-            _LOGIN_FLOW_STATE.site = payload.site
-            _LOGIN_FLOW_STATE.display_name = payload.display_name
-            _LOGIN_FLOW_STATE.sites = dict(cached_sites)
-        return TongjiLoginProgressResponse(
-            flow_id=flow_id,
-            phase="failed",
-            message=fail_message,
-            started_at=now_iso,
-            updated_at=now_iso,
-            app_authenticated=user_profile is not None,
-            user=user_profile,
-            cli_installed=False,
-            cli_bundled=cli_bundled,
-            sites=cached_sites,
-        )
+    sites, _checked_at, is_fresh = read_cached_site_statuses(cli_installed)
+    now = utc_iso_now()
 
     with _LOGIN_FLOW_LOCK:
-        if _LOGIN_FLOW_STATE.phase in ("launching_browser", "waiting_user_login"):
-            if payload.display_name and not _LOGIN_FLOW_STATE.display_name:
-                _LOGIN_FLOW_STATE.display_name = payload.display_name
-            merged_sites = dict(cached_sites)
-            merged_sites.update(_LOGIN_FLOW_STATE.sites)
-            return TongjiLoginProgressResponse(
-                flow_id=_LOGIN_FLOW_STATE.flow_id,
-                phase=_LOGIN_FLOW_STATE.phase,
-                message=_LOGIN_FLOW_STATE.message,
-                started_at=_LOGIN_FLOW_STATE.started_at,
-                updated_at=_LOGIN_FLOW_STATE.updated_at,
-                app_authenticated=user_profile is not None,
-                user=user_profile,
-                cli_installed=cli_installed,
-                cli_bundled=cli_bundled,
-                sites=merged_sites,
-            )
+        flow = _LOGIN_FLOW_STATE
+        if flow.phase in ("launching_browser", "waiting_user_login"):
+            if payload.display_name and not flow.display_name:
+                flow.display_name = payload.display_name
+            return _login_progress(flow, runner, user_profile, sites)
 
-        flow_id = str(uuid.uuid4())
-        now_iso = utc_iso_now()
-        launch_message = "内置认证引擎已启动，正在弹出同济统一身份认证窗口..."
-        _LOGIN_FLOW_STATE.flow_id = flow_id
-        _LOGIN_FLOW_STATE.phase = "launching_browser"
-        _LOGIN_FLOW_STATE.message = launch_message
-        _LOGIN_FLOW_STATE.started_at = now_iso
-        _LOGIN_FLOW_STATE.updated_at = now_iso
-        _LOGIN_FLOW_STATE.site = payload.site
-        _LOGIN_FLOW_STATE.display_name = payload.display_name
-        _LOGIN_FLOW_STATE.sites = dict(cached_sites)
+        flow = _TongjiLoginFlowState(
+            flow_id=str(uuid.uuid4()),
+            started_at=now,
+            updated_at=now,
+            site=payload.site,
+            display_name=payload.display_name,
+            sites=sites,
+        )
+        if not cli_installed:
+            flow.phase = "failed"
+            flow.message = "未检测到内置 tongji 认证引擎，请检查运行环境"
+        elif is_fresh and _are_target_sites_authenticated(sites, payload.site):
+            flow.phase = "authenticated"
+            flow.message = _login_message(sites, payload.site)
+        else:
+            flow.phase = "launching_browser"
+            flow.message = "正在打开同济认证窗口…"
+        _LOGIN_FLOW_STATE = flow
+        progress = _login_progress(flow, runner, user_profile, sites)
 
-    login_args = ["login"] if payload.site == "all" else ["login", "--site", payload.site]
-    worker = threading.Thread(
-        target=_run_tongji_login_worker,
-        kwargs={
-            "flow_id": flow_id,
-            "runner": runner,
-            "login_args": login_args,
-            "target_site": payload.site,
-        },
-        name=f"tongji-sso-login-{flow_id[:8]}",
-        daemon=True,
-    )
-    worker.start()
+    if flow.phase == "authenticated":
+        if (
+            user_profile is None
+            or user_profile.display_name in DEMO_DISPLAY_NAMES
+            or payload.display_name
+        ):
+            progress.user = _issue_tongji_iam_session(db, settings, response, payload.display_name)
+        progress.app_authenticated = True
+        if flow.site != "space":
+            spawn_personal_cache_warmup(runner)
+    elif flow.phase == "launching_browser":
+        target = payload.site
+        if target == "all" and is_fresh and sites.get("jw") == "authenticated":
+            target = "canvas"
+        login_args = ["login"] if target == "all" else ["login", "--site", target]
+        threading.Thread(
+            target=_run_tongji_login_worker,
+            kwargs={"flow": flow, "runner": runner, "login_args": login_args},
+            name=f"tongji-sso-login-{flow.flow_id[:8]}",
+            daemon=True,
+        ).start()
+    return progress
 
+
+def _login_progress(
+    flow: _TongjiLoginFlowState,
+    runner: TongjiCliRunner,
+    user: UserProfile | None,
+    sites: dict[str, str],
+) -> TongjiLoginProgressResponse:
     return TongjiLoginProgressResponse(
-        flow_id=flow_id,
-        phase="launching_browser",
-        message=launch_message,
-        started_at=now_iso,
-        updated_at=now_iso,
-        app_authenticated=user_profile is not None,
-        user=user_profile,
-        cli_installed=cli_installed,
-        cli_bundled=cli_bundled,
-        sites=dict(cached_sites),
+        flow_id=flow.flow_id,
+        phase=flow.phase,
+        message=flow.message,
+        started_at=flow.started_at,
+        updated_at=flow.updated_at,
+        app_authenticated=user is not None,
+        user=user,
+        cli_installed=runner.is_installed(),
+        cli_bundled=_is_runner_bundled(runner),
+        sites=flow.sites | sites,
     )
 
 
@@ -664,54 +602,24 @@ def get_tongji_login_progress(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> TongjiLoginProgressResponse:
-    """Inspect in-memory Tongji SSO login progress (< 1 ms) and auto-issue session on completion."""
+    """Issue the application session after the active worker confirms authentication."""
     runner = get_runner()
-    cli_installed = runner.is_installed()
-    cli_bundled = _is_runner_bundled(runner)
-    user_profile = _resolve_optional_user(request, db, settings)
-    cached_sites, cached_at, is_fresh = read_cached_site_statuses(cli_installed)
-
+    user = _resolve_optional_user(request, db, settings)
     with _LOGIN_FLOW_LOCK:
-        flow_id = _LOGIN_FLOW_STATE.flow_id
-        phase = _LOGIN_FLOW_STATE.phase
-        message = _LOGIN_FLOW_STATE.message
-        started_at = _LOGIN_FLOW_STATE.started_at
-        updated_at = _LOGIN_FLOW_STATE.updated_at
-        target_site = _LOGIN_FLOW_STATE.site
-        display_name = _LOGIN_FLOW_STATE.display_name
-        flow_sites = dict(_LOGIN_FLOW_STATE.sites)
+        flow = _LOGIN_FLOW_STATE
+        sites, _, fresh = read_cached_site_statuses(runner.is_installed())
+        progress = _login_progress(flow, runner, user, sites)
 
-    merged_sites = dict(flow_sites)
-    merged_sites.update(cached_sites)
-
-    cached_authed = is_fresh and _are_target_sites_authenticated(cached_sites, target_site)
-    if phase != "cancelled" and (phase == "authenticated" or cached_authed):
-        if phase != "authenticated":
-            phase = "authenticated"
-            message = "同济统一身份认证已完成，正在自动同步课表与 Canvas"
-            updated_at = cached_at
-            with _LOGIN_FLOW_LOCK:
-                if _LOGIN_FLOW_STATE.flow_id == flow_id and _LOGIN_FLOW_STATE.phase != "cancelled":
-                    _LOGIN_FLOW_STATE.phase = "authenticated"
-                    _LOGIN_FLOW_STATE.message = message
-                    _LOGIN_FLOW_STATE.updated_at = updated_at
-                    _LOGIN_FLOW_STATE.sites = dict(merged_sites)
-        if user_profile is None:
-            user_profile = _issue_tongji_iam_session(db, settings, response, display_name)
-            spawn_personal_cache_warmup(runner)
-
-    return TongjiLoginProgressResponse(
-        flow_id=flow_id,
-        phase=phase,
-        message=message,
-        started_at=started_at,
-        updated_at=updated_at,
-        app_authenticated=user_profile is not None,
-        user=user_profile,
-        cli_installed=cli_installed,
-        cli_bundled=cli_bundled,
-        sites=merged_sites,
-    )
+    if progress.phase == "authenticated" and (
+        user is None or user.display_name in DEMO_DISPLAY_NAMES
+    ):
+        if not fresh or not _login_succeeded(sites, flow.site):
+            progress.phase = "failed"
+            progress.message = "登录状态已失效，请重新认证"
+        else:
+            progress.user = _issue_tongji_iam_session(db, settings, response, flow.display_name)
+            progress.app_authenticated = True
+    return progress
 
 
 @router.post("/api/v1/auth/tongji/login/cancel", response_model=TongjiLoginProgressResponse)
@@ -720,33 +628,14 @@ def cancel_tongji_login_flow(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> TongjiLoginProgressResponse:
-    """Mark the current Tongji SSO login wait as cancelled without blocking."""
+    """Stop a queued or open login without affecting other browser queries."""
     runner = get_runner()
-    cli_installed = runner.is_installed()
-    cli_bundled = _is_runner_bundled(runner)
-    user_profile = _resolve_optional_user(request, db, settings)
-    cached_sites, _cached_at, _is_fresh = read_cached_site_statuses(cli_installed)
-    now_iso = utc_iso_now()
-    cancel_message = "已取消本次登录等待"
-
+    user = _resolve_optional_user(request, db, settings)
+    cached_sites, _, _ = read_cached_site_statuses(runner.is_installed())
     with _LOGIN_FLOW_LOCK:
-        _LOGIN_FLOW_STATE.phase = "cancelled"
-        _LOGIN_FLOW_STATE.message = cancel_message
-        _LOGIN_FLOW_STATE.updated_at = now_iso
-        flow_id = _LOGIN_FLOW_STATE.flow_id
-        started_at = _LOGIN_FLOW_STATE.started_at
-        merged_sites = dict(_LOGIN_FLOW_STATE.sites)
-        merged_sites.update(cached_sites)
-
-    return TongjiLoginProgressResponse(
-        flow_id=flow_id,
-        phase="cancelled",
-        message=cancel_message,
-        started_at=started_at,
-        updated_at=now_iso,
-        app_authenticated=user_profile is not None,
-        user=user_profile,
-        cli_installed=cli_installed,
-        cli_bundled=cli_bundled,
-        sites=merged_sites,
-    )
+        flow = _LOGIN_FLOW_STATE
+        flow.cancel_event.set()
+        flow.phase = "cancelled"
+        flow.message = "已取消本次登录等待"
+        flow.updated_at = utc_iso_now()
+        return _login_progress(flow, runner, user, cached_sites)

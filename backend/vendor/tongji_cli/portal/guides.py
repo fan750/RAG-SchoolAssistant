@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import Error, expect, sync_playwright
 
-from tongji_cli.browser_session import open_session
+from tongji_cli.browser_session import launch_ephemeral_browser, open_session
 from tongji_cli.common import QueryUnavailable
 
 
@@ -100,7 +100,7 @@ def service_results(args, profile):
     sources = {}
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(channel="chrome")
+            browser = launch_ephemeral_browser(pw)
             page = browser.new_page()
             page.set_default_timeout(16000)
             items.extend(service_find(page, keyword))

@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import re
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -36,6 +37,7 @@ from app.modules.campus_adapter.parsing import (
     SECTION_TIMES,
     SHANGHAI_TZ,
     WEEKDAY_LABELS,
+    extract_block,
     infer_campus,
 )
 from app.modules.campus_adapter.parsing import (
@@ -72,13 +74,19 @@ from app.modules.campus_adapter.runner import (
     record_site_statuses,
     register_cache_reset_hook,
 )
-from app.modules.campus_adapter.schemas import OFFICIAL_PORTAL_URLS, utc_iso_now
+from app.modules.campus_adapter.schemas import (
+    OFFICIAL_PORTAL_URLS,
+    CampusServiceStatus,
+    utc_iso_now,
+)
 from app.modules.hud.service import resolve_optional_user
 from app.persistence.database import release_read_session_if_clean
 
 logger = logging.getLogger(__name__)
 
-NextClassState = Literal["in_progress", "upcoming", "done_today", "auth_required"]
+NextClassState = Literal[
+    "in_progress", "upcoming", "done_today", "auth_required", "syncing", "unavailable"
+]
 TodoUrgency = Literal["critical", "high", "medium", "low"]
 TimetableWeekMode = Literal["this", "next"]
 
@@ -140,6 +148,7 @@ class StudentCourseSlot(BaseModel):
     room: str
     campus: str
     weekday: int = Field(ge=1, le=7)
+    date: dt.date | None = None
     start_section: int = Field(ge=1, le=12)
     end_section: int = Field(ge=1, le=12)
     time_range: str
@@ -162,11 +171,13 @@ class StudentCanvasTodoItem(BaseModel):
 
     id: str
     title: str
+    course_id: str | None = None
     course_name: str
     due_at: str | None = None
     due_label: str
     urgency: TodoUrgency
     submitted: bool = False
+    submission_known: bool = False
     url: str
 
 
@@ -176,6 +187,7 @@ class StudentCanvasTodos(BaseModel):
     status: str
     total_pending: int = Field(ge=0)
     overdue_count: int = Field(ge=0)
+    overdue_known: bool = False
     official_url: str
     items: list[StudentCanvasTodoItem]
 
@@ -220,10 +232,20 @@ class StudentYourtjHot(BaseModel):
     items: list[YourtjHotItem]
 
 
+BoardRefresh = Literal["all", "jw", "canvas", "card", "yourtj", "dorm"]
+
+
+class BoardSource(BaseModel):
+    status: str
+    fetched_at: str | None = None
+    refreshing: bool = False
+
+
 class StudentBoardResponse(BaseModel):
     """Unified wire payload for GET /api/v1/hud/student-board."""
 
     generated_at: str
+    sources: dict[str, BoardSource] = Field(default_factory=dict)
     is_demo_data: bool
     auth_state: StudentAuthState
     current_or_next_class: StudentClassBanner
@@ -256,6 +278,7 @@ class _PersonalCacheEntry:
     fresh_until: float
     stale_until: float
     result: CliRunResult
+    status: str
 
 
 @dataclass(slots=True)
@@ -263,6 +286,8 @@ class _DormCacheEntry:
     fresh_until: float
     stale_until: float
     value: StudentDormBalance
+    fetched_at: str | None
+    status: str
 
 
 _DormCacheKey = tuple[int, str, str, str, str]
@@ -283,7 +308,7 @@ _BoardL1Key = tuple[
 _BOARD_L1_LOCK = threading.Lock()
 _BOARD_L1_CACHE: dict[_BoardL1Key, _L1BoardEntry] = {}
 
-_PERSONAL_LOCK = threading.Lock()
+_PERSONAL_LOCK = threading.Condition()
 _PERSONAL_CACHE: dict[tuple[int, tuple[str, ...]], _PersonalCacheEntry] = {}
 _PERSONAL_INFLIGHT: set[tuple[int, tuple[str, ...]]] = set()
 _DORM_SWR_CACHE: dict[_DormCacheKey, _DormCacheEntry] = {}
@@ -292,17 +317,30 @@ _DORM_LOCATIONS_CACHE: dict[
     tuple[int, str | None, str | None, str | None], tuple[float, DormLocationsResponse]
 ] = {}
 _PERSONAL_CACHE_EPOCH: int = 0
-_PERSONAL_CACHE_VERSION: int = 0
+_PERSONAL_CACHE_VERSION = 1
+_HOT = ("yourtj", "topics", "--sort", "hot")
+
+
+def _notify_board_change() -> None:
+    global _PERSONAL_CACHE_VERSION
+    _PERSONAL_CACHE_VERSION += 1
+    _PERSONAL_LOCK.notify_all()
+
+
+def wait_for_board_update(since: int, timeout: float = 20.0) -> int:
+    with _PERSONAL_LOCK:
+        _PERSONAL_LOCK.wait_for(lambda: _PERSONAL_CACHE_VERSION != since, timeout=timeout)
+        return _PERSONAL_CACHE_VERSION
 
 
 def clear_student_board_cache() -> None:
     """Clear the 3.0s student-board L1 cache and personal SWR cache (primarily for tests)."""
-    global _PERSONAL_CACHE_EPOCH, _PERSONAL_CACHE_VERSION
+    global _PERSONAL_CACHE_EPOCH
     with _BOARD_L1_LOCK:
         _BOARD_L1_CACHE.clear()
     with _PERSONAL_LOCK:
         _PERSONAL_CACHE_EPOCH += 1
-        _PERSONAL_CACHE_VERSION += 1
+        _notify_board_change()
         _PERSONAL_CACHE.clear()
         _PERSONAL_INFLIGHT.clear()
         _DORM_SWR_CACHE.clear()
@@ -325,14 +363,17 @@ def _section_label(start_section: int, end_section: int) -> str:
 
 def _abbreviate_course_name(name: str) -> str:
     cleaned = name.strip()
+    aliases = {
+        "计算机网络": "计网",
+        "计算机视觉": "计视",
+        "计算机组成原理": "计组",
+        "操作系统原理": "操作系统",
+    }
+    if cleaned in aliases:
+        return aliases[cleaned]
     if len(cleaned) <= 6:
         return cleaned
-    for suffix in ("（上）", "（下）", "(上)", "(下)", "原理", "导论", "基础", "概论"):
-        if cleaned.endswith(suffix) and len(cleaned) - len(suffix) >= 2:
-            shortened = cleaned[: -len(suffix)]
-            if len(shortened) <= 6:
-                return shortened
-    return cleaned[:6]
+    return f"{cleaned[:3]}…{cleaned[-2:]}"
 
 
 def _derive_semester_meta(today: dt.date, week_mode: TimetableWeekMode) -> tuple[str, int]:
@@ -356,46 +397,69 @@ def _derive_semester_meta(today: dt.date, week_mode: TimetableWeekMode) -> tuple
     return semester, week_num
 
 
+def _board_commands(week: TimetableWeekMode) -> dict[str, tuple[str, ...]]:
+    return {
+        "jw": ("jw", "timetable", "--week", week),
+        "canvas": ("canvas", "assignments", "--next", "7d"),
+        "card": ("card", "balance"),
+    }
+
+
 def _store_personal_result(
-    runner: TongjiCliRunner,
-    cmd_tuple: tuple[str, ...],
-    result: CliRunResult,
-    expected_epoch: int,
+    runner: TongjiCliRunner, cmd_tuple: tuple[str, ...], result: CliRunResult, expected_epoch: int
 ) -> None:
-    global _PERSONAL_CACHE_VERSION
-    if result.status not in ("ok", "partial"):
-        return
-    now_mono = time.monotonic()
+    now = time.monotonic()
     key = (id(runner), cmd_tuple)
     with _PERSONAL_LOCK:
         if _PERSONAL_CACHE_EPOCH != expected_epoch:
             return
+        status = result.status
+        previous = _PERSONAL_CACHE.get(key)
+        if status in ("ok", "partial"):
+            ttl = 60.0 if cmd_tuple[0] == "canvas" else PERSONAL_SWR_FRESH_SECONDS
+            stale_until = now + PERSONAL_SWR_STALE_SECONDS
+        else:
+            # A failed source must not restart the whole batch on the next HUD read.
+            ttl = 45.0
+            stale_until = now + ttl
+            if (
+                status != "login_required"
+                and previous
+                and previous.stale_until > now
+                and previous.result.status in ("ok", "partial")
+            ):
+                result = previous.result
+                stale_until = previous.stale_until
         _PERSONAL_CACHE[key] = _PersonalCacheEntry(
-            fresh_until=now_mono + PERSONAL_SWR_FRESH_SECONDS,
-            stale_until=now_mono + PERSONAL_SWR_STALE_SECONDS,
-            result=result,
+            min(now + ttl, stale_until), stale_until, result, status
         )
-        _PERSONAL_CACHE_VERSION += 1
+        _PERSONAL_INFLIGHT.discard(key)
+        if cmd_tuple != _HOT and result.payload:
+            source = cmd_tuple[0]
+            block = result.payload.get(source)
+            if (
+                isinstance(block, dict)
+                and isinstance(block.get("status"), str)
+                and status == result.status
+            ):
+                record_site_statuses({source: block["status"]}, checked_at=result.fetched_at)
+        _notify_board_change()
 
 
 def _execute_personal_cmd_and_store(
     runner: TongjiCliRunner,
     cmd_tuple: tuple[str, ...],
     expected_epoch: int,
-) -> CliRunResult | None:
+    *,
+    bypass_cache: bool = False,
+) -> CliRunResult:
     try:
-        res = runner.run(list(cmd_tuple))
+        res = runner.run(list(cmd_tuple), use_cache=not bypass_cache)
     except Exception:
-        logger.debug("personal student cache fetch failed for cmd=%s", cmd_tuple, exc_info=True)
-        return None
-    if res.payload:
-        updates: dict[str, str] = {}
-        for site_key in ("jw", "canvas", "card"):
-            block = res.payload.get(site_key)
-            if isinstance(block, dict) and isinstance(block.get("status"), str):
-                updates[site_key] = block["status"]
-        if updates:
-            record_site_statuses(updates, checked_at=res.fetched_at)
+        logger.warning("Could not read board source %s", cmd_tuple[0], exc_info=True)
+        res = CliRunResult(
+            command=cmd_tuple, status="unavailable", fetched_at=utc_iso_now(), payload=None
+        )
     _store_personal_result(runner, cmd_tuple, res, expected_epoch)
     return res
 
@@ -405,22 +469,17 @@ def warm_personal_student_caches(
     *,
     week: TimetableWeekMode = "this",
 ) -> dict[str, str]:
-    """Synchronously warm personal timetable, Canvas assignments, and card balance caches."""
     cli = runner or get_runner()
     if not cli.is_installed():
         return {}
     with _PERSONAL_LOCK:
         epoch = _PERSONAL_CACHE_EPOCH
-    commands: tuple[tuple[str, tuple[str, ...]], ...] = (
-        ("timetable", ("jw", "timetable", "--week", week)),
-        ("canvas", ("canvas", "assignments", "--next", "7d")),
-        ("card", ("card", "balance")),
-    )
-    outcomes: dict[str, str] = {}
-    for label, cmd_tuple in commands:
-        res = _execute_personal_cmd_and_store(cli, cmd_tuple, epoch)
-        outcomes[label] = res.status if res is not None else "error"
-    return outcomes
+    return {
+        ("timetable" if site == "jw" else site): _execute_personal_cmd_and_store(
+            cli, cmd, epoch
+        ).status
+        for site, cmd in _board_commands(week).items()
+    }
 
 
 def _execute_board_sync_and_store(
@@ -428,50 +487,50 @@ def _execute_board_sync_and_store(
     *,
     week: TimetableWeekMode,
     expected_epoch: int,
+    sites: tuple[str, ...] = ("jw", "canvas", "card"),
 ) -> bool:
-    """Warm jw timetable, canvas 7d assignments, and card balance in ONE browser launch."""
-    try:
-        res = runner.run(["board-sync", "--week", week])
-    except Exception:
-        logger.debug("single-browser board-sync failed; falling back", exc_info=True)
-        return False
-    if not res.payload:
-        return False
+    commands = _board_commands(week)
+    pending = set(sites)
 
-    updates: dict[str, str] = {}
-    slice_map: tuple[tuple[str, tuple[str, ...]], ...] = (
-        ("jw", ("jw", "timetable", "--week", week)),
-        ("canvas", ("canvas", "assignments", "--next", "7d")),
-        ("card", ("card", "balance")),
-    )
-    stored_any = False
-    for site_key, cmd_tuple in slice_map:
-        block = res.payload.get(site_key)
-        if not isinstance(block, dict):
-            continue
-        raw_status = block.get("status")
-        if isinstance(raw_status, str):
-            updates[site_key] = raw_status
-        mapped_status: Literal["ok", "partial"] | None = (
-            "ok"
-            if raw_status in ("ok", "authenticated")
-            else ("partial" if raw_status == "partial" else None)
+    def publish(site: str, block: dict[str, Any]) -> None:
+        if site not in pending:
+            return
+        pending.remove(site)
+        raw = block.get("status")
+        status: CampusServiceStatus = "unavailable"
+        if raw in ("ok", "authenticated"):
+            status = "ok"
+        elif raw in ("partial", "login_required", "unverified"):
+            status = raw
+        cmd = commands[site]
+        _store_personal_result(
+            runner,
+            cmd,
+            CliRunResult(
+                command=(*cmd, "--json"),
+                status=status,
+                fetched_at=utc_iso_now(),
+                payload={site: block},
+            ),
+            expected_epoch,
         )
-        if mapped_status is not None:
-            slice_result = CliRunResult(
-                command=(*cmd_tuple, "--json"),
-                status=mapped_status,
-                fetched_at=res.fetched_at,
-                payload={site_key: block},
-                notice=None,
-                returncode=0,
-            )
-            _store_personal_result(runner, cmd_tuple, slice_result, expected_epoch)
-            stored_any = True
 
-    if updates:
-        record_site_statuses(updates, checked_at=res.fetched_at)
-    return stored_any
+    args = ["board-sync", "--week", week]
+    if len(sites) < len(commands):
+        for site in sites:
+            args.extend(["--site", site])
+    try:
+        result = runner.run(args, use_cache=False, on_board_update=publish)
+        for site in sites:
+            block = (result.payload or {}).get(site)
+            if isinstance(block, dict):
+                publish(site, block)
+    except Exception:
+        logger.warning("Board sync interrupted", exc_info=True)
+    complete = not pending
+    for site in tuple(pending):
+        publish(site, {"status": "unavailable"})
+    return complete
 
 
 def spawn_personal_cache_warmup(
@@ -479,142 +538,83 @@ def spawn_personal_cache_warmup(
     *,
     week: TimetableWeekMode = "this",
     force: bool = False,
+    refresh: BoardRefresh | None = None,
 ) -> bool:
-    """Spawn a deduplicated background daemon thread to warm personal SWR caches.
-
-    Uses single-browser `board-sync` when running against the live bundled CLI so
-    timetable, Canvas, and card balance share one Chromium lifecycle instead of three.
-    Skipped automatically under `PYTEST_CURRENT_TEST` or monkeypatched `subprocess.run`
-    unless `force=True`.
-    """
-    if not force and _should_skip_background_threads():
-        return False
-
+    """Coalesce warmups across windows. A cold card never delays a completed timetable."""
     cli = runner or get_runner()
-    if not force and not cli.is_installed():
+    if not force and (_should_skip_background_threads() or not cli.is_installed()):
         return False
-
-    commands: tuple[tuple[str, ...], ...] = (
-        ("jw", "timetable", "--week", week),
-        ("canvas", "assignments", "--next", "7d"),
-        ("card", "balance"),
-    )
-    runner_id = id(cli)
-    to_warm: list[tuple[str, ...]] = []
+    commands = _board_commands(week)
     with _PERSONAL_LOCK:
         epoch = _PERSONAL_CACHE_EPOCH
-        for cmd in commands:
-            key = (runner_id, cmd)
-            if key not in _PERSONAL_INFLIGHT:
-                _PERSONAL_INFLIGHT.add(key)
-                to_warm.append(cmd)
+        selected = []
+        now = time.monotonic()
+        for site, cmd in commands.items():
+            key = (id(cli), cmd)
+            if key in _PERSONAL_INFLIGHT:
+                continue
+            entry = _PERSONAL_CACHE.get(key)
+            if entry and now < entry.fresh_until and refresh not in ("all", site):
+                continue
+            _PERSONAL_INFLIGHT.add(key)
+            selected.append(site)
+        if not selected:
+            return False
+        _notify_board_change()
 
-    if not to_warm:
-        return False
+    def worker() -> None:
+        if is_live_cli_runner(cli) and cli.is_bundled():
+            _execute_board_sync_and_store(
+                cli, week=week, expected_epoch=epoch, sites=tuple(selected)
+            )
+        else:
+            for site in selected:
+                _execute_personal_cmd_and_store(
+                    cli, commands[site], epoch, bypass_cache=refresh in ("all", site)
+                )
 
-    use_single_browser = is_live_cli_runner(cli) and cli.is_bundled() and len(to_warm) >= 2
-
-    def _worker() -> None:
-        try:
-            if use_single_browser and _execute_board_sync_and_store(
-                cli, week=week, expected_epoch=epoch
-            ):
-                return
-            for cmd in to_warm:
-                _execute_personal_cmd_and_store(cli, cmd, epoch)
-        finally:
-            with _PERSONAL_LOCK:
-                for cmd in to_warm:
-                    _PERSONAL_INFLIGHT.discard((runner_id, cmd))
-
-    try:
-        thread = threading.Thread(
-            target=_worker,
-            name="tongji-personal-swr-warmup",
-            daemon=True,
-        )
-        thread.start()
-        return True
-    except Exception:
-        with _PERSONAL_LOCK:
-            for cmd in to_warm:
-                _PERSONAL_INFLIGHT.discard((runner_id, cmd))
-        logger.debug("failed to spawn personal student SWR warmup thread", exc_info=True)
-        return False
+    threading.Thread(target=worker, name="tongji-personal-warmup", daemon=True).start()
+    return True
 
 
-def _read_personal_swr(
+def _read_board_source(
     runner: TongjiCliRunner,
-    cmd_tuple: tuple[str, ...],
-    *,
-    week_for_warmup: TimetableWeekMode,
-) -> tuple[CliRunResult | None, bool]:
-    """Read personal CLI result from SWR cache; never blocks on live cold Chrome spawns."""
-    runner_id = id(runner)
-    key = (runner_id, cmd_tuple)
-    now_mono = time.monotonic()
-
+    cmd: tuple[str, ...],
+    refresh: BoardRefresh | None = None,
+) -> tuple[CliRunResult | None, BoardSource]:
+    key = (id(runner), cmd)
+    bypass = refresh in ("all", cmd[0])
     with _PERSONAL_LOCK:
+        now = time.monotonic()
         epoch = _PERSONAL_CACHE_EPOCH
         entry = _PERSONAL_CACHE.get(key)
-        if entry is not None:
-            if now_mono < entry.fresh_until:
-                return entry.result, False
-            if now_mono < entry.stale_until:
-                should_refresh = key not in _PERSONAL_INFLIGHT
-                if should_refresh and not _should_skip_background_threads():
-                    _PERSONAL_INFLIGHT.add(key)
-                else:
-                    should_refresh = False
-                stale_result = entry.result
-            else:
-                _PERSONAL_CACHE.pop(key, None)
-                stale_result = None
-                should_refresh = False
-        else:
-            stale_result = None
-            should_refresh = False
-
-    if stale_result is not None:
-        if should_refresh:
-            _spawn_single_personal_refresh(runner, cmd_tuple, epoch)
-        return stale_result, False
-
-    if is_live_cli_runner(runner):
-        # Never block HTTP threads on cold Chrome spawns in live mode!
-        spawn_personal_cache_warmup(runner, week=week_for_warmup)
-        return None, True
-
-    # Non-live (unit test stub or monkeypatched subprocess): run fast stub and cache.
-    res = _execute_personal_cmd_and_store(runner, cmd_tuple, epoch)
-    return res, False
-
-
-def _spawn_single_personal_refresh(
-    runner: TongjiCliRunner,
-    cmd_tuple: tuple[str, ...],
-    expected_epoch: int,
-) -> None:
-    runner_id = id(runner)
-    key = (runner_id, cmd_tuple)
-
-    def _run() -> None:
-        try:
-            _execute_personal_cmd_and_store(runner, cmd_tuple, expected_epoch)
-        finally:
-            with _PERSONAL_LOCK:
-                _PERSONAL_INFLIGHT.discard(key)
-
-    try:
-        threading.Thread(
-            target=_run,
-            name=f"tongji-personal-refresh-{'-'.join(cmd_tuple[:2])}",
-            daemon=True,
-        ).start()
-    except Exception:
-        with _PERSONAL_LOCK:
-            _PERSONAL_INFLIGHT.discard(key)
-        logger.debug("failed to spawn single personal refresh thread", exc_info=True)
+        if entry and entry.stale_until <= now:
+            entry = None
+        busy = key in _PERSONAL_INFLIGHT
+        needs_fetch = not busy and (bypass or not entry or now >= entry.fresh_until)
+        if needs_fetch and cmd == _HOT and not _should_skip_background_threads():
+            _PERSONAL_INFLIGHT.add(key)
+            threading.Thread(
+                target=_execute_personal_cmd_and_store,
+                args=(runner, cmd, epoch),
+                kwargs={"bypass_cache": bypass},
+                name="yourtj-hot",
+                daemon=True,
+            ).start()
+            busy = True
+    if needs_fetch and not busy and (not is_live_cli_runner(runner) or cmd == _HOT):
+        value = _execute_personal_cmd_and_store(runner, cmd, epoch, bypass_cache=bypass)
+        return value, BoardSource(
+            status=value.status,
+            fetched_at=value.fetched_at if value.status in ("ok", "partial") else None,
+        )
+    if not entry:
+        return None, BoardSource(status="syncing", refreshing=True)
+    result = entry.result
+    has_data = result.status in ("ok", "partial")
+    return result, BoardSource(
+        status=entry.status, fetched_at=result.fetched_at if has_data else None, refreshing=busy
+    )
 
 
 def compute_current_or_next_class(
@@ -623,6 +623,7 @@ def compute_current_or_next_class(
     *,
     authenticated_or_demo: bool,
     syncing: bool = False,
+    unavailable: bool = False,
 ) -> tuple[StudentClassBanner, list[StudentCourseSlot]]:
     """Compute live class banner & course highlight flags against Asia/Shanghai clock."""
     cleaned_courses = [
@@ -644,11 +645,34 @@ def compute_current_or_next_class(
             cleaned_courses,
         )
 
-    today_weekday = now_shanghai.isoweekday()
-    now_minutes = now_shanghai.hour * 60 + now_shanghai.minute
+    today = now_shanghai.date()
+    today_weekday = today.isoweekday()
+    monday = today - dt.timedelta(days=today_weekday - 1)
+    next_monday = monday + dt.timedelta(days=7)
+    # Weekday-only rows are supported for demo and legacy weekly feeds.
+    this_week = [
+        (idx, c)
+        for idx, c in enumerate(cleaned_courses)
+        if c.date is None or monday <= c.date < next_monday
+    ]
+    if not this_week and (syncing or unavailable or cleaned_courses):
+        return (
+            StudentClassBanner(
+                state="syncing" if syncing else "unavailable",
+                course_name="正在同步课表" if syncing else "课表暂不可用",
+                status_label="同步中" if syncing else "待重试",
+                time_range="",
+                room="",
+                section_label="",
+                campus="",
+                progress_percent=0,
+            ),
+            cleaned_courses,
+        )
 
+    now_minutes = now_shanghai.hour * 60 + now_shanghai.minute
     todays_indexed = sorted(
-        [(idx, c) for idx, c in enumerate(cleaned_courses) if c.weekday == today_weekday],
+        [(idx, c) for idx, c in this_week if c.weekday == today_weekday],
         key=lambda pair: (pair[1].start_section, pair[1].end_section),
     )
 
@@ -705,23 +729,8 @@ def compute_current_or_next_class(
                 cleaned_courses,
             )
 
-    if syncing and not cleaned_courses:
-        return (
-            StudentClassBanner(
-                state="done_today",
-                course_name="正在后台同步同济课表",
-                status_label="同步中",
-                time_range="请稍候自动刷新",
-                room="",
-                section_label="",
-                campus="",
-                progress_percent=0,
-            ),
-            cleaned_courses,
-        )
-
     future_this_week = sorted(
-        (c for c in cleaned_courses if c.weekday > today_weekday),
+        (c for _, c in this_week if c.weekday > today_weekday),
         key=lambda c: (c.weekday, c.start_section),
     )
     if future_this_week:
@@ -741,33 +750,16 @@ def compute_current_or_next_class(
             cleaned_courses,
         )
 
-    if cleaned_courses:
-        first_c = min(cleaned_courses, key=lambda c: (c.weekday, c.start_section))
-        wd_label = WEEKDAY_LABELS[first_c.weekday]
-        return (
-            StudentClassBanner(
-                state="done_today",
-                course_name="今日课程已结束" if todays_indexed else "今日无课",
-                status_label="已完成" if todays_indexed else "休息日",
-                time_range=f"下周{wd_label} {first_c.time_range} · {first_c.course_name}",
-                room=first_c.room,
-                section_label=_section_label(first_c.start_section, first_c.end_section),
-                campus=first_c.campus,
-                progress_percent=100 if todays_indexed else 0,
-            ),
-            cleaned_courses,
-        )
-
     return (
         StudentClassBanner(
             state="done_today",
-            course_name="本周暂无排课",
-            status_label="今日无课",
-            time_range="享受自由学习时间",
+            course_name="今日课程已结束" if todays_indexed else "今日无课",
+            status_label="已完成" if todays_indexed else "本周已无排课",
+            time_range="",
             room="",
             section_label="",
             campus="",
-            progress_percent=0,
+            progress_percent=100 if todays_indexed else 0,
         ),
         cleaned_courses,
     )
@@ -863,6 +855,7 @@ def _build_demo_canvas_todos(now_shanghai: dt.datetime) -> StudentCanvasTodos:
             due_label=due_label,
             urgency=urgency,
             submitted=False,
+            submission_known=True,
             url=CANVAS_PORTAL_URL,
         )
         for tid, title, course_name, offset, due_label, urgency in _DEMO_TODO_BLUEPRINT
@@ -871,6 +864,7 @@ def _build_demo_canvas_todos(now_shanghai: dt.datetime) -> StudentCanvasTodos:
         status="ok",
         total_pending=len(items),
         overdue_count=0,
+        overdue_known=True,
         official_url=CANVAS_PORTAL_URL,
         items=items,
     )
@@ -881,6 +875,7 @@ def _parse_single_jw_course(
     *,
     weekday: int,
     idx: int,
+    course_date: dt.date | None = None,
 ) -> StudentCourseSlot:
     detail_raw = raw.get("detail")
     detail_lines = (
@@ -926,7 +921,8 @@ def _parse_single_jw_course(
     explicit_time = _first_non_empty_str(raw, ("time_range", "time"))
     time_range = explicit_time or _section_time_range(start_sec, end_sec)
     raw_id = raw.get("id")
-    slot_id = str(raw_id) if raw_id not in (None, "") else f"jw-w{weekday}-s{start_sec}-{idx}"
+    day_key = course_date.isoformat() if course_date else f"w{weekday}"
+    slot_id = str(raw_id) if raw_id not in (None, "") else f"jw-{day_key}-s{start_sec}-{idx}"
 
     return StudentCourseSlot(
         id=slot_id,
@@ -935,7 +931,8 @@ def _parse_single_jw_course(
         teacher=teacher,
         room=room,
         campus=campus,
-        weekday=max(1, min(7, weekday)),
+        weekday=weekday,
+        date=course_date,
         start_section=start_sec,
         end_section=end_sec,
         time_range=time_range,
@@ -956,43 +953,58 @@ def _parse_jw_timetable_courses(
         if isinstance(raw_tw, int) and not isinstance(raw_tw, bool) and raw_tw >= 1:
             observed_week = raw_tw
 
-        weekday: int | None = None
+        course_date = None
         raw_date = entry.get("date")
-        if isinstance(raw_date, str) and len(raw_date) >= 10:
+        if raw_date is not None:
+            if not isinstance(raw_date, str):
+                continue
             try:
-                weekday = dt.date.fromisoformat(raw_date[:10]).isoweekday()
+                course_date = dt.date.fromisoformat(raw_date[:10])
             except ValueError:
-                weekday = None
-        if weekday is None:
+                continue
+            weekday = course_date.isoweekday()
+        else:
             raw_wd = entry.get("weekday")
-            if isinstance(raw_wd, int) and not isinstance(raw_wd, bool) and 1 <= raw_wd <= 7:
-                weekday = raw_wd
+            if not isinstance(raw_wd, int) or isinstance(raw_wd, bool) or not 1 <= raw_wd <= 7:
+                continue
+            weekday = raw_wd
 
-        nested = None
         for key in ("items", "classes", "courses"):
-            candidate = entry.get(key)
-            if isinstance(candidate, list):
-                nested = candidate
+            nested = entry.get(key)
+            if isinstance(nested, list):
+                for idx, item in enumerate(nested):
+                    if isinstance(item, dict):
+                        courses.append(
+                            _parse_single_jw_course(
+                                item, weekday=weekday, idx=idx, course_date=course_date
+                            )
+                        )
                 break
-
-        if nested is not None:
-            resolved_wd = weekday or 1
-            for item_idx, item in enumerate(nested):
-                if isinstance(item, dict):
-                    courses.append(_parse_single_jw_course(item, weekday=resolved_wd, idx=item_idx))
-        elif weekday is not None and any(
-            k in entry for k in ("course_name", "name", "title", "detail", "period")
-        ):
-            courses.append(_parse_single_jw_course(entry, weekday=weekday, idx=day_idx))
+        else:
+            if any(k in entry for k in ("course_name", "name", "title", "detail", "period")):
+                courses.append(
+                    _parse_single_jw_course(
+                        entry, weekday=weekday, idx=day_idx, course_date=course_date
+                    )
+                )
 
     # Coalesce contiguous rows of the exact same course (e.g. separate 1, 2, 3 rows -> 1-3).
     courses.sort(
-        key=lambda c: (c.weekday, c.course_name, c.room, c.teacher, c.start_section, c.end_section)
+        key=lambda c: (
+            c.date or dt.date.min,
+            c.weekday,
+            c.course_name,
+            c.room,
+            c.teacher,
+            c.start_section,
+            c.end_section,
+        )
     )
     merged: list[StudentCourseSlot] = []
     for slot in courses:
         if (
             merged
+            and merged[-1].date == slot.date
             and merged[-1].weekday == slot.weekday
             and merged[-1].course_name == slot.course_name
             and merged[-1].room == slot.room
@@ -1018,11 +1030,11 @@ def _format_due_label(
     due_dt: dt.datetime | None,
     now_shanghai: dt.datetime,
     *,
-    submitted: bool,
+    submitted: bool | None,
 ) -> str:
     if due_dt is None:
         return "待定"
-    if due_dt < now_shanghai and not submitted:
+    if due_dt < now_shanghai and submitted is False:
         return "已逾期"
     delta_days = (due_dt.date() - now_shanghai.date()).days
     hhmm = due_dt.strftime("%H:%M")
@@ -1040,9 +1052,9 @@ def _format_due_label(
 def _classify_todo_urgency(
     hours_remaining: float | None,
     *,
-    submitted: bool,
+    submitted: bool | None,
 ) -> TodoUrgency:
-    if submitted:
+    if submitted is not False:
         return "low"
     if hours_remaining is None:
         return "medium"
@@ -1070,19 +1082,10 @@ def _parse_canvas_todos(
             items=[],
         )
 
-    if result.status in ("login_required", "unavailable") and not _extract_items(
-        result.payload, "canvas"
-    ):
-        return StudentCanvasTodos(
-            status=result.status,
-            total_pending=0,
-            overdue_count=0,
-            official_url=CANVAS_PORTAL_URL,
-            items=[],
-        )
-
     raw_items = _extract_items(result.payload, "canvas")
-    parsed: list[tuple[bool, float, StudentCanvasTodoItem]] = []
+    canvas = extract_block(result.payload, "canvas")
+    overdue_known = result.status == "ok" and canvas.get("overdue_known") is True
+    parsed: list[tuple[int, float, StudentCanvasTodoItem]] = []
     overdue_count = 0
     total_pending = 0
 
@@ -1093,7 +1096,8 @@ def _parse_canvas_todos(
         )
         due_raw = _first_non_empty_str(raw, ("due", "due_at", "deadline", "due_as_listed")) or None
         submitted_val = raw.get("submitted")
-        submitted = submitted_val if isinstance(submitted_val, bool) else False
+        submitted = submitted_val if isinstance(submitted_val, bool) else None
+        course_id = raw.get("course_id")
         url = _first_non_empty_str(raw, ("url", "html_url")) or CANVAS_PORTAL_URL
         raw_id = raw.get("id")
         item_id = str(raw_id) if raw_id not in (None, "") else f"canvas-{idx}"
@@ -1102,31 +1106,43 @@ def _parse_canvas_todos(
         hours_remaining: float | None = None
         if due_dt is not None:
             hours_remaining = (due_dt - now_shanghai).total_seconds() / 3600.0
-            if not submitted and due_dt < now_shanghai:
-                overdue_count += 1
-        if not submitted:
+        past_due = hours_remaining is not None and hours_remaining < 0
+        # Keep the nearest upcoming deadline ahead of older overdue work in the compact HUD.
+        if submitted is False:
+            rank = 1 if past_due else 0
             total_pending += 1
+            if past_due:
+                overdue_count += 1
+        elif submitted is None:
+            rank = 2
+            if past_due:
+                overdue_known = False
+        else:
+            rank = 3
 
         item = StudentCanvasTodoItem(
             id=item_id,
             title=title,
+            course_id=str(course_id) if course_id is not None else None,
             course_name=course_name,
             due_at=due_dt.isoformat() if due_dt is not None else due_raw,
             due_label=_format_due_label(due_dt, now_shanghai, submitted=submitted),
             urgency=_classify_todo_urgency(hours_remaining, submitted=submitted),
-            submitted=submitted,
+            submitted=submitted is True,
+            submission_known=submitted is not None,
             url=url,
         )
-        sort_hours = hours_remaining if hours_remaining is not None else 1e9
-        parsed.append((submitted, sort_hours, item))
+        distance = abs(hours_remaining) if hours_remaining is not None else float("inf")
+        parsed.append((rank, distance, item))
 
     parsed.sort(key=lambda row: (row[0], row[1], row[2].title))
     return StudentCanvasTodos(
-        status="ok" if result.status in ("ok", "partial") else result.status,
+        status=result.status,
         total_pending=total_pending,
         overdue_count=overdue_count,
+        overdue_known=overdue_known,
         official_url=CANVAS_PORTAL_URL,
-        items=[row[2] for row in parsed[:12]],
+        items=[row[2] for row in parsed],
     )
 
 
@@ -1144,6 +1160,8 @@ def _parse_card_balance(
         )
 
     items = _extract_items(result.payload, "card")
+    if not items and result.payload:
+        items = [extract_block(result.payload, "card")]
     if items:
         first = items[0]
         raw_bal = first.get("balance")
@@ -1170,21 +1188,16 @@ def _parse_card_balance(
             official_url=CARD_PORTAL_URL,
         )
     return StudentCardBalance(
-        status=result.status,
+        status="unavailable" if result.status == "ok" else result.status,
         balance_text="--",
         subtitle=result.notice or "一卡通余额暂未获取到",
         official_url=CARD_PORTAL_URL,
     )
 
 
-def _fetch_yourtj_hot(runner: TongjiCliRunner) -> StudentYourtjHot:
-    if not runner.is_installed():
-        return StudentYourtjHot(status="unavailable", official_url=YOURTJ_HOT_URL, items=[])
-    try:
-        res = runner.run(["yourtj", "topics", "--sort", "hot"])
-    except Exception:
-        logger.debug("yourtj hot topics fetch failed", exc_info=True)
-        return StudentYourtjHot(status="unavailable", official_url=YOURTJ_HOT_URL, items=[])
+def _parse_yourtj_hot(res: CliRunResult | None) -> StudentYourtjHot:
+    if res is None:
+        return StudentYourtjHot(status="syncing", official_url=YOURTJ_HOT_URL, items=[])
 
     raw_items = _extract_items(res.payload, "yourtj")
     if not raw_items:
@@ -1275,13 +1288,14 @@ def _query_dorm_balance_sync(
     f: str,
     r: str,
     room_label: str,
+    refresh: bool = False,
 ) -> StudentDormBalance:
     elec_args = ["dorm", "electricity", "--meter", c, b, f, r]
     water_args = ["dorm", "water", "--meter", c, b, f, r]
 
     def _safe_run(args: list[str]) -> CliRunResult | None:
         try:
-            return runner.run(args)
+            return runner.run(args, use_cache=not refresh)
         except Exception:
             logger.debug("dorm meter query failed for args=%s", args[:2], exc_info=True)
             return None
@@ -1351,7 +1365,6 @@ def _store_dorm_swr(
     value: StudentDormBalance,
     expected_epoch: int,
 ) -> None:
-    global _PERSONAL_CACHE_VERSION
     now_mono = time.monotonic()
     fresh_ttl = (
         DORM_SWR_FRESH_SECONDS
@@ -1366,12 +1379,21 @@ def _store_dorm_swr(
     with _PERSONAL_LOCK:
         if _PERSONAL_CACHE_EPOCH != expected_epoch:
             return
+        previous = _DORM_SWR_CACHE.get(key)
+        status = value.status
+        fetched_at = utc_iso_now() if status in ("ok", "partial") else None
+        if not fetched_at and previous and previous.fetched_at and previous.stale_until > now_mono:
+            value, fetched_at = previous.value, previous.fetched_at
+            stale_ttl = previous.stale_until - now_mono
+        _DORM_INFLIGHT.discard(key)
         _DORM_SWR_CACHE[key] = _DormCacheEntry(
+            fetched_at=fetched_at,
+            status=status,
             fresh_until=now_mono + fresh_ttl,
             stale_until=now_mono + stale_ttl,
             value=value,
         )
-        _PERSONAL_CACHE_VERSION += 1
+        _notify_board_change()
 
 
 def _spawn_dorm_swr_refresh(
@@ -1384,10 +1406,13 @@ def _spawn_dorm_swr_refresh(
     r: str,
     room_label: str,
     expected_epoch: int,
+    refresh: bool = False,
 ) -> None:
     def _worker() -> None:
         try:
-            res = _query_dorm_balance_sync(runner, c=c, b=b, f=f, r=r, room_label=room_label)
+            res = _query_dorm_balance_sync(
+                runner, c=c, b=b, f=f, r=r, room_label=room_label, refresh=refresh
+            )
             _store_dorm_swr(key, res, expected_epoch)
         finally:
             with _PERSONAL_LOCK:
@@ -1413,6 +1438,7 @@ def _fetch_dorm_balance(
     floor: str | None,
     room: str | None,
     use_demo: bool,
+    refresh: bool = False,
 ) -> StudentDormBalance:
     c = (campus or "").strip()
     b = (building or "").strip()
@@ -1448,9 +1474,6 @@ def _fetch_dorm_balance(
             notice="未检测到 tongji CLI，暂无法查询宿舍水电",
         )
 
-    if not is_live_cli_runner(runner):
-        return _query_dorm_balance_sync(runner, c=c, b=b, f=f, r=r, room_label=room_label)
-
     # Live mode: strictly non-blocking SWR so slow/off-intranet dorm meters never stall HTTP or DB.
     key: _DormCacheKey = (id(runner), c, b, f, r)
     now_mono = time.monotonic()
@@ -1460,7 +1483,7 @@ def _fetch_dorm_balance(
         epoch = _PERSONAL_CACHE_EPOCH
         entry = _DORM_SWR_CACHE.get(key)
         if entry is not None:
-            if now_mono < entry.fresh_until:
+            if not refresh and now_mono < entry.fresh_until:
                 return entry.value
             if now_mono < entry.stale_until:
                 cached_value = entry.value
@@ -1474,6 +1497,12 @@ def _fetch_dorm_balance(
                 _DORM_INFLIGHT.add(key)
                 should_spawn = True
 
+    if not is_live_cli_runner(runner) and (cached_value is None or refresh):
+        value = _query_dorm_balance_sync(
+            runner, c=c, b=b, f=f, r=r, room_label=room_label, refresh=refresh
+        )
+        _store_dorm_swr(key, value, epoch)
+        return value
     if should_spawn:
         _spawn_dorm_swr_refresh(
             runner,
@@ -1484,6 +1513,7 @@ def _fetch_dorm_balance(
             r=r,
             room_label=room_label,
             expected_epoch=epoch,
+            refresh=refresh,
         )
 
     if cached_value is not None:
@@ -1510,7 +1540,13 @@ def _dedupe_non_empty(values: list[str]) -> list[str]:
 
 
 _DORM_CATALOG_CACHE_PATH = (
-    Path.home() / "Library" / "Application Support" / "TongjiHUD" / "dorm_locations_cache.json"
+    (
+        Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+        if sys.platform == "win32"
+        else Path.home() / "Library" / "Application Support"
+    )
+    / "TongjiHUD"
+    / "dorm_locations_cache.json"
 )
 
 
@@ -1696,6 +1732,7 @@ def build_student_board(
     *,
     week: TimetableWeekMode = "this",
     demo: bool = False,
+    refresh: BoardRefresh | None = None,
     dorm_campus: str | None = None,
     dorm_building: str | None = None,
     dorm_floor: str | None = None,
@@ -1744,7 +1781,7 @@ def build_student_board(
 
     now_mono = time.monotonic()
     with _BOARD_L1_LOCK:
-        cached = _BOARD_L1_CACHE.get(l1_key)
+        cached = _BOARD_L1_CACHE.get(l1_key) if refresh is None else None
         if cached is not None:
             if now_mono < cached.expires_at:
                 return cached.value
@@ -1770,8 +1807,12 @@ def build_student_board(
     semester_label, week_number = _derive_semester_meta(now_shanghai.date(), week)
     today_weekday = now_shanghai.isoweekday()
 
-    # Always fetch live SWR-cached YourTJ hot topics + dorm balance (if configured).
-    yourtj_hot = _fetch_yourtj_hot(runner)
+    sources: dict[str, BoardSource] = {}
+    if cli_installed:
+        hot_result, sources["yourtj"] = _read_board_source(runner, _HOT, refresh)
+        yourtj_hot = _parse_yourtj_hot(hot_result)
+    else:
+        yourtj_hot = StudentYourtjHot(status="unavailable", official_url=YOURTJ_HOT_URL, items=[])
     dorm_balance = _fetch_dorm_balance(
         runner,
         campus=dorm_tuple[0] or None,
@@ -1779,12 +1820,22 @@ def build_student_board(
         floor=dorm_tuple[2] or None,
         room=dorm_tuple[3] or None,
         use_demo=use_demo,
+        refresh=refresh in ("all", "dorm"),
     )
+    if all(dorm_tuple):
+        dorm_key = (id(runner), *dorm_tuple)
+        with _PERSONAL_LOCK:
+            cached_dorm = _DORM_SWR_CACHE.get(dorm_key)
+            sources["dorm"] = BoardSource(
+                status=cached_dorm.status if cached_dorm else dorm_balance.status,
+                fetched_at=cached_dorm.fetched_at if cached_dorm else None,
+                refreshing=dorm_key in _DORM_INFLIGHT,
+            )
 
     is_demo_data = False
     if use_demo:
         is_demo_data = True
-        demo_courses = _build_demo_courses(now_shanghai, week)
+        demo_courses = _build_demo_courses(now_shanghai, "this")
         banner, flagged_courses = compute_current_or_next_class(
             demo_courses,
             now_shanghai,
@@ -1818,7 +1869,7 @@ def build_student_board(
             week_number=week_number,
             week_mode=week,
             today_weekday=today_weekday,
-            courses=flagged_courses,
+            courses=flagged_courses if week == "this" else _build_demo_courses(now_shanghai, week),
         )
         canvas_todos = _build_demo_canvas_todos(now_shanghai)
         card_balance = StudentCardBalance(
@@ -1828,23 +1879,34 @@ def build_student_board(
             official_url=CARD_PORTAL_URL,
         )
     elif effective_connected:
-        tt_res, tt_syncing = _read_personal_swr(
-            runner, ("jw", "timetable", "--week", week), week_for_warmup=week
-        )
-        cv_res, cv_syncing = _read_personal_swr(
-            runner, ("canvas", "assignments", "--next", "7d"), week_for_warmup=week
-        )
-        card_res, card_syncing = _read_personal_swr(
-            runner, ("card", "balance"), week_for_warmup=week
-        )
-
+        if is_live_cli_runner(runner):
+            spawn_personal_cache_warmup(runner, week=week, refresh=refresh)
+        commands = _board_commands(week)
+        tt_res, sources["jw"] = _read_board_source(runner, commands["jw"], refresh)
+        cv_res, sources["canvas"] = _read_board_source(runner, commands["canvas"], refresh)
+        card_res, sources["card"] = _read_board_source(runner, commands["card"], refresh)
         raw_courses, observed_week = _parse_jw_timetable_courses(tt_res.payload if tt_res else None)
+
+        # Browsing next week changes only the grid, never today's class or countdown.
+        current_courses, current_result = raw_courses, tt_res
+        if week == "next":
+            if is_live_cli_runner(runner):
+                spawn_personal_cache_warmup(runner, week="this")
+            current_result, sources["current"] = _read_board_source(
+                runner, _board_commands("this")["jw"]
+            )
+            current_courses, _ = _parse_jw_timetable_courses(
+                current_result.payload if current_result else None
+            )
         banner, flagged_courses = compute_current_or_next_class(
-            raw_courses,
+            current_courses,
             now_shanghai,
             authenticated_or_demo=True,
-            syncing=tt_syncing,
+            syncing=current_result is None,
+            unavailable=current_result is not None and current_result.status != "ok",
         )
+        if week == "next":
+            flagged_courses = raw_courses
         week_timetable = StudentWeekTimetable(
             semester_label=semester_label,
             week_number=observed_week or week_number,
@@ -1852,8 +1914,8 @@ def build_student_board(
             today_weekday=today_weekday,
             courses=flagged_courses,
         )
-        canvas_todos = _parse_canvas_todos(cv_res, now_shanghai, syncing=cv_syncing)
-        card_balance = _parse_card_balance(card_res, syncing=card_syncing)
+        canvas_todos = _parse_canvas_todos(cv_res, now_shanghai, syncing=cv_res is None)
+        card_balance = _parse_card_balance(card_res, syncing=card_res is None)
     else:
         banner, flagged_courses = compute_current_or_next_class(
             [],
@@ -1896,6 +1958,7 @@ def build_student_board(
 
     result = StudentBoardResponse(
         generated_at=utc_iso_now(),
+        sources=sources,
         is_demo_data=is_demo_data,
         auth_state=StudentAuthState(
             authenticated=latest_authenticated,
@@ -1911,20 +1974,10 @@ def build_student_board(
         yourtj_hot=yourtj_hot,
     )
 
+    # A newly published board must not be overwritten by an older read.
     with _PERSONAL_LOCK:
-        final_personal_ver = _PERSONAL_CACHE_VERSION
-    store_key: _BoardL1Key = (
-        id(runner),
-        cli_installed,
-        user_key,
-        tuple(sorted(latest_sites.items())),
-        week,
-        demo,
-        dorm_tuple,
-        now_shanghai.strftime("%Y-%m-%d %H:%M"),
-        final_personal_ver,
-    )
-
+        if personal_ver != _PERSONAL_CACHE_VERSION:
+            return result
     store_mono = time.monotonic()
     with _BOARD_L1_LOCK:
         if len(_BOARD_L1_CACHE) >= _MAX_L1_ENTRIES:
@@ -1933,7 +1986,7 @@ def build_student_board(
                 _BOARD_L1_CACHE.pop(k, None)
             if len(_BOARD_L1_CACHE) >= _MAX_L1_ENTRIES:
                 _BOARD_L1_CACHE.clear()
-        _BOARD_L1_CACHE[store_key] = _L1BoardEntry(
+        _BOARD_L1_CACHE[l1_key] = _L1BoardEntry(
             expires_at=store_mono + STUDENT_BOARD_L1_TTL_SECONDS,
             value=result,
         )

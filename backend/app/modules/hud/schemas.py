@@ -43,24 +43,24 @@ HudPulseCategory = Literal["schedule", "homework", "notice", "life", "community"
 HudStatsRange = Literal["today", "7d", "semester", "eval"]
 
 HudKpiId = Literal[
-    "teaching_week",
-    "canvas_tasks",
-    "campus_card_space",
-    "rag_citation",
-    "hybrid_eval",
+    "qa_turns",
+    "notices",
+    "events",
+    "public_entries",
+    "pending_changes",
 ]
 
 KPI_IDS: tuple[HudKpiId, ...] = (
-    "teaching_week",
-    "canvas_tasks",
-    "campus_card_space",
-    "rag_citation",
-    "hybrid_eval",
+    "qa_turns",
+    "notices",
+    "events",
+    "public_entries",
+    "pending_changes",
 )
 
 HudKpiAccent = Literal["ok", "warning", "critical", "turn", "peach"]
 
-HudEvalSource = Literal["live_eval_runs", "baseline_reference"]
+HudEvalSource = Literal["live_eval_runs", "unavailable"]
 
 HudEvalMode = Literal["keyword", "vector", "hybrid"]
 
@@ -163,7 +163,7 @@ class HudSnapshotResponse(BaseModel):
 
 
 class HudKpiCard(BaseModel):
-    """Top-row KPI card with 12-point sparkline for GET /api/v1/hud/statistics."""
+    """Top-row KPI card with observed samples for GET /api/v1/hud/statistics."""
 
     id: HudKpiId
     label: str
@@ -171,6 +171,13 @@ class HudKpiCard(BaseModel):
     subtext: str
     accent: HudKpiAccent
     sparkline: list[float]
+
+
+class HudHourActivity(BaseModel):
+    hour: int = Field(ge=0, le=23)
+    rag_qa: int = Field(ge=0)
+    notices: int = Field(ge=0)
+    events: int = Field(ge=0)
 
 
 class HudHeatmapCell(BaseModel):
@@ -181,9 +188,10 @@ class HudHeatmapCell(BaseModel):
     date: str
     count: int = Field(ge=0)
     level: int = Field(ge=0, le=4)
-    courses: int = Field(ge=0)
-    deadlines: int = Field(ge=0)
+    rag_qa: int = Field(ge=0)
+    notices: int = Field(ge=0)
     events: int = Field(ge=0)
+    hours: list[HudHourActivity]
     summary: str
 
 
@@ -198,13 +206,12 @@ class HudHeatmapSummary(BaseModel):
 
 
 class HudDailyBar(BaseModel):
-    """Stacked workload bar bucket for schedule, homework, RAG Q&A, and campus life."""
+    """Activity recorded within one time bucket."""
 
     label: str
-    schedule: int = Field(ge=0)
-    homework: int = Field(ge=0)
     rag_qa: int = Field(ge=0)
-    campus_life: int = Field(ge=0)
+    notices: int = Field(ge=0)
+    events: int = Field(ge=0)
 
 
 class HudEvalModeMetric(BaseModel):
@@ -218,7 +225,7 @@ class HudEvalModeMetric(BaseModel):
 
 
 class HudEvalComparison(BaseModel):
-    """3-mode RAG evaluation comparison sourced from persisted EvalRuns or baseline reference."""
+    """Persisted runs visible to administrators only."""
 
     dataset_version: str
     total_cases: int = Field(ge=0)
@@ -227,7 +234,7 @@ class HudEvalComparison(BaseModel):
 
 
 class HudSourceShareItem(BaseModel):
-    """Campus knowledge and live service share segment for the statistics donut chart."""
+    """Public knowledge segment for the statistics donut chart."""
 
     id: str
     label: str
@@ -248,5 +255,5 @@ class HudStatisticsResponse(BaseModel):
     heatmap_cells: list[HudHeatmapCell]
     heatmap_summary: HudHeatmapSummary
     daily_bars: list[HudDailyBar]
-    eval_comparison: HudEvalComparison
+    eval_comparison: HudEvalComparison | None
     source_share: list[HudSourceShareItem]

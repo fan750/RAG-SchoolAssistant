@@ -943,10 +943,27 @@ def _append_normalized_room_dict(
             "campus": campus_raw or infer_campus(room_name, extra_text=building_name),
             "floor": item.get("floor"),
             "type": item.get("type"),
-            "status": item.get("status"),
+            "capacity": item.get("capacity"),
+            "is_free": item.get("is_free"),
+            "status": item.get("status") or item.get("usage"),
+            "observed_at": item.get("observed_at"),
             "study_time": item.get("study_time"),
             "source": _first_non_empty_str(item, ("source",)) or ROOMS_PORTAL_URL,
         }
+    )
+
+
+def fetch_room_status(cli: TongjiCliRunner, room: str) -> CampusServiceEnvelope:
+    """Check a single room on demand, independently of the cached directory."""
+    name = _sanitize_search_arg(room)
+    if not name:
+        raise AppError(422, "EMPTY_QUERY", "教室名称不能为空")
+
+    result = cli.run(["rooms", "status", name], use_cache=False)
+    matches = _normalize_rooms_from_items(_extract_items(result.payload, "rooms"))
+    return result.to_envelope(
+        ROOMS_PORTAL_URL,
+        data={"query": name, "buildings": [], "rooms": matches},
     )
 
 
@@ -1014,7 +1031,7 @@ def _compute_rooms_info(
         notice = (
             failed_notices[0]
             if failed_notices
-            else "部分教室目录源暂不可用（如开放平台楼栋索引未授权），已展示可用教室结果。"
+            else "部分教室目录源暂不可用（如开放平台楼栋索引未授权），已展示匹配的教室名称。"
         )
     else:
         primary = search_res if search_res is not None else sub_results[0]
@@ -1023,7 +1040,7 @@ def _compute_rooms_info(
         if "未能读取校方教室信息发布页面" in raw_notice:
             notice = "需连接同济校园网或校内 VPN 查询实时空教室，也可直接前往校方教室发布系统。"
         elif "TONGJI_OPEN_TOKEN" in raw_notice:
-            notice = "点选上方教学楼或输入教室名即可直接查询公开空教室状态。"
+            notice = "请选择教学楼或输入教室名查询。"
         else:
             notice = raw_notice or "教室信息服务当前不可用，请稍后重试或前往校方教室发布系统。"
 
@@ -1341,7 +1358,7 @@ def _trace_from_rooms(env: CampusServiceEnvelope) -> CampusToolTrace:
         summary = env.notice or "教室与教学楼公开查询暂不可用。"
     elif rooms:
         room_names = [str(r.get("room", "")) for r in rooms[:5]]
-        summary = f"共匹配 {len(rooms)} 间教室：{'、'.join(room_names)}"
+        summary = f"匹配到 {len(rooms)} 间教室，尚未核实空闲情况：{'、'.join(room_names)}"
     elif buildings:
         b_names = [str(b.get("building", "")) for b in buildings[:5]]
         summary = f"共获取 {len(buildings)} 栋教学楼：{'、'.join(b_names)}"

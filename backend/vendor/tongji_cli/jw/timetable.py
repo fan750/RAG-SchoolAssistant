@@ -16,7 +16,7 @@ def timetable(page, day):
     return timetable_range(page, [day])[0]["items"]
 
 
-def dated_timetable(page, day):
+def dated_days(page, days):
     for menu in ("我的课表", "我的课程", "我的课表"):
         link = page.get_by_text(menu, exact=True).first
         if link.is_visible():
@@ -26,30 +26,35 @@ def dated_timetable(page, day):
                 raise QueryUnavailable("教务课表菜单暂不可用") from None
             if menu == "我的课表":
                 break
+    # One snapshot for all requested dates keeps the browser on the same visible week.
+    tables = [
+        table.get_by_role("row").evaluate_all("""rows => rows.map(row =>
+            Array.from(row.cells, cell => cell.rowSpan !== 1 || cell.colSpan !== 1
+                ? null : cell.innerText.trim()))""")
+        for frame in page.frames
+        for table in frame.locator("table:visible").all()
+    ]
+    return [{"date": day.isoformat(), "items": _courses_on_date(tables, day)} for day in days]
+
+
+def _courses_on_date(tables, day):
     # 只接受带实际日期的列。周几相同不能说明当前页面属于本周。
     formats = (day.isoformat(), f"{day.year}年{day.month}月{day.day}日", f"{day.year}/{day.month}/{day.day}")
-    for frame in page.frames:
-        for table in frame.locator("table:visible").all():
-            rows = table.get_by_role("row").all()
-            for offset, row in enumerate(rows):
-                headers = row.locator(":scope > th, :scope > td").all_inner_texts()
-                if not headers or not re.search(r"节次|时间|节数", headers[0]):
-                    continue
-                column = next((i for i, value in enumerate(headers)
-                               if any(re.search(r"(?<!\d)" + re.escape(date) + r"(?!\d)", value)
-                                      for date in formats)), None)
-                if column is None:
-                    continue
-                courses = []
-                for body_row in rows[offset + 1:]:
-                    cells = body_row.locator(":scope > th, :scope > td")
-                    if cells.count() != len(headers) or body_row.locator("[rowspan]:not([rowspan='1']), [colspan]:not([colspan='1'])").count():
-                        raise QueryUnavailable("教务课表含合并单元格，需核对页面格式")
-                    value = cells.nth(column).inner_text().strip()
-                    if value:
-                        courses.append({"period": cells.first.inner_text().strip(), "detail": value})
-                if len(rows) > offset + 1:
-                    return courses
+    date_pattern = re.compile(r"(?<!\d)(?:" + "|".join(map(re.escape, formats)) + r")(?!\d)")
+    for rows in tables:
+        for offset, headers in enumerate(rows[:-1]):
+            if not headers or not re.search(r"节次|时间|节数", headers[0] or ""):
+                continue
+            column = next((i for i, value in enumerate(headers) if date_pattern.search(value or "")), None)
+            if column is None:
+                continue
+            courses = []
+            for cells in rows[offset + 1:]:
+                if len(cells) != len(headers) or None in cells:
+                    raise QueryUnavailable("教务课表含合并单元格，需核对页面格式")
+                if cells[column]:
+                    courses.append({"period": cells[0], "detail": cells[column]})
+            return courses
     raise QueryUnavailable("尚未识别当天课表，请核对 1 系统的当前教学周和页面布局")
 
 
@@ -65,7 +70,7 @@ def timetable_range(page, days):
     if path == "/GraduateStudentTimeTable":
         result = graduate_days(page, days)
     else:
-        result = [{"date": day.isoformat(), "items": dated_timetable(page, day)} for day in days]
+        result = dated_days(page, days)
     source = urlsplit(page.url)._replace(query="", fragment="").geturl()
     for row in result:
         row["source"] = source
@@ -87,8 +92,7 @@ def graduate_days(page, days):
     terms = page.locator("input:visible").evaluate_all("inputs => inputs.map(input => input.value)")
     calendar = semester_list()
     schedules = []
-    for row in rows.all():
-        cells = row.locator(":scope > td").all_inner_texts()
+    for cells in rows.evaluate_all("rows => rows.map(row => Array.from(row.cells, cell => cell.innerText))"):
         if len(cells) <= max(*fields, campus_field or 0):
             raise QueryUnavailable("教务课程列表列数与表头不一致")
         title, schedule, locations = (cells[i].strip() for i in fields)

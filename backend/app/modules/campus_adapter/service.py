@@ -483,7 +483,9 @@ def _compute_library_seats(
     today_iso: str,
     seats_only: bool,
 ) -> CampusServiceEnvelope:
-    seats_res = cli.run(["library", "seats", "availability", "--date", today_iso])
+    seats_res = cli.run(
+        ["library", "seats", "availability", "--date", today_iso], use_cache=not seats_only
+    )
     seats_block = _extract_block(seats_res.payload, "library")
     if isinstance(seats_block.get("status"), str):
         record_site_statuses({"space": seats_block["status"]}, checked_at=seats_res.fetched_at)
@@ -605,6 +607,8 @@ def get_library_seats_and_loans(
         cache_key,
         lambda: _compute_library_seats(cli, today_iso=today_iso, seats_only=seats_only),
         active=should_use_response_swr(cli),
+        # Home uses cached_only above. A seats-only request here explicitly refreshes the count.
+        force=seats_only,
         should_cache=lambda env: env.status in ("ok", "partial"),
     )
 

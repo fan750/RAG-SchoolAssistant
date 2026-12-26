@@ -8,6 +8,7 @@ from app.modules.auth.guard import AuthenticatedActor, require_authenticated_act
 from app.modules.campus_adapter.deep_queries import (
     build_week_digest,
     explore_courses,
+    fetch_room_status,
     fetch_rooms_info,
     fetch_shuttle_info,
     fetch_sports_info,
@@ -45,8 +46,11 @@ def campus_services_life_shuttle() -> CampusServiceEnvelope:
 def campus_services_life_rooms(
     q: str = Query(default="", max_length=100),
     building: str | None = Query(default=None, max_length=60),
+    room: str | None = Query(default=None, min_length=1, max_length=100),
 ) -> CampusServiceEnvelope:
-    """Query public teaching buildings and classrooms."""
+    """Search the directory or verify the status of one selected classroom."""
+    if room is not None:
+        return fetch_room_status(get_runner(), room)
     return fetch_rooms_info(get_runner(), query=q, building=building)
 
 

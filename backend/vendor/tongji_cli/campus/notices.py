@@ -9,6 +9,7 @@ from urllib.parse import urljoin, urlsplit
 
 from playwright.sync_api import Error, sync_playwright
 
+from tongji_cli.browser_session import launch_ephemeral_browser
 from tongji_cli.common import QueryUnavailable
 
 
@@ -81,7 +82,7 @@ def result(args):
         raise QueryUnavailable("请输入通知标题关键词")
     sources = SOURCES if args.source == "all" else [args.source]
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="chrome")
+        browser = launch_ephemeral_browser(pw)
         context = browser.new_context()
         context.set_default_timeout(12000)
         return read_sources(context, sources, args.page, count, keyword)
@@ -204,7 +205,7 @@ def article_source(url):
 def show_notice(url):
     source = article_source(url)
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="chrome")
+        browser = launch_ephemeral_browser(pw)
         page = browser.new_page(java_script_enabled=False)
         # PDF 和图片有时构成整篇正文。仅读取通知 HTML，从其中提取文件地址。
         page.route("**/*", lambda route: route.abort())
@@ -280,7 +281,7 @@ def graduate_forms(args):
             if destination.exists() or not destination.parent.is_dir():
                 raise QueryUnavailable("请选择已有目录中的新文件路径")
             with sync_playwright() as pw:
-                browser = pw.chromium.launch(channel="chrome", headless=False)
+                browser = launch_ephemeral_browser(pw, headless=False)
                 try:
                     context = browser.new_context()
                     item = download_form(context, args.url, files[0], destination)
@@ -288,7 +289,7 @@ def graduate_forms(args):
                     browser.close()
         return {"status": "ok", "items": [item]}
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="chrome")
+        browser = launch_ephemeral_browser(pw)
         try:
             context = browser.new_context()
             context.set_default_timeout(12000)

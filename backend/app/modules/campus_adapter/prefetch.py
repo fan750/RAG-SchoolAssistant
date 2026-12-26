@@ -1,6 +1,6 @@
 """Background browserless prefetch warmup engine for Tongji campus adapter SWR caches.
 
-Warms high-traffic public campus endpoints concurrently on startup and every 180s
+Warms the public calendar on startup and every 180s. Explicit full warmups run
 using a bounded thread pool (`max_workers=4`), strictly skipping execution under
 pytest (`PYTEST_CURRENT_TEST`) or when `subprocess.run` is monkeypatched.
 """
@@ -152,7 +152,13 @@ class CampusPrefetchEngine:
         if not force and not cli.is_installed():
             return {}
 
-        tasks = self._build_tasks(cli)
+        # The active board already schedules YourTJ. Unopened tools must not start
+        # browsers or compete with the user's login during application startup.
+        tasks = (
+            self._build_tasks(cli)
+            if force
+            else [("calendar_week", lambda: cli.run(["calendar", "week"]))]
+        )
         outcomes: dict[str, str] = {}
 
         def _execute(name: str, fn: Callable[[], object]) -> tuple[str, str]:

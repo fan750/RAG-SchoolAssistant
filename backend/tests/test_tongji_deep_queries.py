@@ -624,6 +624,25 @@ def test_fetch_rooms_info_handles_public_search_and_building_list() -> None:
     assert room_names == ["南楼101", "南楼202", "南楼303"]
 
 
+def test_selected_room_probes_status_without_search(deep_client: TestClient) -> None:
+    item = {
+        "room": "南楼 201",
+        "status": "空闲",
+        "study_time": "剩余 40 分钟",
+        "observed_at": "2026年12月27号 12:00:00",
+    }
+    runner = RecordingStubRunner(
+        lambda cmd, _timeout: _make_result(cmd, {"rooms": {"status": "ok", "items": [item]}})
+    )
+    set_runner(runner)
+    response = deep_client.get("/api/v1/campus-services/life/rooms", params={"room": "南楼 201"})
+    assert response.status_code == 200
+    assert runner.calls == [(("rooms", "status", "南楼 201"), None)]
+    result = response.json()["data"]["rooms"][0]
+    assert item.items() <= result.items()
+    assert result["name"] == "南楼 201"
+
+
 def test_fetch_sports_info_hours_and_venues_fallback() -> None:
     def hours_ok_handler(cmd: tuple[str, ...], _timeout: float | None) -> CliRunResult:
         if cmd[:2] == ("sports", "hours"):

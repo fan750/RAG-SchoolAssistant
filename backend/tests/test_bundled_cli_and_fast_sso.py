@@ -72,8 +72,13 @@ class BlockingStubRunner(TongjiCliRunner):
         timeout_seconds: float | None = None,
         cache_ttl_seconds: float | None = None,
         use_cache: bool = True,
+        on_board_update: Callable[[str, dict[str, Any]], None] | None = None,
+        on_browser_ready: Callable[[], None] | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> CliRunResult:
-        _ = (timeout, timeout_override, timeout_seconds, cache_ttl_seconds, use_cache)
+        _ = (timeout, timeout_override, timeout_seconds, cache_ttl_seconds, use_cache, cancel_event)
+        if on_browser_ready:
+            on_browser_ready()
         classify_whitelisted_command(args)
         normalized = tuple(tok for tok in args if tok != "--json")
         with self._calls_lock:
@@ -319,6 +324,28 @@ def test_vendored_browser_session_and_auth_optimizations(
         assert closed["flag"] is True
         assert result["jw"]["after_restart"] == "authenticated"
         assert result["canvas"]["after_restart"] == "authenticated"
+
+        # The desktop launcher may briefly follow IAM to Canvas, but cannot prompt twice.
+        monkeypatch.setenv("TONGJI_LOGIN_READY_FILE", str(tmp_path / "ready"))
+        closed["flag"] = False
+        visited_sites.clear()
+
+        def desktop_visit(
+            _page: object, site: str, interactive: bool, *, budget_ms: int | None = None
+        ) -> str:
+            visited_sites.append(site)
+            if site == "jw":
+                assert interactive
+                return "authenticated"
+            assert not interactive
+            assert budget_ms is not None and 0 < budget_ms <= 1500
+            return "unverified"
+
+        monkeypatch.setattr(auth_mod, "visit", desktop_visit)
+        desktop_result = auth_mod.signed_in_queries(args, None, lambda *_a: None)
+        assert visited_sites == ["jw", "canvas"]
+        assert desktop_result["jw"]["after_restart"] == "authenticated"
+        assert desktop_result["canvas"]["status"] == "unverified"
     finally:
         if added and vendor_root in sys.path:
             sys.path.remove(vendor_root)
@@ -870,3 +897,111 @@ def test_dorm_locations_fallback_omits_fake_single_building_and_strips_dorm_pref
     st_proxy, msg_proxy = _map_non_json_failure("net::ERR_TUNNEL_CONNECTION_FAILED", "")
     assert st_proxy == "unavailable"
     assert "代理" in msg_proxy
+
+
+def test_login_waits_for_real_window_signal_and_cancellation_reaches_runner(
+    sso_client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.modules.campus_adapter import runner
+
+    # Run the production subprocess path under a disposable CLI with a controllable ready signal.
+    package = tmp_path / "tongji_cli"
+    package.mkdir()
+    (package / "__init__.py").touch()
+    (package / "__main__.py").write_text(
+        """
+import json, os, time
+from pathlib import Path
+base = Path(__file__).parent.parent
+if not (base / "retry").exists():
+    (base / "started").touch()
+    while not (base / "show-window").exists():
+        time.sleep(.01)
+    Path(os.environ["TONGJI_LOGIN_READY_FILE"]).touch()
+    time.sleep(8)
+print(json.dumps({"jw": {"status": "authenticated"}, "canvas": {"status": "login_required"}}))
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("TONGJI_CLI_BIN", raising=False)
+    monkeypatch.setattr(runner, "_VENDOR_DIR", tmp_path)
+    monkeypatch.setattr(runner, "sys", SimpleNamespace(platform="win32", executable=sys.executable))
+    set_runner(TongjiCliRunner(login_timeout=5))
+    base_url = "/api/v1/auth/tongji/login"
+    first = sso_client.post(f"{base_url}/start").json()
+    _wait_until((tmp_path / "started").exists)
+    assert sso_client.get(f"{base_url}/progress").json()["phase"] == "launching_browser"
+    (tmp_path / "show-window").touch()
+    _wait_until(
+        lambda: sso_client.get(f"{base_url}/progress").json()["phase"] == "waiting_user_login"
+    )
+    assert sso_client.post(f"{base_url}/cancel").json()["phase"] == "cancelled"
+    assert "campus_session" not in sso_client.cookies
+
+    (tmp_path / "retry").touch()
+    second = sso_client.post(f"{base_url}/start").json()
+    assert first["flow_id"] != second["flow_id"]
+    _wait_until(lambda: sso_client.get(f"{base_url}/progress").json()["phase"] == "authenticated")
+    result = sso_client.get(f"{base_url}/progress").json()
+    assert result["app_authenticated"] is True
+    assert result["sites"]["jw"] == "authenticated"
+    assert result["sites"]["canvas"] == "login_required"
+    assert "Canvas 尚未连接" in result["message"]
+    assert result["user"]["roles"] == ["user"]
+
+
+def test_stale_site_cache_cannot_create_session_and_valid_session_is_reused(
+    sso_client: TestClient, db_session: Session
+) -> None:
+    set_runner(BlockingStubRunner(lambda cmd: pytest.fail(f"Unexpected CLI query {cmd}")))
+    sites = {"jw": "authenticated", "canvas": "authenticated"}
+    record_site_statuses(sites, ttl_seconds=0)
+    status_url = "/api/v1/auth/tongji/status?auto_restore=true"
+    assert not sso_client.get(status_url).json()["app_authenticated"]
+    assert "campus_session" not in sso_client.cookies
+    record_site_statuses(sites)
+    assert sso_client.get(status_url).json()["app_authenticated"]
+    cookie = sso_client.cookies["campus_session"]
+    assert sso_client.post("/api/v1/auth/tongji/login/start").json()["phase"] == "authenticated"
+    assert sso_client.cookies["campus_session"] == cookie
+    assert len(db_session.scalars(select(AppSession)).all()) == 1
+    record_site_statuses(sites, ttl_seconds=0)
+    assert sso_client.get(status_url).json()["app_authenticated"]
+
+
+def test_logout_does_not_restore_from_previous_browser_status(sso_client: TestClient) -> None:
+    set_runner(BlockingStubRunner(lambda cmd: pytest.fail(f"Unexpected CLI query {cmd}")))
+    record_site_statuses({"jw": "authenticated", "canvas": "authenticated"})
+    assert sso_client.post("/api/v1/auth/tongji/login/start").json()["app_authenticated"]
+    assert sso_client.post("/api/v1/auth/logout").status_code == 204
+    status = sso_client.get("/api/v1/auth/tongji/status?auto_restore=true").json()
+    assert not status["app_authenticated"]
+    assert status["sites"]["jw"] != "authenticated"
+    progress = sso_client.get("/api/v1/auth/tongji/login/progress").json()
+    assert progress["phase"] == "idle"
+    assert not progress["app_authenticated"]
+    assert "campus_session" not in sso_client.cookies
+
+
+def test_cli_posts_ready_only_after_official_login_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.syspath_prepend(str(BACKEND_DIR / "vendor"))
+    auth = importlib.import_module("tongji_cli.auth")
+    signal = tmp_path / "ready"
+    monkeypatch.setenv("TONGJI_LOGIN_READY_FILE", str(signal))
+
+    class Page:
+        url = "about:blank"
+
+        def goto(self, url: str, **_kwargs: Any) -> None:
+            assert url == auth.SITES["jw"]
+            assert not signal.exists()
+            self.url = "https://iam.tongji.edu.cn/"
+
+        def wait_for_timeout(self, ms: int) -> None:
+            assert signal.exists()
+            raise StopIteration
+
+    with pytest.raises(StopIteration):
+        auth.visit(Page(), "jw", interactive=True)

@@ -438,6 +438,7 @@ def test_student_board_unauthenticated_demo_and_demo_user_modes(
     assert resp_unauth.status_code == 200
     body = resp_unauth.json()
     expected_top_keys = {
+        "sources",
         "generated_at",
         "is_demo_data",
         "auth_state",
@@ -989,7 +990,8 @@ def test_dorm_room_label_dedup_and_full_next_course_name(
         teacher="张老师",
         room="广楼G405",
         campus="嘉定",
-        weekday=1,
+        weekday=7,
+        date=dt.date(2026, 4, 12),
         start_section=1,
         end_section=3,
         time_range="08:00-10:45",
@@ -997,6 +999,7 @@ def test_dorm_room_label_dedup_and_full_next_course_name(
     banner, _ = student_board_mod.compute_current_or_next_class(
         [long_course], now_shanghai=weekend_dt, authenticated_or_demo=True, syncing=False
     )
+    assert "周日" in banner.time_range
     assert "毛泽东思想和中国特色社会主义理论体系概论" in banner.time_range
     assert banner.section_label == "第1-3节"
 
