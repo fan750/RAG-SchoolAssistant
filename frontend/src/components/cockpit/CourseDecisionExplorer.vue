@@ -10,7 +10,8 @@ import {
   exploreCampusCourses,
 } from "../../api/campus_deep";
 import { type CampusServiceEnvelope } from "../../types/domain";
-import HBadge, { type BadgeColor } from "../ui/HBadge.vue";
+import { campusBadgeColor } from "../../utils/campusFormat";
+import HBadge from "../ui/HBadge.vue";
 import HButton from "../ui/HButton.vue";
 import HCard from "../ui/HCard.vue";
 import HChip from "../ui/HChip.vue";
@@ -48,25 +49,6 @@ const loading = ref(false);
 const error = ref<string | null>(null);
 const envelope = ref<CampusServiceEnvelope<CourseExploreData> | null>(null);
 const hasSearched = ref(false);
-
-function campusBadgeColor(campus: TongjiCampus): BadgeColor {
-  switch (campus) {
-    case "四平":
-      return "primary";
-    case "嘉定":
-      return "secondary";
-    case "彰武":
-      return "success";
-    case "沪西":
-      return "warning";
-    case "未知":
-      return "default";
-    default: {
-      const _exhaustive: never = campus;
-      return _exhaustive;
-    }
-  }
-}
 
 const exploreData = computed<CourseExploreData | null>(() => envelope.value?.data ?? null);
 

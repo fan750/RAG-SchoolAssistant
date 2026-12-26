@@ -1,4 +1,5 @@
 import { computed, readonly, ref } from "vue";
+import { safeReadStorage, safeRemoveStorage, safeWriteStorage } from "../utils/storage";
 
 export type MagpieNavLayout = "side" | "top";
 
@@ -118,39 +119,6 @@ export function prefersReducedMotion(): boolean {
     return false;
   }
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-function safeReadStorage(key: string): string | null {
-  try {
-    if (typeof window === "undefined" || !("localStorage" in window)) {
-      return null;
-    }
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function safeWriteStorage(key: string, value: string): void {
-  try {
-    if (typeof window === "undefined" || !("localStorage" in window)) {
-      return;
-    }
-    window.localStorage.setItem(key, value);
-  } catch {
-    // Ignore private/sandboxed storage errors cleanly.
-  }
-}
-
-function safeRemoveStorage(key: string): void {
-  try {
-    if (typeof window === "undefined" || !("localStorage" in window)) {
-      return;
-    }
-    window.localStorage.removeItem(key);
-  } catch {
-    // Ignore storage cleanup errors cleanly.
-  }
 }
 
 function readStoredLayoutPick(): MagpieNavLayout | null {

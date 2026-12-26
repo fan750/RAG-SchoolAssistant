@@ -7,12 +7,13 @@ import {
   deleteConversation,
   listConversations,
   listConversationTurns,
-  streamConversationTurn,
   submitAnswerCorrection,
-  submitAnswerFeedback,
-  submitConsultationTicket,
   updateConversationScene,
 } from "../api/chat";
+import {
+  createInitialAssistantMessage,
+  useAssistantTurnRunner,
+} from "../composables/useAssistantTurnRunner";
 import AssistantMessageCard, {
   type AssistantMessageState,
 } from "../components/AssistantMessageCard.vue";
@@ -49,7 +50,8 @@ const historySidebarOpen = ref(true);
 const messagesByConversation = ref<Record<string, AssistantMessageState[]>>({});
 const inputQuestion = ref("");
 const useTongjiCli = ref(true);
-const activeStreamController = ref<AbortController | null>(null);
+const runner = useAssistantTurnRunner();
+const { isStreaming, stopStreaming } = runner;
 const toastMessage = ref<string | null>(null);
 
 const chatScrollRef = ref<HTMLElement | null>(null);
@@ -104,8 +106,6 @@ const currentMessages = computed<readonly AssistantMessageState[]>(() => {
   }
   return messagesByConversation.value[activeConversationId.value] ?? [];
 });
-
-const isStreaming = computed(() => activeStreamController.value !== null);
 
 const activeConversationTitle = computed<string>(() => {
   const msgs = currentMessages.value;
@@ -319,18 +319,9 @@ function updateMessage(
   };
 }
 
-function stopStreaming(): void {
-  if (activeStreamController.value !== null) {
-    activeStreamController.value.abort();
-    activeStreamController.value = null;
-  }
-}
-
 async function sendQuestion(explicitQuestion?: string): Promise<void> {
   const text = (explicitQuestion ?? inputQuestion.value).trim();
-  if (text.length === 0 || isStreaming.value) {
-    return;
-  }
+  if (text.length === 0 || isStreaming.value) return;
   if (!auth.isAuthenticated.value) {
     inputQuestion.value = text;
     auth.openAuthModal();
@@ -340,130 +331,41 @@ async function sendQuestion(explicitQuestion?: string): Promise<void> {
   let convId = activeConversationId.value;
   if (convId === null) {
     convId = await handleNewConversation();
-    if (convId === null) {
-      return;
-    }
+    if (convId === null) return;
   }
 
   inputQuestion.value = "";
   void nextTick(() => resizeComposer());
 
   const localId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  const initialMsg: AssistantMessageState = {
-    localId,
-    question: text,
-    streaming: true,
-    aborted: false,
-    streamText: "",
-    liveTraces: [],
-    evidenceCount: null,
-    errorMessage: null,
-    answer: null,
-    feedback: null,
-    consultationSubmitted: false,
-  };
-
   const prevList = messagesByConversation.value[convId] ?? [];
   messagesByConversation.value = {
     ...messagesByConversation.value,
-    [convId]: [...prevList, initialMsg],
+    [convId]: [...prevList, createInitialAssistantMessage(localId, text)],
   };
   scrollToBottom(true);
 
-  const controller = new AbortController();
-  activeStreamController.value = controller;
-
-  try {
-    const result = await streamConversationTurn(
-      {
-        conversationId: convId,
-        question: text,
-        useTongjiCli: useTongjiCli.value,
-        onEvent: (event) => {
-          const stickBottom = isNearBottom();
-          switch (event.type) {
-            case "turn.started":
-              break;
-            case "tool.executed":
-              updateMessage(convId, localId, (prev) => ({
-                ...prev,
-                liveTraces: [...prev.liveTraces, ...event.traces],
-              }));
-              break;
-            case "evidence.retrieved":
-              updateMessage(convId, localId, (prev) => ({
-                ...prev,
-                evidenceCount: event.count,
-              }));
-              break;
-            case "answer.delta":
-              updateMessage(convId, localId, (prev) => ({
-                ...prev,
-                streamText: prev.streamText + event.delta,
-              }));
-              break;
-            case "turn.completed":
-              updateMessage(convId, localId, (prev) => ({
-                ...prev,
-                streaming: false,
-                answer: event.answer,
-              }));
-              break;
-            case "turn.error":
-              updateMessage(convId, localId, (prev) => ({
-                ...prev,
-                streaming: false,
-                errorMessage: `${event.message} (${event.code})`,
-              }));
-              break;
-            default: {
-              const _exhaustive: never = event;
-              return _exhaustive;
-            }
-          }
-          if (stickBottom) {
-            scrollToBottom(false);
-          } else {
-            showScrollToBottom.value = true;
-          }
-        },
-      },
-      { signal: controller.signal },
-    );
-
-    if (!result.ok) {
-      updateMessage(convId, localId, (prev) => ({
-        ...prev,
-        streaming: false,
-        errorMessage: result.reason,
-      }));
-    } else {
-      updateMessage(convId, localId, (prev) => ({
-        ...prev,
-        streaming: false,
-      }));
-    }
-  } catch {
-    const wasAborted = controller.signal.aborted;
-    updateMessage(convId, localId, (prev) => ({
-      ...prev,
-      streaming: false,
-      aborted: wasAborted,
-      errorMessage: wasAborted ? null : "连接问答流失败，请确认本地后端服务正常运行。",
-    }));
-  } finally {
-    if (activeStreamController.value === controller) {
-      activeStreamController.value = null;
-    }
-  }
+  const targetConvId = convId;
+  await runner.executeTurn({
+    resolveConversationId: async () => ({ ok: true, id: targetConvId }),
+    question: text,
+    useTongjiCli: useTongjiCli.value,
+    onUpdate: (updater) => updateMessage(targetConvId, localId, updater),
+    onAfterEvent: () => {
+      if (isNearBottom()) scrollToBottom(false);
+      else showScrollToBottom.value = true;
+    },
+    networkErrorMessage: "连接问答流失败，请确认本地后端服务正常运行。",
+  });
 }
 
 async function handleFeedback(answerId: AnswerId, helpful: boolean): Promise<void> {
   const convId = activeConversationId.value;
   if (convId === null) return;
-  try {
-    const res = await submitAnswerFeedback(answerId, helpful);
-    if (res.ok) {
+  await runner.sendFeedback(
+    answerId,
+    helpful,
+    () => {
       const list = messagesByConversation.value[convId] ?? [];
       messagesByConversation.value = {
         ...messagesByConversation.value,
@@ -471,13 +373,9 @@ async function handleFeedback(answerId: AnswerId, helpful: boolean): Promise<voi
           m.answer?.answerId === answerId ? { ...m, feedback: helpful } : m,
         ),
       };
-      showToast(helpful ? "已记录「有帮助」反馈。" : "已记录「无帮助」反馈。");
-    } else {
-      showToast(res.reason);
-    }
-  } catch {
-    showToast("提交反馈失败，请稍后重试。");
-  }
+    },
+    showToast,
+  );
 }
 
 function openCorrectionModal(answerId: AnswerId): void {
@@ -518,9 +416,10 @@ async function handleSubmitCorrection(): Promise<void> {
 async function handleSubmitConsultation(turnId: TurnId, question: string): Promise<void> {
   const convId = activeConversationId.value;
   if (convId === null) return;
-  try {
-    const res = await submitConsultationTicket(turnId, question);
-    if (res.ok) {
+  await runner.sendConsultation(
+    turnId,
+    question,
+    () => {
       const list = messagesByConversation.value[convId] ?? [];
       messagesByConversation.value = {
         ...messagesByConversation.value,
@@ -528,13 +427,9 @@ async function handleSubmitConsultation(turnId: TurnId, question: string): Promi
           m.answer?.turnId === turnId ? { ...m, consultationSubmitted: true } : m,
         ),
       };
-      showToast("已提交人工咨询工单。");
-    } else {
-      showToast(res.reason);
-    }
-  } catch {
-    showToast("提交咨询工单失败。");
-  }
+    },
+    showToast,
+  );
 }
 
 function handleComposerKeydown(event: KeyboardEvent): void {

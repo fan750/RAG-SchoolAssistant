@@ -12,93 +12,18 @@ import {
   STALE_BOARD_THRESHOLD_MS,
   resolveEdgeDockSide,
 } from "../components/hud/HudNotchIsland.vue";
-import { type HudAppearance, isHudAppearance } from "../composables/useHudTheme";
+import {
+  type HudAppearance,
+  type NativeHudMessage,
+  isHudAppearance,
+  postNativeHudMessage,
+  resolveNativeHudPoster,
+} from "../composables/useHudTheme";
+import { isSafeExternalUrl } from "../utils/campusFormat";
 
 export const DEFAULT_STUDENT_BOARD_POLL_MS = 45_000;
-
-export type NativeHudBridgeMessage =
-  | {
-      readonly action: "hudHoverChanged";
-      readonly expanded: boolean;
-    }
-  | {
-      readonly action: "startOverlayDrag";
-    }
-  | {
-      readonly action: "setKeyboardFocus";
-      readonly enabled: boolean;
-    }
-  | {
-      readonly action: "openRoute";
-      readonly path: string;
-    }
-  | {
-      readonly action: "openExternal";
-      readonly url: string;
-    }
-  | {
-      readonly action: "openTongjiAuth";
-    }
-  | {
-      readonly action: "openQuickAsk";
-      readonly question: string;
-      readonly contextLabel: string;
-    }
-  | {
-      readonly action: "setMode";
-      readonly mode: EdgeDockSide;
-    }
-  | {
-      readonly action: "resize";
-      readonly width: number;
-      readonly height: number;
-      readonly mode: HudSurfaceMode;
-    };
-
-export function resolveNativeHudPoster():
-  | ((message: NativeHudBridgeMessage) => void)
-  | null {
-  const win: unknown = typeof window === "undefined" ? null : window;
-  if (!isRecord(win)) {
-    return null;
-  }
-  const webkit = win["webkit"];
-  if (!isRecord(webkit)) {
-    return null;
-  }
-  const handlers = webkit["messageHandlers"];
-  if (!isRecord(handlers)) {
-    return null;
-  }
-  const tongjiHud = handlers["tongjiHud"];
-  if (!isRecord(tongjiHud)) {
-    return null;
-  }
-  const postMessage = tongjiHud["postMessage"];
-  if (typeof postMessage !== "function") {
-    return null;
-  }
-  return (message: NativeHudBridgeMessage) => {
-    Reflect.apply(postMessage, tongjiHud, [message]);
-  };
-}
-
-export function postNativeHudMessage(message: NativeHudBridgeMessage): boolean {
-  const poster = resolveNativeHudPoster();
-  if (poster === null) {
-    return false;
-  }
-  try {
-    poster(message);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function isSafeExternalUrl(url: string): boolean {
-  return url.startsWith("https://") || url.startsWith("http://");
-}
+export type NativeHudBridgeMessage = NativeHudMessage;
+export { postNativeHudMessage, resolveNativeHudPoster };
 
 function readNativeHoverExpanded(event: Event): boolean | null {
   if (!("detail" in event)) {

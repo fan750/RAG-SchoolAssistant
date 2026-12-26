@@ -2,12 +2,11 @@
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { routerKey } from "vue-router";
 
+import { createConversation } from "../api/chat";
 import {
-  createConversation,
-  streamConversationTurn,
-  submitAnswerFeedback,
-  submitConsultationTicket,
-} from "../api/chat";
+  createInitialAssistantMessage,
+  useAssistantTurnRunner,
+} from "../composables/useAssistantTurnRunner";
 import { useAuthStore } from "../composables/useAuthStore";
 import { useCommandPalette } from "../composables/useCommandPalette";
 import { captureActiveElement, restoreFocusSafely } from "../composables/useSlidingIndicator";
@@ -16,15 +15,6 @@ import MagpieIcon from "./ui/MagpieIcon.vue";
 import AssistantMessageCard, { type AssistantMessageState } from "./AssistantMessageCard.vue";
 import HBadge, { type BadgeColor } from "./ui/HBadge.vue";
 import HButton from "./ui/HButton.vue";
-
-type StreamStage =
-  | { readonly kind: "idle" }
-  | { readonly kind: "tool" }
-  | { readonly kind: "retrieving"; readonly evidenceCount: number }
-  | { readonly kind: "generating" }
-  | { readonly kind: "completed" }
-  | { readonly kind: "stopped" }
-  | { readonly kind: "error"; readonly message: string };
 
 interface StagePillDisplay {
   readonly label: string;
@@ -43,14 +33,12 @@ const router = inject(routerKey, null);
 const useTongjiCli = ref(true);
 const conversationId = ref<ConversationId | null>(null);
 const messages = ref<readonly AssistantMessageState[]>([]);
-const activeController = ref<AbortController | null>(null);
-const streamStage = ref<StreamStage>({ kind: "idle" });
+const runner = useAssistantTurnRunner();
+const { streamStage, isStreaming, stopStreaming } = runner;
 const noticeBanner = ref<string | null>(null);
 const inputRef = ref<HTMLTextAreaElement | null>(null);
 let teardownShortcut: (() => void) | null = null;
 let previousFocusedEl: HTMLElement | null = null;
-
-const isStreaming = computed(() => activeController.value !== null);
 
 const stagePill = computed<StagePillDisplay | null>(() => {
   const stage = streamStage.value;
@@ -128,13 +116,6 @@ function updateMessage(
   );
 }
 
-function stopStreaming(): void {
-  if (activeController.value !== null) {
-    activeController.value.abort();
-    activeController.value = null;
-  }
-}
-
 function handleOpenAuth(): void {
   auth.openAuthModal();
 }
@@ -179,134 +160,20 @@ async function sendQuickAsk(): Promise<void> {
   noticeBanner.value = null;
 
   const localId = `quick-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  const initialMsg: AssistantMessageState = {
-    localId,
+  messages.value = [...messages.value, createInitialAssistantMessage(localId, question)];
+
+  await runner.executeTurn({
+    resolveConversationId: async (signal) => {
+      if (conversationId.value !== null) return { ok: true, id: conversationId.value };
+      const created = await createConversation(null, { signal });
+      if (!created.ok) return created;
+      conversationId.value = created.value.conversationId;
+      return { ok: true, id: created.value.conversationId };
+    },
     question,
-    streaming: true,
-    aborted: false,
-    streamText: "",
-    liveTraces: [],
-    evidenceCount: null,
-    errorMessage: null,
-    answer: null,
-    feedback: null,
-    consultationSubmitted: false,
-  };
-  messages.value = [...messages.value, initialMsg];
-
-  const controller = new AbortController();
-  activeController.value = controller;
-  streamStage.value = useTongjiCli.value
-    ? { kind: "tool" }
-    : { kind: "retrieving", evidenceCount: 0 };
-
-  try {
-    let activeConvId = conversationId.value;
-    if (activeConvId === null) {
-      const created = await createConversation(null, { signal: controller.signal });
-      if (!created.ok) {
-        streamStage.value = { kind: "error", message: created.reason };
-        updateMessage(localId, (prev) => ({
-          ...prev,
-          streaming: false,
-          errorMessage: created.reason,
-        }));
-        return;
-      }
-      activeConvId = created.value.conversationId;
-      conversationId.value = activeConvId;
-    }
-
-    const result = await streamConversationTurn(
-      {
-        conversationId: activeConvId,
-        question,
-        useTongjiCli: useTongjiCli.value,
-        onEvent: (event) => {
-          switch (event.type) {
-            case "turn.started":
-              streamStage.value = useTongjiCli.value
-                ? { kind: "tool" }
-                : { kind: "retrieving", evidenceCount: 0 };
-              return;
-            case "tool.executed":
-              streamStage.value = { kind: "tool" };
-              updateMessage(localId, (prev) => ({
-                ...prev,
-                liveTraces: [...prev.liveTraces, ...event.traces],
-              }));
-              return;
-            case "evidence.retrieved":
-              streamStage.value = { kind: "retrieving", evidenceCount: event.count };
-              updateMessage(localId, (prev) => ({
-                ...prev,
-                evidenceCount: event.count,
-              }));
-              return;
-            case "answer.delta":
-              streamStage.value = { kind: "generating" };
-              updateMessage(localId, (prev) => ({
-                ...prev,
-                streamText: prev.streamText + event.delta,
-              }));
-              return;
-            case "turn.completed":
-              streamStage.value = { kind: "completed" };
-              updateMessage(localId, (prev) => ({
-                ...prev,
-                streaming: false,
-                answer: event.answer,
-              }));
-              return;
-            case "turn.error": {
-              const errText = `${event.message} (${event.code})`;
-              streamStage.value = { kind: "error", message: errText };
-              updateMessage(localId, (prev) => ({
-                ...prev,
-                streaming: false,
-                errorMessage: errText,
-              }));
-              return;
-            }
-            default: {
-              const _exhaustive: never = event;
-              return _exhaustive;
-            }
-          }
-        },
-      },
-      { signal: controller.signal },
-    );
-
-    if (!result.ok) {
-      streamStage.value = { kind: "error", message: result.reason };
-      updateMessage(localId, (prev) => ({
-        ...prev,
-        streaming: false,
-        errorMessage: result.reason,
-      }));
-    } else {
-      updateMessage(localId, (prev) => ({
-        ...prev,
-        streaming: false,
-      }));
-    }
-  } catch {
-    const wasAborted = controller.signal.aborted;
-    streamStage.value = wasAborted
-      ? { kind: "stopped" }
-      : { kind: "error", message: "连接问答流失败，请确认后端服务正常运行。" };
-    updateMessage(localId, (prev) => ({
-      ...prev,
-      streaming: false,
-      aborted: wasAborted,
-      errorMessage: wasAborted ? null : "连接问答流失败，请确认后端服务正常运行。",
-    }));
-  } finally {
-    if (activeController.value === controller) {
-      activeController.value = null;
-    }
-  }
+    useTongjiCli: useTongjiCli.value,
+    onUpdate: (updater) => updateMessage(localId, updater),
+  });
 }
 
 async function handleFeedback(answerId: AnswerId, helpful: boolean): Promise<void> {
@@ -314,19 +181,18 @@ async function handleFeedback(answerId: AnswerId, helpful: boolean): Promise<voi
     auth.openAuthModal();
     return;
   }
-  try {
-    const res = await submitAnswerFeedback(answerId, helpful);
-    if (res.ok) {
+  await runner.sendFeedback(
+    answerId,
+    helpful,
+    () => {
       messages.value = messages.value.map((item) =>
         item.answer?.answerId === answerId ? { ...item, feedback: helpful } : item,
       );
-      noticeBanner.value = helpful ? "已记录「有帮助」反馈。" : "已记录「无帮助」反馈。";
-    } else {
-      noticeBanner.value = res.reason;
-    }
-  } catch {
-    noticeBanner.value = "提交反馈失败，请稍后重试。";
-  }
+    },
+    (msg) => {
+      noticeBanner.value = msg;
+    },
+  );
 }
 
 function handleOpenCorrection(_answerId: AnswerId): void {
@@ -338,19 +204,19 @@ async function handleSubmitConsultation(turnId: TurnId, question: string): Promi
     auth.openAuthModal();
     return;
   }
-  try {
-    const res = await submitConsultationTicket(turnId, question);
-    if (res.ok) {
+  await runner.sendConsultation(
+    turnId,
+    question,
+    () => {
       messages.value = messages.value.map((item) =>
         item.answer?.turnId === turnId ? { ...item, consultationSubmitted: true } : item,
       );
-      noticeBanner.value = "已创建人工咨询工单，管理员核实后将同步回复。";
-    } else {
-      noticeBanner.value = res.reason;
-    }
-  } catch {
-    noticeBanner.value = "提交人工咨询工单失败。";
-  }
+    },
+    (msg) => {
+      noticeBanner.value = msg;
+    },
+    "已创建人工咨询工单，管理员核实后将同步回复。",
+  );
 }
 
 function handleTextareaKeydown(event: KeyboardEvent): void {

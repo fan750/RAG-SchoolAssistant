@@ -1,6 +1,7 @@
 import { readonly, ref } from "vue";
 
 import { isRecord } from "../api/guards";
+import { safeReadStorage, safeRemoveStorage, safeWriteStorage } from "../utils/storage";
 
 export const HUD_THEMES = ["dark", "light"] as const;
 export type HudTheme = (typeof HUD_THEMES)[number];
@@ -17,89 +18,25 @@ export const HUD_SURFACE_MODES = ["edge-right", "edge-left", "notch"] as const;
 export type HudSurfaceMode = (typeof HUD_SURFACE_MODES)[number];
 
 export type NativeHudMessage =
-  | {
-      readonly action: "resize";
-      readonly width: number;
-      readonly height: number;
-      readonly mode: HudSurfaceMode;
-    }
-  | {
-      readonly action: "setKeyboardFocus";
-      readonly enabled: boolean;
-    }
-  | {
-      readonly action: "openRoute";
-      readonly path: string;
-    }
-  | {
-      readonly action: "openExternal";
-      readonly url: string;
-    }
-  | {
-      readonly action: "openTongjiAuth";
-    }
-  | {
-      readonly action: "toggleHud";
-    }
-  | {
-      readonly action: "setMode";
-      readonly mode: HudEdgeMode;
-    }
-  | {
-      readonly action: "startWindowDrag";
-    }
-  | {
-      readonly action: "toggleWindowZoom";
-    }
-  | {
-      readonly action: "startOverlayDrag";
-    }
-  | {
-      readonly action: "authSucceeded";
-    };
+  | { readonly action: "resize"; readonly width: number; readonly height: number; readonly mode: HudSurfaceMode }
+  | { readonly action: "hudHoverChanged"; readonly expanded: boolean }
+  | { readonly action: "setKeyboardFocus"; readonly enabled: boolean }
+  | { readonly action: "openRoute"; readonly path: string }
+  | { readonly action: "openExternal"; readonly url: string }
+  | { readonly action: "openTongjiAuth" }
+  | { readonly action: "openQuickAsk"; readonly question: string; readonly contextLabel: string }
+  | { readonly action: "toggleHud" }
+  | { readonly action: "setMode"; readonly mode: HudEdgeMode }
+  | { readonly action: "startWindowDrag" }
+  | { readonly action: "toggleWindowZoom" }
+  | { readonly action: "startOverlayDrag" }
+  | { readonly action: "authSucceeded" };
 
 const THEME_STORAGE_KEY = "tongji-hud:theme";
 const SURFACE_MODE_STORAGE_KEY = "tongji-hud:surface-mode";
 
-function isHudTheme(value: unknown): value is HudTheme {
-  return value === "dark" || value === "light";
-}
-
 export function normalizeHudSurfaceMode(value: unknown): HudEdgeMode {
   return value === "edge-left" ? "edge-left" : "edge-right";
-}
-
-function safeReadStorage(key: string): string | null {
-  try {
-    if (typeof window === "undefined" || !("localStorage" in window)) {
-      return null;
-    }
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function safeWriteStorage(key: string, value: string): void {
-  try {
-    if (typeof window === "undefined" || !("localStorage" in window)) {
-      return;
-    }
-    window.localStorage.setItem(key, value);
-  } catch {
-    // Ignore storage write errors in restricted browsing contexts.
-  }
-}
-
-function safeRemoveStorage(key: string): void {
-  try {
-    if (typeof window === "undefined" || !("localStorage" in window)) {
-      return;
-    }
-    window.localStorage.removeItem(key);
-  } catch {
-    // Ignore storage cleanup errors in restricted contexts.
-  }
 }
 
 function applyThemeToDocument(next: HudTheme): void {
@@ -110,30 +47,20 @@ function applyThemeToDocument(next: HudTheme): void {
   }
 }
 
-function detectDesktopApp(): boolean {
-  if (typeof window === "undefined") {
-    return false;
-  }
-  const host: unknown = window;
-  if (!isRecord(host)) {
-    return false;
-  }
-  return host["__TONGJI_HUD_DESKTOP__"] === true;
+export function detectDesktopApp(): boolean {
+  const host: unknown = typeof window === "undefined" ? null : window;
+  return isRecord(host) && host["__TONGJI_HUD_DESKTOP__"] === true;
 }
 
 function resolveInitialTheme(): HudTheme {
   const stored = safeReadStorage(THEME_STORAGE_KEY);
-  return isHudTheme(stored) ? stored : "dark";
+  return isHudAppearance(stored) ? stored : "dark";
 }
 
 function resolveInitialSurfaceMode(): HudEdgeMode {
   const stored = safeReadStorage(SURFACE_MODE_STORAGE_KEY);
-  if (stored === "edge-left") {
-    return "edge-left";
-  }
-  if (stored === "notch") {
-    safeWriteStorage(SURFACE_MODE_STORAGE_KEY, "edge-right");
-  }
+  if (stored === "edge-left") return "edge-left";
+  if (stored === "notch") safeWriteStorage(SURFACE_MODE_STORAGE_KEY, "edge-right");
   return "edge-right";
 }
 
@@ -180,32 +107,27 @@ function refreshDesktopAppFlag(): boolean {
   return detected;
 }
 
-export function postNativeHudMessage(payload: NativeHudMessage): boolean {
-  if (typeof window === "undefined") {
-    return false;
-  }
-  const host: unknown = window;
-  if (!isRecord(host)) {
-    return false;
-  }
+export function resolveNativeHudPoster(): ((payload: NativeHudMessage) => void) | null {
+  const host: unknown = typeof window === "undefined" ? null : window;
+  if (!isRecord(host)) return null;
   const webkit = host["webkit"];
-  if (!isRecord(webkit)) {
-    return false;
-  }
+  if (!isRecord(webkit)) return null;
   const messageHandlers = webkit["messageHandlers"];
-  if (!isRecord(messageHandlers)) {
-    return false;
-  }
+  if (!isRecord(messageHandlers)) return null;
   const handler = messageHandlers["tongjiHud"];
-  if (!isRecord(handler)) {
-    return false;
-  }
+  if (!isRecord(handler)) return null;
   const postFn = handler["postMessage"];
-  if (typeof postFn !== "function") {
-    return false;
-  }
-  try {
+  if (typeof postFn !== "function") return null;
+  return (payload: NativeHudMessage) => {
     Reflect.apply(postFn, handler, [payload]);
+  };
+}
+
+export function postNativeHudMessage(payload: NativeHudMessage): boolean {
+  const poster = resolveNativeHudPoster();
+  if (poster === null) return false;
+  try {
+    poster(payload);
     return true;
   } catch {
     return false;

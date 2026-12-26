@@ -979,31 +979,3 @@ function handleLegendLevelClick(level: HudHeatmapLevel): void {
     </div>
   </section>
 </template>
-
-<style scoped>
-.hud-segmented {
-  background-color: rgba(255, 255, 255, 0.08);
-}
-
-.hud-seg-btn {
-  color: var(--hud-dim, #98989d);
-}
-
-.hud-seg-btn:hover {
-  color: var(--hud-ink, #f5f5f7);
-}
-
-.hud-seg-btn[aria-selected="true"] {
-  background-color: rgba(255, 255, 255, 0.22);
-  color: var(--hud-ink, #f5f5f7);
-}
-
-:global([data-theme="light"]) .hud-segmented {
-  background-color: rgba(0, 0, 0, 0.07);
-}
-
-:global([data-theme="light"]) .hud-seg-btn[aria-selected="true"] {
-  background-color: #ffffff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-}
-</style>

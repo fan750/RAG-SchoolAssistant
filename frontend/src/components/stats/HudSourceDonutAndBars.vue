@@ -204,7 +204,9 @@ export function expandHighDensityBars(
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { vSlidingPill } from "../../composables/useSlidingIndicator";
+import { EVAL_MODE_META, formatPercent, toPercentValue } from "../../utils/campusFormat";
 import MagpieIcon from "../ui/MagpieIcon.vue";
+import EvalMetricBars from "./EvalMetricBars.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -244,33 +246,6 @@ const FALLBACK_DONUT_PALETTE: readonly string[] = [
   "#b699eb",
   "#e38ab5",
 ];
-
-const EVAL_MODE_META: Readonly<
-  Record<
-    HudEvalModeName,
-    {
-      readonly label: string;
-      readonly shortLabel: string;
-      readonly color: string;
-    }
-  >
-> = {
-  keyword: {
-    label: "Keyword",
-    shortLabel: "Keyword",
-    color: "#98989d",
-  },
-  vector: {
-    label: "Vector",
-    shortLabel: "Vector",
-    color: "#b699eb",
-  },
-  hybrid: {
-    label: "Hybrid RRF",
-    shortLabel: "Hybrid RRF",
-    color: "#3ddc84",
-  },
-};
 
 const activeChartMode = ref<HudChartMode>(props.chartMode);
 const activeBarIndex = ref<number | null>(null);
@@ -491,39 +466,13 @@ const orderedEvalModes = computed<readonly HudEvalModeMetric[]>(() => {
   return result;
 });
 
-function toPercent(rate: number): number {
-  const normalized = rate <= 1 ? rate * 100 : rate;
-  return Math.max(0, Math.min(100, normalized));
-}
-
-function formatPercent(rate: number): string {
-  return `${toPercent(rate).toFixed(1)}%`;
-}
-
-const maxLatencyMs = computed<number>(() => {
-  let max = 0;
-  for (const item of orderedEvalModes.value) {
-    if (item.p95LatencyMs !== null && item.p95LatencyMs > max) {
-      max = item.p95LatencyMs;
-    }
-  }
-  return max > 0 ? max : 100;
-});
-
-function latencyWidthPercent(latencyMs: number | null): number {
-  if (latencyMs === null || latencyMs <= 0) {
-    return 0;
-  }
-  return Math.max(8, Math.min(100, (latencyMs / maxLatencyMs.value) * 100));
-}
-
 const hybridVsKeywordHitGain = computed<string | null>(() => {
   const kw = orderedEvalModes.value.find((item) => item.mode === "keyword");
   const hyb = orderedEvalModes.value.find((item) => item.mode === "hybrid");
   if (kw === undefined || hyb === undefined) {
     return null;
   }
-  const delta = toPercent(hyb.hitRate) - toPercent(kw.hitRate);
+  const delta = toPercentValue(hyb.hitRate) - toPercentValue(kw.hitRate);
   const sign = delta >= 0 ? "+" : "";
   return `${sign}${delta.toFixed(1)}%`;
 });
@@ -913,102 +862,7 @@ function toggleSourceSelection(sourceId: string): void {
             </div>
           </div>
 
-          <!-- 4 Metric Comparison Columns in Single Compact Row (Hit Rate / Citation / Refusal / P95 ms) -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1.5">
-            <!-- Hit Rate -->
-            <div data-testid="eval-metric-hit-rate" class="space-y-1 min-w-0">
-              <div class="flex items-center justify-between text-[10.5px]">
-                <span class="font-medium text-[var(--hud-ink)] truncate">命中率</span>
-                <span class="text-[9.5px] text-[var(--hud-muted)] shrink-0">Hit</span>
-              </div>
-              <div v-for="item in orderedEvalModes" :key="`hit-${item.mode}`" class="space-y-0.5">
-                <div class="flex items-center justify-between text-[10px] leading-[12px] hud-tabular">
-                  <span class="text-[var(--hud-dim)] truncate">{{ EVAL_MODE_META[item.mode].shortLabel }}</span>
-                  <span class="font-semibold text-[var(--hud-ink)] shrink-0">{{ formatPercent(item.hitRate) }}</span>
-                </div>
-                <div class="h-[3px] rounded-full bg-[var(--hud-ring-track)] overflow-hidden">
-                  <div
-                    class="h-full rounded-full transition-all duration-300"
-                    :style="{
-                      width: `${toPercent(item.hitRate)}%`,
-                      backgroundColor: EVAL_MODE_META[item.mode].color,
-                    }"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <!-- Citation Accuracy -->
-            <div data-testid="eval-metric-citation-accuracy" class="space-y-1 min-w-0">
-              <div class="flex items-center justify-between text-[10.5px]">
-                <span class="font-medium text-[var(--hud-ink)] truncate">引用准确率</span>
-                <span class="text-[9.5px] text-[var(--hud-muted)] shrink-0">BR-09</span>
-              </div>
-              <div v-for="item in orderedEvalModes" :key="`cit-${item.mode}`" class="space-y-0.5">
-                <div class="flex items-center justify-between text-[10px] leading-[12px] hud-tabular">
-                  <span class="text-[var(--hud-dim)] truncate">{{ EVAL_MODE_META[item.mode].shortLabel }}</span>
-                  <span class="font-semibold text-[var(--hud-ink)] shrink-0">{{ formatPercent(item.citationAccuracy) }}</span>
-                </div>
-                <div class="h-[3px] rounded-full bg-[var(--hud-ring-track)] overflow-hidden">
-                  <div
-                    class="h-full rounded-full transition-all duration-300"
-                    :style="{
-                      width: `${toPercent(item.citationAccuracy)}%`,
-                      backgroundColor: EVAL_MODE_META[item.mode].color,
-                    }"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <!-- Refusal Accuracy -->
-            <div data-testid="eval-metric-refusal-accuracy" class="space-y-1 min-w-0">
-              <div class="flex items-center justify-between text-[10.5px]">
-                <span class="font-medium text-[var(--hud-ink)] truncate">拒答准确率</span>
-                <span class="text-[9.5px] text-[var(--hud-muted)] shrink-0">零编造</span>
-              </div>
-              <div v-for="item in orderedEvalModes" :key="`ref-${item.mode}`" class="space-y-0.5">
-                <div class="flex items-center justify-between text-[10px] leading-[12px] hud-tabular">
-                  <span class="text-[var(--hud-dim)] truncate">{{ EVAL_MODE_META[item.mode].shortLabel }}</span>
-                  <span class="font-semibold text-[var(--hud-ink)] shrink-0">{{ formatPercent(item.refusalAccuracy) }}</span>
-                </div>
-                <div class="h-[3px] rounded-full bg-[var(--hud-ring-track)] overflow-hidden">
-                  <div
-                    class="h-full rounded-full transition-all duration-300"
-                    :style="{
-                      width: `${toPercent(item.refusalAccuracy)}%`,
-                      backgroundColor: EVAL_MODE_META[item.mode].color,
-                    }"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <!-- P95 Latency -->
-            <div data-testid="eval-metric-p95-latency" class="space-y-1 min-w-0">
-              <div class="flex items-center justify-between text-[10.5px]">
-                <span class="font-medium text-[var(--hud-ink)] truncate">P95 延迟</span>
-                <span class="text-[9.5px] text-[var(--hud-muted)] shrink-0">ms</span>
-              </div>
-              <div v-for="item in orderedEvalModes" :key="`lat-${item.mode}`" class="space-y-0.5">
-                <div class="flex items-center justify-between text-[10px] leading-[12px] hud-tabular">
-                  <span class="text-[var(--hud-dim)] truncate">{{ EVAL_MODE_META[item.mode].shortLabel }}</span>
-                  <span class="font-semibold text-[var(--hud-ink)] shrink-0">
-                    {{ item.p95LatencyMs !== null ? `${Math.round(item.p95LatencyMs)} ms` : "--" }}
-                  </span>
-                </div>
-                <div class="h-[3px] rounded-full bg-[var(--hud-ring-track)] overflow-hidden">
-                  <div
-                    class="h-full rounded-full transition-all duration-300"
-                    :style="{
-                      width: `${latencyWidthPercent(item.p95LatencyMs)}%`,
-                      backgroundColor: EVAL_MODE_META[item.mode].color,
-                    }"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
+          <EvalMetricBars :items="orderedEvalModes" variant="compact" />
         </div>
       </div>
     </div>
@@ -1166,39 +1020,3 @@ function toggleSourceSelection(sourceId: string): void {
     </div>
   </section>
 </template>
-
-<style scoped>
-.hud-segmented {
-  background-color: rgba(255, 255, 255, 0.08);
-}
-
-.hud-seg-btn {
-  color: var(--hud-dim, #98989d);
-}
-
-.hud-seg-btn:hover {
-  color: var(--hud-ink, #f5f5f7);
-}
-
-.hud-seg-btn[aria-selected="true"] {
-  background-color: rgba(255, 255, 255, 0.22);
-  color: var(--hud-ink, #f5f5f7);
-}
-
-:global([data-theme="light"]) .hud-segmented {
-  background-color: rgba(0, 0, 0, 0.07);
-}
-
-:global([data-theme="light"]) .hud-seg-btn[aria-selected="true"] {
-  background-color: #ffffff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-}
-
-.hud-dashed-gridline {
-  border-top: none;
-}
-
-:global([data-theme="light"]) .hud-dashed-gridline {
-  border-top: none;
-}
-</style>

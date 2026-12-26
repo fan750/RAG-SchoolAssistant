@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 
-import "../style.css";
 import { useAuthStore } from "../composables/useAuthStore";
 import { ROLE_LABELS } from "../types/domain";
-import HBadge, { type BadgeColor } from "./ui/HBadge.vue";
+import { siteStateBadgeColor, siteStateLabel } from "../utils/campusFormat";
+import TongjiLoginProgressCard from "./TongjiLoginProgressCard.vue";
+import HBadge from "./ui/HBadge.vue";
 import HButton from "./ui/HButton.vue";
 import HModal from "./ui/HModal.vue";
 import MagpieIcon, { type MagpieIconName } from "./ui/MagpieIcon.vue";
@@ -24,10 +25,6 @@ const isInteractiveLoginActive = computed<boolean>(
   () =>
     auth.loginPhase.value === "launching_browser" ||
     auth.loginPhase.value === "waiting_user_login",
-);
-
-const isStage1Complete = computed<boolean>(
-  () => auth.loginPhase.value === "waiting_user_login",
 );
 
 const hasBuiltInCliEngine = computed<boolean>(
@@ -67,15 +64,6 @@ watch(
   },
 );
 
-function badgeColorForSiteState(state: string): BadgeColor {
-  if (state === "authenticated" || state === "ok") return "success";
-  if (state === "login_required" || state === "not_logged_in" || state === "expired") {
-    return "warning";
-  }
-  if (state === "unavailable" || state === "error") return "danger";
-  return "default";
-}
-
 const hasCoreSiteAuthenticated = computed<boolean>(() => {
   const sites = auth.authStatus.value?.sites;
   return (
@@ -84,23 +72,6 @@ const hasCoreSiteAuthenticated = computed<boolean>(() => {
     sites?.canvas === "authenticated"
   );
 });
-
-function labelForSiteState(state: string, key?: "jw" | "canvas" | "card" | "space"): string {
-  switch (state) {
-    case "authenticated":
-    case "ok":
-      return "已连接";
-    case "login_required":
-    case "not_logged_in":
-      return "未登录";
-    case "expired":
-      return "已过期";
-    case "unavailable":
-      return "不可用";
-    default:
-      return key === "space" && hasCoreSiteAuthenticated.value ? "按需连接" : "待检测";
-  }
-}
 
 async function handleUnifiedLogin(): Promise<void> {
   infoNotice.value = null;
@@ -196,111 +167,14 @@ async function handleLogout(): Promise<void> {
           一键同济统一身份认证登录
         </HButton>
 
-        <!-- Zero-Stutter 3-Stage Live AgentHUD SSO Progress Card -->
-        <div
-          v-if="isInteractiveLoginActive"
-          data-testid="tongji-login-progress-card"
-          :data-login-phase="auth.loginPhase.value"
-          class="hud-glow-card-upcoming rounded-2xl bg-accent-soft p-3.5 space-y-2.5"
-        >
-          <div class="flex items-center justify-between gap-2.5">
-            <div class="flex min-w-0 items-center gap-2">
-              <MagpieIcon name="spin" :size="13" class="animate-spin text-accent" />
-              <p class="truncate text-[12px] font-medium text-foreground">
-                {{ auth.loginProgressMessage.value || "正在等待官方统一身份认证完成..." }}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              data-testid="tongji-login-cancel-btn"
-              class="button button--tertiary button--sm !h-7 !px-2.5 !text-[11.5px] shrink-0 whitespace-nowrap cursor-pointer"
-              @click="handleCancelLogin"
-            >
-              <span>取消等待</span>
-            </button>
-          </div>
-
-          <ol class="space-y-1.5 text-[12px]">
-            <!-- Stage 1 -->
-            <li
-              data-testid="tongji-login-stage-1"
-              :data-stage-state="isStage1Complete ? 'done' : 'active'"
-              class="flex items-center gap-2"
-            >
-              <MagpieIcon
-                v-if="isStage1Complete"
-                name="check"
-                :size="13"
-                class="text-success"
-              />
-              <span
-                v-else
-                class="relative flex h-3.5 w-3.5 shrink-0 items-center justify-center"
-                aria-hidden="true"
-              >
-                <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-accent/45" />
-                <span class="relative h-2 w-2 rounded-full bg-accent" />
-              </span>
-              <span
-                :class="
-                  isStage1Complete
-                    ? 'font-medium text-success-soft-foreground'
-                    : 'font-medium text-foreground'
-                "
-              >
-                内置引擎唤起官方认证窗口
-              </span>
-            </li>
-
-            <!-- Stage 2 -->
-            <li
-              data-testid="tongji-login-stage-2"
-              :data-stage-state="isStage1Complete ? 'active' : 'pending'"
-              class="flex items-center gap-2"
-            >
-              <span
-                v-if="isStage1Complete"
-                class="relative flex h-3.5 w-3.5 shrink-0 items-center justify-center"
-                aria-hidden="true"
-              >
-                <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-accent/45" />
-                <span class="relative h-2 w-2 rounded-full bg-accent" />
-              </span>
-              <span
-                v-else
-                class="flex h-3.5 w-3.5 shrink-0 items-center justify-center"
-                aria-hidden="true"
-              >
-                <span class="h-1.5 w-1.5 rounded-full bg-muted/60" />
-              </span>
-              <span
-                :class="
-                  isStage1Complete
-                    ? 'font-semibold text-foreground'
-                    : 'text-muted'
-                "
-              >
-                在弹出的 iam.tongji.edu.cn 窗口登录一次
-              </span>
-            </li>
-
-            <!-- Stage 3 -->
-            <li
-              data-testid="tongji-login-stage-3"
-              data-stage-state="pending"
-              class="flex items-center gap-2 text-muted"
-            >
-              <span
-                class="flex h-3.5 w-3.5 shrink-0 items-center justify-center"
-                aria-hidden="true"
-              >
-                <span class="h-1.5 w-1.5 rounded-full bg-muted/60" />
-              </span>
-              <span>自动同步课表、Canvas 与一卡通</span>
-            </li>
-          </ol>
-        </div>
+        <Transition name="hud-reveal">
+          <TongjiLoginProgressCard
+            v-if="isInteractiveLoginActive"
+            :login-phase="auth.loginPhase.value"
+            :progress-message="auth.loginProgressMessage.value"
+            @cancel="handleCancelLogin"
+          />
+        </Transition>
 
         <!-- Compact 4 live service status pills -->
         <div class="grid grid-cols-2 gap-2">
@@ -316,8 +190,8 @@ async function handleLogout(): Promise<void> {
                 {{ row.label }}
               </p>
             </div>
-            <HBadge :color="badgeColorForSiteState(row.state)" size="sm" dot>
-              {{ labelForSiteState(row.state, row.key) }}
+            <HBadge :color="siteStateBadgeColor(row.state)" size="sm" dot>
+              {{ siteStateLabel(row.state, { key: row.key, coreAuthenticated: hasCoreSiteAuthenticated }) }}
             </HBadge>
           </div>
         </div>
