@@ -118,7 +118,6 @@ describe("Magpie Navigation Physics, Sidebar/Topbar Morph & Auth Store Resilienc
     expect(wrapper.find('[data-testid="magpie-breadcrumb"]').text()).toContain("设置");
     expect(wrapper.findAll("nav[aria-label='主导航'] a").map((a) => a.text())).toEqual([
       "今日与课表",
-      "AI 助手",
       "校园百宝箱",
       "统计",
       "设置",

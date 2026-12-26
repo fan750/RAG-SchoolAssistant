@@ -120,7 +120,7 @@ watch(
   () => auth.loginPhase.value,
   (phase) => {
     if (phase === "authenticated") {
-      authNotice.value = "同济统一身份认证已连接并完成同步。";
+      authNotice.value = "已登录，正在同步课表和作业。";
     } else if (phase === "idle" || phase === "cancelled" || phase === "failed") {
       authNotice.value = null;
     }
@@ -357,7 +357,7 @@ async function handleSaveAndQueryDorm(): Promise<void> {
       demo: studentPrefs.prefs.value.demoMode,
     } as const;
 
-    let res = await fetchStudentBoard(queryParams, { signal: controller.signal });
+    let res = await fetchStudentBoard({ ...queryParams, refresh: "dorm" }, { signal: controller.signal });
     if (!res.ok) {
       dormQueryError.value = res.reason;
       return;
@@ -367,7 +367,7 @@ async function handleSaveAndQueryDorm(): Promise<void> {
     // Non-blocking SWR backend returns status="syncing" while querying HQC in background.
     for (
       let attempt = 0;
-      attempt < 10 && dormBalance.value?.status === "syncing" && !controller.signal.aborted;
+      attempt < 18 && (dormBalance.value?.status === "syncing" || (res.ok && res.value.sources?.dorm?.refreshing)) && !controller.signal.aborted;
       attempt += 1
     ) {
       dormQueryMessage.value = "正在后台查询校内宿舍水电余额（需同济校园网或校内 VPN）...";
@@ -382,7 +382,11 @@ async function handleSaveAndQueryDorm(): Promise<void> {
       dormBalance.value = res.value.dormBalance;
     }
 
-    if (dormBalance.value?.status === "ok" || dormBalance.value?.status === "partial") {
+    if (!res.ok || res.value.sources?.dorm?.status === "unavailable") {
+      dormQueryMessage.value = "已保存绑定。暂时无法更新水电余额。";
+    } else if (res.value.sources?.dorm?.refreshing) {
+      dormQueryMessage.value = "已保存绑定，正在更新水电余额。";
+    } else if (dormBalance.value?.status === "ok" || dormBalance.value?.status === "partial") {
       dormQueryMessage.value = "寝室房间绑定已保存，并已刷新最新水电余额。";
     } else if (dormBalance.value?.status === "syncing") {
       dormQueryMessage.value = "寝室房间绑定已保存，水电查询仍在后台同步中。";
@@ -406,12 +410,6 @@ function handleClearDormBinding(): void {
   dormQueryMessage.value = "已清除寝室绑定信息。";
   dormQueryError.value = null;
   studentPrefs.clearDormBinding();
-}
-
-function handleToggleFloatingWidget(): void {
-  if (!postNativeHudMessage({ action: "toggleHud" })) {
-    hudTheme.toggleFloatingHud();
-  }
 }
 
 function handleSelectEdgeSide(side: EdgeDockSide): void {
@@ -442,6 +440,9 @@ function handleSelectGlowEffect(effect: GlowEffect): void {
 
 onMounted(async () => {
   hudTheme.setHudSurfaceMode(studentPrefs.prefs.value.edgeSide);
+  if (window.location.hash === "#settings-dorm-heading") {
+    document.getElementById("settings-dorm-heading")?.scrollIntoView({ block: "center" });
+  }
   await hydrateDormDropdowns();
 });
 
@@ -559,7 +560,7 @@ onUnmounted(() => {
               class="chip chip--success chip--soft chip--sm !px-2.5 !py-0.5 gap-1.5"
             >
               <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-success" aria-hidden="true" />
-              <span>内置 tongji-cli 引擎 · 开箱即用</span>
+              <span>本机查询已就绪</span>
             </span>
             <span
               v-else
@@ -567,7 +568,7 @@ onUnmounted(() => {
               class="chip chip--default chip--soft chip--sm !px-2.5 !py-0.5 gap-1.5"
             >
               <MagpieIcon name="cmd" :size="11" />
-              <span>离线演示引擎就绪</span>
+              <span>本机查询暂不可用</span>
             </span>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -958,7 +959,7 @@ onUnmounted(() => {
             variant="bordered"
             :color="hudTheme.floatingHudVisible.value ? 'success' : 'default'"
             size="sm"
-            @click="handleToggleFloatingWidget"
+            @click="hudTheme.toggleFloatingHud()"
           >
             {{ hudTheme.floatingHudVisible.value ? "隐藏浮窗" : "显示浮窗" }}
           </HButton>

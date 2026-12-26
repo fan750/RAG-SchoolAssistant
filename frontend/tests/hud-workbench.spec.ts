@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 
 import { useStudentPrefs } from "../src/api/studentBoard";
+import { useCommandPalette } from "../src/composables/useCommandPalette";
 import { useAuthStore } from "../src/composables/useAuthStore";
 import { isUserId } from "../src/types/domain";
 import HudWorkbenchView from "../src/views/HudWorkbenchView.vue";
@@ -112,27 +113,16 @@ function makeStudentBoardPayload(opts: MockBoardOptions) {
       user_name: isDemo ? "演示同学" : "嘉定同学",
       sites: { jw: "authenticated", canvas: "authenticated", card: "authenticated", space: "ok" },
     },
-    current_or_next_class: isThisWeek
-      ? {
-          state: "in_progress",
-          course_name: "数据结构与算法",
-          status_label: "正在上课",
-          time_range: "10:00 - 11:35",
-          room: "济事楼 430",
-          section_label: "3-4节",
-          campus: "嘉定",
-          progress_percent: 65,
-        }
-      : {
-          state: "upcoming",
-          course_name: "操作系统原理",
-          status_label: "下节 08:00",
-          time_range: "08:00 - 09:35",
-          room: "博楼 B204",
-          section_label: "1-2节",
-          campus: "嘉定",
-          progress_percent: 0,
-        },
+    current_or_next_class: {
+      state: "in_progress",
+      course_name: "数据结构与算法",
+      status_label: "正在上课",
+      time_range: "10:00 - 11:35",
+      room: "济事楼 430",
+      section_label: "3-4节",
+      campus: "嘉定",
+      progress_percent: isThisWeek ? 65 : 66,
+    },
     week_timetable: {
       semester_label: "2025-2026学年第二学期",
       week_number: isThisWeek ? 15 : 16,
@@ -334,6 +324,8 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    useCommandPalette().resetForTests();
     useAuthStore().resetForTests();
     const prefs = useStudentPrefs();
     prefs.clearDormBinding();
@@ -371,6 +363,7 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     expect(wrapper.find("[data-testid='unauth-action-strip']").exists()).toBe(true);
     await wrapper.find("[data-testid='oneclick-login-btn']").trigger("click");
     expect(useAuthStore().authModalOpen.value).toBe(true);
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain("/api/v1/auth/tongji/login/start");
     useAuthStore().closeAuthModal();
 
     // Unbound dorm card renders 1-click "绑定寝室" button navigating to /settings
@@ -400,7 +393,7 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     wrapper.unmount();
   });
 
-  it("renders 4-card Hero Strip, interactive Weekly Timetable 本周/下周 switcher & course AI popover, filterable Canvas To-Dos, and YourTJ Hot + <1ms SWR course search", async () => {
+  it("keeps classes in place while switching weeks, viewing assignments, and searching YourTJ reviews", async () => {
     seedAuthenticatedUser();
     useStudentPrefs().setDormBinding("嘉定校区", "友园8号楼", "4层", "422");
 
@@ -461,11 +454,12 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     await flushPromises();
 
     // 1. Dorm prefs passed cleanly to student-board request
-    const firstUrl = String(fetchMock.mock.calls[0]?.[0] ?? "");
+    const firstUrl = fetchMock.mock.calls.map(([url]) => String(url)).find((url) => url.includes("/hud/student-board"));
     expect(firstUrl).toContain("week=this");
     expect(firstUrl).toContain("dorm_room=422");
 
-    // 2. Top Hero Summary Strip (4 cards, flat borderless HeroUI native tonal fills)
+    expect(wrapper.get('[data-testid="hero-next-assignment"]').text()).toContain("红黑树与B+树性能实验");
+    expect(wrapper.get('[data-testid="hero-class-room"]').text()).toBe("济事楼 430");
     const heroClass = wrapper.find("[data-testid='hero-card-class']");
     expect(heroClass.attributes("data-class-state")).toBe("in_progress");
     expect(heroClass.classes().join(" ")).toContain("bg-success-soft");
@@ -478,7 +472,7 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     );
 
     expect(wrapper.find("[data-testid='hero-canvas-count']").text()).toBe("4 项待办");
-    expect(wrapper.find("[data-testid='hero-canvas-overdue']").text()).toBe("1 逾期");
+    expect(wrapper.find("[data-testid='hero-canvas-overdue']").text()).toBe("含 1 项逾期");
     expect(wrapper.find("[data-testid='hero-canvas-link']").attributes("href")).toBe(
       "https://canvas.tongji.edu.cn/",
     );
@@ -522,48 +516,45 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
       "grid-row: 9 / 12",
     );
 
-    // Clicking a course opens popover and "问助手" routes cleanly to /chat?q=...
     await ongoingCard?.trigger("click");
-    const popover = wrapper.find("[data-testid='timetable-course-popover']");
-    expect(popover.exists()).toBe(true);
-    await wrapper.find("[data-testid='course-ask-ai-btn']").trigger("click");
+    const popover = wrapper.get('[data-testid="timetable-course-popover"]');
+    expect(popover.text()).toContain("王磊");
+    expect(wrapper.get('[data-testid="weekly-timetable-section"]').text()).not.toContain("查评课");
+    await wrapper.get('[data-testid="workspace-refresh-btn"]').trigger("click");
     await flushPromises();
-    expect(router.currentRoute.value.path).toBe("/chat");
-    expect(String(router.currentRoute.value.query["q"])).toContain("数据结构与算法");
+    expect(wrapper.get('[data-testid="timetable-course-popover"]').text()).toContain("王磊");
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("refresh=jw"))).toBe(true);
+    await wrapper.get('[data-testid="course-ask-ai-btn"]').trigger("click");
+    const ask = useCommandPalette();
+    expect(ask.isQuickAskOpen.value).toBe(true);
+    expect(ask.quickAskDraft.value).toContain("数据结构与算法");
+    expect(router.currentRoute.value.path).toBe("/workbench");
+    ask.closeQuickAsk();
 
-    await router.push("/workbench");
+    await wrapper.get('[data-testid="timetable-week-next"]').trigger("click");
     await flushPromises();
+    expect(wrapper.find('[data-testid="timetable-course-popover"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="timetable-semester-label"]').text()).toContain("第 16 周");
+    expect(wrapper.get('[data-testid="hero-class-name"]').text()).toBe("数据结构与算法");
+    expect(wrapper.get('[data-testid="hero-class-progress"]').attributes("style")).toContain("width: 66%");
+    expect(wrapper.find('[data-today="true"]').exists()).toBe(false);
+    expect(wrapper.find('[data-current="true"]').exists()).toBe(false);
+    expect(wrapper.find('[data-next="true"]').exists()).toBe(false);
 
-    // Switch timetable to 下周 -> fetches week=next and updates Hero Card 1 to #0a84ff upcoming class
-    await wrapper.find("[data-testid='timetable-week-next']").trigger("click");
+    expect(wrapper.findAll('[data-testid="canvas-todo-item"]')).toHaveLength(3);
+    await wrapper.get('[data-testid="canvas-filter-overdue"]').trigger("click");
+    const overdue = wrapper.findAll('[data-testid="canvas-todo-item"]');
+    expect(overdue).toHaveLength(1);
+    expect(overdue[0]?.text()).toContain("链表复杂度课前小测 Quiz 2");
+    await wrapper.get('[data-testid="canvas-todo-ask-btn"]').trigger("click");
     await flushPromises();
-    expect(wrapper.find("[data-testid='hero-card-class']").attributes("data-class-state")).toBe(
-      "upcoming",
-    );
-    expect(wrapper.find("[data-testid='hero-class-name']").text()).toBe("操作系统原理");
-    expect(wrapper.find("[data-testid='hero-class-status']").text()).toContain("下节 08:00");
-    expect(wrapper.find("[data-testid='timetable-semester-label']").text()).toContain("第 16 周");
+    expect(wrapper.get('[data-testid="context-insight"]').text()).toContain("链表复杂度课前小测 Quiz 2");
+    expect(wrapper.get('[data-testid="context-insight"]').text()).toContain("还没读到作业要求");
+    expect(router.currentRoute.value.path).toBe("/workbench");
+    await wrapper.get('button[aria-label="关闭详情"]').trigger("click");
+    expect(wrapper.get('[data-testid="canvas-filter-overdue"]').attributes("aria-pressed")).toBe("true");
 
-    // 4. Canvas 待办清单 filtering (全部 4 / 待交 3 / 逾期 1) & 1-click "问助手" routing to /chat
-    expect(wrapper.findAll("[data-testid='canvas-todo-item']")).toHaveLength(4);
-
-    await wrapper.find("[data-testid='canvas-filter-upcoming']").trigger("click");
-    expect(wrapper.findAll("[data-testid='canvas-todo-item']")).toHaveLength(3);
-
-    await wrapper.find("[data-testid='canvas-filter-overdue']").trigger("click");
-    const overdueTodos = wrapper.findAll("[data-testid='canvas-todo-item']");
-    expect(overdueTodos).toHaveLength(1);
-    expect(overdueTodos[0]?.text()).toContain("链表复杂度课前小测 Quiz 2");
-
-    await overdueTodos[0]?.find("[data-testid='canvas-todo-ask-btn']").trigger("click");
-    await flushPromises();
-    expect(router.currentRoute.value.path).toBe("/chat");
-    expect(String(router.currentRoute.value.query["q"])).toContain("链表复杂度课前小测 Quiz 2");
-
-    await router.push("/workbench");
-    await flushPromises();
-
-    // 5. YourTJ Hot Topics & Inline Quick Course-Rating Search with < 1 ms SWR cache
+    // The forum remains on screen even while reading the assignment.
     const hotItems = wrapper.findAll("[data-testid='yourtj-hot-item']");
     expect(hotItems).toHaveLength(2);
     expect(hotItems[0]?.text()).toContain("数据结构王磊老师给分与期末复习经验分享");
@@ -582,11 +573,151 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     expect(resultCards[0]?.text()).toContain("4.7 分");
     expect(resultCards[0]?.text()).toContain("63 评");
 
-    // Second search for "数据结构" hits SWR cache (< 1 ms) instantly
+    // A second search keeps the cached result on screen while revalidating.
     await wrapper.find("[data-testid='yourtj-course-search-btn']").trigger("click");
-    expect(wrapper.find("[data-testid='yourtj-search-latency']").text()).toContain("< 1 ms");
+    expect(wrapper.get('[data-testid="yourtj-course-results"]').text()).toContain("4.7 分");
+    expect(wrapper.findAll('[data-testid="yourtj-hot-item"]')).toHaveLength(2);
+    expect(exploreNetworkCalls).toBe(2);
     await flushPromises();
 
+    wrapper.unmount();
+  });
+
+  it("opens the exact course or assignment from the HUD without changing screens", async () => {
+    seedAuthenticatedUser();
+    const base = makeStudentBoardPayload({ authenticated: true });
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      requests.push(url);
+      if (url.includes("/hud/student-board")) {
+        return jsonResponse({
+          ...base,
+          canvas_todos: {
+            ...base.canvas_todos,
+            items: base.canvas_todos.items.map((item) => ({ ...item, course_id: "45" })),
+          },
+        });
+      }
+      if (url === "/api/v1/insights/canvas/45/todo-2") {
+        return jsonResponse({
+          status: "ok", title: "虚拟内存页表管理 Lab 3", source_url: null,
+          original: "作业要求：提交一份 PDF 报告。", facts: [{ label: "格式", text: "PDF" }],
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+    const router = makeTestRouter();
+    await router.push("/workbench?course=c-wed-7");
+    const wrapper = mount(HudWorkbenchView, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(wrapper.get('[data-testid="timetable-course-popover"]').text()).toContain("计算机网络");
+    expect(wrapper.get('[data-course-id="c-wed-7"]').attributes("aria-pressed")).toBe("true");
+
+    await wrapper.get('[data-testid="hero-card-sync-btn"]').trigger("click");
+    await flushPromises();
+    expect(requests).toContain("/api/v1/hud/student-board?week=this&refresh=card");
+    expect(wrapper.get('[data-testid="timetable-course-popover"]').text()).toContain("计算机网络");
+    await wrapper.get('button[aria-label="关闭课程详情"]').trigger("click");
+    await router.push("/workbench?course=c-wed-7");
+    await flushPromises();
+    expect(wrapper.get('[data-testid="timetable-course-popover"]').text()).toContain("计算机网络");
+
+    await router.push("/workbench?assignment=todo-2");
+    await flushPromises();
+    expect(wrapper.get('[data-testid="context-insight"]').text()).toContain("PDF");
+    expect(requests.filter((url) => url.includes("/insights/"))).toEqual(["/api/v1/insights/canvas/45/todo-2"]);
+    expect(wrapper.get('[data-testid="yourtj-hot-item"]').text()).toContain("数据结构");
+    await router.push("/workbench?canvas=pending");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="context-insight"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="canvas-filter-upcoming"]').attributes("aria-pressed")).toBe("true");
+    expect(requests.some((url) => url.includes("/conversations"))).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("matches unsubmitted work by exact course name, then returns to the selected class", async () => {
+    const base = makeStudentBoardPayload({ authenticated: true });
+    const task = base.canvas_todos.items[2];
+    const items = [
+      { ...task, course_name: "计算机网络 42034401", course_id: "83" },
+      { ...task, id: "submitted", submitted: true },
+      { ...task, id: "unknown", submitted: null },
+      { ...task, id: "different", course_name: "计算机网络实验 42034401" },
+      { ...task, id: "level", course_name: "计算机网络 2" },
+    ];
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.includes("/hud/student-board")) {
+        return jsonResponse({ ...base, canvas_todos: { ...base.canvas_todos, items } });
+      }
+      if (url === "/api/v1/insights/canvas/83/todo-3") {
+        return jsonResponse({ status: "ok", title: "抓包分析", original: "交报告", facts: [{ label: "提交", text: "交报告" }] });
+      }
+      return jsonResponse({}, 404);
+    });
+    const router = makeTestRouter();
+    await router.push("/workbench?course=c-wed-7");
+    const wrapper = mount(HudWorkbenchView, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid="course-assignment"]')).toHaveLength(1);
+    await wrapper.get('[data-testid="course-assignment"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[data-testid="context-insight"]').text()).toContain("交报告");
+    await wrapper.get('[data-testid="back-to-course"]').trigger("click");
+    expect(wrapper.get('[data-testid="timetable-course-popover"]').text()).toContain("计算机网络");
+    expect(wrapper.get('[data-course-id="c-wed-7"]').attributes("aria-pressed")).toBe("true");
+    await wrapper.get('[data-course-id="c-mon-1"]').trigger("click");
+    expect(wrapper.get('[data-testid="timetable-course-popover"]').text()).not.toContain("作业");
+    wrapper.unmount();
+  });
+
+  it.each(["syncing", "unavailable"])("does not turn %s into no classes or zero homework", async (status) => {
+    seedAuthenticatedUser();
+    const base = makeStudentBoardPayload({ authenticated: true });
+    const data = {
+      ...base,
+      current_or_next_class: { state: status },
+      week_timetable: { ...base.week_timetable, courses: [] },
+      canvas_todos: { ...base.canvas_todos, status, items: [], total_pending: 0, overdue_count: 0 },
+    };
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.includes("/hud/student-board") ? jsonResponse(data) : jsonResponse({}, 404),
+    );
+    const router = makeTestRouter();
+    await router.push("/workbench");
+    const wrapper = mount(HudWorkbenchView, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(wrapper.get('[data-testid="timetable-empty-hint"]').text()).toContain(status === "syncing" ? "同步" : "无法");
+    expect(wrapper.get('[data-testid="canvas-todos-empty"]').text()).toContain(status === "syncing" ? "同步" : "无法");
+    expect(wrapper.text()).not.toMatch(/无排课|暂无待办|0 项待办|0 逾期/);
+    wrapper.unmount();
+  });
+
+  it("keeps submitted and unconfirmed assignments out of the next deadline and pending list", async () => {
+    const base = makeStudentBoardPayload({ authenticated: true });
+    const [submitted, unknown, next] = base.canvas_todos.items;
+    const data = {
+      ...base,
+      canvas_todos: {
+        ...base.canvas_todos, total_pending: 1, overdue_count: 0, overdue_known: false,
+        items: [{ ...submitted, submitted: true }, { ...unknown, submitted: null }, next],
+      },
+    };
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.includes("/hud/student-board") ? jsonResponse(data) : jsonResponse({}, 404),
+    );
+    const router = makeTestRouter();
+    await router.push("/workbench");
+    const wrapper = mount(HudWorkbenchView, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(wrapper.get('[data-testid="hero-next-assignment"]').text()).toContain("Wireshark");
+    expect(wrapper.findAll('[data-testid="canvas-todo-item"]')).toHaveLength(1);
+    expect(wrapper.get('[data-testid="hero-canvas-count"]').text()).toBe("1 项待办");
+    await wrapper.get('[data-testid="canvas-filter-unknown"]').trigger("click");
+    expect(wrapper.get('[data-testid="canvas-todo-item"]').text()).toContain("虚拟内存");
+    await wrapper.get('[data-testid="canvas-filter-submitted"]').trigger("click");
+    expect(wrapper.get('[data-testid="canvas-todo-item"]').text()).toContain("红黑树");
+    await wrapper.get('[data-testid="canvas-filter-overdue"]').trigger("click");
+    expect(wrapper.get('[data-testid="canvas-todos-empty"]').text()).toBe("逾期情况待核实");
     wrapper.unmount();
   });
 
@@ -741,7 +872,7 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     wrapper.unmount();
   });
 
-  it("renders Library Seats and Free Classrooms cards on home with campus filtering, live refresh, and <1ms SWR room lookup", async () => {
+  it("shows branch-level library seats and verifies a classroom separately from directory matches", async () => {
     const calledUrls: string[] = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -756,7 +887,7 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
           official_portal_url: "https://space.tongji.edu.cn/",
           data: {
             seats: [
-              { name: "德文图书馆 4F", campus: "嘉定", available: 60, total: 120 },
+              { branch: "德文图书馆", available: 60, total: 120 },
               { name: "四平总馆 3F", campus: "四平", available: 35, total: 100 },
             ],
             loans: [],
@@ -772,10 +903,9 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
           data: {
             query: "南楼",
             buildings: [],
-            rooms: [
-              { name: "南楼 201", building: "南楼", campus: "四平", status: "空闲", is_free: true },
-              { name: "南楼 305", building: "南楼", campus: "四平", status: "空闲", is_free: true },
-            ],
+            rooms: url.includes("?room=")
+              ? [{ room: "南楼 201", status: "当前空闲", study_time: "剩余 40 分钟" }]
+              : [{ name: "南楼 201" }, { name: "南楼 305", status: "不可用" }],
           },
           notice: null,
         });
@@ -796,20 +926,29 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     // Library seats card shows total remaining seats and supports campus filtering
     expect(wrapper.find("[data-testid='home-library-seats-card']").exists()).toBe(true);
     expect(wrapper.find("[data-testid='home-library-seats-total']").text()).toContain("95");
+    expect(wrapper.find("[data-testid='home-library-seat-row']").exists()).toBe(false);
+    expect(calledUrls.filter((url) => url.includes("/library/seats"))).toEqual([
+      "/api/v1/campus-services/library/seats?seats_only=true&cached_only=true",
+    ]);
+    await wrapper.get("[data-testid='home-library-seats-toggle']").trigger("click");
+    await flushPromises();
     expect(wrapper.findAll("[data-testid='home-library-seat-row']")).toHaveLength(2);
+    expect(wrapper.get("[data-testid='home-library-seat-row']").text()).toContain("德文图书馆");
 
     await wrapper.find("[data-testid='seat-campus-嘉定']").trigger("click");
     expect(wrapper.findAll("[data-testid='home-library-seat-row']")).toHaveLength(1);
     expect(wrapper.find("[data-testid='home-library-seats-total']").text()).toContain("60");
 
     // Live refresh calls seats_only=true without cached_only
+    calledUrls.length = 0;
     await wrapper.find("[data-testid='home-library-seats-refresh']").trigger("click");
     await flushPromises();
     expect(
       calledUrls.some((u) => u.includes("/library/seats?seats_only=true") && !u.includes("cached_only")),
     ).toBe(true);
 
-    // Free classrooms card supports 1-tap building search and <1ms SWR hit on repeat tap
+    await wrapper.get("[aria-label='关闭弹窗']").trigger("click");
+    await wrapper.get("[data-testid='home-free-rooms-toggle']").trigger("click");
     expect(wrapper.find("[data-testid='home-free-rooms-card']").exists()).toBe(true);
     const nanlouChip = wrapper
       .findAll("[data-testid='home-room-building-chip']")
@@ -819,9 +958,15 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     await flushPromises();
     expect(wrapper.findAll("[data-testid='home-free-room-row']")).toHaveLength(2);
 
-    await nanlouChip?.trigger("click");
+    const summary = wrapper.get("[data-testid='home-free-rooms-count']");
+    expect(summary.text()).toContain("1 间待核实");
+    expect(wrapper.get("[data-testid='home-free-rooms-list']").text()).toContain("不可用");
+    expect(calledUrls.some((url) => url.includes("?room="))).toBe(false);
+    await wrapper.get("[data-testid='home-room-check']").trigger("click");
     await flushPromises();
-    expect(wrapper.find("[data-testid='home-rooms-latency']").text()).toBe("< 1 ms");
+    expect(calledUrls.some((url) => new URL(url, "https://test.local").searchParams.get("room") === "南楼 201")).toBe(true);
+    expect(summary.text()).toContain("已确认空闲 1 间");
+    expect(wrapper.get("[data-testid='home-free-rooms-list']").text()).toContain("剩余 40 分钟");
 
     wrapper.unmount();
   });

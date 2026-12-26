@@ -412,6 +412,7 @@ export interface YourTjWikiItem {
 }
 
 export interface ConversationSummary {
+  readonly title?: string | null;
   readonly conversationId: ConversationId;
   readonly sceneFilter: SceneCode | null;
   readonly createdAt: string;

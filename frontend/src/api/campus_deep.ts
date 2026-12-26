@@ -141,6 +141,8 @@ export interface CampusRoom {
   readonly capacity: number | null;
   readonly status: string | null;
   readonly isFree: boolean | null;
+  readonly studyTime?: string | null;
+  readonly observedAt?: string | null;
 }
 
 export interface CampusRoomsData {
@@ -169,6 +171,7 @@ export interface ExploreCoursesOptions extends FetchOptions {
 }
 
 export interface FetchRoomsOptions extends FetchOptions {
+  readonly checkStatus?: boolean;
   readonly building?: string | undefined;
 }
 
@@ -547,6 +550,14 @@ function parseCampusBuilding(raw: unknown, index: number): ParseResult<CampusBui
   });
 }
 
+function roomAvailability(status: string | null, flag: unknown): boolean | null {
+  // “不可用”和“非空闲”也含有肯定词，只有明确的当前状态才可计入空闲。
+  if (status && /不可用|无法使用|非空闲|不空闲|占用|上课|关闭|停用|不可自习|busy|occupied|unavailable|not free/i.test(status)) return false;
+  if (typeof flag === "boolean") return flag;
+  if (status && /^(?:当前|现在|目前)?(?:可用|空闲中?|可自习|可供自习|free|available)$/i.test(status)) return true;
+  return null;
+}
+
 function parseCampusRoom(raw: unknown, index: number): ParseResult<CampusRoom> {
   if (typeof raw === "string" && raw.trim().length > 0) {
     const name = raw.trim();
@@ -557,13 +568,7 @@ function parseCampusRoom(raw: unknown, index: number): ParseResult<CampusRoom> {
   if (name === null) return fail(`rooms[${index}] is missing name`);
   const building = pickFirstString(raw, ["building", "building_name"]);
   const status = pickFirstString(raw, ["status", "availability", "state", "free_slots"]);
-  const rawFree = raw["is_free"] ?? raw["available"] ?? raw["free"];
-  let isFree: boolean | null = typeof rawFree === "boolean" ? rawFree : null;
-  if (isFree === null && status !== null) {
-    const lower = status.toLowerCase();
-    if (status.includes("空闲") || lower.includes("free") || status.includes("可用")) isFree = true;
-    else if (status.includes("占用") || status.includes("上课") || lower.includes("busy")) isFree = false;
-  }
+  const isFree = roomAvailability(status, raw["is_free"] ?? raw["available"] ?? raw["free"]);
   return ok({
     name,
     building,
@@ -572,6 +577,8 @@ function parseCampusRoom(raw: unknown, index: number): ParseResult<CampusRoom> {
     capacity: pickFirstNumber(raw, ["capacity", "seats", "seat_count"]),
     status,
     isFree,
+    studyTime: pickFirstString(raw, ["study_time"]),
+    observedAt: pickFirstString(raw, ["observed_at"]),
   });
 }
 
@@ -670,7 +677,7 @@ export function fetchCampusRooms(
   options: FetchRoomsOptions = {},
 ): Promise<ParseResult<CampusServiceEnvelope<CampusRoomsData>>> {
   const params = new URLSearchParams();
-  if (query.trim()) params.set("q", query.trim());
+  if (query.trim()) params.set(options.checkStatus ? "room" : "q", query.trim());
   if (options.building?.trim()) params.set("building", options.building.trim());
   const qs = params.toString();
   return fetchCampusEnvelope(

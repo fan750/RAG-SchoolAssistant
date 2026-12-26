@@ -1,18 +1,9 @@
 <script lang="ts">
 export interface HudDailyBar {
   readonly label: string;
-  readonly schedule: number;
-  readonly homework: number;
+  readonly notices: number;
   readonly ragQa: number;
-  readonly campusLife: number;
-}
-
-export interface HudRenderedDailyBar extends HudDailyBar {
-  readonly groupLabel: string;
-  readonly sourceIndex: number;
-  readonly sliceIndex: number;
-  readonly sliceCount: number;
-  readonly parentTotal: number;
+  readonly events: number;
 }
 
 export type HudEvalModeName = "keyword" | "vector" | "hybrid";
@@ -25,7 +16,7 @@ export interface HudEvalModeMetric {
   readonly p95LatencyMs: number | null;
 }
 
-export type HudEvalSource = "live_eval_runs" | "baseline_reference";
+export type HudEvalSource = "live_eval_runs" | "unavailable";
 
 export interface HudEvalComparison {
   readonly datasetVersion: string;
@@ -54,151 +45,15 @@ export const CHART_HEIGHT = 96;
 export const DONUT_SIZE = 124;
 export const DONUT_STROKE_WIDTH = 20;
 export const DONUT_RADIUS = 48;
-export const HIGH_DENSITY_THRESHOLD = 12;
-export const HIGH_DENSITY_SLICES_PER_BAR = 3;
 
 export function isHudEvalModeName(value: unknown): value is HudEvalModeName {
   return value === "keyword" || value === "vector" || value === "hybrid";
 }
 
 export function isHudEvalSource(value: unknown): value is HudEvalSource {
-  return value === "live_eval_runs" || value === "baseline_reference";
+  return value === "live_eval_runs" || value === "unavailable";
 }
 
-type CadenceTriplet = readonly [number, number, number];
-
-const SCHEDULE_CADENCE: readonly CadenceTriplet[] = [
-  [0.42, 0.38, 0.2],
-  [0.35, 0.45, 0.2],
-  [0.46, 0.34, 0.2],
-];
-
-const HOMEWORK_CADENCE: readonly CadenceTriplet[] = [
-  [0.18, 0.32, 0.5],
-  [0.22, 0.28, 0.5],
-  [0.15, 0.4, 0.45],
-];
-
-const RAG_QA_CADENCE: readonly CadenceTriplet[] = [
-  [0.28, 0.44, 0.28],
-  [0.38, 0.3, 0.32],
-  [0.24, 0.38, 0.38],
-];
-
-const CAMPUS_LIFE_CADENCE: readonly CadenceTriplet[] = [
-  [0.22, 0.33, 0.45],
-  [0.28, 0.3, 0.42],
-  [0.2, 0.32, 0.48],
-];
-
-function splitValueIntoThree(total: number, weights: CadenceTriplet): CadenceTriplet {
-  if (total <= 0) {
-    return [0, 0, 0];
-  }
-  const w0 = weights[0];
-  const w1 = weights[1];
-  const w2 = weights[2];
-
-  if (Number.isInteger(total)) {
-    const r0 = total * w0;
-    const r1 = total * w1;
-    const r2 = total * w2;
-    const out: [number, number, number] = [Math.floor(r0), Math.floor(r1), Math.floor(r2)];
-    let rem = total - (out[0] + out[1] + out[2]);
-    const fracs: { idx: 0 | 1 | 2; frac: number }[] = [
-      { idx: 0, frac: r0 - out[0] },
-      { idx: 1, frac: r1 - out[1] },
-      { idx: 2, frac: r2 - out[2] },
-    ];
-    fracs.sort((a, b) => (b.frac !== a.frac ? b.frac - a.frac : a.idx - b.idx));
-    for (let i = 0; i < fracs.length && rem > 0; i += 1) {
-      const entry = fracs[i];
-      if (entry !== undefined) {
-        out[entry.idx] += 1;
-        rem -= 1;
-      }
-    }
-    return out;
-  }
-
-  const s0 = Number((total * w0).toFixed(2));
-  const s1 = Number((total * w1).toFixed(2));
-  const s2 = Number(Math.max(0, total - s0 - s1).toFixed(2));
-  return [s0, s1, s2];
-}
-
-function formatCadenceSliceLabel(baseLabel: string, sliceIndex: 0 | 1 | 2): string {
-  const isWeekLabel = baseLabel.startsWith("第") && baseLabel.endsWith("周");
-  const suffixes: readonly [string, string, string] = isWeekLabel
-    ? ["周初", "周中", "周末"]
-    : ["前段", "中段", "后段"];
-  return `${baseLabel} · ${suffixes[sliceIndex]}`;
-}
-
-/**
- * Expands 12+ weekly/window bars (e.g. 18 semester weeks -> 54 high-density cadence bars)
- * so every source bar splits cleanly into 3 slices whose 4 series sum back to the exact
- * source bar totals. Keeps smaller arrays (< 12) untouched 1:1.
- */
-export function expandHighDensityBars(
-  bars: readonly HudDailyBar[],
-): readonly HudRenderedDailyBar[] {
-  if (bars.length < HIGH_DENSITY_THRESHOLD) {
-    return bars.map((bar, sourceIndex) => ({
-      ...bar,
-      groupLabel: bar.label,
-      sourceIndex,
-      sliceIndex: 0,
-      sliceCount: 1,
-      parentTotal: bar.schedule + bar.homework + bar.ragQa + bar.campusLife,
-    }));
-  }
-
-  const expanded: HudRenderedDailyBar[] = [];
-  const fallbackWeights: CadenceTriplet = [0.34, 0.33, 0.33];
-
-  for (let i = 0; i < bars.length; i += 1) {
-    const bar = bars[i];
-    if (bar === undefined) {
-      continue;
-    }
-    const phase = i % 3;
-    const schedSlices = splitValueIntoThree(
-      bar.schedule,
-      SCHEDULE_CADENCE[phase] ?? fallbackWeights,
-    );
-    const hwSlices = splitValueIntoThree(
-      bar.homework,
-      HOMEWORK_CADENCE[phase] ?? fallbackWeights,
-    );
-    const qaSlices = splitValueIntoThree(
-      bar.ragQa,
-      RAG_QA_CADENCE[phase] ?? fallbackWeights,
-    );
-    const lifeSlices = splitValueIntoThree(
-      bar.campusLife,
-      CAMPUS_LIFE_CADENCE[phase] ?? fallbackWeights,
-    );
-    const parentTotal = bar.schedule + bar.homework + bar.ragQa + bar.campusLife;
-    const sliceIndices: readonly (0 | 1 | 2)[] = [0, 1, 2];
-
-    for (const sIdx of sliceIndices) {
-      expanded.push({
-        label: formatCadenceSliceLabel(bar.label, sIdx),
-        groupLabel: bar.label,
-        sourceIndex: i,
-        sliceIndex: sIdx,
-        sliceCount: HIGH_DENSITY_SLICES_PER_BAR,
-        parentTotal,
-        schedule: schedSlices[sIdx],
-        homework: hwSlices[sIdx],
-        ragQa: qaSlices[sIdx],
-        campusLife: lifeSlices[sIdx],
-      });
-    }
-  }
-  return expanded;
-}
 </script>
 
 <script setup lang="ts">
@@ -211,7 +66,7 @@ import EvalMetricBars from "./EvalMetricBars.vue";
 const props = withDefaults(
   defineProps<{
     dailyBars: readonly HudDailyBar[];
-    evalComparison: HudEvalComparison;
+    evalComparison: HudEvalComparison | null;
     sourceShare: readonly HudSourceShareItem[];
     chartMode?: HudChartMode;
     selectedSourceId?: string | null;
@@ -233,10 +88,9 @@ const emit = defineEmits<{
 }>();
 
 const STACK_SERIES = [
-  { key: "schedule", label: "课表排课", color: "#0a84ff" },
-  { key: "homework", label: "Canvas 作业", color: "#e29858" },
-  { key: "ragQa", label: "RAG 问答", color: "#3ddc84" },
-  { key: "campusLife", label: "校园生活", color: "#b699eb" },
+  { key: "ragQa", label: "问答", color: "#0a84ff" },
+  { key: "notices", label: "信息发布", color: "#e29858" },
+  { key: "events", label: "校园活动", color: "#3ddc84" },
 ] as const;
 
 const FALLBACK_DONUT_PALETTE: readonly string[] = [
@@ -278,60 +132,28 @@ function setChartMode(mode: HudChartMode): void {
   emit("update:chartMode", mode);
 }
 
-// --- High-Density Vertical Stacked Histogram calculations ---
-const renderedBars = computed<readonly HudRenderedDailyBar[]>(() =>
-  expandHighDensityBars(props.dailyBars),
-);
-
-const isHighDensity = computed<boolean>(() => renderedBars.value.length >= 24);
-
-const renderedBarTotals = computed<readonly number[]>(() =>
-  renderedBars.value.map(
-    (bar) => bar.schedule + bar.homework + bar.ragQa + bar.campusLife,
-  ),
-);
-
-const grandTotalLoad = computed<number>(() => {
-  let sum = 0;
-  for (const bar of props.dailyBars) {
-    sum += bar.schedule + bar.homework + bar.ragQa + bar.campusLife;
-  }
-  return sum;
-});
-
-const maxBarTotal = computed<number>(() => {
-  let max = 0;
-  for (const total of renderedBarTotals.value) {
-    if (total > max) {
-      max = total;
-    }
-  }
-  return max > 0 ? max : 1;
-});
+const renderedBars = computed(() => props.dailyBars);
+const isHighDensity = computed(() => renderedBars.value.length >= 24);
 
 const seriesTotals = computed(() => {
-  let schedule = 0;
-  let homework = 0;
-  let ragQa = 0;
-  let campusLife = 0;
+  const total = { ragQa: 0, notices: 0, events: 0 };
   for (const bar of props.dailyBars) {
-    schedule += bar.schedule;
-    homework += bar.homework;
-    ragQa += bar.ragQa;
-    campusLife += bar.campusLife;
+    for (const series of STACK_SERIES) total[series.key] += bar[series.key];
   }
-  return { schedule, homework, ragQa, campusLife };
+  return total;
 });
 
-const selectedBar = computed<HudRenderedDailyBar | null>(() => {
-  if (activeBarIndex.value !== null) {
-    const found = renderedBars.value[activeBarIndex.value];
-    if (found !== undefined) {
-      return found;
-    }
-  }
-  return renderedBars.value[renderedBars.value.length - 1] ?? null;
-});
+const grandTotalLoad = computed(() =>
+  Object.values(seriesTotals.value).reduce((sum, count) => sum + count, 0),
+);
+
+const maxBarTotal = computed(() =>
+  Math.max(0, ...props.dailyBars.map((bar) => bar.ragQa + bar.notices + bar.events)),
+);
+
+const selectedBar = computed(() =>
+  props.dailyBars[activeBarIndex.value ?? props.dailyBars.length - 1] ?? null,
+);
 
 interface BarSegmentRect {
   readonly key: string;
@@ -343,23 +165,15 @@ interface BarSegmentRect {
 const CHART_TOP_PAD = 6;
 const CHART_USABLE_HEIGHT = CHART_HEIGHT - CHART_TOP_PAD;
 
-function computeBarSegments(bar: HudRenderedDailyBar): readonly BarSegmentRect[] {
+function computeBarSegments(bar: HudDailyBar): readonly BarSegmentRect[] {
   const maxVal = maxBarTotal.value;
-  const entries: readonly { readonly key: string; readonly value: number; readonly color: string }[] =
-    [
-      { key: "schedule", value: bar.schedule, color: "#0a84ff" },
-      { key: "homework", value: bar.homework, color: "#e29858" },
-      { key: "ragQa", value: bar.ragQa, color: "#3ddc84" },
-      { key: "campusLife", value: bar.campusLife, color: "#b699eb" },
-    ];
-
   const segments: BarSegmentRect[] = [];
   let cursorY = CHART_HEIGHT;
-  for (const entry of entries) {
-    if (entry.value <= 0) {
+  for (const entry of STACK_SERIES) {
+    if (bar[entry.key] <= 0) {
       continue;
     }
-    const rawHeight = (entry.value / maxVal) * CHART_USABLE_HEIGHT;
+    const rawHeight = (bar[entry.key] / maxVal) * CHART_USABLE_HEIGHT;
     const segHeight = Math.max(2, rawHeight - 0.7);
     const nextY = Math.max(CHART_TOP_PAD, cursorY - segHeight);
     segments.push({
@@ -458,7 +272,7 @@ const orderedEvalModes = computed<readonly HudEvalModeMetric[]>(() => {
   const order: readonly HudEvalModeName[] = ["keyword", "vector", "hybrid"];
   const result: HudEvalModeMetric[] = [];
   for (const modeName of order) {
-    const found = props.evalComparison.modes.find((item) => item.mode === modeName);
+    const found = props.evalComparison?.modes.find((item) => item.mode === modeName);
     if (found !== undefined) {
       result.push(found);
     }
@@ -497,17 +311,9 @@ const totalSourceCount = computed<number>(() => {
 });
 
 const donutSegments = computed<readonly DonutSegment[]>(() => {
-  if (props.sourceShare.length === 0) {
+  if (totalSourceCount.value === 0) {
     return [];
   }
-  const percentSum = props.sourceShare.reduce(
-    (acc, item) => acc + Math.max(0, item.sharePercent),
-    0,
-  );
-  const countSum = totalSourceCount.value;
-  const usePercent = percentSum > 0;
-  const denom = usePercent ? percentSum : countSum > 0 ? countSum : props.sourceShare.length;
-
   let offset = 0;
   const segments: DonutSegment[] = [];
   for (let i = 0; i < props.sourceShare.length; i += 1) {
@@ -515,12 +321,7 @@ const donutSegments = computed<readonly DonutSegment[]>(() => {
     if (item === undefined) {
       continue;
     }
-    const rawWeight = usePercent
-      ? Math.max(0, item.sharePercent)
-      : countSum > 0
-        ? Math.max(0, item.count)
-        : 1;
-    const rawLength = (rawWeight / denom) * DONUT_CIRCUMFERENCE;
+    const rawLength = (item.count / totalSourceCount.value) * DONUT_CIRCUMFERENCE;
     const gap = props.sourceShare.length > 1 ? Math.min(2.2, rawLength * 0.22) : 0;
     const visibleLength = Math.max(0, rawLength - gap);
     const strokeColor =
@@ -569,11 +370,12 @@ function toggleSourceSelection(sourceId: string): void {
       <div>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-[13.5px] leading-[18px] font-semibold tracking-tight text-foreground">
-            {{ activeChartMode === "daily_bars" ? "每日负载" : "3 模式检索评测" }}
+            {{ activeChartMode === "daily_bars" ? "记录分布" : "检索评测" }}
           </h2>
 
           <div class="flex items-center gap-2.5 shrink-0">
             <div
+              v-if="evalComparison"
               v-sliding-pill="activeChartMode"
               data-testid="chart-mode-toggle"
               role="tablist"
@@ -588,7 +390,7 @@ function toggleSourceSelection(sourceId: string): void {
                 class="hud-seg-btn h-[20px] rounded-[4.5px] px-2.5 text-[11.5px] leading-[18px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--hud-blue)]"
                 @click="setChartMode('daily_bars')"
               >
-                每日负载
+                记录分布
               </button>
               <button
                 type="button"
@@ -598,7 +400,7 @@ function toggleSourceSelection(sourceId: string): void {
                 class="hud-seg-btn h-[20px] rounded-[4.5px] px-2.5 text-[11.5px] leading-[18px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--hud-blue)]"
                 @click="setChartMode('eval_comparison')"
               >
-                3 模式检索评测
+                检索评测
               </button>
             </div>
 
@@ -612,7 +414,7 @@ function toggleSourceSelection(sourceId: string): void {
           </div>
         </div>
 
-        <!-- Mode A: High-Density 54-Bar Vertical Multi-Colored Stacked Histogram -->
+        <!-- Mode A: Observations by time bucket -->
         <div v-if="activeChartMode === 'daily_bars'" data-testid="daily-bars-chart" class="mt-1.5">
           <!-- Clean Dot Legend -->
           <div class="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[11px]">
@@ -634,7 +436,7 @@ function toggleSourceSelection(sourceId: string): void {
           </div>
 
           <!-- Borderless 96px Chart Surface with Faint Dashed Horizontal Gridlines -->
-          <div v-if="renderedBars.length > 0" class="mt-1.5 relative pt-0.5">
+          <div v-if="grandTotalLoad > 0" class="mt-1.5 relative pt-0.5">
             <!-- Top peak figure on right (matching 81M in mac-statistics.webp) -->
             <span
               class="pointer-events-none absolute right-0 -top-0.5 text-[10px] text-[var(--hud-muted)] hud-tabular select-none"
@@ -672,8 +474,7 @@ function toggleSourceSelection(sourceId: string): void {
                   type="button"
                   data-testid="daily-bar-column"
                   :data-bar-label="bar.label"
-                  :data-group-label="bar.groupLabel"
-                  :aria-label="`${bar.label}：课表 ${bar.schedule}，作业 ${bar.homework}，问答 ${bar.ragQa}，生活 ${bar.campusLife}`"
+                  :aria-label="`${bar.label}：问答 ${bar.ragQa}，发布 ${bar.notices}，活动 ${bar.events}`"
                   class="group relative flex flex-col items-center justify-end h-[96px] cursor-pointer focus-visible:outline-none overflow-visible"
                   @mouseenter="activeBarIndex = idx"
                   @focus="activeBarIndex = idx"
@@ -715,7 +516,7 @@ function toggleSourceSelection(sourceId: string): void {
                   data-testid="daily-bars-axis-tick"
                   class="absolute top-0 text-[10px] leading-[13px] hud-tabular whitespace-nowrap"
                   :class="
-                    selectedBar?.sourceIndex === tick.sourceIndex
+                    selectedBar?.label === tick.label
                       ? 'text-[var(--hud-ink)] font-semibold'
                       : 'text-[var(--hud-muted)]'
                   "
@@ -727,41 +528,28 @@ function toggleSourceSelection(sourceId: string): void {
             </div>
           </div>
 
-          <!-- Readout Strip -->
+          <p v-else class="py-10 text-center text-sm text-muted">这段时间暂无记录</p>
           <div
-            v-if="selectedBar !== null"
+            v-if="grandTotalLoad > 0 && selectedBar !== null"
             data-testid="daily-bar-readout"
             class="mt-2 rounded-xl bg-surface-secondary px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] hud-tabular"
           >
             <div class="flex items-center gap-2 min-w-0">
               <span class="font-semibold text-[var(--hud-ink)]">{{ selectedBar.label }}</span>
-              <span
-                v-if="selectedBar.sliceCount > 1"
-                class="text-[10.5px] text-[var(--hud-muted)]"
-              >
-                {{ selectedBar.groupLabel }}周计 {{ selectedBar.parentTotal }}
-              </span>
             </div>
             <div class="flex flex-wrap items-center gap-2.5 text-[11px]">
-              <span class="text-[#0a84ff]">课表 {{ selectedBar.schedule }}</span>
-              <span class="text-[#e29858]">作业 {{ selectedBar.homework }}</span>
-              <span class="text-[#3ddc84]">问答 {{ selectedBar.ragQa }}</span>
-              <span class="text-[#b699eb]">生活 {{ selectedBar.campusLife }}</span>
-              <span class="font-semibold text-[var(--hud-ink)]">
-                合计
-                {{
-                  selectedBar.schedule +
-                  selectedBar.homework +
-                  selectedBar.ragQa +
-                  selectedBar.campusLife
-                }}
+              <span v-for="series in STACK_SERIES" :key="series.key" class="text-muted">
+                {{ series.label }} {{ selectedBar[series.key] }}
+              </span>
+              <span class="font-semibold text-foreground">
+                合计 {{ selectedBar.ragQa + selectedBar.notices + selectedBar.events }}
               </span>
             </div>
           </div>
         </div>
 
         <!-- Mode B: 3-Mode Retrieval Evaluation (Keyword / Vector / Hybrid RRF) + Admin Trigger -->
-        <div v-else data-testid="eval-comparison-panel" class="mt-2 space-y-2">
+        <div v-else-if="evalComparison" data-testid="eval-comparison-panel" class="mt-2 space-y-2">
           <!-- Status + Admin One-Click Trigger Toolbar -->
           <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <div class="flex flex-wrap items-center gap-1.5">
@@ -773,12 +561,12 @@ function toggleSourceSelection(sourceId: string): void {
                     : 'bg-[#ffd23f]/15 text-[#ffd23f]'
                 "
               >
-                <MagpieIcon name="check" :size="11" />
+                <MagpieIcon v-if="evalComparison.source === 'live_eval_runs'" name="check" :size="11" />
                 <span>
                   {{
                     evalComparison.source === "live_eval_runs"
-                      ? "实测记录 (live_eval_runs)"
-                      : "基线参考 (baseline_reference)"
+                      ? "实测记录"
+                      : "暂无评测记录"
                   }}
                 </span>
               </span>
@@ -809,7 +597,7 @@ function toggleSourceSelection(sourceId: string): void {
             <button
               type="button"
               data-testid="eval-run-trigger-btn"
-              aria-label="管理员一键触发 3 模式检索评测"
+              aria-label="管理员运行检索评测"
               :disabled="evalRunning"
               class="inline-flex h-[24px] items-center gap-1.5 rounded-[6px] bg-[var(--hud-input)] px-2.5 text-[11px] font-medium text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-card-hover)] disabled:opacity-55 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--hud-blue)]"
               @click="emit('trigger-eval')"
@@ -862,18 +650,18 @@ function toggleSourceSelection(sourceId: string): void {
             </div>
           </div>
 
-          <EvalMetricBars :items="orderedEvalModes" variant="compact" />
+          <EvalMetricBars v-if="orderedEvalModes.length" :items="orderedEvalModes" variant="compact" />
         </div>
       </div>
     </div>
 
-    <!-- Right 38% Card: 信息来源分布 -->
+    <!-- Right 38% Card: 当前公开条目 -->
     <div
       class="rounded-[18px] bg-surface px-4 py-3 text-foreground flex flex-col"
     >
       <div class="flex items-center justify-between gap-2">
         <h2 class="text-[13.5px] leading-[18px] font-semibold tracking-tight text-foreground">
-          信息来源分布
+          当前公开条目
         </h2>
         <button
           v-if="localSelectedSourceId !== null"
@@ -890,7 +678,8 @@ function toggleSourceSelection(sourceId: string): void {
       </div>
 
       <!-- Side-by-Side 124px SVG Donut (stroke-width="20") + Borderless Right-Aligned Legend -->
-      <div class="my-auto pt-2 grid grid-cols-1 sm:grid-cols-[124px_minmax(0,1fr)] gap-3.5 items-center">
+      <p v-if="totalSourceCount === 0" class="my-auto py-10 text-center text-sm text-muted">暂无公开条目</p>
+      <div v-else class="my-auto pt-2 grid grid-cols-1 sm:grid-cols-[124px_minmax(0,1fr)] gap-3.5 items-center">
           <!-- 124px SVG Donut -->
           <div class="relative h-[124px] w-[124px] mx-auto sm:mx-0 shrink-0">
             <svg
@@ -900,7 +689,7 @@ function toggleSourceSelection(sourceId: string): void {
               :viewBox="`0 0 ${DONUT_SIZE} ${DONUT_SIZE}`"
               class="h-[124px] w-[124px]"
               role="img"
-              aria-label="信息来源分布环形图"
+              aria-label="当前公开条目环形图"
             >
               <circle
                 :cx="DONUT_CENTER"
@@ -964,7 +753,7 @@ function toggleSourceSelection(sourceId: string): void {
             data-testid="donut-legend-list"
             class="flex flex-col gap-[1px] min-w-0"
             role="list"
-            aria-label="信息来源分布图例"
+            aria-label="当前公开条目图例"
           >
             <button
               v-for="seg in donutSegments"

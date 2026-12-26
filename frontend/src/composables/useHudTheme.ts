@@ -1,4 +1,5 @@
-import { readonly, ref } from "vue";
+import { nextTick, readonly, ref } from "vue";
+import type { Router } from "vue-router";
 
 import { isRecord } from "../api/guards";
 import { safeReadStorage, safeRemoveStorage, safeWriteStorage } from "../utils/storage";
@@ -25,6 +26,8 @@ export type NativeHudMessage =
   | { readonly action: "openExternal"; readonly url: string }
   | { readonly action: "openTongjiAuth" }
   | { readonly action: "openQuickAsk"; readonly question: string; readonly contextLabel: string }
+  | { readonly action: "bridgeReady" }
+  | { readonly action: "setHudVisible"; readonly visible: boolean }
   | { readonly action: "toggleHud" }
   | { readonly action: "setMode"; readonly mode: HudEdgeMode }
   | { readonly action: "startWindowDrag" }
@@ -50,6 +53,14 @@ function applyThemeToDocument(next: HudTheme): void {
 export function detectDesktopApp(): boolean {
   const host: unknown = typeof window === "undefined" ? null : window;
   return isRecord(host) && host["__TONGJI_HUD_DESKTOP__"] === true;
+}
+
+const usesMacKeys = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
+export const commandShortcutLabel = usesMacKeys ? "⌘K" : "Ctrl+K";
+export const sidebarShortcutLabel = usesMacKeys ? "⌃⌘S" : "Ctrl+Shift+S";
+
+export function isMacDesktop(): boolean {
+  return usesMacKeys && detectDesktopApp();
 }
 
 function resolveInitialTheme(): HudTheme {
@@ -94,10 +105,14 @@ function refreshSurfaceModeFromStorage(): HudEdgeMode {
 }
 
 function toggleFloatingHud(): void {
-  floatingHudVisible.value = !floatingHudVisible.value;
+  setFloatingHudVisible(!floatingHudVisible.value);
 }
 
 function setFloatingHudVisible(visible: boolean): void {
+  if (isDesktopApp.value) {
+    postNativeHudMessage({ action: "setHudVisible", visible });
+    return;
+  }
   floatingHudVisible.value = visible;
 }
 
@@ -110,6 +125,20 @@ function refreshDesktopAppFlag(): boolean {
 export function resolveNativeHudPoster(): ((payload: NativeHudMessage) => void) | null {
   const host: unknown = typeof window === "undefined" ? null : window;
   if (!isRecord(host)) return null;
+  const tauri = host["__TAURI__"];
+  if (isRecord(tauri) && isRecord(tauri["core"])) {
+    const core = tauri["core"];
+    const invoke = core["invoke"];
+    if (typeof invoke === "function") {
+      return (payload) => {
+        const request: Promise<unknown> = Reflect.apply(invoke, core, ["hud_message", { payload }]);
+        void request.catch((error: unknown) => {
+          console.error("Desktop bridge failed", payload.action, error);
+        });
+      };
+    }
+  }
+
   const webkit = host["webkit"];
   if (!isRecord(webkit)) return null;
   const messageHandlers = webkit["messageHandlers"];
@@ -132,6 +161,41 @@ export function postNativeHudMessage(payload: NativeHudMessage): boolean {
   } catch {
     return false;
   }
+}
+
+export function installDesktopBridge(router: Router): () => void {
+  if (!refreshDesktopAppFlag()) return () => {};
+
+  function applyVisibility(event: Event): void {
+    if (event instanceof CustomEvent && typeof event.detail === "boolean") {
+      floatingHudVisible.value = event.detail;
+    }
+  }
+
+  function navigate(event: Event): void {
+    if (!(event instanceof CustomEvent) || typeof event.detail !== "string") return;
+    const path = event.detail;
+    if (!path.startsWith("/") || path.startsWith("//")) return;
+    void router.push(path);
+  }
+
+  window.addEventListener("tongji-hud:visibility", applyVisibility);
+  window.addEventListener("tongji-hud:navigate", navigate);
+  let connected = true;
+  // The native host can replay a deferred login or hover as soon as it receives bridgeReady.
+  void router.isReady().then(async () => {
+    await nextTick();
+    if (!connected) return;
+    if ("__TAURI__" in window && router.currentRoute.value.path !== "/hud") {
+      postNativeHudMessage({ action: "setMode", mode: hudSurfaceMode.value });
+    }
+    postNativeHudMessage({ action: "bridgeReady" });
+  });
+  return () => {
+    connected = false;
+    window.removeEventListener("tongji-hud:visibility", applyVisibility);
+    window.removeEventListener("tongji-hud:navigate", navigate);
+  };
 }
 
 function resetForTests(): void {

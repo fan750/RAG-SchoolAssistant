@@ -166,22 +166,20 @@ describe("TongjiAuthModal & PortalView Cockpit", () => {
     expect(wrapper.text()).toContain("空间预约");
     expect(wrapper.text()).toContain("一卡通");
 
-    const loginBtn = wrapper
-      .findAll("button")
-      .find((b) => b.text().includes("同济统一身份认证登录"));
-    expect(loginBtn).toBeDefined();
-    await loginBtn?.trigger("click");
+    await wrapper.get('[data-testid="tongji-oneclick-login-btn"]').trigger("click");
     await flushPromises();
 
     expect(auth.isAuthenticated.value).toBe(true);
     expect(auth.currentUser.value?.displayName).toBe("同济统一认证用户");
+    expect(auth.authModalOpen.value).toBe(false);
+    auth.openAuthModal();
+    await flushPromises();
 
-    const mockBtn = wrapper
-      .findAll("button")
-      .find((b) => b.text().includes("Mock 演示登录"));
-    await mockBtn?.trigger("click");
+    await wrapper.get('[data-testid="mock-login-admin"]').trigger("click");
     await flushPromises();
     expect(auth.currentUser.value?.displayName).toBe("同济演示管理员");
+    expect(auth.authModalOpen.value).toBe(false);
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes("/api/v1/auth/callback"))).toBe(true);
 
     wrapper.unmount();
   });

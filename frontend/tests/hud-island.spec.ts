@@ -582,9 +582,9 @@ describe("State 1: 40x196 Vertical Screen-Edge Tab, Upright Chinese Title & Ener
         buildBanner({ state: "upcoming", timeRange: "08:00-09:35" }),
       ),
     ).toBe("08:00");
-    expect(formatState1MicroBadge(buildBanner({ state: "done_today" }))).toBe("结课");
+    expect(formatState1MicroBadge(buildBanner({ state: "done_today" }))).toBe("无课");
     expect(formatState1MicroBadge(buildBanner({ state: "auth_required" }))).toBe(
-      "认证",
+      "登录",
     );
 
     expect(
@@ -699,14 +699,14 @@ describe("State 1: 40x196 Vertical Screen-Edge Tab, Upright Chinese Title & Ener
       },
     });
     expect(doneWrapper.get('[data-testid="hud-state1-course-name"]').text()).toBe(
-      "今日无排课",
+      "操作系统作业",
     );
     expect(doneWrapper.get('[data-testid="hud-state1-course-detail"]').text()).toBe(
-      "结课",
+      "23:59",
     );
     expect(
       doneWrapper.get('[data-testid="hud-state1-status-dot"]').attributes("style"),
-    ).toContain("#82aaff");
+    ).toContain("#ff6961");
 
     // 4. Unauthenticated (auth_required)
     const authReqWrapper = mount(HudNotchIsland, {
@@ -723,7 +723,7 @@ describe("State 1: 40x196 Vertical Screen-Edge Tab, Upright Chinese Title & Ener
     ).toBe("同济统一认证");
     expect(
       authReqWrapper.get('[data-testid="hud-state1-course-detail"]').text(),
-    ).toBe("认证");
+    ).toBe("登录");
     expect(
       authReqWrapper.get('[data-testid="hud-state1-status-dot"]').attributes("style"),
     ).toContain("#ffd23f");
@@ -782,6 +782,18 @@ describe("State 1: 40x196 Vertical Screen-Edge Tab, Upright Chinese Title & Ener
 
     window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
     browserWrapper.unmount();
+  });
+
+  it("opens authentication from the native strip and the keyboard", async () => {
+    installWebkitStub(vi.fn(), true);
+    const wrapper = mount(HudNotchIsland, { props: {
+      studentBoard: buildParsedStudentBoard({ authenticated: false }),
+    } });
+    const pill = wrapper.get('[data-testid="hud-state1-pill"]');
+    await pill.trigger("click");
+    await pill.trigger("keydown.enter");
+    expect(wrapper.emitted("open-auth")).toHaveLength(2);
+    wrapper.unmount();
   });
 
   it("auto-fetches studentBoard or falls back cleanly when studentBoard prop is omitted", async () => {
@@ -862,9 +874,11 @@ describe("State 2: 516x372 Zero-Scroll Bento Canvas (No AI Assistant), Multi-Lay
     expect(wrapper.get('[data-testid="hud-state2-week-label"]').text()).toBe(
       "第 15 周 · 周二",
     );
-    expect(wrapper.get('[data-testid="hud-state2-class-pill"]').text()).toBe(
-      "正在上课：操作系统 · 济事楼417",
-    );
+    const headline = wrapper.get('[data-testid="hud-state2-class-pill"]');
+    expect(headline.text()).toContain("08:00");
+    expect(headline.text()).toContain("正在上课");
+    expect(headline.text()).toContain("操作系统");
+    expect(headline.text()).toContain("济事楼417");
     expect(wrapper.find('[data-testid="hud-state2-auth-btn"]').exists()).toBe(false);
 
     await wrapper.get('[data-testid="hud-state2-settings-btn"]').trigger("click");
@@ -873,12 +887,12 @@ describe("State 2: 516x372 Zero-Scroll Bento Canvas (No AI Assistant), Multi-Lay
     await wrapper.get('[data-testid="hud-state2-expand-btn"]').trigger("click");
     expect(wrapper.emitted("open-route")?.[1]).toEqual(["/workbench"]);
 
-    // Module 1: 周课表 Mini Matrix (h-[244px])
+    // Module 1: 周课表
     const timetable = wrapper.get('[data-testid="hud-module-timetable"]');
-    expect(timetable.classes()).toContain("h-[244px]");
+    expect(timetable.classes()).toContain("min-h-0");
     expect(timetable.classes()).toContain("overflow-hidden");
     expect(wrapper.get('[data-testid="hud-timetable-hover-detail"]').text()).toBe(
-      "本周排课",
+      "第 15 周 · 周二",
     );
 
     const courseCells = wrapper.findAll('[data-testid="hud-timetable-course-cell"]');
@@ -897,7 +911,7 @@ describe("State 2: 516x372 Zero-Scroll Bento Canvas (No AI Assistant), Multi-Lay
     );
     await firstCourseCell.trigger("mouseleave");
     expect(wrapper.get('[data-testid="hud-timetable-hover-detail"]').text()).toBe(
-      "本周排课",
+      "第 15 周 · 周二",
     );
 
     // Regression: a 1-3 section course must render as ONE continuous block spanning rows 1..3 (never split into 1-2 + 3-4 = 1-4).
@@ -941,7 +955,7 @@ describe("State 2: 516x372 Zero-Scroll Bento Canvas (No AI Assistant), Multi-Lay
 
     // Module 2: Canvas 待办 (max 3 items)
     const canvasMod = wrapper.get('[data-testid="hud-module-canvas"]');
-    expect(canvasMod.classes()).toContain("h-[157px]");
+    expect(canvasMod.classes()).toContain("flex-1");
     expect(canvasMod.classes()).toContain("overflow-hidden");
     expect(wrapper.get('[data-testid="hud-canvas-pending-pill"]').text()).toBe(
       "5 项",
@@ -949,7 +963,7 @@ describe("State 2: 516x372 Zero-Scroll Bento Canvas (No AI Assistant), Multi-Lay
     const canvasRows = wrapper.findAll('[data-testid="hud-canvas-todo-row"]');
     expect(canvasRows).toHaveLength(3);
     for (const row of canvasRows) {
-      expect(row.classes()).toContain("h-[36px]");
+      expect(row.classes()).toContain("h-[40px]");
       expect(row.classes()).toContain("overflow-hidden");
     }
     expect(canvasMod.text()).not.toContain("第四项超出上限");
@@ -960,16 +974,18 @@ describe("State 2: 516x372 Zero-Scroll Bento Canvas (No AI Assistant), Multi-Lay
       throw new Error("Expected first Canvas todo row");
     }
     await firstCanvasRow.trigger("click");
-    expect(wrapper.emitted("open-external")?.[0]).toEqual([
-      "https://canvas.tongji.edu.cn/courses/101/assignments/1",
-    ]);
+    expect(wrapper.emitted("open-route")?.at(-1)).toEqual(["/workbench?assignment=todo-1"]);
+    await firstCourseCell.trigger("click");
+    expect(wrapper.emitted("open-route")?.at(-1)).toEqual(["/workbench?course=c-os"]);
+    await wrapper.get('[data-testid="hud-canvas-pending-pill"]').trigger("click");
+    expect(wrapper.emitted("open-route")?.at(-1)).toEqual(["/workbench?canvas=pending"]);
 
     // Module 3: 一卡通余额
     const cardMod = wrapper.get('[data-testid="hud-module-card"]');
     expect(cardMod.classes()).toContain("overflow-hidden");
     const cardVal = wrapper.get('[data-testid="hud-card-balance-value"]');
     expect(cardVal.text()).toBe("¥ 86.50");
-    expect(cardVal.classes()).toContain("text-[16px]");
+    expect(cardVal.classes()).toContain("font-semibold");
     expect(cardVal.classes()).toContain("hud-tabular");
 
     // Module 4: 宿舍水电余额
@@ -981,7 +997,7 @@ describe("State 2: 516x372 Zero-Scroll Bento Canvas (No AI Assistant), Multi-Lay
 
     // Module 5: YourTJ 热门 (max 3 items)
     const yourtjMod = wrapper.get('[data-testid="hud-module-yourtj"]');
-    expect(yourtjMod.classes()).toContain("h-[157px]");
+    expect(yourtjMod.classes()).toContain("shrink-0");
     expect(yourtjMod.classes()).toContain("overflow-hidden");
     const hotRows = wrapper.findAll('[data-testid="hud-yourtj-hot-row"]');
     expect(hotRows).toHaveLength(3);
@@ -994,7 +1010,7 @@ describe("State 2: 516x372 Zero-Scroll Bento Canvas (No AI Assistant), Multi-Lay
       throw new Error("Expected first YourTJ hot row");
     }
     await firstHotRow.trigger("click");
-    expect(wrapper.emitted("open-external")?.[1]).toEqual([
+    expect(wrapper.emitted("open-external")?.[0]).toEqual([
       "https://f.yourtj.de/t/topic/1001",
     ]);
 
@@ -1002,6 +1018,61 @@ describe("State 2: 516x372 Zero-Scroll Bento Canvas (No AI Assistant), Multi-Lay
     expect(wrapper.find('[data-testid="hud-module-chat"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="hud-inline-chat-input"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="hud-inline-prompt-chip"]').exists()).toBe(false);
+  });
+
+  it("keeps the grip in place across both states and links a clicked task to its exact assignment", async () => {
+    const board = buildParsedStudentBoard({ classState: "done_today" });
+    const wrapper = mount(HudNotchIsland, { props: { studentBoard: board } });
+    const grip = wrapper.get('[data-testid="hud-state1-drag-grip"]');
+    await grip.trigger("mouseenter");
+    expect(wrapper.get('[data-testid="hud-edge-root"]').attributes("data-expanded")).toBe("false");
+    await grip.trigger("mouseleave");
+    await wrapper.get('[data-testid="hud-state1-pill"]').trigger("mouseenter");
+    expect(wrapper.get('[data-testid="hud-state1-drag-grip"]').element).toBe(grip.element);
+    await grip.trigger("mousedown", { button: 0 });
+    expect(wrapper.emitted("start-drag")).toHaveLength(1);
+    await wrapper.get('[data-testid="hud-state2-class-pill"]').trigger("click");
+    expect(wrapper.emitted("open-route")?.at(-1)).toEqual(["/workbench?assignment=todo-1"]);
+    wrapper.unmount();
+  });
+
+  it("omits submitted work, keeps uncertain submissions separate and reclaims empty YourTJ space", async () => {
+    const board = buildParsedStudentBoard({ classState: "done_today" });
+    const wrapper = mount(HudNotchIsland, { props: { studentBoard: {
+      ...board, yourtjHot: { ...board.yourtjHot, items: [] },
+    } } });
+    expect(wrapper.findAll('[data-testid="hud-canvas-todo-row"]')).toHaveLength(5);
+    expect(wrapper.findAll('[data-testid="hud-yourtj-hot-row"]')).toHaveLength(0);
+    const items = board.canvasTodos.items.map((task, i) => ({
+      ...task, submitted: i > 0, submissionKnown: i > 0,
+    }));
+    await wrapper.setProps({ studentBoard: {
+      ...board, canvasTodos: { ...board.canvasTodos, totalPending: 0, items },
+    } });
+    const rows = wrapper.findAll('[data-testid="hud-canvas-todo-row"]');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.text()).toContain("提交待核实");
+    expect(wrapper.get('[data-testid="hud-module-canvas"]').text()).not.toContain("0 项");
+    expect(wrapper.get('[data-testid="hud-state1-course-name"]').text()).toBe("今日无排课");
+    wrapper.unmount();
+  });
+
+  it.each(["syncing", "unavailable"] as const)("does not report an empty week or zero pending work while %s", (state) => {
+    const board = buildParsedStudentBoard();
+    const wrapper = mount(HudNotchIsland, { props: { studentBoard: {
+      ...board,
+      currentOrNextClass: buildBanner({ state }),
+      weekTimetable: { ...board.weekTimetable, courses: [] },
+      canvasTodos: { ...board.canvasTodos, status: state, totalPending: 0, items: [] },
+    } } });
+    const label = state === "syncing" ? "同步中" : "暂不可用";
+    expect(wrapper.get('[data-testid="hud-state1-course-name"]').text()).toContain(label);
+    expect(wrapper.get('[data-testid="hud-state2-class-pill"]').text()).toContain(label);
+    const canvas = wrapper.get('[data-testid="hud-module-canvas"]').text();
+    expect(canvas).toContain(label);
+    expect(canvas).not.toContain("0 项");
+    expect(canvas).not.toContain("无待交");
+    wrapper.unmount();
   });
 
   it("switches to 7-column timetable when weekend courses exist and renders unconfigured dorm CTA & unauthenticated login CTAs cleanly", async () => {
@@ -1045,6 +1116,14 @@ describe("State 2: 516x372 Zero-Scroll Bento Canvas (No AI Assistant), Multi-Lay
     await topAuthBtn.trigger("click");
     expect(unauthWrapper.emitted("open-auth")).toHaveLength(1);
 
+    expect(unauthWrapper.find('[data-testid="hud-module-canvas"]').exists()).toBe(false);
+    expect(unauthWrapper.find('[data-testid="hud-module-card"]').exists()).toBe(false);
+    expect(unauthWrapper.findAll('[data-testid="hud-yourtj-hot-row"]')).toHaveLength(3);
+    const connected = buildParsedStudentBoard();
+    await unauthWrapper.setProps({ studentBoard: {
+      ...connected,
+      canvasTodos: { ...connected.canvasTodos, status: "login_required", items: [], totalPending: 0 },
+    } });
     await unauthWrapper.get('[data-testid="hud-canvas-auth-cta"]').trigger("click");
     expect(unauthWrapper.emitted("open-auth")).toHaveLength(2);
     expect(unauthWrapper.find('[data-testid="hud-inline-chat-input"]').exists()).toBe(false);
@@ -1366,6 +1445,10 @@ describe("HudOverlayView standalone /hud native & browser integration", () => {
     await wrapper.get('[data-testid="hud-state1-pill"]').trigger("mouseenter");
     await wrapper.get('[data-testid="hud-state2-auth-btn"]').trigger("click");
     expect(useAuthStore().authModalOpen.value).toBe(true);
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      "/api/v1/auth/tongji/login/start",
+      expect.objectContaining({ method: "POST" }),
+    );
 
     const pushSpy = vi.spyOn(router, "push");
     await wrapper.get('[data-testid="hud-state2-settings-btn"]').trigger("click");
@@ -1373,6 +1456,6 @@ describe("HudOverlayView standalone /hud native & browser integration", () => {
 
     wrapper.unmount();
     await vi.advanceTimersByTimeAsync(90_000);
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
   });
 });

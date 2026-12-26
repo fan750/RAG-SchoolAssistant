@@ -3,14 +3,22 @@ export type HudHeatmapLevel = 0 | 1 | 2 | 3 | 4;
 
 export type HudHeatmapViewMode = "weeks" | "hours";
 
+export interface HudHourActivity {
+  readonly hour: number;
+  readonly ragQa: number;
+  readonly notices: number;
+  readonly events: number;
+}
+
 export interface HudHeatmapCell {
+  readonly hours: readonly HudHourActivity[];
   readonly week: number;
   readonly weekday: number;
   readonly date: string;
   readonly count: number;
   readonly level: HudHeatmapLevel;
-  readonly courses: number;
-  readonly deadlines: number;
+  readonly ragQa: number;
+  readonly notices: number;
   readonly events: number;
   readonly summary: string;
 }
@@ -29,8 +37,8 @@ export interface HudHeatmapHourCell {
   readonly hour: number;
   readonly count: number;
   readonly level: HudHeatmapLevel;
-  readonly courses: number;
-  readonly deadlines: number;
+  readonly ragQa: number;
+  readonly notices: number;
   readonly events: number;
 }
 
@@ -67,58 +75,6 @@ export function isHudHeatmapLevel(value: unknown): value is HudHeatmapLevel {
   return value === 0 || value === 1 || value === 2 || value === 3 || value === 4;
 }
 
-const COURSE_HOUR_WEIGHTS: readonly number[] = [
-  0, 0, 0, 0, 0, 0, 0, 0.02, 0.16, 0.17, 0.16, 0.11, 0.02, 0.04, 0.13, 0.11, 0.05, 0.01, 0.01,
-  0.01, 0, 0, 0, 0,
-];
-
-const DEADLINE_HOUR_WEIGHTS: readonly number[] = [
-  0.02, 0, 0, 0, 0, 0, 0, 0, 0.01, 0.02, 0.03, 0.05, 0.04, 0.03, 0.04, 0.05, 0.09, 0.11, 0.07,
-  0.08, 0.11, 0.12, 0.08, 0.05,
-];
-
-const EVENT_HOUR_WEIGHTS: readonly number[] = [
-  0, 0, 0, 0, 0, 0, 0, 0, 0.02, 0.04, 0.05, 0.06, 0.12, 0.1, 0.08, 0.08, 0.09, 0.1, 0.11, 0.09,
-  0.04, 0.02, 0, 0,
-];
-
-function distributeAcrossHours(total: number, weights: readonly number[]): readonly number[] {
-  const bucketCount = 24;
-  if (total <= 0) {
-    return Array.from({ length: bucketCount }, () => 0);
-  }
-  let weightSum = 0;
-  for (let h = 0; h < bucketCount; h += 1) {
-    weightSum += weights[h] ?? 0;
-  }
-  if (weightSum <= 0) {
-    return Array.from({ length: bucketCount }, (_, idx) => (idx === 10 ? total : 0));
-  }
-
-  const floors: number[] = [];
-  const remainders: { hour: number; frac: number }[] = [];
-  let floorSum = 0;
-
-  for (let h = 0; h < bucketCount; h += 1) {
-    const raw = (total * (weights[h] ?? 0)) / weightSum;
-    const fl = Math.floor(raw);
-    floors.push(fl);
-    floorSum += fl;
-    remainders.push({ hour: h, frac: raw - fl });
-  }
-
-  let leftover = Math.max(0, Math.round(total) - floorSum);
-  remainders.sort((a, b) => (b.frac !== a.frac ? b.frac - a.frac : a.hour - b.hour));
-  for (let i = 0; i < remainders.length && leftover > 0; i += 1) {
-    const item = remainders[i];
-    if (item !== undefined) {
-      floors[item.hour] = (floors[item.hour] ?? 0) + 1;
-      leftover -= 1;
-    }
-  }
-  return floors;
-}
-
 function quantizeHourLevel(count: number, maxCount: number): HudHeatmapLevel {
   if (count <= 0 || maxCount <= 0) {
     return 0;
@@ -133,59 +89,28 @@ function quantizeHourLevel(count: number, maxCount: number): HudHeatmapLevel {
 export function buildHourlyHeatmapCells(
   cells: readonly HudHeatmapCell[],
 ): readonly HudHeatmapHourCell[] {
-  const weekdayTotals = new Map<
-    number,
-    { courses: number; deadlines: number; events: number }
-  >();
-  for (let wd = 1; wd <= 7; wd += 1) {
-    weekdayTotals.set(wd, { courses: 0, deadlines: 0, events: 0 });
-  }
+  const buckets = Array.from({ length: 7 * 24 }, (_, index) => ({
+    weekday: Math.floor(index / 24) + 1,
+    hour: index % 24,
+    ragQa: 0,
+    notices: 0,
+    events: 0,
+    count: 0,
+  }));
   for (const cell of cells) {
-    const prev = weekdayTotals.get(cell.weekday);
-    if (prev !== undefined) {
-      prev.courses += cell.courses;
-      prev.deadlines += cell.deadlines;
-      prev.events += cell.events;
+    for (const record of cell.hours) {
+      const bucket = buckets[(cell.weekday - 1) * 24 + record.hour]!;
+      bucket.ragQa += record.ragQa;
+      bucket.notices += record.notices;
+      bucket.events += record.events;
+      bucket.count += record.ragQa + record.notices + record.events;
     }
   }
-
-  const drafts: {
-    weekday: number;
-    hour: number;
-    courses: number;
-    deadlines: number;
-    events: number;
-    count: number;
-  }[] = [];
-
-  let maxCount = 0;
-  for (let wd = 1; wd <= 7; wd += 1) {
-    const totals = weekdayTotals.get(wd) ?? { courses: 0, deadlines: 0, events: 0 };
-    const courseByHour = distributeAcrossHours(totals.courses, COURSE_HOUR_WEIGHTS);
-    const deadlineByHour = distributeAcrossHours(totals.deadlines, DEADLINE_HOUR_WEIGHTS);
-    const eventByHour = distributeAcrossHours(totals.events, EVENT_HOUR_WEIGHTS);
-
-    for (let hour = 0; hour < 24; hour += 1) {
-      const c = courseByHour[hour] ?? 0;
-      const d = deadlineByHour[hour] ?? 0;
-      const e = eventByHour[hour] ?? 0;
-      const count = c + d + e;
-      if (count > maxCount) {
-        maxCount = count;
-      }
-      drafts.push({ weekday: wd, hour, courses: c, deadlines: d, events: e, count });
-    }
-  }
-
-  return drafts.map((draft) => ({
-    key: `h-${draft.weekday}-${draft.hour}`,
-    weekday: draft.weekday,
-    hour: draft.hour,
-    count: draft.count,
-    level: quantizeHourLevel(draft.count, maxCount),
-    courses: draft.courses,
-    deadlines: draft.deadlines,
-    events: draft.events,
+  const maxCount = Math.max(...buckets.map((bucket) => bucket.count));
+  return buckets.map((bucket) => ({
+    ...bucket,
+    key: `h-${bucket.weekday}-${bucket.hour}`,
+    level: quantizeHourLevel(bucket.count, maxCount),
   }));
 }
 </script>
@@ -194,18 +119,12 @@ export function buildHourlyHeatmapCells(
 import { computed, ref, watch } from "vue";
 import { vSlidingPill } from "../../composables/useSlidingIndicator";
 
-const props = withDefaults(
-  defineProps<{
-    cells: readonly HudHeatmapCell[];
-    summary: HudHeatmapSummary;
-    semesterLabel: string;
-    currentWeek: number;
-    activeModuleLabel?: string | null;
-  }>(),
-  {
-    activeModuleLabel: null,
-  },
-);
+const props = defineProps<{
+  cells: readonly HudHeatmapCell[];
+  summary: HudHeatmapSummary;
+  semesterLabel: string;
+  currentWeek: number;
+}>();
 
 const emit = defineEmits<{
   (event: "select-cell", cell: HudHeatmapCell): void;
@@ -236,17 +155,6 @@ const AXIS_HOURS: readonly number[] = [0, 3, 6, 9, 12, 15, 18, 21];
 const WEEK_STEP_X = HEATMAP_WEEK_CELL_WIDTH + HEATMAP_WEEK_GAP_X;
 const HOUR_STEP_X = HEATMAP_HOUR_CELL_WIDTH + HEATMAP_HOUR_GAP_X;
 const ROW_STEP_Y = HEATMAP_CELL_HEIGHT + HEATMAP_CELL_GAP_Y;
-
-const DEFAULT_BACKEND_SUMMARY_RE =
-  /^第\s*\d+\s*周\s*周[一二三四五六日天]（\d{4}-\d{2}-\d{2}）\s*·\s*\d+\s*门课\s*·\s*\d+\s*项截止\s*·\s*\d+\s*项活动\/公告$/u;
-
-function formatReadoutSummary(cell: HudHeatmapCell): string {
-  const raw = cell.summary.trim();
-  if (raw.length === 0 || DEFAULT_BACKEND_SUMMARY_RE.test(raw)) {
-    return cell.count > 0 ? `当日共 ${cell.count} 项记录` : "当日暂无安排";
-  }
-  return raw;
-}
 
 const viewMode = ref<HudHeatmapViewMode>("weeks");
 const minLevel = ref<HudHeatmapLevel>(0);
@@ -283,6 +191,8 @@ function pickDefaultCell(
 watch(
   () => props.cells,
   (nextCells) => {
+    hoveredCell.value = null;
+    hoveredHourCell.value = null;
     const stillExists =
       selectedDate.value !== null && nextCells.some((cell) => cell.date === selectedDate.value);
     if (!stillExists) {
@@ -431,8 +341,8 @@ interface PopoverViewModel {
   readonly title: string;
   readonly countText: string;
   readonly subtitle: string;
-  readonly courses: number;
-  readonly deadlines: number;
+  readonly ragQa: number;
+  readonly notices: number;
   readonly events: number;
   readonly style: Readonly<Record<string, string>>;
 }
@@ -454,8 +364,8 @@ const activePopover = computed<PopoverViewModel | null>(() => {
       title: `第 ${cell.week} 周 · ${getWeekdayLabel(cell.weekday)}`,
       countText: `${cell.count} 项`,
       subtitle: cell.date,
-      courses: cell.courses,
-      deadlines: cell.deadlines,
+      ragQa: cell.ragQa,
+      notices: cell.notices,
       events: cell.events,
       style: {
         left: `${clampedPct.toFixed(2)}%`,
@@ -478,9 +388,9 @@ const activePopover = computed<PopoverViewModel | null>(() => {
   return {
     title: `${getWeekdayLabel(slot.weekday)} · ${formatHourRange(slot.hour)}`,
     countText: `${slot.count} 项`,
-    subtitle: "全学期该时段累计活跃",
-    courses: slot.courses,
-    deadlines: slot.deadlines,
+    subtitle: "全学期该时段合计",
+    ragQa: slot.ragQa,
+    notices: slot.notices,
     events: slot.events,
     style: {
       left: `${clampedPct.toFixed(2)}%`,
@@ -577,23 +487,16 @@ function handleLegendLevelClick(level: HudHeatmapLevel): void {
 <template>
   <section
     data-testid="hud-semester-heatmap"
-    aria-label="校历活跃热力图"
+    aria-label="学期记录"
     class="rounded-[18px] bg-surface px-4 py-3 text-foreground transition-colors"
   >
     <div class="flex flex-wrap items-center justify-between gap-2.5">
       <div class="flex flex-wrap items-center gap-2 min-w-0">
         <h2 class="text-[13.5px] leading-[18px] font-semibold tracking-tight text-foreground">
-          校历活跃热力图
+          学期记录
         </h2>
         <span class="text-[11px] leading-[16px] font-medium text-muted hud-tabular">
           {{ semesterLabel }} · 第 {{ currentWeek }} 周
-        </span>
-        <span
-          v-if="activeModuleLabel"
-          data-testid="heatmap-module-badge"
-          class="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-[10.5px] font-medium text-accent-soft-foreground"
-        >
-          <span>{{ activeModuleLabel }}</span>
         </span>
         <span
           v-if="minLevel > 0"
@@ -662,11 +565,11 @@ function handleLegendLevelClick(level: HudHeatmapLevel): void {
         <div class="mt-1.5 flex items-center gap-2.5 text-[10.5px] text-[var(--hud-dim)] hud-tabular">
           <span class="inline-flex items-center gap-1">
             <span class="h-1.5 w-1.5 rounded-full bg-[#0a84ff]" />
-            课程 {{ activePopover.courses }}
+            问答 {{ activePopover.ragQa }}
           </span>
           <span class="inline-flex items-center gap-1">
             <span class="h-1.5 w-1.5 rounded-full bg-[#e29858]" />
-            截止 {{ activePopover.deadlines }}
+            发布 {{ activePopover.notices }}
           </span>
           <span class="inline-flex items-center gap-1">
             <span class="h-1.5 w-1.5 rounded-full bg-[#3ddc84]" />
@@ -755,7 +658,7 @@ function handleLegendLevelClick(level: HudHeatmapLevel): void {
               ry="3"
               role="button"
               tabindex="0"
-              :aria-label="`第${slot.cell.week}周 ${getWeekdayLabel(slot.cell.weekday)} ${slot.cell.date}：${slot.cell.count} 项事项`"
+              :aria-label="`第${slot.cell.week}周 ${getWeekdayLabel(slot.cell.weekday)} ${slot.cell.date}：${slot.cell.count} 条记录`"
               :aria-pressed="activeCell?.date === slot.cell.date"
               :fill="HUD_HEATMAP_TOKENS[slot.cell.level]"
               :stroke="
@@ -821,7 +724,7 @@ function handleLegendLevelClick(level: HudHeatmapLevel): void {
             ry="3"
             role="button"
             tabindex="0"
-            :aria-label="`${getWeekdayLabel(item.slot.weekday)} ${formatHourRange(item.slot.hour)}：累计 ${item.slot.count} 项事项`"
+            :aria-label="`${getWeekdayLabel(item.slot.weekday)} ${formatHourRange(item.slot.hour)}：累计 ${item.slot.count} 条记录`"
             :aria-pressed="activeHourCell?.key === item.slot.key"
             :fill="HUD_HEATMAP_TOKENS[item.slot.level]"
             :stroke="
@@ -864,16 +767,16 @@ function handleLegendLevelClick(level: HudHeatmapLevel): void {
           data-testid="heatmap-readout-summary"
           class="text-[var(--hud-dim)] truncate max-w-[340px]"
         >
-          {{ formatReadoutSummary(activeCell) }}
+          {{ activeCell.summary }}
         </span>
         <span class="inline-flex items-center gap-2 text-[var(--hud-dim)]">
           <span class="inline-flex items-center gap-1">
             <span class="h-1.5 w-1.5 rounded-full bg-[#0a84ff]" />
-            课程 <strong class="text-[var(--hud-ink)]">{{ activeCell.courses }}</strong>
+            问答 <strong class="text-[var(--hud-ink)]">{{ activeCell.ragQa }}</strong>
           </span>
           <span class="inline-flex items-center gap-1">
             <span class="h-1.5 w-1.5 rounded-full bg-[#e29858]" />
-            截止 <strong class="text-[var(--hud-ink)]">{{ activeCell.deadlines }}</strong>
+            发布 <strong class="text-[var(--hud-ink)]">{{ activeCell.notices }}</strong>
           </span>
           <span class="inline-flex items-center gap-1">
             <span class="h-1.5 w-1.5 rounded-full bg-[#3ddc84]" />
@@ -891,16 +794,16 @@ function handleLegendLevelClick(level: HudHeatmapLevel): void {
           {{ getWeekdayLabel(activeHourCell.weekday) }} · {{ formatHourRange(activeHourCell.hour) }}
         </span>
         <span data-testid="heatmap-readout-summary" class="text-[var(--hud-dim)]">
-          累计 {{ activeHourCell.count }} 项校务活跃
+          累计 {{ activeHourCell.count }} 条记录
         </span>
         <span class="inline-flex items-center gap-2 text-[var(--hud-dim)]">
           <span class="inline-flex items-center gap-1">
             <span class="h-1.5 w-1.5 rounded-full bg-[#0a84ff]" />
-            课程 <strong class="text-[var(--hud-ink)]">{{ activeHourCell.courses }}</strong>
+            问答 <strong class="text-[var(--hud-ink)]">{{ activeHourCell.ragQa }}</strong>
           </span>
           <span class="inline-flex items-center gap-1">
             <span class="h-1.5 w-1.5 rounded-full bg-[#e29858]" />
-            截止 <strong class="text-[var(--hud-ink)]">{{ activeHourCell.deadlines }}</strong>
+            发布 <strong class="text-[var(--hud-ink)]">{{ activeHourCell.notices }}</strong>
           </span>
           <span class="inline-flex items-center gap-1">
             <span class="h-1.5 w-1.5 rounded-full bg-[#3ddc84]" />
@@ -952,7 +855,7 @@ function handleLegendLevelClick(level: HudHeatmapLevel): void {
 
       <div data-testid="summary-metric-daily-avg">
         <p class="text-[11px] leading-[14px] text-muted">
-          日均交互
+          日均记录
         </p>
         <p class="mt-0.5 text-[16px] leading-[20px] font-bold tracking-tight text-foreground hud-tabular">
           {{ summary.dailyAvg.toFixed(1) }}

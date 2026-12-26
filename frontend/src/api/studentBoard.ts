@@ -21,10 +21,14 @@ import {
   requestJson,
 } from "./guards";
 
-export type NextClassState = "in_progress" | "upcoming" | "done_today" | "auth_required";
+const NEXT_CLASS_STATES = [
+  "in_progress", "upcoming", "done_today", "auth_required", "syncing", "unavailable",
+] as const;
+export type NextClassState = (typeof NEXT_CLASS_STATES)[number];
 export type TodoUrgency = "critical" | "high" | "medium" | "low";
 export type EdgeDockSide = "edge-right" | "edge-left";
 export type TimetableWeekMode = "this" | "next";
+export type StudentBoardRefresh = "all" | "jw" | "canvas" | "card" | "dorm" | "yourtj";
 
 export interface StudentAuthState {
   readonly authenticated: boolean;
@@ -70,11 +74,13 @@ export interface StudentWeekTimetable {
 export interface StudentCanvasTodoItem {
   readonly id: string;
   readonly title: string;
+  readonly courseId?: string;
   readonly courseName: string;
   readonly dueAt: string | null;
   readonly dueLabel: string;
   readonly urgency: TodoUrgency;
   readonly submitted: boolean;
+  readonly submissionKnown?: boolean;
   readonly url: string;
 }
 
@@ -82,6 +88,7 @@ export interface StudentCanvasTodos {
   readonly status: string;
   readonly totalPending: number;
   readonly overdueCount: number;
+  readonly overdueKnown?: boolean;
   readonly officialUrl: string;
   readonly items: readonly StudentCanvasTodoItem[];
 }
@@ -118,8 +125,15 @@ export interface StudentYourtjHot {
   readonly items: readonly YourtjHotItem[];
 }
 
+export interface StudentBoardSource {
+  readonly status: string;
+  readonly fetchedAt: string | null;
+  readonly refreshing: boolean;
+}
+
 export interface StudentBoardData {
   readonly generatedAt: string;
+  readonly sources?: Readonly<Record<string, StudentBoardSource>>;
   readonly isDemoData: boolean;
   readonly authState: StudentAuthState;
   readonly currentOrNextClass: StudentClassBanner;
@@ -152,7 +166,6 @@ export interface StudentPrefsState {
 }
 
 const PREFS_STORAGE_KEY = "tongji_hud_student_prefs_v1";
-const NEXT_CLASS_STATES = ["in_progress", "upcoming", "done_today", "auth_required"] as const;
 const TODO_URGENCIES = ["critical", "high", "medium", "low"] as const;
 
 const DEFAULT_PREFS: StudentPrefsState = {
@@ -284,6 +297,16 @@ export function parseStudentBoard(raw: unknown): ParseResult<StudentBoardData> {
   const rawDorm = rec(raw["dorm_balance"]);
   const rawHot = rec(raw["yourtj_hot"]);
 
+  const sources: Record<string, StudentBoardSource> = {};
+  for (const [name, value] of Object.entries(rec(raw["sources"]))) {
+    if (!isRecord(value)) continue;
+    sources[name] = {
+      status: pickFirstString(value, ["status"]) ?? "unavailable",
+      fetchedAt: pickFirstString(value, ["fetched_at", "fetchedAt"]),
+      refreshing: pickFirstBoolean(value, ["refreshing"]) ?? false,
+    };
+  }
+
   const sites: Record<string, string> = {};
   if (isRecord(rawAuth["sites"])) {
     for (const [k, v] of Object.entries(rawAuth["sites"])) {
@@ -315,16 +338,20 @@ export function parseStudentBoard(raw: unknown): ParseResult<StudentBoardData> {
   const todos: readonly StudentCanvasTodoItem[] = lenientList(rawCanvas["items"], [], (r, idx) => {
     const title = pickFirstString(r, ["title"]);
     if (title === null) return null;
+    const courseId = pickFirstString(r, ["course_id", "courseId"]);
+    const submitted = pickFirstBoolean(r, ["submitted"]);
     const u = pickFirstString(r, ["urgency"]);
     const urgency: TodoUrgency = u !== null && (TODO_URGENCIES as readonly string[]).includes(u) ? (u as TodoUrgency) : "medium";
     return {
       id: pickFirstString(r, ["id"]) ?? `todo-${idx}`,
       title,
+      ...(courseId === null ? {} : { courseId }),
       courseName: pickFirstString(r, ["course_name", "courseName"]) ?? "Canvas",
       dueAt: pickFirstString(r, ["due_at", "dueAt"]),
       dueLabel: pickFirstString(r, ["due_label", "dueLabel"]) ?? "待定",
       urgency,
-      submitted: pickFirstBoolean(r, ["submitted"]) ?? false,
+      submitted: submitted ?? false,
+      submissionKnown: submitted !== null && (pickFirstBoolean(r, ["submission_known", "submissionKnown"]) ?? true),
       url: pickFirstString(r, ["url"]) ?? "https://canvas.tongji.edu.cn/",
     };
   });
@@ -344,10 +371,14 @@ export function parseStudentBoard(raw: unknown): ParseResult<StudentBoardData> {
     };
   });
 
-  const bState = pickFirstString(rawBanner, ["state"]);
+  const bannerState = NEXT_CLASS_STATES.find((state) => state === rawBanner["state"]) ?? "unavailable";
+  const bannerPlaceholder =
+    bannerState === "syncing" ? "正在同步课表" :
+    bannerState === "auth_required" ? "请登录同济认证" : "课表暂不可用";
   const wMode = pickFirstString(rawWeek, ["week_mode", "weekMode"]);
   return ok({
     generatedAt: pickFirstString(raw, ["generated_at", "generatedAt"]) ?? new Date().toISOString(),
+    sources,
     isDemoData: pickFirstBoolean(raw, ["is_demo_data", "isDemoData"]) ?? false,
     authState: {
       authenticated: pickFirstBoolean(rawAuth, ["authenticated"]) ?? false,
@@ -356,9 +387,9 @@ export function parseStudentBoard(raw: unknown): ParseResult<StudentBoardData> {
       sites,
     },
     currentOrNextClass: {
-      state: bState !== null && (NEXT_CLASS_STATES as readonly string[]).includes(bState) ? (bState as NextClassState) : "auth_required",
-      courseName: pickFirstString(rawBanner, ["course_name", "courseName"]) ?? "点击登录同济认证",
-      statusLabel: pickFirstString(rawBanner, ["status_label", "statusLabel"]) ?? "未登录",
+      state: bannerState,
+      courseName: pickFirstString(rawBanner, ["course_name", "courseName"]) ?? bannerPlaceholder,
+      statusLabel: pickFirstString(rawBanner, ["status_label", "statusLabel"]) ?? "",
       timeRange: pickFirstString(rawBanner, ["time_range", "timeRange"]) ?? "",
       room: pickFirstString(rawBanner, ["room"]) ?? "",
       sectionLabel: pickFirstString(rawBanner, ["section_label", "sectionLabel"]) ?? "",
@@ -374,8 +405,12 @@ export function parseStudentBoard(raw: unknown): ParseResult<StudentBoardData> {
     },
     canvasTodos: {
       status: pickFirstString(rawCanvas, ["status"]) ?? "unavailable",
-      totalPending: Math.max(0, Math.round(pickFirstNumber(rawCanvas, ["total_pending", "totalPending"]) ?? todos.length)),
+      totalPending: Math.max(0, Math.round(
+        pickFirstNumber(rawCanvas, ["total_pending", "totalPending"]) ??
+          todos.filter((item) => item.submissionKnown && !item.submitted).length,
+      )),
       overdueCount: Math.max(0, Math.round(pickFirstNumber(rawCanvas, ["overdue_count", "overdueCount"]) ?? 0)),
+      overdueKnown: pickFirstBoolean(rawCanvas, ["overdue_known", "overdueKnown"]) ?? false,
       officialUrl: pickFirstString(rawCanvas, ["official_url", "officialUrl"]) ?? "https://canvas.tongji.edu.cn/",
       items: todos,
     },
@@ -402,6 +437,7 @@ export function parseStudentBoard(raw: unknown): ParseResult<StudentBoardData> {
 
 export interface FetchStudentBoardParams {
   readonly week?: TimetableWeekMode;
+  readonly refresh?: StudentBoardRefresh;
   readonly demo?: boolean;
   readonly dormCampus?: string;
   readonly dormBuilding?: string;
@@ -415,6 +451,7 @@ export async function fetchStudentBoard(
 ): Promise<ParseResult<StudentBoardData>> {
   const qs = new URLSearchParams();
   if (params.week) qs.set("week", params.week);
+  if (params.refresh) qs.set("refresh", params.refresh);
   if (params.demo) qs.set("demo", "true");
   if (params.dormCampus) qs.set("dorm_campus", params.dormCampus);
   if (params.dormBuilding) qs.set("dorm_building", params.dormBuilding);

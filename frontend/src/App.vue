@@ -2,7 +2,6 @@
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
-import { fetchCampusOverview } from "./api/campus";
 import { isRecord } from "./api/guards";
 import { useStudentPrefs } from "./api/studentBoard";
 import CommandPalette from "./components/CommandPalette.vue";
@@ -17,6 +16,10 @@ const HudNotchIsland = defineAsyncComponent(
 import { useAuthStore } from "./composables/useAuthStore";
 import { useCommandPalette } from "./composables/useCommandPalette";
 import {
+  installDesktopBridge,
+  isMacDesktop,
+  commandShortcutLabel,
+  sidebarShortcutLabel,
   normalizeHudSurfaceMode,
   postNativeHudMessage,
   useHudTheme,
@@ -50,14 +53,6 @@ const primaryNav: readonly PrimaryNavItem[] = [
     groupId: "study",
     vtName: "nav-workbench",
     icon: "workbench",
-  },
-  {
-    to: "/chat",
-    label: "AI 助手",
-    group: "学业",
-    groupId: "study",
-    vtName: "nav-chat",
-    icon: "chat",
   },
   {
     to: "/portal",
@@ -94,6 +89,7 @@ const studentPrefs = useStudentPrefs();
 const magpieNav = useMagpieNav();
 const controller = new AbortController();
 
+let teardownDesktop: (() => void) | null = null;
 let teardownPaletteShortcut: (() => void) | null = null;
 let teardownNavShortcut: (() => void) | null = null;
 let teardownSidebarTorch: (() => void) | null = null;
@@ -148,7 +144,6 @@ const activeNavItem = computed<PrimaryNavItem | null>(() => {
   const path = route.path;
   return (
     primaryNav.find((item) => path === item.to || path.startsWith(`${item.to}/`)) ??
-    primaryNav[0] ??
     null
   );
 });
@@ -159,6 +154,7 @@ const breadcrumbGroup = computed<string>(() => {
   return activeNavItem.value?.group ?? "学业";
 });
 const breadcrumbTitle = computed<string>(() => {
+  if (route.path === "/chat") return "问答与历史";
   if (route.path.startsWith("/organizer")) return "活动与讲座";
   if (route.path.startsWith("/admin")) return "知识库治理";
   return activeNavItem.value?.label ?? "今日与课表";
@@ -183,7 +179,7 @@ const previewEdgeDockClass = computed(() =>
 );
 
 const sidebarToggleLabel = computed(() =>
-  isSidebarMode.value ? "收起边栏并切换顶栏导航 (⌃⌘S)" : "展开边栏导航 (⌃⌘S)",
+  (isSidebarMode.value ? "收起边栏" : "展开边栏") + " (" + sidebarShortcutLabel + ")",
 );
 
 const shellSidebarStyle = computed<Record<string, string>>(() => ({
@@ -430,7 +426,7 @@ function handleNavPointerDown(event: PointerEvent): void {
 }
 
 function handleNativeOpenAuth(): void {
-  auth.openAuthModal();
+  auth.loginOrManage();
 }
 
 function handleNativeAuthSucceeded(): void {
@@ -475,9 +471,7 @@ function handlePreviewModeChange(nextMode: HudSurfaceMode): void {
 }
 
 function handleToggleFloatingHud(): void {
-  if (!postNativeHudMessage({ action: "toggleHud" })) {
-    hudTheme.toggleFloatingHud();
-  }
+  hudTheme.toggleFloatingHud();
 }
 
 function handleToggleNavLayout(): void {
@@ -525,25 +519,14 @@ onMounted(async () => {
     window.addEventListener("tongji-hud:auth-succeeded", handleNativeAuthSucceeded);
     window.addEventListener("tongji-hud:open-quick-ask", handleNativeOpenQuickAsk);
     window.addEventListener("tongji-hud:mode-change", handleNativeModeChange);
+    teardownDesktop = installDesktopBridge(router);
   }
 
   await nextTick();
   bindSidebarInteractions();
   syncNavIndicators(false);
 
-  await Promise.allSettled([
-    auth.refreshStatus(false, controller.signal),
-    (async () => {
-      try {
-        const res = await fetchCampusOverview({ signal: controller.signal });
-        if (res.ok && res.value.data !== null) {
-          auth.setSemesterWeekPill(res.value.data.calendarWeek.label);
-        }
-      } catch {
-        // Fallback label stays visible when offline.
-      }
-    })(),
-  ]);
+  if (!isChromelessHud.value) await auth.refreshStatus(false, controller.signal);
 });
 
 onUnmounted(() => {
@@ -552,6 +535,7 @@ onUnmounted(() => {
   teardownSidebarTorch = null;
   navResizeObserver?.disconnect();
   navResizeObserver = null;
+  teardownDesktop?.();
   teardownPaletteShortcut?.();
   teardownPaletteShortcut = null;
   teardownNavShortcut?.();
@@ -596,7 +580,7 @@ onUnmounted(() => {
         data-window-drag-side
         :class="[
           'flex h-[44px] shrink-0 items-center gap-2 pr-3',
-          hudTheme.isDesktopApp.value ? 'pl-[76px]' : 'pl-3',
+          isMacDesktop() ? 'pl-[76px]' : 'pl-3',
         ]"
         style="-webkit-app-region: drag"
         @mousedown="handleTitlebarMouseDown"
@@ -697,7 +681,7 @@ onUnmounted(() => {
           data-testid="sidebar-tongji-status"
           data-nav-torch-row
           class="flex h-[30px] w-full items-center gap-2 rounded-[8px] bg-[var(--hud-card)] px-2.5 text-left text-[11.5px] text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)] cursor-pointer"
-          @click="auth.openAuthModal()"
+          @click="auth.loginOrManage()"
         >
           <span
             :class="[
@@ -752,7 +736,7 @@ onUnmounted(() => {
             'flex h-full w-full items-center justify-between gap-2 pr-3',
             isSidebarMode
               ? 'pl-4'
-              : hudTheme.isDesktopApp.value
+              : isMacDesktop()
                 ? 'pl-[76px]'
                 : 'pl-3',
           ]"
@@ -876,13 +860,14 @@ onUnmounted(() => {
               type="button"
               data-testid="open-command-palette"
               aria-label="打开全局校园搜索与快捷提问面板"
-              title="全局速查与提问 (⌘K)"
+              :title="'全局速查与提问 (' + commandShortcutLabel + ')'"
               style="-webkit-app-region: no-drag"
               class="button button--tertiary button--sm !h-7 !rounded-full !px-2.5 !text-[11px] gap-1.5 text-muted hover:text-foreground"
               @click="palette.openPalette()"
             >
               <MagpieIcon name="search" :size="13" />
-              <kbd class="font-mono text-[10px]">⌘K</kbd>
+              <span class="hidden lg:inline">搜索与提问</span>
+              <kbd class="font-mono text-[10px]">{{ commandShortcutLabel }}</kbd>
             </button>
 
             <button
@@ -907,7 +892,7 @@ onUnmounted(() => {
                   ? 'bg-success-soft text-success-soft-foreground hover:bg-success-soft-hover'
                   : 'button--tertiary text-foreground',
               ]"
-              @click="auth.openAuthModal()"
+              @click="auth.loginOrManage()"
             >
               <span
                 :class="[
@@ -930,7 +915,7 @@ onUnmounted(() => {
 
       <!-- In-browser Floating Screen-Edge HUD Preview Layer -->
       <div
-        v-if="hudTheme.floatingHudVisible.value"
+        v-if="hudTheme.floatingHudVisible.value && !hudTheme.isDesktopApp.value"
         data-testid="floating-hud-preview-layer"
         :data-edge-side="hudTheme.hudSurfaceMode.value"
         :class="['pointer-events-none fixed z-50 flex', previewEdgeDockClass]"
@@ -940,7 +925,7 @@ onUnmounted(() => {
             :mode="hudTheme.hudSurfaceMode.value"
             :theme="hudTheme.theme.value"
             @open-route="handlePreviewOpenRoute"
-            @open-auth="auth.openAuthModal()"
+            @open-auth="auth.loginOrManage()"
             @open-quick-ask="handlePreviewQuickAsk"
             @change-mode="handlePreviewModeChange"
           />

@@ -5,6 +5,7 @@ import { defineComponent } from "vue";
 import CommandPalette from "../src/components/CommandPalette.vue";
 import QuickAskDrawer from "../src/components/QuickAskDrawer.vue";
 import { useAuthStore } from "../src/composables/useAuthStore";
+import { commandShortcutLabel } from "../src/composables/useHudTheme";
 import { useCommandPalette } from "../src/composables/useCommandPalette";
 import { buildRouter } from "../src/router";
 import { isUserId } from "../src/types/domain";
@@ -180,9 +181,9 @@ describe("useCommandPalette & CommandPalette Spotlight", () => {
     await flushPromises();
 
     // All three groups exist by default
-    expect(wrapper.text()).toContain("校园页面导航");
-    expect(wrapper.text()).toContain("高频校园查询");
-    expect(wrapper.text()).toContain("AI 助手快捷提问");
+    expect(wrapper.text()).toContain("页面");
+    expect(wrapper.text()).toContain("常用查询");
+    expect(wrapper.text()).toContain("快捷提问");
 
     // Clicking a preset campus query launches QuickAskDrawer with exact prefilled question
     await wrapper.find("[data-testid='palette-item-query-campus-shuttle']").trigger("click");
@@ -200,13 +201,22 @@ describe("useCommandPalette & CommandPalette Spotlight", () => {
     palette.openPalette();
     await flushPromises();
 
-    // Filter for navigation item and select via ArrowDown + Enter
+    expect(wrapper.text()).toContain(commandShortcutLabel);
+    expect(wrapper.find("[data-testid='palette-item-nav-chat']").exists()).toBe(true);
+    expect(wrapper.find("[data-testid='palette-item-nav-admin']").exists()).toBe(false);
+    expect(wrapper.find("[data-testid='palette-item-nav-organizer']").exists()).toBe(false);
+    seedAuthenticatedUser();
+    const user = useAuthStore().authStatus.value?.user;
+    if (!user) throw new Error("expected signed in user");
+    const authStatus = useAuthStore().authStatus;
+    if (!authStatus.value) throw new Error("expected authentication state");
+    authStatus.value = { ...authStatus.value, user: { ...user, roles: ["organizer"] } };
     const searchInput = wrapper.find("[data-testid='command-palette-input']");
     await searchInput.setValue("活动发布");
     await flushPromises();
 
     // Free-text fallback sits at index 0, matched navigation item at index 1
-    expect(wrapper.text()).toContain("直接问 AI 助手：活动发布");
+    expect(wrapper.text()).toContain("问「活动发布」");
     expect(wrapper.find("[data-testid='palette-item-nav-organizer']").exists()).toBe(true);
     expect(wrapper.find("[data-testid='palette-item-nav-portal']").exists()).toBe(false);
 
@@ -228,7 +238,7 @@ describe("useCommandPalette & CommandPalette Spotlight", () => {
 
     const freeTextOption = wrapper.find("[data-testid='palette-item-free-text-ask-ai']");
     expect(freeTextOption.exists()).toBe(true);
-    expect(freeTextOption.text()).toContain(`直接问 AI 助手：${customQuestion}`);
+    expect(freeTextOption.text()).toContain(`问「${customQuestion}」`);
 
     await searchInput2.trigger("keydown", { key: "Enter" });
     await flushPromises();
@@ -241,7 +251,7 @@ describe("useCommandPalette & CommandPalette Spotlight", () => {
     const drawer = wrapper.find("[data-testid='quick-ask-drawer']");
     expect(drawer.exists()).toBe(true);
     expect(wrapper.find("[data-testid='quick-ask-context-banner']").text()).toContain(
-      "来自指令面板快捷提问",
+      "校园速查",
     );
     const drawerInputEl = wrapper.find("[data-testid='quick-ask-input']").element;
     expect(drawerInputEl instanceof HTMLTextAreaElement ? drawerInputEl.value : "").toBe(
@@ -264,7 +274,7 @@ describe("QuickAskDrawer authentication guard & SSE streaming", () => {
     useAuthStore().resetForTests();
   });
 
-  it("blocks unauthenticated requests with zero fetch calls and opens Tongji IAM modal on CTA click", async () => {
+  it("starts IAM on demand without sending the question while signed out", async () => {
     const fetchMock = vi.fn(() => Promise.resolve(jsonResponse({}, 401)));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -282,24 +292,24 @@ describe("QuickAskDrawer authentication guard & SSE streaming", () => {
     expect(wrapper.find("[data-testid='quick-ask-context-banner']").text()).toContain(
       "来自校园驾驶舱快捷提问",
     );
-    expect(wrapper.find("[data-testid='quick-ask-auth-guard']").exists()).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
 
-    // Submitting form while unauthenticated triggers auth modal, NOT fetch
+    // The sign-in action must not issue a conversation request.
     await wrapper.find("[data-testid='quick-ask-form']").trigger("submit");
     await flushPromises();
-    expect(fetchMock).not.toHaveBeenCalled();
     expect(auth.authModalOpen.value).toBe(true);
-
-    // Clicking explicit Tongji IAM sign-in button opens auth modal with zero fetch calls
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/auth/tongji/login/start", expect.objectContaining({ method: "POST" }));
     auth.closeAuthModal();
     await wrapper.find("[data-testid='quick-ask-signin-btn']").trigger("click");
     await flushPromises();
     expect(auth.authModalOpen.value).toBe(true);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(palette.quickAskDraft.value).toBe("今天有什么课和截止作业？");
 
-    // Link to full chat page carries /chat path
+    // A draft can move to the full chat without auto-sending it.
     const fullChatLink = wrapper.find("[data-testid='quick-ask-full-chat-link']");
-    expect(fullChatLink.text()).toContain("在完整对话页打开");
+    expect(fullChatLink.text()).toContain("完整对话");
     expect(fullChatLink.attributes("href")).toContain("/chat");
 
     wrapper.unmount();
@@ -371,20 +381,20 @@ describe("QuickAskDrawer authentication guard & SSE streaming", () => {
     );
     await flushPromises();
     expect(wrapper.find("[data-testid='quick-ask-stage-pill']").text()).toContain(
-      "正在调用 tongji-cli...",
+      "查询校园数据…",
     );
 
     controlled.push(`event: evidence.retrieved\ndata: ${JSON.stringify({ count: 2 })}\n\n`);
     await flushPromises();
     expect(wrapper.find("[data-testid='quick-ask-stage-pill']").text()).toContain(
-      "检索校内知识库...",
+      "核对校内资料…",
     );
 
     controlled.push(
       `event: answer.delta\ndata: ${JSON.stringify({ delta: "嘉定到四平下一班校车将于 15:30 发车。" })}\n\n`,
     );
     await flushPromises();
-    expect(wrapper.find("[data-testid='quick-ask-stage-pill']").text()).toContain("生成回答...");
+    expect(wrapper.find("[data-testid='quick-ask-stage-pill']").text()).toContain("整理回答…");
 
     controlled.push(
       `event: turn.completed\ndata: ${JSON.stringify({
@@ -414,18 +424,19 @@ describe("QuickAskDrawer authentication guard & SSE streaming", () => {
     await flushPromises();
 
     // AssistantMessageCard rendered tool trace, answer text, confirmed fact, and citation
-    expect(wrapper.text()).toContain("校方官方 · tongji-cli");
+    expect(wrapper.text()).toContain("校方数据");
     expect(wrapper.text()).toContain("嘉定到四平下一班校车将于 15:30 发车。");
     expect(wrapper.text()).toContain("嘉定校区发往四平路校区下一班校车为 15:30");
     expect(wrapper.text()).toContain("同济大学两校区班车时刻表");
     expect(wrapper.text()).toContain("班车表第 4 行");
 
-    // Clicking "在完整对话页打开" navigates to /chat and closes drawer
+    // Clicking "完整对话" navigates to /chat and closes drawer
     await wrapper.find("[data-testid='quick-ask-full-chat-link']").trigger("click");
     await vi.waitFor(() => {
       expect(router.currentRoute.value.path).toBe("/chat");
     });
     expect(palette.isQuickAskOpen.value).toBe(false);
+    expect(router.currentRoute.value.query.conversation).toBe(convId);
 
     wrapper.unmount();
   });
@@ -483,7 +494,7 @@ describe("QuickAskDrawer authentication guard & SSE streaming", () => {
 
     expect(capturedUseTongjiCli).toBe(false);
     expect(wrapper.find("[data-testid='quick-ask-stage-pill']").text()).toContain(
-      "检索校内知识库...",
+      "核对校内资料…",
     );
 
     await wrapper.find("[data-testid='quick-ask-stop-btn']").trigger("click");

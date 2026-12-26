@@ -41,22 +41,6 @@ export type HudStatsRange = (typeof HUD_STATS_RANGES)[number];
 export const HUD_KPI_ACCENTS = ["ok", "warning", "critical", "turn", "peach"] as const;
 export type HudKpiAccent = (typeof HUD_KPI_ACCENTS)[number];
 
-export const SPARKLINE_BAR_COUNT = 48;
-export const SPARKLINE_HEIGHT = 24;
-export const SPARKLINE_BAR_WIDTH = 2.5;
-export const SPARKLINE_BAR_GAP = 1.5;
-export const SPARKLINE_VIEWBOX_WIDTH =
-  SPARKLINE_BAR_COUNT * SPARKLINE_BAR_WIDTH + (SPARKLINE_BAR_COUNT - 1) * SPARKLINE_BAR_GAP;
-
-export interface HudSparklineBar {
-  readonly index: number;
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-  readonly opacity: number;
-}
-
 export interface HudKpiItem {
   readonly id: string;
   readonly label: string;
@@ -75,18 +59,9 @@ export interface HudStatisticsData {
   readonly heatmapCells: readonly HudHeatmapCell[];
   readonly heatmapSummary: HudHeatmapSummary;
   readonly dailyBars: readonly HudDailyBar[];
-  readonly evalComparison: HudEvalComparison;
+  readonly evalComparison: HudEvalComparison | null;
   readonly sourceShare: readonly HudSourceShareItem[];
 }
-
-export type HudModuleFilterId =
-  | "all"
-  | "academics"
-  | "canvas"
-  | "rag"
-  | "library"
-  | "life"
-  | "yourtj";
 
 export function isHudStatsRange(value: unknown): value is HudStatsRange {
   return value === "today" || value === "7d" || value === "semester" || value === "eval";
@@ -102,79 +77,6 @@ export function isHudKpiAccent(value: unknown): value is HudKpiAccent {
   );
 }
 
-/** Smoothly upsamples or downsamples `values` into an exact 48-bar vertical micro-histogram. */
-export function upsampleSparklineBars(
-  values: readonly number[],
-  barCount: number = SPARKLINE_BAR_COUNT,
-): readonly HudSparklineBar[] {
-  const safeCount = Math.max(1, Math.floor(barCount));
-  const minBarHeight = 3;
-  const maxBarHeight = SPARKLINE_HEIGHT - 1;
-
-  const sampled: number[] = [];
-  if (values.length === 0) {
-    for (let i = 0; i < safeCount; i += 1) {
-      sampled.push(0);
-    }
-  } else if (values.length === 1) {
-    const single = values[0] ?? 0;
-    for (let i = 0; i < safeCount; i += 1) {
-      sampled.push(single);
-    }
-  } else {
-    const lastIdx = values.length - 1;
-    for (let i = 0; i < safeCount; i += 1) {
-      const pos = safeCount === 1 ? 0 : (i / (safeCount - 1)) * lastIdx;
-      const idx0 = Math.floor(pos);
-      const idx1 = Math.min(lastIdx, idx0 + 1);
-      const frac = pos - idx0;
-      const smooth = frac * frac * (3 - 2 * frac);
-      const v0 = values[idx0] ?? 0;
-      const v1 = values[idx1] ?? v0;
-      sampled.push(v0 + (v1 - v0) * smooth);
-    }
-  }
-
-  let minVal = sampled[0] ?? 0;
-  let maxVal = sampled[0] ?? 0;
-  for (const val of sampled) {
-    if (val < minVal) minVal = val;
-    if (val > maxVal) maxVal = val;
-  }
-  const span = maxVal - minVal;
-  const pitch = SPARKLINE_BAR_WIDTH + SPARKLINE_BAR_GAP;
-
-  return sampled.map((val, idx) => {
-    const ratio =
-      values.length === 0
-        ? 0
-        : span === 0
-          ? maxVal > 0
-            ? 0.45
-            : 0.08
-          : (val - minVal) / span;
-    const clampedRatio = Math.max(0, Math.min(1, ratio));
-    const height =
-      values.length === 0
-        ? minBarHeight
-        : minBarHeight + clampedRatio * (maxBarHeight - minBarHeight);
-    const x = idx * pitch;
-    const y = SPARKLINE_HEIGHT - height;
-    const progress = safeCount > 1 ? idx / (safeCount - 1) : 1;
-    const opacity =
-      values.length === 0 ? 0.28 : 0.46 + 0.34 * progress + 0.2 * clampedRatio;
-
-    return {
-      index: idx,
-      x: Number(x.toFixed(2)),
-      y: Number(y.toFixed(2)),
-      width: SPARKLINE_BAR_WIDTH,
-      height: Number(height.toFixed(2)),
-      opacity: Number(Math.min(1, opacity).toFixed(2)),
-    };
-  });
-}
-
 const parseKpiItem = p.object("HudKpiItem", {
   id: p.reqStr("id"),
   label: p.reqStr("label"),
@@ -186,6 +88,17 @@ const parseKpiItem = p.object("HudKpiItem", {
   sparkline: p.numList("sparkline"),
 });
 
+const activityFields = {
+  ragQa: p.num("rag_qa", { int: true, min: 0 }),
+  notices: p.num("notices", { int: true, min: 0 }),
+  events: p.num("events", { int: true, min: 0 }),
+};
+
+const parseHour = p.object("HudHourActivity", {
+  hour: p.num("hour", { int: true, min: 0, max: 23 }),
+  ...activityFields,
+});
+
 const parseHeatmapCell = p.object("HudHeatmapCell", {
   week: p.num("week", { int: true, min: 1, max: 18 }),
   weekday: p.num("weekday", { int: true, min: 1, max: 7 }),
@@ -194,9 +107,8 @@ const parseHeatmapCell = p.object("HudHeatmapCell", {
   level: p.custom((obj): ParseResult<HudHeatmapCell["level"]> =>
     isHudHeatmapLevel(obj["level"]) ? ok(obj["level"]) : fail("Invalid heatmap level"),
   ),
-  courses: p.num("courses", { int: true, min: 0 }),
-  deadlines: p.num("deadlines", { int: true, min: 0 }),
-  events: p.num("events", { int: true, min: 0 }),
+  ...activityFields,
+  hours: p.list("hours", parseHour),
   summary: p.str("summary"),
 });
 
@@ -210,10 +122,7 @@ const parseHeatmapSummary = p.object("HudHeatmapSummary", {
 
 const parseDailyBar = p.object("HudDailyBar", {
   label: p.reqStr("label"),
-  schedule: p.num("schedule", { min: 0 }),
-  homework: p.num("homework", { min: 0 }),
-  ragQa: p.num("rag_qa", { min: 0 }),
-  campusLife: p.num("campus_life", { min: 0 }),
+  ...activityFields,
 });
 
 const parseEvalModeMetric = p.object("HudEvalModeMetric", {
@@ -257,7 +166,7 @@ export const parseHudStatistics: (raw: unknown) => ParseResult<HudStatisticsData
     heatmapCells: p.list("heatmap_cells", parseHeatmapCell),
     heatmapSummary: p.field("heatmap_summary", parseHeatmapSummary),
     dailyBars: p.list("daily_bars", parseDailyBar),
-    evalComparison: p.field("eval_comparison", parseEvalComparison),
+    evalComparison: p.optField("eval_comparison", parseEvalComparison),
     sourceShare: p.list("source_share", parseSourceShareItem),
   },
 );
@@ -277,80 +186,19 @@ export function fetchHudStatistics(
 </script>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { useAuthStore } from "../composables/useAuthStore";
 import MagpieIcon from "../components/ui/MagpieIcon.vue";
 
 import HudSemesterHeatmap from "../components/stats/HudSemesterHeatmap.vue";
 import HudSourceDonutAndBars from "../components/stats/HudSourceDonutAndBars.vue";
 import { vSlidingPill } from "../composables/useSlidingIndicator";
 
-interface ModuleFilterOption {
-  readonly id: HudModuleFilterId;
-  readonly label: string;
-  readonly badgeLabel: string;
-  readonly kpiHints: readonly string[];
-  readonly sourceHints: readonly string[];
-}
-
-const DEFAULT_MODULE_FILTER: ModuleFilterOption = {
-  id: "all",
-  label: "全部",
-  badgeLabel: "全部模块",
-  kpiHints: [],
-  sourceHints: [],
-};
-
-const MODULE_FILTERS: readonly ModuleFilterOption[] = [
-  DEFAULT_MODULE_FILTER,
-  {
-    id: "academics",
-    label: "教务",
-    badgeLabel: "教务",
-    kpiHints: ["teaching_week", "schedule", "jw"],
-    sourceHints: ["academic", "academics", "jw", "schedule", "course"],
-  },
-  {
-    id: "canvas",
-    label: "Canvas",
-    badgeLabel: "Canvas",
-    kpiHints: ["canvas_tasks", "homework", "canvas"],
-    sourceHints: ["canvas", "homework", "assignment"],
-  },
-  {
-    id: "rag",
-    label: "知识库",
-    badgeLabel: "知识库",
-    kpiHints: ["rag_citation", "hybrid_eval", "rag", "eval"],
-    sourceHints: ["rag", "notice", "announcement", "knowledge", "lecture"],
-  },
-  {
-    id: "library",
-    label: "图书馆",
-    badgeLabel: "图书馆",
-    kpiHints: ["campus_card_space", "library", "space"],
-    sourceHints: ["library", "space", "campus_card", "guide"],
-  },
-  {
-    id: "life",
-    label: "生活",
-    badgeLabel: "生活",
-    kpiHints: ["campus_card_space", "life", "shuttle"],
-    sourceHints: ["life", "campus_life", "shuttle", "sports", "service", "daily"],
-  },
-  {
-    id: "yourtj",
-    label: "YourTJ",
-    badgeLabel: "YourTJ",
-    kpiHints: ["teaching_week", "rag_citation"],
-    sourceHints: ["yourtj", "community", "event", "events", "cli"],
-  },
-] as const;
-
+const auth = useAuthStore();
 const RANGE_OPTIONS: readonly { readonly value: HudStatsRange; readonly label: string }[] = [
   { value: "today", label: "今日" },
   { value: "7d", label: "近 7 天" },
   { value: "semester", label: "本学期" },
-  { value: "eval", label: "50 题评测" },
 ] as const;
 
 const ACCENT_STROKE: Readonly<Record<HudKpiAccent, string>> = {
@@ -362,7 +210,6 @@ const ACCENT_STROKE: Readonly<Record<HudKpiAccent, string>> = {
 };
 
 const selectedRange = ref<HudStatsRange>("semester");
-const selectedModule = ref<HudModuleFilterId>("all");
 const chartMode = ref<HudChartMode>("daily_bars");
 const selectedSourceId = ref<string | null>(null);
 
@@ -376,66 +223,13 @@ const evalFeedback = ref<HudEvalFeedback | null>(null);
 let activeController: AbortController | null = null;
 let evalController: AbortController | null = null;
 
-const activeModuleOption = computed<ModuleFilterOption>(
-  () => MODULE_FILTERS.find((item) => item.id === selectedModule.value) ?? DEFAULT_MODULE_FILTER,
-);
-
-const activeModuleLabel = computed<string | null>(() =>
-  selectedModule.value === "all" ? null : activeModuleOption.value.badgeLabel,
-);
-
-function isKpiFocused(kpiId: string): boolean {
-  if (selectedModule.value === "all") {
-    return false;
-  }
-  const lower = kpiId.toLowerCase();
-  return activeModuleOption.value.kpiHints.some((hint) => lower.includes(hint));
-}
-
-interface KpiCardRenderModel {
-  readonly kpi: HudKpiItem;
-  readonly stroke: string;
-  readonly focused: boolean;
-  readonly bars: readonly HudSparklineBar[];
-}
-
-const kpiCards = computed<readonly KpiCardRenderModel[]>(() => {
-  if (stats.value === null) {
-    return [];
-  }
-  return stats.value.kpis.map((kpi) => ({
+const kpiCards = computed(() =>
+  (stats.value?.kpis ?? []).map((kpi) => ({
     kpi,
     stroke: ACCENT_STROKE[kpi.accent],
-    focused: isKpiFocused(kpi.id),
-    bars: upsampleSparklineBars(kpi.sparkline, SPARKLINE_BAR_COUNT),
-  }));
-});
-
-const kpiGridColsClass = computed<string>(() =>
-  kpiCards.value.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-5",
+    max: Math.max(0, ...kpi.sparkline),
+  })),
 );
-
-function matchSourceForModule(moduleId: HudModuleFilterId): string | null {
-  if (moduleId === "all" || stats.value === null) {
-    return null;
-  }
-  const option = MODULE_FILTERS.find((item) => item.id === moduleId);
-  if (option === undefined) {
-    return null;
-  }
-  for (const item of stats.value.sourceShare) {
-    const haystack = `${item.id} ${item.label}`.toLowerCase();
-    if (option.sourceHints.some((hint) => haystack.includes(hint))) {
-      return item.id;
-    }
-  }
-  return null;
-}
-
-function selectModuleFilter(moduleId: HudModuleFilterId): void {
-  selectedModule.value = moduleId;
-  selectedSourceId.value = matchSourceForModule(moduleId);
-}
 
 async function loadStatistics(range: HudStatsRange): Promise<void> {
   activeController?.abort();
@@ -455,16 +249,15 @@ async function loadStatistics(range: HudStatsRange): Promise<void> {
     }
     if (result.ok) {
       stats.value = result.value;
-      if (selectedModule.value !== "all") {
-        selectedSourceId.value = matchSourceForModule(selectedModule.value);
-      }
       return;
     }
+    if (stats.value) selectedRange.value = stats.value.range;
     errorMessage.value = result.reason;
   } catch (err: unknown) {
     if (controller.signal.aborted) {
       return;
     }
+    if (stats.value) selectedRange.value = stats.value.range;
     errorMessage.value =
       err instanceof Error && err.message.length > 0
         ? `统计数据加载失败：${err.message}`
@@ -481,12 +274,12 @@ async function handleRangeChange(range: HudStatsRange): Promise<void> {
     return;
   }
   selectedRange.value = range;
-  chartMode.value = range === "eval" ? "eval_comparison" : "daily_bars";
+  chartMode.value = "daily_bars";
   await loadStatistics(range);
 }
 
 async function handleTriggerEval(): Promise<void> {
-  if (evalRunning.value || stats.value === null) {
+  if (evalRunning.value || !stats.value?.evalComparison) {
     return;
   }
   evalController?.abort();
@@ -514,7 +307,7 @@ async function handleTriggerEval(): Promise<void> {
     }
 
     const updatedModes: HudEvalModeMetric[] = [];
-    let maxCases = stats.value.evalComparison.totalCases;
+    let maxCases = 0;
     for (const run of res.value.runs) {
       if (run.totalCases > maxCases) {
         maxCases = run.totalCases;
@@ -542,7 +335,7 @@ async function handleTriggerEval(): Promise<void> {
 
     evalFeedback.value = {
       tone: "ok",
-      message: `已完成 ${maxCases} 题 × 3 模式实测刷新`,
+      message: `已完成 ${maxCases} 题 × ${updatedModes.length} 模式实测刷新`,
     };
   } catch (err: unknown) {
     if (controller.signal.aborted) {
@@ -562,6 +355,16 @@ async function handleTriggerEval(): Promise<void> {
   }
 }
 
+watch(auth.authVersion, () => {
+  evalController?.abort();
+  evalRunning.value = false;
+  evalFeedback.value = null;
+  selectedSourceId.value = null;
+  stats.value = null;
+  chartMode.value = "daily_bars";
+  void loadStatistics(selectedRange.value);
+});
+
 onMounted(() => {
   void loadStatistics(selectedRange.value);
 });
@@ -580,30 +383,8 @@ onUnmounted(() => {
     class="w-full bg-[var(--hud-bg)] text-[var(--hud-ink)] transition-colors"
   >
     <div class="max-w-[1180px] mx-auto px-5 py-2 space-y-2">
-      <!-- Top macOS Filter Bar: 26px Segmented Module Filter (Left) + 26px Range & Refresh (Right) -->
-      <header class="flex flex-wrap items-center justify-between gap-2.5">
-        <!-- Module Filter 26px Segmented Control -->
-        <div
-          v-sliding-pill="selectedModule"
-          role="group"
-          aria-label="校园模块筛选"
-          class="hud-segmented relative inline-flex flex-wrap min-h-[26px] items-center rounded-[7px] p-[2px] gap-[1px]"
-        >
-          <button
-            v-for="chip in MODULE_FILTERS"
-            :key="chip.id"
-            type="button"
-            data-testid="module-filter-chip"
-            :data-module-id="chip.id"
-            :aria-pressed="selectedModule === chip.id"
-            class="hud-seg-btn relative z-[1] h-[22px] rounded-[5px] px-2.5 text-[12px] leading-[20px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--hud-blue)]"
-            @click="selectModuleFilter(chip.id)"
-          >
-            {{ chip.label }}
-          </button>
-        </div>
-
-        <!-- Right Controls: Semester Tag + 26px Range Segmented Control + 26px Refresh -->
+      <header class="flex flex-wrap items-center justify-between gap-2.5 py-2">
+        <h1 class="text-[17px] font-semibold text-foreground">问答与校园动态</h1>
         <div class="flex flex-wrap items-center gap-2">
           <span
             v-if="stats !== null"
@@ -688,78 +469,51 @@ onUnmounted(() => {
 
       <!-- Main Statistics Dashboard -->
       <template v-if="stats !== null">
-        <!-- Top Figures KPI Cards with 48-Bar Micro-Histogram Sparkline -->
         <section
           aria-label="核心指标"
-          :class="['grid grid-cols-1 sm:grid-cols-2 gap-3', kpiGridColsClass]"
+          class="grid grid-cols-2 gap-x-5 gap-y-3 rounded-[18px] bg-surface p-4 md:grid-cols-5"
         >
           <article
             v-for="card in kpiCards"
             :key="card.kpi.id"
             data-testid="kpi-card"
             :data-kpi-id="card.kpi.id"
-            :class="[
-              'rounded-[18px] px-3.5 py-3 flex flex-col justify-between transition-colors',
-              card.focused ? 'bg-surface-hover' : 'bg-surface',
-            ]"
+            :title="card.kpi.subtext"
           >
-            <div>
-              <h2 class="text-[11.5px] leading-[15px] font-normal text-muted truncate">
-                {{ card.kpi.label }}
-              </h2>
-              <p
-                data-testid="kpi-value"
-                class="mt-1 text-[22px] leading-[26px] font-bold tracking-tight text-foreground hud-tabular truncate"
-              >
+            <h2 class="text-xs text-muted">{{ card.kpi.label }}</h2>
+            <div class="mt-1 flex flex-wrap items-end gap-x-3">
+              <p data-testid="kpi-value" class="text-xl font-semibold text-foreground hud-tabular">
                 {{ card.kpi.value }}
               </p>
-              <p class="mt-0.5 text-[11px] leading-[14px] text-muted truncate">
-                {{ card.kpi.subtext }}
-              </p>
-            </div>
-
-            <!-- Crisp 48-Bar Vertical Micro-Histogram Sparkline -->
-            <div class="mt-2">
               <svg
+                v-if="card.max > 0"
                 data-testid="kpi-sparkline"
-                :viewBox="`0 0 ${SPARKLINE_VIEWBOX_WIDTH} ${SPARKLINE_HEIGHT}`"
-                preserveAspectRatio="none"
-                class="w-full h-[22px] block"
+                :viewBox="`0 0 ${card.kpi.sparkline.length * 4} 20`"
+                class="mb-1 h-4 max-w-[45%]"
                 aria-hidden="true"
               >
-                <line
-                  x1="0"
-                  :y1="SPARKLINE_HEIGHT - 0.5"
-                  :x2="SPARKLINE_VIEWBOX_WIDTH"
-                  :y2="SPARKLINE_HEIGHT - 0.5"
-                  stroke="var(--hud-hairline)"
-                  stroke-width="0.75"
-                />
                 <rect
-                  v-for="bar in card.bars"
-                  :key="`spark-bar-${card.kpi.id}-${bar.index}`"
+                  v-for="(value, idx) in card.kpi.sparkline"
+                  :key="idx"
                   data-testid="kpi-sparkline-bar"
-                  :x="bar.x"
-                  :y="bar.y"
-                  :width="bar.width"
-                  :height="bar.height"
-                  rx="1.1"
-                  ry="1.1"
+                  :x="idx * 4"
+                  :y="20 - (value / card.max) * 20"
+                  width="3"
+                  :height="(value / card.max) * 20"
+                  rx="1"
                   :fill="card.stroke"
-                  :fill-opacity="bar.opacity"
                 />
               </svg>
             </div>
           </article>
         </section>
-
         <!-- Centerpiece Semester Heatmap Card -->
         <HudSemesterHeatmap
+          v-if="stats.range === 'semester' && stats.heatmapSummary.activeDays > 0"
           :cells="stats.heatmapCells"
           :summary="stats.heatmapSummary"
           :semester-label="stats.semesterLabel"
           :current-week="stats.currentWeek"
-          :active-module-label="activeModuleLabel"
         />
 
         <!-- Middle Split: Daily Bars / 3-Mode Eval + Source Donut -->

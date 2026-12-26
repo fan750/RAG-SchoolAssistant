@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import {
@@ -17,7 +17,6 @@ import {
 import AssistantMessageCard, {
   type AssistantMessageState,
 } from "../components/AssistantMessageCard.vue";
-import HBadge from "../components/ui/HBadge.vue";
 import HButton from "../components/ui/HButton.vue";
 import HModal from "../components/ui/HModal.vue";
 import MagpieIcon, { type MagpieIconName } from "../components/ui/MagpieIcon.vue";
@@ -33,6 +32,8 @@ import {
   SCENE_LABELS,
   type SceneCode,
   type TurnId,
+  isAnswerId,
+  isConversationId,
   isSceneCode,
 } from "../types/domain";
 
@@ -45,7 +46,8 @@ const conversationsLoading = ref(false);
 const activeConversationId = ref<ConversationId | null>(null);
 const activeSceneFilter = ref<SceneCode | null>(null);
 const sidebarError = ref<string | null>(null);
-const historySidebarOpen = ref(true);
+const historyOpen = ref(false);
+const creating = ref(false);
 
 const messagesByConversation = ref<Record<string, AssistantMessageState[]>>({});
 const inputQuestion = ref("");
@@ -66,46 +68,15 @@ const correctionDescription = ref("");
 const correctionSubmitting = ref(false);
 const correctionError = ref<string | null>(null);
 
-interface StarterCardItem {
-  readonly icon: MagpieIconName;
-  readonly iconTone: string;
-  readonly title: string;
-  readonly prompt: string;
-}
-
-const STARTER_CARDS: readonly StarterCardItem[] = [
-  {
-    icon: "clock",
-    iconTone: "bg-accent-soft text-accent",
-    title: "本周课表与校历",
-    prompt: "这周是第几教学周？帮我查本周课表和四平、嘉定图书馆开放时间",
-  },
-  {
-    icon: "rules",
-    iconTone: "bg-[var(--hud-amber-tint)] text-[var(--hud-amber-text)]",
-    title: "近 7 天 Canvas 作业",
-    prompt: "帮我查未来 7 天有哪些 Canvas 作业截止，按紧急程度排一下",
-  },
-  {
-    icon: "library",
-    iconTone: "bg-[var(--hud-teal-tint)] text-[var(--hud-teal-text)]",
-    title: "图书馆余座与空教室",
-    prompt: "帮我查看同济四平与嘉定图书馆今日余座，以及当前哪些教学楼有空闲自习教室",
-  },
-  {
-    icon: "people",
-    iconTone: "bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)]",
-    title: "YourTJ 选课口碑",
-    prompt: "搜一下 YourTJ 上数据结构这门课的评分与选课评价",
-  },
+const suggestions: readonly { icon: MagpieIconName; question: string }[] = [
+  { icon: "rules", question: "还有哪些 Canvas 作业逾期没交？" },
+  { icon: "people", question: "YourTJ 上大家怎么评价数据结构？" },
+  { icon: "clock", question: "嘉定到四平下一班校车几点？" },
 ];
 
-const currentMessages = computed<readonly AssistantMessageState[]>(() => {
-  if (activeConversationId.value === null) {
-    return messagesByConversation.value["draft"] ?? [];
-  }
-  return messagesByConversation.value[activeConversationId.value] ?? [];
-});
+const currentMessages = computed<readonly AssistantMessageState[]>(() =>
+  activeConversationId.value ? messagesByConversation.value[activeConversationId.value] ?? [] : [],
+);
 
 const activeConversationTitle = computed<string>(() => {
   const msgs = currentMessages.value;
@@ -120,13 +91,7 @@ const activeConversationTitle = computed<string>(() => {
 });
 
 function formatConversationLabel(conv: ConversationSummary): string {
-  const cachedMsgs = messagesByConversation.value[conv.conversationId];
-  const firstQ = cachedMsgs?.[0]?.question.trim();
-  if (firstQ && firstQ.length > 0) {
-    return firstQ.length > 20 ? `${firstQ.slice(0, 20)}…` : firstQ;
-  }
-  const sceneText = conv.sceneFilter ? SCENE_LABELS[conv.sceneFilter] : "校园问答";
-  return `${sceneText} · ${conv.createdAt.slice(5, 10)}`;
+  return conv.title || (conv.sceneFilter ? SCENE_LABELS[conv.sceneFilter] : "校园问答");
 }
 
 function showToast(text: string): void {
@@ -177,7 +142,11 @@ async function loadConversationTurns(convId: ConversationId): Promise<void> {
   if (!auth.isAuthenticated.value) return;
   try {
     const res = await listConversationTurns(convId);
-    if (!res.ok) return;
+    if (!res.ok) {
+      showToast(res.reason);
+      return;
+    }
+    if (activeConversationId.value !== convId) return;
     const existing = messagesByConversation.value[convId] ?? [];
     if (existing.some((m) => m.streaming)) return;
     const hydrated: AssistantMessageState[] = res.value.map((turn) => ({
@@ -199,17 +168,31 @@ async function loadConversationTurns(convId: ConversationId): Promise<void> {
     };
     scrollToBottom(false);
   } catch {
-    // Ignore transient reload error so user can still send new turns
+    showToast("暂时无法读取对话");
   }
 }
 
-watch(activeConversationId, (convId) => {
-  if (convId !== null && auth.isAuthenticated.value) {
-    void loadConversationTurns(convId);
-  }
-});
+function beginDraft(): void {
+  stopStreaming();
+  activeConversationId.value = null;
+  activeSceneFilter.value = null;
+  historyOpen.value = false;
+  inputQuestion.value = "";
+  showScrollToBottom.value = false;
+  void nextTick(() => composerRef.value?.focus());
+}
 
-async function loadConversations(): Promise<void> {
+function selectConversation(convId: ConversationId, scene: SceneCode | null): void {
+  stopStreaming();
+  activeConversationId.value = convId;
+  activeSceneFilter.value = scene;
+  historyOpen.value = false;
+  inputQuestion.value = "";
+  void loadConversationTurns(convId);
+}
+
+async function openHistory(): Promise<void> {
+  historyOpen.value = true;
   if (!auth.isAuthenticated.value) {
     conversations.value = [];
     return;
@@ -217,18 +200,9 @@ async function loadConversations(): Promise<void> {
   conversationsLoading.value = true;
   sidebarError.value = null;
   try {
-    const res = await listConversations({
-      scene: activeSceneFilter.value ?? undefined,
-    });
+    const res = await listConversations({});
     if (res.ok) {
       conversations.value = res.value;
-      if (
-        activeConversationId.value === null &&
-        res.value.length > 0 &&
-        res.value[0] !== undefined
-      ) {
-        activeConversationId.value = res.value[0].conversationId;
-      }
     } else {
       sidebarError.value = res.reason;
     }
@@ -240,28 +214,21 @@ async function loadConversations(): Promise<void> {
 }
 
 async function handleNewConversation(): Promise<ConversationId | null> {
-  if (!auth.isAuthenticated.value) {
-    auth.openAuthModal();
-    return null;
-  }
-  sidebarError.value = null;
+  creating.value = true;
   try {
     const res = await createConversation(activeSceneFilter.value);
-    if (res.ok) {
-      conversations.value = [res.value, ...conversations.value];
-      activeConversationId.value = res.value.conversationId;
-      messagesByConversation.value = {
-        ...messagesByConversation.value,
-        [res.value.conversationId]: [],
-      };
-      void nextTick(() => composerRef.value?.focus());
-      return res.value.conversationId;
+    if (!res.ok) {
+      showToast(res.reason);
+      return null;
     }
-    sidebarError.value = res.reason;
+    activeConversationId.value = res.value.conversationId;
+    return res.value.conversationId;
   } catch {
-    sidebarError.value = "创建新对话失败";
+    showToast("创建新对话失败");
+    return null;
+  } finally {
+    creating.value = false;
   }
-  return null;
 }
 
 function handleSceneSelectChange(event: Event): void {
@@ -296,7 +263,8 @@ async function handleDeleteConversation(convId: ConversationId): Promise<void> {
       delete nextMap[convId];
       messagesByConversation.value = nextMap;
       if (activeConversationId.value === convId) {
-        activeConversationId.value = conversations.value[0]?.conversationId ?? null;
+        activeConversationId.value = null;
+        activeSceneFilter.value = null;
       }
       showToast("已删除该对话。");
     } else {
@@ -321,10 +289,10 @@ function updateMessage(
 
 async function sendQuestion(explicitQuestion?: string): Promise<void> {
   const text = (explicitQuestion ?? inputQuestion.value).trim();
-  if (text.length === 0 || isStreaming.value) return;
+  if (text.length === 0 || isStreaming.value || creating.value) return;
   if (!auth.isAuthenticated.value) {
     inputQuestion.value = text;
-    auth.openAuthModal();
+    void auth.loginOrManage();
     return;
   }
 
@@ -442,36 +410,37 @@ function handleComposerKeydown(event: KeyboardEvent): void {
   }
 }
 
-async function consumeQueryPrompt(): Promise<void> {
-  const rawQ = route.query["q"];
-  const qText = typeof rawQ === "string" ? rawQ.trim() : "";
-  if (qText.length === 0) {
-    return;
-  }
-  inputQuestion.value = qText;
-  if (auth.isAuthenticated.value) {
-    await router.replace({ path: "/chat" });
-    await sendQuestion(qText);
-  }
-}
-
 watch(
-  () => auth.isAuthenticated.value,
-  async (loggedIn) => {
-    if (loggedIn) {
-      await loadConversations();
-      await consumeQueryPrompt();
+  [() => route.query, auth.isAuthenticated],
+  async ([query, loggedIn], [, wasLoggedIn]) => {
+    if (wasLoggedIn && !loggedIn) {
+      beginDraft();
+      messagesByConversation.value = {};
+      conversations.value = [];
     }
+    if (route.path !== "/chat") return;
+    const q = typeof query["q"] === "string" ? query["q"].trim() : "";
+    const draft = typeof query["draft"] === "string" ? query["draft"] : "";
+    const id = query["conversation"];
+    if (!q && !id && !draft) return;
+    if (!loggedIn) {
+      inputQuestion.value = q || draft;
+      return;
+    }
+    // A contextual question starts its own thread. Only a drawer handoff continues one.
+    if (!q && typeof id === "string" && isConversationId(id)) {
+      selectConversation(id, null);
+      const answerId = query["correct"];
+      if (typeof answerId === "string" && isAnswerId(answerId)) openCorrectionModal(answerId);
+    } else {
+      beginDraft();
+    }
+    inputQuestion.value = q || draft;
+    await router.replace({ path: "/chat" });
+    if (q) await sendQuestion(q);
   },
+  { immediate: true },
 );
-
-onMounted(async () => {
-  if (auth.isAuthenticated.value) {
-    await loadConversations();
-  }
-  await consumeQueryPrompt();
-  resizeComposer();
-});
 
 onUnmounted(() => {
   stopStreaming();
@@ -483,157 +452,43 @@ onUnmounted(() => {
     data-testid="chat-studio-shell"
     class="flex h-full min-h-0 w-full flex-1 overflow-hidden bg-background text-foreground"
   >
-    <!-- Left Collapsible Conversation History Rail (HeroUI Surface Secondary) -->
-    <Transition name="hud-rail-left">
-      <aside
-        v-if="historySidebarOpen"
-        aria-label="会话历史"
-        class="flex w-[256px] shrink-0 flex-col bg-[var(--hud-sidebar)] p-3 gap-3"
-      >
-      <div class="flex items-center gap-2">
-        <button
-          type="button"
-          class="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-xl bg-surface px-3 text-[12.5px] font-medium text-foreground transition-colors hover:bg-surface-hover cursor-pointer"
-          @click="handleNewConversation()"
-        >
-          <MagpieIcon name="plus" :size="13" />
-          <span>新建对话</span>
-        </button>
-        <button
-          type="button"
-          aria-label="收起会话列表"
-          title="收起会话列表"
-          class="button button--ghost button--icon-only button--sm !h-8 !w-8 shrink-0 !rounded-full text-muted hover:text-foreground"
-          @click="historySidebarOpen = false"
-        >
-          <MagpieIcon name="sidebar-toggle" :size="15" filled />
-        </button>
-      </div>
+    <div class="relative flex min-w-0 flex-1 flex-col min-h-0">
+      <header class="flex h-12 shrink-0 items-center gap-3 px-5">
+        <h1 class="min-w-0 flex-1 truncate text-sm font-medium">
+          <span :class="{ 'sr-only': !activeConversationId }">{{ activeConversationTitle }}</span>
+        </h1>
+        <HButton v-if="auth.isAuthenticated.value" variant="ghost" color="default"
+          data-testid="chat-history-open" @click="openHistory">
+          <MagpieIcon name="clock" :size="14" /> 历史对话
+        </HButton>
+        <HButton v-if="activeConversationId" variant="flat" color="default"
+          data-testid="chat-new" @click="beginDraft">
+          <MagpieIcon name="plus" :size="13" /> 新对话
+        </HButton>
+      </header>
 
-      <!-- Clean Single-Line Scene Filter Select -->
-      <div class="space-y-1">
-        <label for="chat-scene-select" class="block px-1 text-[10.5px] font-medium tracking-wider text-muted">
-          场景
-        </label>
-        <div class="relative">
-          <select
-            id="chat-scene-select"
-            data-testid="chat-scene-select"
-            :value="activeSceneFilter ?? ''"
-            class="w-full appearance-none rounded-xl bg-surface pl-3 pr-8 py-1.5 text-[12px] font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-accent/45 cursor-pointer"
-            @change="handleSceneSelectChange"
-          >
-            <option value="">全部场景</option>
-            <option v-for="scene in SCENE_CODES" :key="scene" :value="scene">
-              {{ SCENE_LABELS[scene] }}
-            </option>
-          </select>
-          <MagpieIcon
-            name="chev-down"
-            :size="12"
-            class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted"
-          />
-        </div>
-      </div>
-
-      <p v-if="sidebarError" class="px-1 text-xs text-danger-soft-foreground">{{ sidebarError }}</p>
-
-      <!-- Scrollable Conversation List -->
-      <div class="hud-bare-scroll flex-1 min-h-0 overflow-y-auto space-y-1">
-        <p class="px-1 pb-1 text-[10.5px] font-medium tracking-wider text-muted">最近会话</p>
-
-        <p v-if="conversationsLoading" class="px-2 py-3 text-xs text-muted">
-          正在加载会话...
-        </p>
-        <div
-          v-else-if="!auth.isAuthenticated.value"
-          class="rounded-2xl bg-surface p-3 text-xs text-muted"
-        >
-          登录后保存会话
-        </div>
-        <div
-          v-else-if="conversations.length === 0"
-          class="rounded-2xl bg-surface p-3 text-xs text-muted"
-        >
-          暂无会话
-        </div>
-        <ul v-else class="space-y-1">
-          <li
-            v-for="conv in conversations"
-            :key="conv.conversationId"
-            :class="[
-              'group flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs transition-colors cursor-pointer',
-              activeConversationId === conv.conversationId
-                ? 'bg-surface text-foreground font-medium'
-                : 'text-muted hover:bg-surface/60 hover:text-foreground',
-            ]"
-            @click="activeConversationId = conv.conversationId"
-          >
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-foreground">
-                {{ formatConversationLabel(conv) }}
-              </p>
-              <p class="mt-0.5 text-[10px] text-muted hud-tabular">
-                {{ conv.sceneFilter ? SCENE_LABELS[conv.sceneFilter] : "全场景" }}
-                · {{ conv.createdAt.slice(0, 10) }}
-              </p>
-            </div>
-            <button
-              type="button"
-              aria-label="删除会话"
-              class="button button--ghost button--icon-only button--sm !h-6 !w-6 shrink-0 !rounded-full text-muted opacity-0 group-hover:opacity-100 hover:bg-danger-soft hover:text-danger-soft-foreground transition-opacity"
-              @click.stop="handleDeleteConversation(conv.conversationId)"
-            >
-              <MagpieIcon name="trash" :size="13" />
+      <HModal :open="historyOpen" title="历史对话" @close="historyOpen = false">
+        <p v-if="conversationsLoading" class="pb-3 text-sm text-muted">正在读取…</p>
+        <p v-else-if="sidebarError" role="alert" class="pb-3 text-sm text-danger">{{ sidebarError }}</p>
+        <p v-else-if="!conversations.length" class="pb-3 text-sm text-muted">暂无对话</p>
+        <ul v-else class="space-y-1 pb-3">
+          <li v-for="conv in conversations" :key="conv.conversationId"
+            :class="['group flex items-center gap-2 rounded-xl px-3 hover:bg-surface-secondary', activeConversationId === conv.conversationId && 'bg-surface-secondary']">
+            <button type="button" class="min-w-0 flex-1 cursor-pointer py-2.5 text-left"
+              @click="selectConversation(conv.conversationId, conv.sceneFilter)">
+              <span class="block truncate text-sm font-medium">{{ formatConversationLabel(conv) }}</span>
+              <span class="mt-0.5 block text-xs text-muted hud-tabular">
+                {{ new Date(conv.createdAt).toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }) }}
+              </span>
+            </button>
+            <button type="button" aria-label="删除会话"
+              class="button button--ghost button--icon-only button--sm !h-7 !w-7 !rounded-full text-muted hover:text-danger"
+              @click="handleDeleteConversation(conv.conversationId)">
+              <MagpieIcon name="trash" :size="14" />
             </button>
           </li>
         </ul>
-      </div>
-      </aside>
-    </Transition>
-
-    <!-- Right Centered HeroUI Chat Canvas (Fixed Viewport, Sticky Bottom Composer) -->
-    <div class="relative flex min-w-0 flex-1 flex-col min-h-0">
-      <!-- Slim Top Canvas Bar -->
-      <header class="flex h-[44px] shrink-0 items-center justify-between gap-3 px-4">
-        <div class="flex min-w-0 items-center gap-2">
-          <button
-            v-if="!historySidebarOpen"
-            type="button"
-            aria-label="展开会话列表"
-            title="展开会话列表"
-            class="button button--tertiary button--icon-only button--sm !h-7 !w-7 !rounded-full text-muted hover:text-foreground"
-            @click="historySidebarOpen = true"
-          >
-            <MagpieIcon name="sidebar-toggle" :size="15" />
-          </button>
-
-          <h1 class="truncate text-[13.5px] font-semibold text-foreground">
-            {{ activeConversationTitle }}
-          </h1>
-
-          <HBadge v-if="activeSceneFilter" color="primary" size="sm">
-            {{ SCENE_LABELS[activeSceneFilter] }}
-          </HBadge>
-        </div>
-
-        <button
-          type="button"
-          role="switch"
-          :aria-checked="useTongjiCli"
-          data-testid="toggle-tongji-cli"
-          :class="[
-            'button button--sm !h-7 !rounded-full !px-3 !text-[11.5px] gap-1.5',
-            useTongjiCli
-              ? 'bg-success-soft text-success-soft-foreground hover:bg-success-soft-hover'
-              : 'button--tertiary text-muted hover:text-foreground',
-          ]"
-          @click="useTongjiCli = !useTongjiCli"
-        >
-          <MagpieIcon name="bolt" :size="12" />
-          <span>tongji-cli</span>
-        </button>
-      </header>
+      </HModal>
 
       <!-- Floating Toast -->
       <Transition name="hud-pill-pop">
@@ -646,59 +501,15 @@ onUnmounted(() => {
         </div>
       </Transition>
 
-      <!-- Scrollable Conversation Stream -->
       <div
+        v-show="currentMessages.length"
         ref="chatScrollRef"
-        class="hud-bare-scroll flex-1 min-h-0 overflow-y-auto px-5"
+        class="hud-bare-scroll min-h-0 flex-1 overflow-y-auto px-5"
         @scroll="handleStreamScroll"
       >
         <div class="mx-auto flex min-h-full w-full max-w-[760px] flex-col py-6">
-          <!-- Auth Prompt if Signed Out -->
-          <div
-            v-if="!auth.isAuthenticated.value"
-            class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-accent-soft px-4 py-2.5"
-          >
-            <div class="flex items-center gap-2 text-[13px] font-medium text-foreground">
-              <MagpieIcon name="lock" :size="13" class="text-accent" />
-              <span>同济统一身份认证</span>
-            </div>
-            <HButton variant="solid" color="primary" size="sm" @click="auth.openAuthModal()">
-              立即登录
-            </HButton>
-          </div>
-
-          <!-- Centered Clean Empty State -->
-          <div
-            v-if="currentMessages.length === 0"
-            class="my-auto flex flex-col items-center justify-center py-8 text-center"
-          >
-            <h2 class="text-[22px] font-semibold tracking-tight text-foreground">
-              今天想查点什么？
-            </h2>
-
-            <div class="mt-6 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <button
-                v-for="card in STARTER_CARDS"
-                :key="card.title"
-                type="button"
-                class="group flex items-center gap-3 rounded-[18px] bg-surface px-4 py-3.5 text-left transition-all duration-150 hover:bg-surface-hover active:scale-[0.985] cursor-pointer"
-                @click="sendQuestion(card.prompt)"
-              >
-                <span
-                  :class="[
-                    'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-transform duration-150 group-hover:scale-105',
-                    card.iconTone,
-                  ]"
-                >
-                  <MagpieIcon :name="card.icon" :size="15" />
-                </span>
-                <span class="text-[13px] font-medium text-foreground">{{ card.title }}</span>
-              </button>
-            </div>
-          </div>
-
           <!-- Active Multi-Turn Stream -->
-          <TransitionGroup v-else name="hud-list" tag="div" class="relative space-y-7 pb-6">
+          <TransitionGroup name="hud-list" tag="div" class="relative space-y-7 pb-6">
             <AssistantMessageCard
               v-for="msg in currentMessages"
               :key="msg.localId"
@@ -729,27 +540,46 @@ onUnmounted(() => {
         </div>
       </Transition>
 
-      <!-- Sticky Bottom HeroUI Floating Pill Composer -->
-      <div class="shrink-0 px-5 pb-4 pt-2">
+      <div :class="[
+        'px-5 pb-4 pt-2',
+        currentMessages.length ? 'shrink-0' : 'flex min-h-0 flex-1 flex-col items-center justify-center overflow-auto',
+      ]">
+        <h2 v-if="!currentMessages.length" class="mb-6 text-[24px] font-semibold tracking-tight">
+          今天想查点什么？
+        </h2>
         <form
-          class="mx-auto w-full max-w-[760px] rounded-[24px] bg-surface px-4 pt-3 pb-2.5 transition-colors focus-within:bg-surface-secondary"
+          class="mx-auto w-full max-w-[720px] rounded-[20px] bg-surface px-4 pt-4 pb-3 transition-colors focus-within:bg-surface-secondary"
           @submit.prevent="sendQuestion()"
         >
           <textarea
             ref="composerRef"
             v-model="inputQuestion"
-            rows="1"
+            rows="2"
             maxlength="2000"
-            placeholder="提问课表、Canvas 作业、图书馆余座、空教室或选课口碑..."
-            class="hud-bare-scroll w-full resize-none bg-transparent text-[14px] leading-[1.6] text-foreground placeholder:text-muted focus:outline-none"
+            aria-label="校园提问"
+            :placeholder="currentMessages.length ? '继续追问…' : '查课表、作业、通知或选课评价…'"
+            class="hud-bare-scroll w-full resize-none bg-transparent text-[15px] leading-relaxed text-foreground placeholder:text-muted focus:outline-none"
             @keydown="handleComposerKeydown"
           />
-
-          <div class="mt-2 flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 text-[11px] text-muted">
-              <span class="hidden sm:inline">Enter 发送 · Shift + Enter 换行</span>
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <div class="relative">
+              <select
+                aria-label="场景"
+                data-testid="chat-scene-select"
+                :value="activeSceneFilter ?? ''"
+                class="h-7 appearance-none rounded-full bg-default pr-7 pl-3 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent/45 cursor-pointer"
+                @change="handleSceneSelectChange">
+                <option value="">全部场景</option>
+                <option v-for="scene in SCENE_CODES" :key="scene" :value="scene">{{ SCENE_LABELS[scene] }}</option>
+              </select>
+              <MagpieIcon name="chev-down" :size="12" class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted" />
             </div>
-
+            <button type="button" role="switch" :aria-checked="useTongjiCli" data-testid="toggle-tongji-cli"
+              aria-label="查询校园数据" :class="['mr-auto inline-flex h-7 items-center gap-1.5 rounded-full px-2 text-xs cursor-pointer hover:bg-default', useTongjiCli ? 'text-accent-soft-foreground' : 'text-muted']"
+              @click="useTongjiCli = !useTongjiCli">
+              <MagpieIcon :name="useTongjiCli ? 'check' : 'plus'" :size="12" />
+              查询校园数据
+            </button>
             <div class="flex items-center gap-2">
               <HButton
                 v-if="isStreaming"
@@ -762,11 +592,14 @@ onUnmounted(() => {
                 <MagpieIcon name="stop" :size="12" />
                 停止生成
               </HButton>
+              <HButton v-else-if="!auth.isAuthenticated.value" size="sm" @click="auth.loginOrManage()">
+                登录后提问
+              </HButton>
               <button
                 v-else
                 type="submit"
                 aria-label="发送提问"
-                :disabled="inputQuestion.trim().length === 0"
+                :disabled="creating || inputQuestion.trim().length === 0"
                 class="button button--primary button--icon-only button--sm !h-8 !w-8 !rounded-full"
               >
                 <MagpieIcon name="up" :size="14" />
@@ -774,6 +607,15 @@ onUnmounted(() => {
             </div>
           </div>
         </form>
+        <div v-if="!currentMessages.length" class="mt-4 flex w-full max-w-[720px] flex-col items-start gap-0.5 pb-10">
+          <button v-for="item in suggestions" :key="item.question" type="button"
+            class="group flex w-full cursor-pointer items-center gap-3 rounded-xl px-4 py-2.5 text-left text-[13px] text-muted transition-colors hover:bg-surface hover:text-foreground"
+            @click="sendQuestion(item.question)">
+            <MagpieIcon :name="item.icon" :size="14" />
+            {{ item.question }}
+            <MagpieIcon name="chev-right" :size="13" class="ml-auto opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
+          </button>
+        </div>
       </div>
     </div>
 

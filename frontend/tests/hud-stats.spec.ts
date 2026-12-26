@@ -17,16 +17,11 @@ import HudSourceDonutAndBars, {
   type HudDailyBar,
   type HudEvalComparison,
   type HudSourceShareItem,
-  expandHighDensityBars,
 } from "../src/components/stats/HudSourceDonutAndBars.vue";
 import HudStatsView, {
-  SPARKLINE_BAR_COUNT,
-  SPARKLINE_BAR_GAP,
-  SPARKLINE_BAR_WIDTH,
   type HudStatsRange,
   fetchHudStatistics,
   parseHudStatistics,
-  upsampleSparklineBars,
 } from "../src/views/HudStatsView.vue";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -51,8 +46,9 @@ interface RawHeatmapCellPayload {
   date: string;
   count: number;
   level: number;
-  courses: number;
-  deadlines: number;
+  rag_qa: number;
+  notices: number;
+  hours: { hour: number; rag_qa: number; notices: number; events: number }[];
   events: number;
   summary: string;
 }
@@ -90,10 +86,9 @@ interface RawStatisticsPayload {
   };
   daily_bars: Array<{
     label: string;
-    schedule: number;
-    homework: number;
     rag_qa: number;
-    campus_life: number;
+    notices: number;
+    events: number;
   }>;
   eval_comparison: {
     dataset_version: string;
@@ -113,20 +108,21 @@ function buildRawHeatmapCells(): RawHeatmapCellPayload[] {
       const current = new Date(start.getTime() + dayIndex * 86_400_000);
       const dateStr = current.toISOString().slice(0, 10);
       const level = HUD_HEATMAP_LEVELS[(week + weekday) % HUD_HEATMAP_LEVELS.length] ?? 0;
-      const courses = weekday <= 5 ? (week + weekday) % 4 : 0;
-      const deadlines = weekday === 3 || weekday === 5 ? 1 : 0;
+      const rag_qa = weekday === 1 ? 1 : 0;
+      const notices = weekday === 3 ? 2 : 0;
       const events = level >= 3 ? 2 : level >= 1 ? 1 : 0;
-      const count = courses + deadlines + events;
+      const count = rag_qa + notices + events;
       cells.push({
         week,
         weekday,
         date: dateStr,
         count,
         level,
-        courses,
-        deadlines,
+        rag_qa,
+        notices,
+        hours: [{ hour: 9, rag_qa, notices, events }],
         events,
-        summary: `第${week}周第${weekday}日：${courses} 节课程、${deadlines} 项作业截止、${events} 场校内活动`,
+        summary: `第${week}周第${weekday}日：${rag_qa} 次问答、${notices} 条信息、${events} 场校内活动`,
       });
     }
   }
@@ -140,46 +136,11 @@ function buildValidRawStatistics(range: HudStatsRange = "semester"): RawStatisti
     semester_label: "2025-2026学年第二学期",
     current_week: 7,
     kpis: [
-      {
-        id: "teaching_week",
-        label: "当前教学周与课次",
-        value: range === "eval" ? "50 题" : "第 7 周",
-        subtext: range === "eval" ? "ADR-003 评测基线就绪" : "本周 14 节排课 · 四平/嘉定",
-        accent: "turn",
-        sparkline: [8, 10, 11, 14, 13, 15, 14, 16, 15, 14, 13, 14],
-      },
-      {
-        id: "canvas_tasks",
-        label: "Canvas 待交作业",
-        value: "3 项",
-        subtext: "7 日内截止 · 1 项 48h 内加急",
-        accent: "peach",
-        sparkline: [5, 4, 6, 3, 2, 4, 5, 3, 2, 3, 4, 3],
-      },
-      {
-        id: "campus_card_space",
-        label: "一卡通与图书馆空位",
-        value: "¥148.5",
-        subtext: "四平/嘉定自习空位充足",
-        accent: "ok",
-        sparkline: [190, 182, 175, 170, 166, 162, 158, 155, 152, 150, 149, 148.5],
-      },
-      {
-        id: "rag_citation",
-        label: "RAG 引用核验率",
-        value: "98.6%",
-        subtext: "BR-09 变更待核实拦截 1 项",
-        accent: "warning",
-        sparkline: [91, 93, 94, 95, 96, 97, 97.5, 98, 98.2, 98.4, 98.5, 98.6],
-      },
-      {
-        id: "hybrid_eval",
-        label: "Hybrid 50 题命中率",
-        value: range === "eval" ? "100.0%" : "96.0%",
-        subtext: "较 Keyword +15.5% · 拒答 100%",
-        accent: "critical",
-        sparkline: [78, 82, 85, 88, 90, 91, 93, 94, 95, 96, 98, 100],
-      },
+      {id: "qa_turns", label: "我的问答", value: "2 轮", subtext: "已完成", accent: "ok", sparkline: [0, 1, 1]},
+      {id: "notices", label: "信息发布", value: "3 条", subtext: "公开", accent: "turn", sparkline: [3, 0, 0]},
+      {id: "events", label: "活动", value: "1 场", subtext: "开始日期", accent: "peach", sparkline: [0, 1, 0]},
+      {id: "public_entries", label: "当前公开条目", value: "2 条", subtext: "在期", accent: "turn", sparkline: []},
+      {id: "pending_changes", label: "待核实", value: "0 条", subtext: "待核实变更", accent: "warning", sparkline: []},
     ],
     heatmap_cells: buildRawHeatmapCells(),
     heatmap_summary: {
@@ -190,18 +151,18 @@ function buildValidRawStatistics(range: HudStatsRange = "semester"): RawStatisti
       streak_days: 19,
     },
     daily_bars: [
-      { label: "04-02", schedule: 4, homework: 1, rag_qa: 3, campus_life: 2 },
-      { label: "04-03", schedule: 3, homework: 2, rag_qa: 4, campus_life: 1 },
-      { label: "04-04", schedule: 2, homework: 1, rag_qa: 5, campus_life: 3 },
-      { label: "04-05", schedule: 0, homework: 2, rag_qa: 2, campus_life: 4 },
-      { label: "04-06", schedule: 5, homework: 1, rag_qa: 4, campus_life: 2 },
-      { label: "04-07", schedule: 4, homework: 3, rag_qa: 6, campus_life: 2 },
-      { label: "04-08", schedule: 3, homework: 1, rag_qa: 5, campus_life: 3 },
+      { label: "04-02", notices: 5, rag_qa: 3, events: 2 },
+      { label: "04-03", notices: 5, rag_qa: 4, events: 1 },
+      { label: "04-04", notices: 3, rag_qa: 5, events: 3 },
+      { label: "04-05", notices: 2, rag_qa: 2, events: 4 },
+      { label: "04-06", notices: 6, rag_qa: 4, events: 2 },
+      { label: "04-07", notices: 7, rag_qa: 6, events: 2 },
+      { label: "04-08", notices: 4, rag_qa: 5, events: 3 },
     ],
     eval_comparison: {
       dataset_version: "tongji-eval-v1",
       total_cases: 50,
-      source: range === "eval" ? "live_eval_runs" : "baseline_reference",
+      source: "live_eval_runs",
       modes: [
         {
           mode: "keyword",
@@ -350,7 +311,7 @@ function buildValidRawSnapshot(): Record<string, unknown> {
   };
 }
 
-describe("HUD Statistics boundary parser, fetcher & 48-bar sparkline upsampler", () => {
+describe("HUD Statistics boundary parser and fetcher", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -367,31 +328,17 @@ describe("HUD Statistics boundary parser, fetcher & 48-bar sparkline upsampler",
       expect(parsed.value.heatmapCells).toHaveLength(126);
       expect(parsed.value.heatmapSummary.streakDays).toBe(19);
       expect(parsed.value.dailyBars).toHaveLength(7);
-      expect(parsed.value.evalComparison.totalCases).toBe(50);
-      expect(parsed.value.evalComparison.modes).toHaveLength(3);
+      expect(parsed.value.evalComparison?.totalCases).toBe(50);
+      expect(parsed.value.evalComparison?.modes).toHaveLength(3);
       expect(parsed.value.sourceShare).toHaveLength(5);
     }
   });
 
-  it("upsamples KPI sparklines smoothly into 48 crisp bars with 1.5px gaps", () => {
-    const bars = upsampleSparklineBars([10, 14, 18, 22, 16, 25]);
-    expect(bars).toHaveLength(SPARKLINE_BAR_COUNT);
-    expect(SPARKLINE_BAR_COUNT).toBe(48);
-
-    const bar0 = bars[0];
-    const bar1 = bars[1];
-    const barLast = bars[47];
-    expect(bar0).toBeDefined();
-    expect(bar1).toBeDefined();
-    expect(barLast).toBeDefined();
-    if (bar0 !== undefined && bar1 !== undefined && barLast !== undefined) {
-      expect(bar0.width).toBe(SPARKLINE_BAR_WIDTH);
-      expect(Number((bar1.x - (bar0.x + bar0.width)).toFixed(2))).toBe(SPARKLINE_BAR_GAP);
-      expect(barLast.height).toBeGreaterThan(bar0.height);
-    }
-
-    expect(upsampleSparklineBars([])).toHaveLength(48);
-    expect(upsampleSparklineBars([42])).toHaveLength(48);
+  it("never guesses missing or invalid hourly details", () => {
+    const raw = buildValidRawStatistics();
+    raw.heatmap_cells[0]!.hours[0]!.hour = 24;
+    expect(parseHudStatistics(raw).ok).toBe(false);
+    expect(parseHudStatistics({...buildValidRawStatistics(), eval_comparison: null}).ok).toBe(true);
   });
 
   it("rejects malformed payloads at every boundary", () => {
@@ -491,7 +438,7 @@ describe("HudSemesterHeatmap component", () => {
       },
     });
 
-    expect(wrapper.find("h2").text()).toBe("校历活跃热力图");
+    expect(wrapper.find("h2").text()).toBe("学期记录");
 
     // Sleek 24px [ 按教学周 | 按时段 ] segmented toggle at top-right
     const viewToggle = wrapper.find('[data-testid="heatmap-view-toggle"]');
@@ -551,7 +498,7 @@ describe("HudSemesterHeatmap component", () => {
 
     expect(wrapper.find('[data-testid="summary-metric-active-days"]').text()).toContain("活跃天数");
     expect(wrapper.find('[data-testid="summary-metric-active-days"]').text()).toContain("96 / 126");
-    expect(wrapper.find('[data-testid="summary-metric-daily-avg"]').text()).toContain("日均交互");
+    expect(wrapper.find('[data-testid="summary-metric-daily-avg"]').text()).toContain("日均记录");
     expect(wrapper.find('[data-testid="summary-metric-daily-avg"]').text()).toContain("4.3");
     expect(wrapper.find('[data-testid="summary-metric-peak"]').text()).toContain("峰值教学周");
     expect(wrapper.find('[data-testid="summary-metric-peak"]').text()).toContain("第 7 周 (32 项)");
@@ -586,6 +533,8 @@ describe("HudSemesterHeatmap component", () => {
     const totalFromDays = cells.reduce((acc, item) => acc + item.count, 0);
     const totalFromHours = hourly.reduce((acc, item) => acc + item.count, 0);
     expect(totalFromHours).toBe(totalFromDays);
+    expect(hourly.find((slot) => slot.weekday === 1 && slot.hour === 9)?.ragQa).toBe(18);
+    expect(hourly.filter((slot) => slot.hour !== 9).every((slot) => slot.count === 0)).toBe(true);
 
     await hoursTab.trigger("click");
     expect(hoursTab.attributes("aria-selected")).toBe("true");
@@ -613,12 +562,12 @@ describe("HudSourceDonutAndBars component", () => {
     }
     return {
       dailyBars: parsed.value.dailyBars,
-      evalComparison: parsed.value.evalComparison,
+      evalComparison: parsed.value.evalComparison!,
       sourceShare: parsed.value.sourceShare,
     };
   }
 
-  it("renders thin bars with dashed gridlines, 54-bar high-density semester expansion, 3-mode eval toggle + admin trigger, and 124px SVG donut with borderless legend", async () => {
+  it("renders thin bars with dashed gridlines, one bar per recorded bucket, 3-mode eval toggle + admin trigger, and 124px SVG donut with borderless legend", async () => {
     const { dailyBars, evalComparison, sourceShare } = getSampleBottomProps();
     const wrapper = mount(HudSourceDonutAndBars, {
       props: {
@@ -631,9 +580,9 @@ describe("HudSourceDonutAndBars component", () => {
     expect(CHART_HEIGHT).toBe(96);
     expect(DONUT_SIZE).toBe(124);
 
-    // Left 62% card: [ 每日负载 | 3 模式检索评测 ] segmented switcher + bold 20px total figure
-    expect(wrapper.find('[data-testid="chart-mode-daily-bars"]').text()).toBe("每日负载");
-    expect(wrapper.find('[data-testid="chart-mode-eval"]').text()).toBe("3 模式检索评测");
+    // Left 62% card: [ 记录分布 | 检索评测 ] segmented switcher + bold 20px total figure
+    expect(wrapper.find('[data-testid="chart-mode-daily-bars"]').text()).toBe("记录分布");
+    expect(wrapper.find('[data-testid="chart-mode-eval"]').text()).toBe("检索评测");
     const totalFig = wrapper.find('[data-testid="daily-bars-total-figure"]');
     expect(totalFig.exists()).toBe(true);
     expect(totalFig.classes()).toContain("text-[20px]");
@@ -648,31 +597,12 @@ describe("HudSourceDonutAndBars component", () => {
     expect(wrapper.find('[data-testid="daily-bar-readout"]').text()).toContain("04-02");
     expect(wrapper.find('[data-testid="daily-bar-readout"]').text()).toContain("合计 10");
 
-    // Verify 18-week semester data expands cleanly into 54 high-density cadence bars summing back to exact weekly totals
-    const semesterWeeklyBars: readonly HudDailyBar[] = Array.from({ length: 18 }, (_, idx) => {
-      const week = idx + 1;
-      return {
-        label: `第${week}周`,
-        schedule: 10 + (week % 5),
-        homework: 2 + (week % 3),
-        ragQa: 4 + (week % 6),
-        campusLife: 3 + (week % 4),
-      };
-    });
-    const expanded54 = expandHighDensityBars(semesterWeeklyBars);
-    expect(expanded54).toHaveLength(54);
-    for (let wkIdx = 0; wkIdx < semesterWeeklyBars.length; wkIdx += 1) {
-      const src = semesterWeeklyBars[wkIdx];
-      const slices = expanded54.filter((item) => item.sourceIndex === wkIdx);
-      expect(slices).toHaveLength(3);
-      if (src !== undefined) {
-        expect(slices.reduce((acc, s) => acc + s.schedule, 0)).toBe(src.schedule);
-        expect(slices.reduce((acc, s) => acc + s.homework, 0)).toBe(src.homework);
-        expect(slices.reduce((acc, s) => acc + s.ragQa, 0)).toBe(src.ragQa);
-        expect(slices.reduce((acc, s) => acc + s.campusLife, 0)).toBe(src.campusLife);
-      }
-    }
-
+    const semesterWeeklyBars: readonly HudDailyBar[] = Array.from({ length: 18 }, (_, idx) => ({
+      label: `第${idx + 1}周`,
+      notices: 3,
+      events: 2,
+      ragQa: 1,
+    }));
     const semesterWrapper = mount(HudSourceDonutAndBars, {
       props: {
         dailyBars: semesterWeeklyBars,
@@ -680,15 +610,15 @@ describe("HudSourceDonutAndBars component", () => {
         sourceShare,
       },
     });
-    expect(semesterWrapper.findAll('[data-testid="daily-bar-column"]')).toHaveLength(54);
+    expect(semesterWrapper.findAll('[data-testid="daily-bar-column"]')).toHaveLength(18);
     const axisTicks = semesterWrapper.findAll('[data-testid="daily-bars-axis-tick"]');
     expect(axisTicks[0]?.text()).toBe("第1周");
     expect(axisTicks[axisTicks.length - 1]?.text()).toBe("第18周");
     await semesterWrapper.findAll('[data-testid="daily-bar-column"]')[2]?.trigger("click");
-    expect(semesterWrapper.find('[data-testid="daily-bar-readout"]').text()).toContain("第1周 · 周末");
-    expect(semesterWrapper.find('[data-testid="daily-bar-readout"]').text()).toContain("第1周周计");
+    expect(semesterWrapper.find('[data-testid="daily-bar-readout"]').text()).toContain("第3周");
+    expect(semesterWrapper.find('[data-testid="daily-bar-readout"]').text()).toContain("合计 6");
 
-    // Switch to 3 模式检索评测
+    // Switch to 检索评测
     await wrapper.find('[data-testid="chart-mode-eval"]').trigger("click");
     expect(wrapper.find('[data-testid="eval-comparison-panel"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="eval-mode-card-keyword"]').text()).toContain("Keyword");
@@ -731,13 +661,13 @@ describe("HudSourceDonutAndBars component", () => {
   });
 });
 
-describe("HudStatsView full view, 48-bar sparklines, 6-card service strip & admin eval run", () => {
+describe("HudStatsView", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
-  it("renders 48-bar KPI sparklines, 6-card live service strip, range/module controls, and triggers admin 3-mode eval", async () => {
+  it("renders observed sparklines only, switches ranges and triggers admin evaluation", async () => {
     const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const consoleWarnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
@@ -803,37 +733,15 @@ describe("HudStatsView full view, 48-bar sparklines, 6-card service strip & admi
     const wrapper = mount(HudStatsView);
     await flushPromises();
 
-    // KPI cards + 48-bar vertical micro-histogram sparklines
-    const kpiCards = wrapper.findAll('[data-testid="kpi-card"]');
-    expect(kpiCards).toHaveLength(5);
-    const sparklines = wrapper.findAll('[data-testid="kpi-sparkline"]');
-    expect(sparklines).toHaveLength(5);
-    for (const card of kpiCards) {
-      expect(card.findAll('[data-testid="kpi-sparkline-bar"]')).toHaveLength(48);
-    }
-
-    // 7 module filter buttons & 4 range buttons
-    expect(wrapper.findAll('[data-testid="module-filter-chip"]')).toHaveLength(7);
+    expect(wrapper.findAll('[data-testid="kpi-card"]')).toHaveLength(5);
+    expect(wrapper.findAll('[data-testid="kpi-sparkline"]')).toHaveLength(3);
+    expect(wrapper.findAll('[data-testid="kpi-sparkline-bar"]')).toHaveLength(9);
+    expect(wrapper.findAll('[data-testid="module-filter-chip"]')).toHaveLength(0);
     expect(wrapper.find('[data-testid="range-btn-today"]').text()).toBe("今日");
     expect(wrapper.find('[data-testid="range-btn-7d"]').text()).toBe("近 7 天");
     expect(wrapper.find('[data-testid="range-btn-semester"]').text()).toBe("本学期");
-    expect(wrapper.find('[data-testid="range-btn-eval"]').text()).toBe("50 题评测");
-
-    // Bottom service-health strip removed cleanly so /stats focuses strictly on metrics & charts
-    expect(wrapper.find('[data-testid="hud-service-health-strip"]').exists()).toBe(false);
-    expect(wrapper.findAll('[data-testid="service-health-card"]')).toHaveLength(0);
-
-    // Module filter selection highlights heatmap badge
-    await wrapper.find('[data-module-id="rag"]').trigger("click");
-    expect(wrapper.find('[data-testid="heatmap-module-badge"]').text()).toContain("知识库");
-
-    // Switch range: semester -> eval
-    await wrapper.find('[data-testid="range-btn-eval"]').trigger("click");
-    await flushPromises();
-
-    expect(wrapper.find('[data-kpi-id="teaching_week"] [data-testid="kpi-value"]').text()).toBe(
-      "50 题",
-    );
+    expect(wrapper.find('[data-testid="range-btn-eval"]').exists()).toBe(false);
+    await wrapper.find('[data-testid="chart-mode-eval"]').trigger("click");
     expect(wrapper.find('[data-testid="eval-comparison-panel"]').exists()).toBe(true);
 
     // Trigger admin one-click 3-mode evaluation
@@ -849,7 +757,28 @@ describe("HudStatsView full view, 48-bar sparklines, 6-card service strip & admi
     expect(consoleWarnSpy).not.toHaveBeenCalled();
   });
 
-  it("falls back gracefully in the 6-card service strip when /api/v1/hud/snapshot is offline and recovers from statistics errors", async () => {
+  it("has no evaluation controls, made-up hours or sources on an empty student dashboard", async () => {
+    const raw = buildValidRawStatistics();
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValueOnce(jsonResponse({
+      ...raw,
+      heatmap_summary: {...raw.heatmap_summary, active_days: 0},
+      daily_bars: [{label:"00:00", events:0, notices:0, rag_qa:0}],
+      source_share: [],
+      eval_comparison: null,
+    })));
+    const wrapper = mount(HudStatsView);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="chart-mode-eval"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="eval-run-trigger-btn"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="heatmap-cell"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="daily-bar-column"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="donut-segment"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("暂无公开条目");
+    expect(wrapper.text()).not.toContain("Canvas 作业");
+    expect(wrapper.text()).not.toContain("课表");
+  });
+
+  it("recovers from statistics errors", async () => {
     const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     let statsAttempt = 0;

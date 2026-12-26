@@ -133,7 +133,7 @@ function parseLibrarySeatsData(raw: unknown): LibrarySeatsData | null {
     raw["seats"] ?? raw["areas"] ?? raw["availability"] ?? raw,
     ["areas", "items", "zones", "floors", "data"],
     (r) => {
-      const name = pickFirstString(r, ["area", "name", "zone", "floor", "room", "library"]);
+      const name = pickFirstString(r, ["area", "name", "zone", "floor", "room", "library", "branch"]);
       if (name === null) return null;
       const available = pickFirstNumber(r, ["available", "free", "remaining", "free_seats"]);
       const total = pickFirstNumber(r, ["total", "capacity", "total_seats"]);
@@ -143,7 +143,7 @@ function parseLibrarySeatsData(raw: unknown): LibrarySeatsData | null {
           ? `余座 ${available} / ${total}`
           : available !== null
             ? `余座 ${available}`
-            : "开放中");
+            : "余座待确认");
       return { name, campus: pickFirstString(r, ["campus", "building", "branch"]), available, total, statusText };
     },
   );

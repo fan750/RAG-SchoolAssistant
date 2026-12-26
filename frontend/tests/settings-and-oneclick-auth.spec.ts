@@ -362,7 +362,7 @@ describe("One-click Instant Non-Blocking SSO API, Auth Store & TongjiAuthModal",
     expect(auth.isAuthenticated.value).toBe(false);
   });
 
-  it("transitions launching_browser -> waiting_user_login -> authenticated instantly without blocking, renders built-in tongji-cli badge, and supports 取消等待 cancel", async () => {
+  it("starts on first click, distinguishes launch from user login, closes on success and supports cancellation", async () => {
     vi.useFakeTimers();
 
     let progressCalls = 0;
@@ -425,14 +425,8 @@ describe("One-click Instant Non-Blocking SSO API, Auth Store & TongjiAuthModal",
     expect(wrapper.text()).not.toMatch(/学习通|chaoxing|安装\s*tongji-cli|未检测到/i);
     expect(wrapper.html()).not.toMatch(/学习通|chaoxing/i);
 
-    // Built-in emerald tongji-cli engine badge
-    const cliBadge = wrapper.get('[data-testid="tongji-cli-builtin-badge"]');
-    expect(cliBadge.text()).toContain("内置 tongji-cli 引擎 · 开箱即用");
-
-    // Probe button stays strictly single-line
-    const probeBtn = wrapper.get('[data-testid="tongji-probe-btn"]');
-    expect(probeBtn.classes()).toContain("shrink-0");
-    expect(probeBtn.classes()).toContain("whitespace-nowrap");
+    expect(wrapper.text()).not.toContain("tongji-cli");
+    expect(wrapper.find('[data-testid="tongji-probe-btn"]').exists()).toBe(false);
 
     // 4 compact live status pills + collapsed offline demo disclosure
     expect(wrapper.get('[data-testid="tongji-site-pill-jw"]').text()).toContain("1系统教务");
@@ -441,28 +435,18 @@ describe("One-click Instant Non-Blocking SSO API, Auth Store & TongjiAuthModal",
     expect(wrapper.get('[data-testid="tongji-site-pill-space"]').text()).toContain("空间预约");
     expect(wrapper.get('[data-testid="offline-demo-disclosure"]').attributes("open")).toBeUndefined();
 
-    // Click primary hero CTA -> Frame 0 (0 ms) optimistic feedback BEFORE /login/start even resolves!
-    const heroBtn = wrapper.get('[data-testid="tongji-oneclick-login-btn"]');
-    await heroBtn.trigger("click");
-
+    const firstRequest = auth.loginOrManage();
+    await auth.loginOrManage();
+    await flushPromises();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(auth.loginPhase.value).toBe("launching_browser");
-    expect(auth.loginProgressMessage.value).toContain("内置认证引擎已启动");
     expect(auth.errorMessage.value).toBeNull();
-
-    const progressCardFrame0 = wrapper.get('[data-testid="tongji-login-progress-card"]');
-    expect(progressCardFrame0.attributes("data-login-phase")).toBe("launching_browser");
-    expect(wrapper.get('[data-testid="tongji-login-stage-1"]').text()).toContain(
-      "内置引擎唤起官方认证窗口",
-    );
-    expect(
-      wrapper.get('[data-testid="tongji-login-stage-1"]').attributes("data-stage-state"),
-    ).toBe("active");
-    expect(wrapper.get('[data-testid="tongji-login-stage-2"]').text()).toContain(
-      "在弹出的 iam.tongji.edu.cn 窗口登录一次",
-    );
-    expect(wrapper.get('[data-testid="tongji-login-stage-3"]').text()).toContain(
-      "自动同步课表、Canvas 与一卡通",
-    );
+    const initial = wrapper.get('[data-testid="tongji-login-progress-card"]');
+    expect(initial.attributes("data-login-phase")).toBe("launching_browser");
+    expect(initial.text()).toContain("正在准备同济认证窗口");
+    expect(initial.text()).not.toContain("请在弹出的");
+    expect(wrapper.find('[data-testid="tongji-oneclick-login-btn"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="offline-demo-disclosure"]').exists()).toBe(false);
 
     const cancelBtn = wrapper.get('[data-testid="tongji-login-cancel-btn"]');
     expect(cancelBtn.text()).toContain("取消等待");
@@ -474,22 +458,15 @@ describe("One-click Instant Non-Blocking SSO API, Auth Store & TongjiAuthModal",
     startDeferred.resolve(jsonResponse(makeLoginProgressPayload({ phase: "launching_browser" })));
     await flushPromises();
 
-    // Poll tick #1 at 600ms -> transitions to waiting_user_login (Stage 1 green check, Stage 2 active)
-    await vi.advanceTimersByTimeAsync(600);
-    await flushPromises();
-
+    await firstRequest;
+    await vi.advanceTimersByTimeAsync(250);
     expect(auth.loginPhase.value).toBe("waiting_user_login");
-    expect(
-      wrapper.get('[data-testid="tongji-login-stage-1"]').attributes("data-stage-state"),
-    ).toBe("done");
-    expect(
-      wrapper.get('[data-testid="tongji-login-stage-2"]').attributes("data-stage-state"),
-    ).toBe("active");
+    expect(wrapper.get('[role="status"]').text()).toContain("请在弹出的同济官方窗口完成登录");
 
-    // Poll tick #2 at 1200ms -> transitions to authenticated, stops timer, dispatches event
-    await vi.advanceTimersByTimeAsync(600);
+    await vi.advanceTimersByTimeAsync(250);
     await flushPromises();
 
+    expect(auth.authModalOpen.value).toBe(false);
     expect(auth.loginPhase.value).toBe("authenticated");
     expect(auth.isAuthenticated.value).toBe(true);
     expect(auth.currentUser.value?.displayName).toBe("嘉定统一认证同学");
@@ -524,6 +501,11 @@ describe("One-click Instant Non-Blocking SSO API, Auth Store & TongjiAuthModal",
       return Promise.resolve(jsonResponse({}, 404));
     });
 
+    await auth.loginOrManage();
+    await flushPromises();
+    expect(auth.authModalOpen.value).toBe(true);
+    expect(auth.loginPhase.value).toBe("authenticated");
+    expect(wrapper.get('[data-testid="tongji-oneclick-login-btn"]').text()).toBe("重新认证");
     expect(
       wrapper.get('[data-testid="tongji-oneclick-login-btn"]').attributes("disabled"),
     ).toBeUndefined();
@@ -547,6 +529,44 @@ describe("One-click Instant Non-Blocking SSO API, Auth Store & TongjiAuthModal",
 
     window.removeEventListener("tongji-hud:auth-succeeded", authSucceededListener);
     wrapper.unmount();
+  });
+
+  it("starts a new login without querying status first, and waits for a real app session", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(jsonResponse(makeLoginProgressPayload({ phase: "launching_browser" })))
+      .mockResolvedValueOnce(jsonResponse(makeLoginProgressPayload({
+        phase: "authenticated",
+        appAuthenticated: false,
+      })))
+      .mockResolvedValueOnce(jsonResponse(makeLoginProgressPayload({ phase: "authenticated" })));
+    vi.stubGlobal("fetch", fetcher);
+    const auth = useAuthStore();
+    await auth.loginOrManage();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0]?.[0]).toBe("/api/v1/auth/tongji/login/start");
+    expect(auth.authModalOpen.value).toBe(true);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(auth.loginProgressMessage.value).toBe("正在确认登录状态…");
+    expect(auth.isAuthenticated.value).toBe(false);
+    expect(auth.authModalOpen.value).toBe(true);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(auth.isAuthenticated.value).toBe(true);
+    expect(auth.authModalOpen.value).toBe(false);
+  });
+
+  it("does not replace a successful login with an older startup status", async () => {
+    const startup = createDeferred<Response>();
+    vi.stubGlobal("fetch", vi.fn()
+      .mockReturnValueOnce(startup.promise)
+      .mockResolvedValueOnce(jsonResponse(makeLoginProgressPayload({ phase: "authenticated" }))));
+    const auth = useAuthStore();
+    const initialStatus = auth.refreshStatus();
+    await auth.loginOrManage();
+    startup.resolve(jsonResponse(makeAuthPayload(false)));
+    await initialStatus;
+    expect(auth.isAuthenticated.value).toBe(true);
+    expect(auth.currentUser.value?.displayName).toBe("嘉定统一认证同学");
   });
 
   it("transparently falls back to legacy /api/v1/auth/tongji/login when /login/start returns HTTP 404", async () => {
@@ -640,6 +660,7 @@ describe("SettingsView (/settings) Instant Auth, Dorm Binding, Edge-Only Control
   it("wires settings one-click auth to startInteractiveSignIn, shows built-in CLI badge, saves dorm room binding, and switches edge-right/edge-left", async () => {
     const postMessageSpy = vi.fn();
     installWebkitStub(postMessageSpy);
+    Reflect.set(window, "__TONGJI_HUD_DESKTOP__", true);
 
     const requestedBoardUrls: string[] = [];
     let startCalledFromSettings = false;
@@ -722,7 +743,7 @@ describe("SettingsView (/settings) Instant Auth, Dorm Binding, Edge-Only Control
     // No Dynamic Island / Notch / 学习通 / install-CLI text in SettingsView
     expect(wrapper.text()).not.toMatch(/灵动岛|刘海|学习通|chaoxing|安装\s*tongji-cli/i);
     expect(wrapper.get('[data-testid="settings-cli-builtin-badge"]').text()).toContain(
-      "内置 tongji-cli 引擎 · 开箱即用",
+      "本机查询已就绪",
     );
 
     // Settings one-click SSO button invokes instant startInteractiveSignIn("all")
@@ -772,7 +793,7 @@ describe("SettingsView (/settings) Instant Auth, Dorm Binding, Edge-Only Control
     expect(postMessageSpy).toHaveBeenCalledWith({ action: "setMode", mode: "edge-right" });
 
     await wrapper.get('[data-testid="settings-toggle-hud"]').trigger("click");
-    expect(postMessageSpy).toHaveBeenCalledWith({ action: "toggleHud" });
+    expect(postMessageSpy).toHaveBeenCalledWith({ action: "setHudVisible", visible: true });
 
     await wrapper.get('[data-testid="theme-light-btn"]').trigger("click");
     expect(hudTheme.theme.value).toBe("light");
@@ -989,14 +1010,12 @@ describe("App.vue Native 120Hz Draggable Titlebar, Student-First Nav & Edge-Only
     const navLinks = wrapper.findAll("nav[aria-label='主导航'] a");
     expect(navLinks.map((a) => a.text())).toEqual([
       "今日与课表",
-      "AI 助手",
       "校园百宝箱",
       "统计",
       "设置",
     ]);
     expect(navLinks.map((a) => a.attributes("href"))).toEqual([
       "/workbench",
-      "/chat",
       "/portal",
       "/stats",
       "/settings",
@@ -1018,7 +1037,7 @@ describe("App.vue Native 120Hz Draggable Titlebar, Student-First Nav & Edge-Only
     await hudToggleBtn.trigger("mousedown", { button: 0 });
     expect(postMessageSpy).not.toHaveBeenCalled();
 
-    const settingsNavLink = navLinks[4];
+    const settingsNavLink = navLinks.find((link) => link.attributes("href") === "/settings");
     expect(settingsNavLink).toBeDefined();
     await settingsNavLink?.trigger("mousedown", { button: 0 });
     expect(postMessageSpy).not.toHaveBeenCalled();

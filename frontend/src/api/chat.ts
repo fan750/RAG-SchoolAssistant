@@ -40,6 +40,7 @@ import {
 } from "./guards";
 
 export const parseConversationSummary: Parser<ConversationSummary> = p.object("ConversationSummary", {
+  title: p.optStr("title"),
   conversationId: p.custom((obj) => {
     const rawId = obj["conversation_id"] ?? obj["id"];
     return typeof rawId === "string" && isConversationId(rawId) ? ok(rawId) : fail("Invalid conversation_id UUID");
