@@ -84,7 +84,7 @@ class TongjiAuthStatusResponse(BaseModel):
 class TongjiLoginRequest(BaseModel):
     """Request body for Tongji unified identity login via local tongji-cli browser."""
 
-    site: Literal["jw", "canvas", "all"] = "all"
+    site: Literal["jw", "canvas", "space", "all"] = "all"
     interactive: bool = True
     display_name: str | None = Field(default=None, max_length=64)
 
@@ -111,7 +111,7 @@ class _TongjiLoginFlowState:
     message: str = "尚未发起同济统一身份认证"
     started_at: str | None = None
     updated_at: str = field(default_factory=utc_iso_now)
-    site: Literal["jw", "canvas", "all"] = "all"
+    site: Literal["jw", "canvas", "space", "all"] = "all"
     display_name: str | None = None
     sites: dict[str, str] = field(default_factory=dict)
 
@@ -193,7 +193,7 @@ def _is_official_authenticated(site_states: dict[str, str]) -> bool:
 
 def _are_target_sites_authenticated(
     site_states: dict[str, str],
-    target_site: Literal["jw", "canvas", "all"],
+    target_site: Literal["jw", "canvas", "space", "all"],
 ) -> bool:
     required = OFFICIAL_AUTH_SITES if target_site == "all" else (target_site,)
     return all(site_states.get(site) == "authenticated" for site in required)
@@ -467,7 +467,7 @@ def _run_tongji_login_worker(
     flow_id: str,
     runner: TongjiCliRunner,
     login_args: list[str],
-    target_site: Literal["jw", "canvas", "all"],
+    target_site: Literal["jw", "canvas", "space", "all"],
 ) -> None:
     with _LOGIN_FLOW_LOCK:
         if _LOGIN_FLOW_STATE.flow_id != flow_id or _LOGIN_FLOW_STATE.phase != "launching_browser":
@@ -503,7 +503,11 @@ def _run_tongji_login_worker(
             checked_at=checked_at,
         )
 
-    authenticated = _is_official_authenticated(observed)
+    authenticated = (
+        _are_target_sites_authenticated(observed, target_site)
+        if target_site == "space"
+        else _is_official_authenticated(observed)
+    )
     if authenticated:
         spawn_personal_cache_warmup(runner)
     with _LOGIN_FLOW_LOCK:

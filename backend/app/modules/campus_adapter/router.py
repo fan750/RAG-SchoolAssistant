@@ -138,10 +138,12 @@ def campus_services_assignments(
 
 @router.get("/api/v1/campus-services/library/seats", response_model=CampusServiceEnvelope)
 def campus_services_library_seats(
+    seats_only: bool = Query(default=False),
+    cached_only: bool = Query(default=False),
     _actor: AuthenticatedActor = Depends(require_authenticated_actor),
 ) -> CampusServiceEnvelope:
-    """Fetch today's library seat availability and current personal book loans."""
-    return get_library_seats_and_loans()
+    """Fetch today's library seat availability and optionally current personal book loans."""
+    return get_library_seats_and_loans(seats_only=seats_only, cached_only=cached_only)
 
 
 @router.get("/api/v1/campus-services/library/books", response_model=CampusServiceEnvelope)

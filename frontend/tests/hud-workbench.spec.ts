@@ -740,4 +740,89 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
 
     wrapper.unmount();
   });
+
+  it("renders Library Seats and Free Classrooms cards on home with campus filtering, live refresh, and <1ms SWR room lookup", async () => {
+    const calledUrls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      calledUrls.push(url);
+      if (url.includes("/api/v1/hud/student-board")) {
+        return jsonResponse(makeStudentBoardPayload({ authenticated: true }));
+      }
+      if (url.includes("/api/v1/campus-services/library/seats")) {
+        return jsonResponse({
+          status: "ok",
+          fetched_at: "2026-04-08T10:15:00Z",
+          official_portal_url: "https://space.tongji.edu.cn/",
+          data: {
+            seats: [
+              { name: "德文图书馆 4F", campus: "嘉定", available: 60, total: 120 },
+              { name: "四平总馆 3F", campus: "四平", available: 35, total: 100 },
+            ],
+            loans: [],
+          },
+          notice: null,
+        });
+      }
+      if (url.includes("/api/v1/campus-services/life/rooms")) {
+        return jsonResponse({
+          status: "ok",
+          fetched_at: "2026-04-08T10:15:00Z",
+          official_portal_url: "http://classroom.tongji.edu.cn:10010/classroom-info-release/",
+          data: {
+            query: "南楼",
+            buildings: [],
+            rooms: [
+              { name: "南楼 201", building: "南楼", campus: "四平", status: "空闲", is_free: true },
+              { name: "南楼 305", building: "南楼", campus: "四平", status: "空闲", is_free: true },
+            ],
+          },
+          notice: null,
+        });
+      }
+      return jsonResponse({ status: "ok", items: [] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    seedAuthenticatedUser();
+
+    const router = makeTestRouter();
+    await router.push("/workbench");
+    await router.isReady();
+    const wrapper = mount(HudWorkbenchView, {
+      global: { plugins: [router], stubs: { Teleport: true } },
+    });
+    await flushPromises();
+
+    // Library seats card shows total remaining seats and supports campus filtering
+    expect(wrapper.find("[data-testid='home-library-seats-card']").exists()).toBe(true);
+    expect(wrapper.find("[data-testid='home-library-seats-total']").text()).toContain("95");
+    expect(wrapper.findAll("[data-testid='home-library-seat-row']")).toHaveLength(2);
+
+    await wrapper.find("[data-testid='seat-campus-嘉定']").trigger("click");
+    expect(wrapper.findAll("[data-testid='home-library-seat-row']")).toHaveLength(1);
+    expect(wrapper.find("[data-testid='home-library-seats-total']").text()).toContain("60");
+
+    // Live refresh calls seats_only=true without cached_only
+    await wrapper.find("[data-testid='home-library-seats-refresh']").trigger("click");
+    await flushPromises();
+    expect(
+      calledUrls.some((u) => u.includes("/library/seats?seats_only=true") && !u.includes("cached_only")),
+    ).toBe(true);
+
+    // Free classrooms card supports 1-tap building search and <1ms SWR hit on repeat tap
+    expect(wrapper.find("[data-testid='home-free-rooms-card']").exists()).toBe(true);
+    const nanlouChip = wrapper
+      .findAll("[data-testid='home-room-building-chip']")
+      .find((b) => b.text().trim() === "南楼");
+    expect(nanlouChip).toBeDefined();
+    await nanlouChip?.trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll("[data-testid='home-free-room-row']")).toHaveLength(2);
+
+    await nanlouChip?.trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-testid='home-rooms-latency']").text()).toBe("< 1 ms");
+
+    wrapper.unmount();
+  });
 });

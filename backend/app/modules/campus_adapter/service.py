@@ -17,6 +17,7 @@ from app.modules.campus_adapter.runner import (
     SwrMemoCache,
     TongjiCliRunner,
     get_runner,
+    read_cached_site_statuses,
     record_site_statuses,
     register_cache_reset_hook,
     should_use_response_swr,
@@ -46,6 +47,10 @@ _JW_TOOLBOX_SWR_CACHE = SwrMemoCache(
     fresh_ttl_seconds=120.0,
     stale_ttl_seconds=1200.0,
 )
+_LIBRARY_SEATS_SWR_CACHE = SwrMemoCache(
+    fresh_ttl_seconds=180.0,
+    stale_ttl_seconds=900.0,
+)
 _VALID_PUBLIC_NOTICE_SOURCES: frozenset[str] = frozenset(
     {"all", "jiading", "sports", "graduate", "undergraduate", "library"}
 )
@@ -55,6 +60,7 @@ def clear_overview_cache() -> None:
     """Clear the in-memory SWR response caches for campus overview and toolbox queries."""
     _OVERVIEW_SWR_CACHE.clear()
     _JW_TOOLBOX_SWR_CACHE.clear()
+    _LIBRARY_SEATS_SWR_CACHE.clear()
 
 
 register_cache_reset_hook(clear_overview_cache)
@@ -473,18 +479,35 @@ def get_assignments(
     )
 
 
-def get_library_seats_and_loans(
+def _compute_library_seats(
+    cli: TongjiCliRunner,
     *,
-    runner: TongjiCliRunner | None = None,
+    today_iso: str,
+    seats_only: bool,
 ) -> CampusServiceEnvelope:
-    """Fetch today's library seat availability and current personal book loans."""
-    cli = runner or get_runner()
-    today_iso = _shanghai_today_iso()
-
     seats_res = cli.run(["library", "seats", "availability", "--date", today_iso])
     seats_block = _extract_block(seats_res.payload, "library")
     if isinstance(seats_block.get("status"), str):
         record_site_statuses({"space": seats_block["status"]}, checked_at=seats_res.fetched_at)
+
+    seats_items = _extract_items(seats_res.payload, "library")
+
+    if seats_only:
+        notice = seats_res.notice
+        if seats_res.status == "login_required":
+            notice = "需要完成同济空间预约认证后才能查看图书馆实时余座。"
+        return CampusServiceEnvelope(
+            status=seats_res.status,
+            fetched_at=seats_res.fetched_at,
+            official_portal_url=OFFICIAL_PORTAL_URLS["space"],
+            data={
+                "date": today_iso,
+                "seats": seats_items,
+                "loans": [],
+                "sources": {"seats": seats_res.status, "loans": "skipped"},
+            },
+            notice=notice,
+        )
 
     if seats_res.status == "unavailable" and seats_res.payload is None:
         return seats_res.to_envelope(
@@ -502,11 +525,10 @@ def get_library_seats_and_loans(
     if isinstance(loans_block.get("status"), str):
         record_site_statuses({"library": loans_block["status"]}, checked_at=loans_res.fetched_at)
 
-    seats_items = _extract_items(seats_res.payload, "library")
     loans_items = _extract_items(loans_res.payload, "library")
 
     status: CampusServiceStatus
-    notice: str | None = None
+    notice = None
     if seats_res.status == "ok" and loans_res.status == "ok":
         status = "ok"
     elif seats_res.status in ("ok", "partial") or loans_res.status in ("ok", "partial"):
@@ -541,6 +563,51 @@ def get_library_seats_and_loans(
             },
         },
         notice=notice,
+    )
+
+
+def get_library_seats_and_loans(
+    *,
+    runner: TongjiCliRunner | None = None,
+    seats_only: bool = False,
+    cached_only: bool = False,
+) -> CampusServiceEnvelope:
+    """Fetch today's library seat availability and optionally current personal book loans."""
+    cli = runner or get_runner()
+    today_iso = _shanghai_today_iso()
+    cache_key = ("library_seats", id(cli), today_iso, seats_only)
+
+    if cached_only:
+        cached = _LIBRARY_SEATS_SWR_CACHE.peek(cache_key)
+        if cached is not None:
+            return cached
+        sites, checked_at, _fresh = read_cached_site_statuses(cli.is_installed())
+        space_state = sites.get("space", "unverified")
+        mapped_status: CampusServiceStatus = (
+            "login_required" if space_state in ("login_required", "not_logged_in") else "unverified"
+        )
+        return CampusServiceEnvelope(
+            status=mapped_status,
+            fetched_at=checked_at,
+            official_portal_url=OFFICIAL_PORTAL_URLS["space"],
+            data={
+                "date": today_iso,
+                "seats": [],
+                "loans": [],
+                "sources": {"seats": space_state, "loans": "skipped"},
+            },
+            notice=(
+                "空间预约尚未登录，点击连接后即可查看实时余座。"
+                if mapped_status == "login_required"
+                else "点击刷新查询图书馆实时余座。"
+            ),
+        )
+
+    return _LIBRARY_SEATS_SWR_CACHE.get_or_compute(
+        cache_key,
+        lambda: _compute_library_seats(cli, today_iso=today_iso, seats_only=seats_only),
+        active=should_use_response_swr(cli),
+        should_cache=lambda env: env.status in ("ok", "partial"),
     )
 
 

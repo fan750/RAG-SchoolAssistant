@@ -376,6 +376,15 @@ class SwrMemoCache:
             self._entries.clear()
             self._inflight.clear()
 
+    def peek(self, key: tuple[Any, ...]) -> CampusServiceEnvelope | None:
+        now = time.monotonic()
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is not None and now < entry.stale_until:
+                self._entries.move_to_end(key)
+                return entry.value
+            return None
+
     def get_or_compute(
         self,
         key: tuple[Any, ...],

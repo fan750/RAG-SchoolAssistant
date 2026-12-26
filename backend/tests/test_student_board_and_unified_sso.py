@@ -1001,3 +1001,61 @@ def test_dorm_room_label_dedup_and_full_next_course_name(
     assert student_board_mod._read_dorm_catalog_disk(key) == ["朋园6号楼416", "朋园6号楼417"]
 
 
+def test_library_seats_only_cached_only_and_rooms_notice_priority(
+    board_client: TestClient,
+) -> None:
+    calls: list[tuple[str, ...]] = []
+
+    def handler(cmd: tuple[str, ...], _timeout: float | None) -> CliRunResult:
+        calls.append(cmd)
+        if cmd == ("status",):
+            return _ok_result(
+                cmd, {"jw": {"status": "authenticated"}, "canvas": {"status": "authenticated"}}
+            )
+        if cmd[:3] == ("library", "seats", "availability"):
+            return _ok_result(
+                cmd,
+                {
+                    "library": {
+                        "status": "ok",
+                        "items": [{"name": "德文图书馆 4F", "campus": "嘉定", "available": 55, "total": 120}],
+                    }
+                },
+            )
+        if cmd[:2] == ("rooms", "buildings"):
+            return _ok_result(
+                cmd, None, status="unverified", notice="请通过 TONGJI_OPEN_TOKEN 提供授权令牌"
+            )
+        if cmd[:2] == ("rooms", "search"):
+            return _ok_result(
+                cmd, None, status="unverified", notice="rooms: 未能读取校方教室信息发布页面"
+            )
+        return _ok_result(cmd, None, status="unavailable")
+
+    set_runner(StubStudentBoardRunner(handler))
+
+    # Issue authenticated session via Tongji IAM login
+    login_resp = board_client.post("/api/v1/auth/tongji/login", json={})
+    assert login_resp.status_code == 200
+    calls.clear()
+
+    # 1. cached_only=true never invokes subprocess when cache is cold
+    r_cold = board_client.get("/api/v1/campus-services/library/seats?seats_only=true&cached_only=true")
+    assert r_cold.status_code == 200
+    assert calls == []
+
+    # 2. seats_only=true runs ONLY `library seats availability` (never `library loans`)
+    r_live = board_client.get("/api/v1/campus-services/library/seats?seats_only=true")
+    assert r_live.status_code == 200
+    assert r_live.json()["status"] == "ok"
+    assert len(r_live.json()["data"]["seats"]) == 1
+    assert len(calls) == 1
+    assert calls[0][:3] == ("library", "seats", "availability")
+
+    # 3. rooms search prefers campus intranet notice over TONGJI_OPEN_TOKEN when keyword fails
+    r_rooms = board_client.get("/api/v1/campus-services/life/rooms?q=博楼")
+    assert r_rooms.status_code == 200
+    assert "校园网或校内 VPN" in (r_rooms.json().get("notice") or "")
+
+
+

@@ -16,7 +16,7 @@ import {
   requestJson,
 } from "./guards";
 
-export type TongjiLoginSite = "jw" | "canvas" | "all";
+export type TongjiLoginSite = "jw" | "canvas" | "space" | "all";
 
 export const TONGJI_LOGIN_PHASES = [
   "idle",

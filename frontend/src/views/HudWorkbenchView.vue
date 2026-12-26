@@ -20,6 +20,7 @@ import {
   useStudentPrefs,
 } from "../api/studentBoard";
 import MagpieIcon from "../components/ui/MagpieIcon.vue";
+import StudySpaceCards from "../components/workbench/StudySpaceCards.vue";
 import { useAuthStore } from "../composables/useAuthStore";
 import { postNativeHudMessage } from "../composables/useHudTheme";
 import { vSlidingPill } from "../composables/useSlidingIndicator";
@@ -516,6 +517,17 @@ function handleHeroClassClick(): void {
   }
 }
 
+const preferredStudyCampus = computed<string>(() => {
+  const fromDorm = studentPrefs.prefs.value.dormCampus;
+  if (fromDorm.includes("四平")) return "四平";
+  if (fromDorm.includes("嘉定")) return "嘉定";
+  const fromClass = board.value.currentOrNextClass.campus;
+  if (fromClass.includes("四平")) return "四平";
+  if (fromClass.includes("嘉定")) return "嘉定";
+  const firstCourseCampus = board.value.weekTimetable.courses[0]?.campus ?? "";
+  return firstCourseCampus.includes("四平") ? "四平" : "嘉定";
+});
+
 function selectCourseSlot(course: StudentCourseSlot): void {
   selectedCourse.value = selectedCourse.value?.id === course.id ? null : course;
 }
@@ -1009,13 +1021,14 @@ onUnmounted(() => {
           </article>
         </section>
 
-        <!-- 2. FULL-WIDTH ASYMMETRIC DESKTOP WORKSPACE: Timetable (8/12) + Canvas & YourTJ (4/12) -->
+        <!-- 2. FULL-WIDTH ASYMMETRIC DESKTOP WORKSPACE: Timetable + Study Space (8/12) + Canvas & YourTJ (4/12) -->
         <div class="grid grid-cols-1 @[980px]:grid-cols-12 gap-4 items-start">
-          <!-- LEFT 8 COLS: Continuous Weekly Timetable -->
+          <!-- LEFT 8 COLS: Continuous Weekly Timetable + Library Seats & Free Classrooms -->
+          <div class="@[980px]:col-span-8 space-y-4 min-w-0">
           <section
             data-testid="weekly-timetable-section"
             aria-label="周课表"
-            class="@[980px]:col-span-8 overflow-hidden rounded-[18px] bg-surface"
+            class="overflow-hidden rounded-[18px] bg-surface"
           >
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4 py-3">
               <div class="flex min-w-0 flex-wrap items-center gap-2">
@@ -1319,6 +1332,15 @@ onUnmounted(() => {
               </button>
             </div>
           </section>
+
+          <!-- Library Seats & Free Classrooms right under Weekly Timetable -->
+          <StudySpaceCards
+            :is-demo="isDemoActive"
+            :is-authenticated="effectiveAuthenticated"
+            :preferred-campus="preferredStudyCampus"
+            @ask-assistant="askInAssistant"
+          />
+          </div>
 
           <!-- RIGHT 4 COLS: Stacked Canvas To-Dos + YourTJ -->
           <div class="@[980px]:col-span-4 space-y-4 min-w-0">

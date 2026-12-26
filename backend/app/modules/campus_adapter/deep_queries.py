@@ -1019,9 +1019,13 @@ def _compute_rooms_info(
             else "部分教室目录源暂不可用（如开放平台楼栋索引未授权），已展示可用教室结果。"
         )
     else:
-        first = sub_results[0]
-        status = first.status
-        notice = first.notice or "教室信息服务当前不可用，请稍后重试或前往校方教室发布系统。"
+        primary = search_res if search_res is not None else sub_results[0]
+        status = primary.status
+        raw_notice = primary.notice or ""
+        if "未能读取校方教室信息发布页面" in raw_notice:
+            notice = "需连接同济校园网或校内 VPN 查询实时空教室，也可直接前往校方教室发布系统。"
+        else:
+            notice = raw_notice or "教室信息服务当前不可用，请稍后重试或前往校方教室发布系统。"
 
     return CampusServiceEnvelope(
         status=status,

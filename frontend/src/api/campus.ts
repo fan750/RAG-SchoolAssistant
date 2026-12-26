@@ -374,9 +374,20 @@ export function fetchCampusAcademics(
 }
 
 export function fetchLibrarySeats(
-  options: FetchOptions = {},
+  options: FetchOptions & {
+    readonly seatsOnly?: boolean | undefined;
+    readonly cachedOnly?: boolean | undefined;
+  } = {},
 ): Promise<ParseResult<CampusServiceEnvelope<LibrarySeatsData>>> {
-  return fetchEnvelope("/api/v1/campus-services/library/seats", parseLibrarySeatsData, options);
+  const params = new URLSearchParams();
+  if (options.seatsOnly === true) params.set("seats_only", "true");
+  if (options.cachedOnly === true) params.set("cached_only", "true");
+  const qs = params.toString();
+  const path =
+    qs.length > 0
+      ? `/api/v1/campus-services/library/seats?${qs}`
+      : "/api/v1/campus-services/library/seats";
+  return fetchEnvelope(path, parseLibrarySeatsData, options);
 }
 
 export function searchLibraryBooks(
