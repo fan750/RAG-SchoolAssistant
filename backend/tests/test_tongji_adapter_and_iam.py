@@ -1148,9 +1148,7 @@ def test_jw_notices_schemes_exams_and_latest_public_notices_endpoints(
                 {
                     "jw": {
                         "status": "ok",
-                        "items": [
-                            {"id": "n-100", "title": "2026春选课通知", "date": "2026-04-01"}
-                        ],
+                        "items": [{"id": "n-100", "title": "2026春选课通知", "date": "2026-04-01"}],
                     }
                 },
             )

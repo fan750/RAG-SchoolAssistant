@@ -12,6 +12,15 @@ from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from app.core.errors import AppError
+from app.modules.campus_adapter.parsing import (
+    extract_block as _extract_block,
+)
+from app.modules.campus_adapter.parsing import (
+    extract_items as _extract_items,
+)
+from app.modules.campus_adapter.parsing import (
+    record_observed_sites as _record_observed_sites,
+)
 from app.modules.campus_adapter.runner import (
     CliRunResult,
     SwrMemoCache,
@@ -91,17 +100,6 @@ def _require_identifier(raw_id: str, label: str) -> str:
     if not cleaned or cleaned.startswith("-"):
         raise AppError(422, "INVALID_IDENTIFIER", f"{label}编号格式无效")
     return cleaned
-
-
-from app.modules.campus_adapter.parsing import (
-    extract_block as _extract_block,
-)
-from app.modules.campus_adapter.parsing import (
-    extract_items as _extract_items,
-)
-from app.modules.campus_adapter.parsing import (
-    record_observed_sites as _record_observed_sites,
-)
 
 
 def _normalize_day_type(raw_label: str | None, day: dt.date) -> tuple[DayTypeCode, str]:

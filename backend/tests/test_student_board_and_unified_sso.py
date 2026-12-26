@@ -926,7 +926,12 @@ def test_dorm_locations_ttl_cache_and_gzip_compression(
         if cmd == ("dorm", "locations"):
             return _ok_result(
                 cmd,
-                {"dorm": {"status": "ok", "items": [{"campus": "嘉定校区"}, {"campus": "四平路校区"}]}},
+                {
+                    "dorm": {
+                        "status": "ok",
+                        "items": [{"campus": "嘉定校区"}, {"campus": "四平路校区"}],
+                    }
+                },
             )
         return _ok_result(cmd, None, status="unavailable")
 
@@ -1018,7 +1023,14 @@ def test_library_seats_only_cached_only_and_rooms_notice_priority(
                 {
                     "library": {
                         "status": "ok",
-                        "items": [{"name": "德文图书馆 4F", "campus": "嘉定", "available": 55, "total": 120}],
+                        "items": [
+                            {
+                                "name": "德文图书馆 4F",
+                                "campus": "嘉定",
+                                "available": 55,
+                                "total": 120,
+                            }
+                        ],
                     }
                 },
             )
@@ -1040,7 +1052,9 @@ def test_library_seats_only_cached_only_and_rooms_notice_priority(
     calls.clear()
 
     # 1. cached_only=true never invokes subprocess when cache is cold
-    r_cold = board_client.get("/api/v1/campus-services/library/seats?seats_only=true&cached_only=true")
+    r_cold = board_client.get(
+        "/api/v1/campus-services/library/seats?seats_only=true&cached_only=true"
+    )
     assert r_cold.status_code == 200
     assert calls == []
 
@@ -1056,6 +1070,3 @@ def test_library_seats_only_cached_only_and_rooms_notice_priority(
     r_rooms = board_client.get("/api/v1/campus-services/life/rooms?q=博楼")
     assert r_rooms.status_code == 200
     assert "校园网或校内 VPN" in (r_rooms.json().get("notice") or "")
-
-
-

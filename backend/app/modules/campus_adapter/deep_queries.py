@@ -20,8 +20,7 @@ import datetime as dt
 import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Literal
-from zoneinfo import ZoneInfo
+from typing import Any
 
 from app.core.errors import AppError
 from app.modules.campus_adapter.parsing import (
@@ -31,7 +30,6 @@ from app.modules.campus_adapter.parsing import (
     SECTION_TIMES,
     SHANGHAI_TZ,
     WEEKDAY_LABELS,
-    CampusName,
     UrgencyLevel,
     infer_campus,
 )

@@ -25,7 +25,6 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.modules.auth.router import UserProfile
-from app.persistence.db_version import EngineWriteTracker, resolve_session_engine
 from app.modules.campus_adapter.runner import (
     CORE_SITE_KEYS,
     TongjiCliRunner,
@@ -59,6 +58,7 @@ from app.modules.hud.schemas import (
     HudVitalRing,
 )
 from app.modules.ops.service import DEFAULT_DATASET_VERSION, compare_eval_runs
+from app.persistence.db_version import EngineWriteTracker, resolve_session_engine
 from app.persistence.models import (
     AnswerCitation,
     AppSession,

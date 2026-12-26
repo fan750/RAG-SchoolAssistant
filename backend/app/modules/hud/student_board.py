@@ -18,6 +18,7 @@ import os
 import re
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -794,7 +795,14 @@ _DEMO_COURSE_BLUEPRINT: tuple[tuple[str, str, str, str, str, str, int, int, int]
 )
 
 _DEMO_TODO_BLUEPRINT: tuple[tuple[str, str, str, int, str, TodoUrgency], ...] = (
-    ("demo-todo-1", "操作系统 Lab 3：页表与缺页中断实验", "操作系统原理", 0, "今天 23:59", "critical"),
+    (
+        "demo-todo-1",
+        "操作系统 Lab 3：页表与缺页中断实验",
+        "操作系统原理",
+        0,
+        "今天 23:59",
+        "critical",
+    ),
     ("demo-todo-2", "软件工程迭代二需求规格说明书", "软件工程导论", 1, "明天 23:59", "high"),
     ("demo-todo-3", "计算机网络 TCP 拥塞控制抓包分析", "计算机网络", 3, "3天后", "medium"),
     ("demo-todo-4", "AI 基础作业四：贝叶斯网络推理", "人工智能基础", 5, "5天后", "low"),
@@ -1613,7 +1621,7 @@ def fetch_dorm_locations(
     def _resolve_level(
         keys: tuple[str, ...],
         fallback_msg: str,
-        build_ok: Any,
+        build_ok: Callable[[list[str], str | None], DormLocationsResponse],
         fallback_campuses: list[str] | None = None,
     ) -> DormLocationsResponse:
         vals = _dedupe_non_empty([_first_non_empty_str(i, keys) for i in items])
@@ -1627,7 +1635,9 @@ def fetch_dorm_locations(
                 return build_ok(disk_vals, "已使用本地缓存宿舍目录（连校园网或 VPN 后可刷新）")
         return DormLocationsResponse(
             status="fallback",
-            campuses=fallback_campuses if fallback_campuses is not None else list(DEFAULT_TONGJI_CAMPUSES),
+            campuses=fallback_campuses
+            if fallback_campuses is not None
+            else list(DEFAULT_TONGJI_CAMPUSES),
             buildings=[],
             floors=[],
             rooms=[],

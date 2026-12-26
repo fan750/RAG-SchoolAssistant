@@ -78,6 +78,7 @@ _PHONE_RE = re.compile(r"\d{3,4}-\d{7,8}")
 _FEE_RE = re.compile(r"\d+(?:\.\d+)?\s*元|免费|工本费|违约金|津贴|奖学金")
 _CLAUSE_SPLIT_RE = re.compile(r"[。！？；;\n]+")
 
+
 @dataclass(frozen=True, slots=True)
 class _ReferenceEntrySpec:
     source_url: str
@@ -96,8 +97,7 @@ _CORPUS_DATA: dict[str, Any] = json.loads(_CORPUS_DATA_PATH.read_text(encoding="
 
 _LEXICAL_STOPWORDS: frozenset[str] = frozenset(_CORPUS_DATA["lexical_stopwords"])
 _EXPLICIT_ENTITY_CONSTRAINTS: tuple[tuple[str, tuple[str, ...]], ...] = tuple(
-    (str(k), tuple(str(x) for x in vals))
-    for k, vals in _CORPUS_DATA["explicit_entity_constraints"]
+    (str(k), tuple(str(x) for x in vals)) for k, vals in _CORPUS_DATA["explicit_entity_constraints"]
 )
 _SEMANTIC_CONCEPTS: tuple[tuple[str, tuple[str, ...]], ...] = tuple(
     (str(k), tuple(str(x) for x in vals)) for k, vals in _CORPUS_DATA["semantic_concepts"]
@@ -119,6 +119,7 @@ _EVAL_REFERENCE_ENTRIES: tuple[_ReferenceEntrySpec, ...] = tuple(
     )
     for item in _CORPUS_DATA["reference_entries"]
 )
+
 
 def _quantize_rate(value: float) -> Decimal:
     clamped = max(0.0, min(1.0, value))
