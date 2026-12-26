@@ -36,6 +36,8 @@ const shuttleEnvelope = ref<CampusServiceEnvelope<CampusShuttleData> | null>(nul
 const shuttleLoading = ref(false);
 const shuttleError = ref<string | null>(null);
 
+const QUICK_ROOM_BUILDINGS = ["博楼", "安楼", "广楼", "济事楼", "南楼", "北楼"] as const;
+
 const roomQuery = ref("");
 const activeBuildingFilter = ref<string | null>(null);
 const roomsEnvelope = ref<CampusServiceEnvelope<CampusRoomsData> | null>(null);
@@ -365,6 +367,23 @@ onUnmounted(() => {
             </HButton>
           </form>
 
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              v-for="b in QUICK_ROOM_BUILDINGS"
+              :key="b"
+              type="button"
+              :class="[
+                'rounded-full px-2.5 py-0.5 text-[10.5px] font-medium transition-colors cursor-pointer',
+                roomQuery === b
+                  ? 'bg-accent-soft text-accent-soft-foreground'
+                  : 'bg-default text-muted hover:bg-default-hover hover:text-foreground',
+              ]"
+              @click="loadRooms(b)"
+            >
+              {{ b }}
+            </button>
+          </div>
+
           <HSkeleton v-if="roomsLoading" :lines="4" height-class="h-4" />
 
           <div
@@ -443,9 +462,9 @@ onUnmounted(() => {
                 roomsEnvelope.data.buildings.length === 0 &&
                 roomsEnvelope.data.rooms.length === 0
               "
-              class="rounded-2xl bg-surface-secondary px-3 py-4 text-center text-xs text-muted"
+              class="rounded-2xl bg-surface-secondary px-3 py-3 text-xs text-muted"
             >
-              无匹配教室
+              {{ roomsEnvelope.notice ?? "点选教学楼或输入教室名查询实时空位" }}
             </p>
           </template>
         </div>

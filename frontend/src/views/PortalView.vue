@@ -175,6 +175,7 @@ const bookSearchError = ref<string | null>(null);
 const guideKeyword = ref("");
 const guideResultsEnvelope = ref<CampusServiceEnvelope<readonly ServiceGuideItem[]> | null>(null);
 const guideSearchLoading = ref(false);
+const QUICK_BOOKS = ["数据结构", "机器学习", "建筑空间"] as const;
 const QUICK_GUIDES = ["成绩单", "在读证明", "请假", "补办校园卡"] as const;
 
 const yourtjWikiKeyword = ref("");
@@ -1342,6 +1343,20 @@ onUnmounted(() => {
               </HButton>
             </form>
 
+            <div class="flex flex-wrap gap-1.5">
+              <HChip
+                v-for="kw in QUICK_BOOKS"
+                :key="kw"
+                :selected="bookKeyword === kw"
+                @click="
+                  bookKeyword = kw;
+                  handleBookSearch();
+                "
+              >
+                {{ kw }}
+              </HChip>
+            </div>
+
             <p v-if="bookSearchError" class="text-xs text-danger-soft-foreground">{{ bookSearchError }}</p>
             <HSkeleton v-else-if="bookSearchLoading" :lines="4" />
 
@@ -1433,8 +1448,9 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- TAB 5: 一网通办办事指南 + 选课对照 + YourTJ 百科 -->
-    <div v-else-if="activeTab === 'guides'" key="tab-guides" class="space-y-5">
+    <!-- TAB 5: 一网通办办事指南 + YourTJ 百科 + 选课对照 -->
+    <div v-else-if="activeTab === 'guides'" key="tab-guides" class="space-y-4">
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2 items-start">
       <!-- 一网通办办事指南 -->
       <HCard>
         <template #header>
@@ -1490,7 +1506,7 @@ onUnmounted(() => {
           <HSkeleton v-if="guideSearchLoading" :lines="3" />
           <div
             v-else-if="guideResultsEnvelope?.data && guideResultsEnvelope.data.length > 0"
-            class="grid grid-cols-1 gap-2.5 md:grid-cols-2"
+            class="space-y-2"
           >
             <div
               v-for="(guide, idx) in guideResultsEnvelope.data.slice(0, 6)"
@@ -1515,9 +1531,6 @@ onUnmounted(() => {
           </div>
         </div>
       </HCard>
-
-      <!-- 选课口碑与 PK 排课对照 -->
-      <CourseDecisionExplorer @ask-assistant="handleQuickAsk" />
 
       <!-- YourTJ 校园百科 -->
       <HCard>
@@ -1579,7 +1592,7 @@ onUnmounted(() => {
 
           <div
             v-else-if="yourtjWikiEnvelope?.data && yourtjWikiEnvelope.data.length > 0"
-            class="grid grid-cols-1 gap-2.5 md:grid-cols-2"
+            class="space-y-2"
           >
             <div
               v-for="(wiki, idx) in yourtjWikiEnvelope.data.slice(0, 6)"
@@ -1603,6 +1616,10 @@ onUnmounted(() => {
           </div>
         </div>
       </HCard>
+      </div>
+
+      <!-- 选课口碑与 PK 排课对照 -->
+      <CourseDecisionExplorer @ask-assistant="handleQuickAsk" />
     </div>
     </Transition>
   </section>

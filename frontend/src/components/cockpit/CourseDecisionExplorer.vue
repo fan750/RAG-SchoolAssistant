@@ -166,15 +166,7 @@ onUnmounted(() => {
       </div>
     </template>
 
-    <div class="space-y-4">
-      <div
-        data-testid="yourtj-community-notice"
-        class="flex items-center gap-2 rounded-2xl bg-[var(--hud-purple-tint)] px-3.5 py-2 text-[11.5px] text-[var(--hud-purple-text)]"
-      >
-        <MagpieIcon name="info" :size="13" />
-        <span class="truncate">{{ communityNoticeText }}</span>
-      </div>
-
+    <div class="space-y-3">
       <form class="flex flex-col gap-2 sm:flex-row" @submit.prevent="runSearch()">
         <div class="relative flex-1">
           <MagpieIcon
@@ -203,16 +195,26 @@ onUnmounted(() => {
         </HButton>
       </form>
 
-      <div class="flex flex-wrap items-center gap-1.5">
-        <HChip
-          v-for="topic in QUICK_TOPICS"
-          :key="topic"
-          :selected="exploreData?.query === topic"
-          data-testid="course-topic-chip"
-          @click="runSearch(topic)"
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <HChip
+            v-for="topic in QUICK_TOPICS"
+            :key="topic"
+            :selected="exploreData?.query === topic"
+            data-testid="course-topic-chip"
+            @click="runSearch(topic)"
+          >
+            {{ topic }}
+          </HChip>
+        </div>
+
+        <p
+          data-testid="yourtj-community-notice"
+          class="text-[11px] text-muted truncate"
+          :title="communityNoticeText"
         >
-          {{ topic }}
-        </HChip>
+          {{ communityNoticeText }}
+        </p>
       </div>
 
       <div v-if="loading" class="space-y-3 py-2">
