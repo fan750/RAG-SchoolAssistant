@@ -1259,7 +1259,7 @@ onUnmounted(() => {
                       :data-current="placed.course.isCurrent ? 'true' : 'false'"
                       :data-next="placed.course.isNext ? 'true' : 'false'"
                       :class="[
-                        'hud-spring-card relative group flex w-full flex-1 flex-col justify-between overflow-hidden rounded-xl px-2 py-1.5 text-left cursor-pointer',
+                        'hud-spring-card relative group flex w-full flex-1 flex-col justify-between overflow-hidden rounded-xl px-1.5 py-1 text-left cursor-pointer',
                         placed.course.isCurrent
                           ? 'hud-glow-card-active bg-success-soft hover:bg-success-soft-hover'
                           : placed.course.isNext
@@ -1272,7 +1272,7 @@ onUnmounted(() => {
                     >
                       <div class="space-y-0.5 min-w-0">
                         <div class="flex items-start justify-between gap-1">
-                          <span class="line-clamp-2 text-[11.5px] font-semibold leading-tight text-foreground">
+                          <span class="line-clamp-2 text-[11px] font-semibold leading-[1.3] text-foreground">
                             {{ placed.course.courseName }}
                           </span>
                           <span

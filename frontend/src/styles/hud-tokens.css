@@ -40,7 +40,7 @@
   --hud-backdrop: var(--backdrop);
 
   /* HeroUI v3 native segmented control & fill tokens */
-  --hud-seg-bg: var(--fill);
+  --hud-seg-bg: color-mix(in oklab, var(--foreground) 8%, transparent);
   --hud-seg-active: var(--segment);
   --hud-seg-active-shadow: none;
   --hud-card-edge: none;
@@ -146,9 +146,9 @@
   --hud-input: var(--surface-secondary);
   --hud-backdrop: var(--backdrop);
 
-  --hud-seg-bg: var(--fill);
-  --hud-seg-active: var(--segment);
-  --hud-seg-active-shadow: none;
+  --hud-seg-bg: color-mix(in oklab, var(--foreground) 6.5%, transparent);
+  --hud-seg-active: #ffffff;
+  --hud-seg-active-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
   --hud-card-edge: none;
 
   --hud-scroll-thumb: var(--scrollbar-thumb);
@@ -411,7 +411,7 @@
     background: transparent;
   }
 
-  /* HeroUI v3 flat tonal segmented control (rounded-full pill track on --fill) */
+  /* HeroUI v3 flat tonal segmented control (rounded-full pill track on --hud-seg-bg) */
   .hud-seg-track {
     display: inline-flex;
     align-items: center;
@@ -419,7 +419,7 @@
     min-height: 30px;
     padding: 3px;
     border-radius: 9999px;
-    background-color: var(--fill);
+    background-color: var(--hud-seg-bg);
     border: none;
   }
 
@@ -456,13 +456,13 @@
 
   .hud-seg-pill-active {
     color: var(--segment-foreground);
-    background-color: var(--segment);
-    box-shadow: none;
+    background-color: var(--hud-seg-active);
+    box-shadow: var(--hud-seg-active-shadow);
   }
 
   .hud-seg-pill-active:hover {
     color: var(--segment-foreground);
-    background-color: var(--segment);
+    background-color: var(--hud-seg-active);
   }
 
   /* HeroUI v3 rounded-2xl grouped settings surface */
@@ -543,7 +543,7 @@
     z-index: 0;
     opacity: 0;
     pointer-events: none;
-    background-color: var(--segment);
+    background-color: var(--hud-seg-active);
     box-shadow: var(--hud-seg-active-shadow);
     transform-origin: left center;
     will-change: transform;

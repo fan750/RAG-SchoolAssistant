@@ -19,7 +19,7 @@ const props = withDefaults(
       v-for="idx in props.lines"
       :key="idx"
       :class="[
-        'animate-pulse bg-zinc-200/75',
+        'animate-pulse bg-default/70',
         props.heightClass,
         props.roundedClass,
         props.lines > 1 && idx === props.lines ? 'w-2/3' : 'w-full',

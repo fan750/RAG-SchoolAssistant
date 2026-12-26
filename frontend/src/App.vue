@@ -153,11 +153,27 @@ const activeNavItem = computed<PrimaryNavItem | null>(() => {
   );
 });
 
-const breadcrumbGroup = computed<string>(() => activeNavItem.value?.group ?? "学业");
+const breadcrumbGroup = computed<string>(() => {
+  if (route.path.startsWith("/organizer")) return "校园";
+  if (route.path.startsWith("/admin")) return "系统";
+  return activeNavItem.value?.group ?? "学业";
+});
 const breadcrumbTitle = computed<string>(() => {
   if (route.path.startsWith("/organizer")) return "活动与讲座";
   if (route.path.startsWith("/admin")) return "知识库治理";
   return activeNavItem.value?.label ?? "今日与课表";
+});
+
+const compactSemesterWeekPill = computed<string>(() => {
+  const raw = auth.semesterWeekPill.value.trim();
+  const weekMatch = /第\s*(\d+)\s*(?:教学)?周/u.exec(raw);
+  const yearMatch = /20(\d{2})\s*[-–]\s*20(\d{2})/u.exec(raw);
+  const termMatch = /第\s*([一二12])\s*学期/u.exec(raw);
+  if (weekMatch !== null && yearMatch !== null) {
+    const term = termMatch !== null ? ` 第${termMatch[1]}学期` : "";
+    return `${yearMatch[1]}-${yearMatch[2]}${term} · 第 ${weekMatch[1]} 周`;
+  }
+  return raw;
 });
 
 const previewEdgeDockClass = computed(() =>
@@ -663,8 +679,12 @@ onUnmounted(() => {
             ]"
             aria-hidden="true"
           />
-          <span data-nav-label class="min-w-0 flex-1 truncate hud-tabular">
-            {{ auth.semesterWeekPill.value }}
+          <span
+            data-nav-label
+            class="min-w-0 flex-1 truncate hud-tabular"
+            :title="auth.semesterWeekPill.value"
+          >
+            {{ compactSemesterWeekPill }}
           </span>
         </button>
       </div>

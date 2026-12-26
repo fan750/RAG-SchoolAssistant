@@ -91,6 +91,7 @@ function handleClick(event: MouseEvent): void {
     :type="type"
     :disabled="isDisabled"
     :aria-busy="loading"
+    :data-loading="loading ? 'true' : undefined"
     :class="[
       'button',
       sizeClasses,
@@ -99,7 +100,19 @@ function handleClick(event: MouseEvent): void {
     ]"
     @click="handleClick"
   >
-    <MagpieIcon v-if="loading" name="spin" :size="13" class="animate-spin" />
+    <MagpieIcon
+      v-if="loading"
+      name="spin"
+      :size="13"
+      data-hbtn-spinner
+      class="animate-spin"
+    />
     <slot />
   </button>
 </template>
+
+<style scoped>
+button[data-loading="true"] > :deep(svg:not([data-hbtn-spinner])) {
+  display: none;
+}
+</style>
