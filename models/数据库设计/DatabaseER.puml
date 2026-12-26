@@ -110,6 +110,7 @@ package "02 知识采集与发布 DES-02 / DES-03" as G_KNOWLEDGE {
     * content_fingerprint : CHAR(64)
     * title : VARCHAR(255)
     publisher_unit : VARCHAR(128)
+    source_published_at : TIMESTAMPTZ
     * review_status : VARCHAR(24)
     * index_status : VARCHAR(24)
     * structured_fields : JSONB

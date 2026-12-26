@@ -24,8 +24,9 @@
 | `401 Unauthorized` | 未登录或会话已过期；前端跳转校园登录并保留原路径或已输入问题 | UC-01、AC-02b、AC-11c |
 | `403 Forbidden` | 已登录但角色无权限，或活动组织者尝试修改他人创建的活动，或访客读取非公开条目 | AC-01c、AC-03b、AC-05b、UNF-04、BR-10 |
 | `404 Not Found` | 目标资源不存在，或已登录用户请求他人问答会话 ID 时固定返回 404 以防止枚举 | AC-04b、BR-08 |
-| `409 Conflict` | 资源状态冲突，例如版本已审结或重复订阅同一活动 | UC-09、UC-19 |
+| `409 Conflict` | 资源状态冲突，例如版本已审结、重复订阅同一活动，或问答提交前遭遇连续并发切版冲突 | UC-09、UC-19、#74 §4.4 |
 | `422 Unprocessable Entity` | 业务字段校验失败，例如活动有效期早于开始时间、纠错说明为空或抓取间隔低于 1000 毫秒 | AC-05c、BR-12、C-4 |
+| `503 Service Unavailable` | 上游大模型调用超时，或拒答所需有效求助渠道配置缺失且严禁伪造链接 | #74 §4.3、§4.5、§7.1 |
 
 所有错误响应统一返回 `ErrorResponse`，包含 `code`、`message`、`detail` 与 `request_id`。
 
@@ -52,7 +53,7 @@
 | `POST /api/v1/admin/imports` | `kb_admin` | UC-07、UC-08 | 批量上传 PDF/Word/HTML/Markdown，按内容哈希去重，单文件失败隔离 |
 | `GET /api/v1/admin/imports/{import_id}` | `kb_admin` | UC-07、UC-08 | 查询导入解析状态，无文本层扫描件标为 `needs_manual` |
 | `GET /api/v1/admin/reviews/pending` | `kb_admin` | UC-09、UC-24 | 查看首次待审、改址新版与海报待确认队列 |
-| `GET /api/v1/admin/entries/{entry_id}/versions/{version_id}` | `kb_admin` | UC-09、UC-24 | 对比当前发布版与待审版差异、查看原图快照与低置信标红字段 |
+| `GET /api/v1/admin/entries/{entry_id}/versions/{version_id}` | `kb_admin` | UC-09、UC-24 | 对比当前发布版与待审版差异、查看原图快照、低置信标红字段、原始发布时间 `source_published_at`、切片预览 `chunk_previews` 与差异摘要 `diff_summary` |
 | `POST /api/v1/admin/entries/{entry_id}/versions/{version_id}/review` | `kb_admin` | UC-09、UC-24 | 批准时先解析切片并建索引，再事务记录审核留痕并切换 `current_version_id` |
 | `POST /api/v1/admin/entries/{entry_id}/versions/{version_id}/retry-index` | `kb_admin` | UC-05、UC-09 | 重试索引失败的版本，重试成功前不暴露为当前可检索版本 |
 | `POST /api/v1/admin/entries/{entry_id}/withdraw` | `kb_admin` | UC-10 | 立即移出默认检索并置为 `withdrawn`，保留历史版本供引用查验 |
@@ -64,6 +65,7 @@
 | `GET /api/v1/public/entries` | 匿名 | UC-02 | 仅返回已发布、公开且未过期条目；改址待审时 `confirmed_location` 必为 `null` 并返回 `pending_notice` |
 | `GET /api/v1/public/entries/{entry_id}` | 匿名 | UC-02 | 读取单条公开条目投影详情与原公告链接；访问非公开条目返回 403 |
 | `GET /api/v1/public/calendar` | 匿名 | ADR-004 | 返回同济官方免登录校历接口缓存的日期类型 |
+| `GET /api/v1/health` | 匿名 | DES-10 | 返回应用版本与数据库连通探针结果 `HealthStatusResponse`，供 Docker Compose 与 CI 核验 |
 
 ### 2.4 `DES-05` 与 `DES-06` 问答编排、反馈、纠错与咨询
 
@@ -104,7 +106,7 @@
 2. `event: evidence.retrieved`：下发检索命中的公开来源摘要数量及是否存在改址待核实状态。
 3. `event: answer.delta`：流式推送已通过安全初检的文本片段，客户端断开连接时后端中止生成并记录中断。
 4. `event: turn.completed`：下发完整的 `TurnAnswerResponse` 终态 JSON，前端以该结构中的 `result_type`、`confirmed_facts`、`unconfirmed_items`、`pending_notices`、`citations` 与 `help_entry_url` 渲染最终可核对卡片。
-5. `event: turn.error`：仅在外部模型异常或敏感内容拦截进入复核时推送错误码与提示。
+5. `event: turn.error`：仅在外部模型异常、求助渠道不可用、连续切版冲突、敏感拦截或客户端中断时推送 `TurnErrorEvent`，错误码枚举为 `UPSTREAM_MODEL_TIMEOUT`、`HELP_CHANNEL_UNAVAILABLE`、`VERSION_SWITCH_CONFLICT`、`MODERATION_INTERCEPTED` 与 `SESSION_CANCELLED`。
 
 `result_type` 与第 13 周问答轮次状态图五个终态一一对应：`complete`（完整回答）、`partial_missing`（部分有据其余暂未确认）、`partial_pending_change`（部分有据且地点待核实）、`pending_only`（仅待核实提示与原链接）、`refused`（完全无据且无待核实状态时拒答并给求助入口）。
 
@@ -172,6 +174,7 @@ git diff --check
 | 版本 | 日期 | 内容 | 依据 |
 | --- | --- | --- | --- |
 | v0.1 草稿 | 2026-12-16 | 初建 OpenAPI 3.1.0 机器可读契约与接口说明文档，覆盖 `DES-01` 至 `DES-08` 全部业务路由、`DES-12` 预留路由、SSE 事件流与 401/403/404 错误边界 | SRS v1.0、需求分析规约 v1.0、第 6 课课件 |
+| v0.1.1 草稿 | 2026-12-25 | 补充 `GET /api/v1/health` 探针、`EntryVersionDetail` 的 `source_published_at`、`chunk_previews` 与 `diff_summary` 字段，以及问答接口 `409`、`503` 与 `TurnErrorEvent` 契约 | PR #74 §7.1 评审结论、Issue #79 |
 
 ## 8. AI 使用声明
 

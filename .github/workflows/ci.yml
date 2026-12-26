@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  docs-and-contracts:
+    name: Docs, OpenAPI & SVG Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate Markdown links, OpenAPI 3.1, and deterministic SVGs
+        run: python3 scripts/check_docs_and_contracts.py
+
+      - name: Check whitespace errors
+        run: git diff --check
+
+  backend:
+    name: Backend Lint, Migration & Pytest (pgvector PG16)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: campus
+          POSTGRES_PASSWORD: campus_test_pass
+          POSTGRES_DB: campus_rag_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U campus -d campus_rag_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://campus:campus_test_pass@localhost:5432/campus_rag_test
+      AUTH_MODE: mock
+      CAMPUS_UID_HASH_SALT: ci-test-salt-value-123456
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Sync backend dependencies
+        run: uv --directory backend sync --frozen
+
+      - name: Run Ruff lint and format checks
+        run: |
+          uv --directory backend run ruff check app tests alembic
+          uv --directory backend run ruff format --check app tests alembic
+
+      - name: Run mypy strict typecheck
+        run: uv --directory backend run mypy app
+
+      - name: Run Alembic migration upgrade, downgrade, re-upgrade, and role seed
+        run: |
+          uv --directory backend run alembic upgrade head
+          uv --directory backend run alembic downgrade base
+          uv --directory backend run alembic upgrade head
+          uv --directory backend run python -m app.cli seed
+
+      - name: Run pytest against PostgreSQL 16 + pgvector
+        run: uv --directory backend run pytest -v --cov=app --cov-report=term-missing
+
+  frontend:
+    name: Frontend Typecheck, Vitest & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm --prefix frontend ci
+
+      - name: Run vue-tsc typecheck
+        run: npm --prefix frontend run typecheck
+
+      - name: Run Vitest unit tests
+        run: npm --prefix frontend run test
+
+      - name: Build production bundle
+        run: npm --prefix frontend run build

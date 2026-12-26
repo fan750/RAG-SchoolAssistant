@@ -1,11 +1,42 @@
-# Python 缓存
+# Python
+.venv/
 __pycache__/
 *.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.coverage
+coverage.xml
 
-# 系统杂项
-.DS_Store
-Thumbs.db
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/coverage/
+*.tsbuildinfo
 
-# 本地临时渲染目录
+# Secrets & local certificates
+.env
+.env.*
+!.env.example
+!backend/.env.example
+!deploy/.env.example
+deploy/certs/*.crt
+deploy/certs/*.key
+deploy/certs/*.pem
+
+# Local SQLite dev database
+*.db
+*.sqlite3
+
+# Desktop native build outputs
+desktop/macos/build/
+desktop/tauri/target/
+
+# Local render scratch
 .render/
 .render-tmp/
+
+# OS
+.DS_Store
+Thumbs.db

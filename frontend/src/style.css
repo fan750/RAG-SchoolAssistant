@@ -1,0 +1,160 @@
+/* AgentHUD GPU-composited tactile physics & ambient glow utilities for State 3 */
+
+@keyframes hud-emerald-aura-breathe {
+  0%,
+  100% {
+    opacity: 0.48;
+  }
+
+  50% {
+    opacity: 0.96;
+  }
+}
+
+@keyframes hud-blue-aura-breathe {
+  0%,
+  100% {
+    opacity: 0.46;
+  }
+
+  50% {
+    opacity: 0.92;
+  }
+}
+
+@keyframes hud-turn-border-flow {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes hud-auth-beacon-ping {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+
+  50% {
+    transform: scale(1.35);
+    opacity: 0.4;
+  }
+}
+
+.hud-spring-card {
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 180ms ease;
+  box-shadow: none;
+}
+
+.hud-spring-card:hover {
+  transform: translate3d(0, -1px, 0);
+  box-shadow: none;
+}
+
+.hud-spring-card:active {
+  transform: translate3d(0, 0, 0) scale(0.994);
+}
+
+[data-theme="light"] .hud-spring-card,
+[data-theme="light"] .hud-spring-card:hover {
+  box-shadow: none;
+}
+
+.hud-glow-card-active {
+  position: relative;
+  background-image: radial-gradient(
+    125% 95% at 14% 0%,
+    rgba(61, 220, 132, 0.16) 0%,
+    rgba(61, 220, 132, 0.05) 50%,
+    transparent 78%
+  );
+  box-shadow: none;
+}
+
+.hud-glow-card-active::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    110% 80% at 18% 0%,
+    rgba(61, 220, 132, 0.12) 0%,
+    transparent 72%
+  );
+  animation: hud-emerald-aura-breathe 2.6s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+.hud-glow-card-upcoming {
+  position: relative;
+  background-image: radial-gradient(
+    125% 95% at 14% 0%,
+    rgba(10, 132, 255, 0.16) 0%,
+    rgba(10, 132, 255, 0.05) 50%,
+    transparent 78%
+  );
+  box-shadow: none;
+}
+
+.hud-glow-card-upcoming::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    110% 80% at 18% 0%,
+    rgba(10, 132, 255, 0.12) 0%,
+    transparent 72%
+  );
+  animation: hud-blue-aura-breathe 3.1s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+.hud-composer-streaming {
+  position: relative;
+  background-color: color-mix(in srgb, var(--hud-blue) 12%, var(--hud-input));
+  box-shadow: none;
+}
+
+.hud-composer-streaming::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    100% 90% at 50% 0%,
+    rgba(130, 170, 255, 0.18) 0%,
+    transparent 75%
+  );
+  animation: hud-turn-border-flow 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+.hud-auth-beacon {
+  animation: hud-auth-beacon-ping 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-spring-card {
+    transition: none;
+  }
+
+  .hud-spring-card:hover,
+  .hud-spring-card:active {
+    transform: none;
+  }
+
+  .hud-glow-card-active::before,
+  .hud-glow-card-upcoming::before,
+  .hud-composer-streaming::before,
+  .hud-auth-beacon {
+    animation: none;
+  }
+}

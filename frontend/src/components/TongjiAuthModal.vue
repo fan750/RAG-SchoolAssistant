@@ -1,0 +1,429 @@
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+
+import "../style.css";
+import { useAuthStore } from "../composables/useAuthStore";
+import { ROLE_LABELS } from "../types/domain";
+import HBadge, { type BadgeColor } from "./ui/HBadge.vue";
+import HButton from "./ui/HButton.vue";
+import HModal from "./ui/HModal.vue";
+import MagpieIcon, { type MagpieIconName } from "./ui/MagpieIcon.vue";
+
+const auth = useAuthStore();
+const infoNotice = ref<string | null>(null);
+
+interface SiteStatusRow {
+  readonly key: "jw" | "canvas" | "card" | "space";
+  readonly icon: MagpieIconName;
+  readonly label: string;
+  readonly sourceLabel: string;
+  readonly state: string;
+}
+
+const isInteractiveLoginActive = computed<boolean>(
+  () =>
+    auth.loginPhase.value === "launching_browser" ||
+    auth.loginPhase.value === "waiting_user_login",
+);
+
+const isStage1Complete = computed<boolean>(
+  () => auth.loginPhase.value === "waiting_user_login",
+);
+
+const hasBuiltInCliEngine = computed<boolean>(
+  () => auth.cliBundled.value || auth.cliInstalled.value,
+);
+
+const siteStatusRows = computed<readonly SiteStatusRow[]>(() => {
+  const sites = auth.authStatus.value?.sites;
+  return [
+    { key: "jw", icon: "clock", label: "1系统教务", sourceLabel: "1.tongji", state: sites?.jw ?? "unknown" },
+    {
+      key: "canvas",
+      icon: "rules",
+      label: "Canvas 课程",
+      sourceLabel: "canvas",
+      state: sites?.canvas ?? "unknown",
+    },
+    { key: "card", icon: "gauge", label: "一卡通", sourceLabel: "yikatong", state: sites?.card ?? "unknown" },
+    {
+      key: "space",
+      icon: "library",
+      label: "空间预约",
+      sourceLabel: "space",
+      state: sites?.space ?? "unknown",
+    },
+  ];
+});
+
+watch(
+  () => auth.loginPhase.value,
+  (phase) => {
+    if (phase === "authenticated") {
+      infoNotice.value = "已完成同济统一身份认证，正在自动同步课表、Canvas 与校园卡数据。";
+    } else if (phase === "idle" || phase === "cancelled" || phase === "failed") {
+      infoNotice.value = null;
+    }
+  },
+);
+
+function badgeColorForSiteState(state: string): BadgeColor {
+  if (state === "authenticated" || state === "ok") return "success";
+  if (state === "login_required" || state === "not_logged_in" || state === "expired") {
+    return "warning";
+  }
+  if (state === "unavailable" || state === "error") return "danger";
+  return "default";
+}
+
+const hasCoreSiteAuthenticated = computed<boolean>(() => {
+  const sites = auth.authStatus.value?.sites;
+  return (
+    auth.isAuthenticated.value ||
+    sites?.jw === "authenticated" ||
+    sites?.canvas === "authenticated"
+  );
+});
+
+function labelForSiteState(state: string, key?: "jw" | "canvas" | "card" | "space"): string {
+  switch (state) {
+    case "authenticated":
+    case "ok":
+      return "已连接";
+    case "login_required":
+    case "not_logged_in":
+      return "未登录";
+    case "expired":
+      return "已过期";
+    case "unavailable":
+      return "不可用";
+    default:
+      return key === "space" && hasCoreSiteAuthenticated.value ? "按需连接" : "待检测";
+  }
+}
+
+async function handleUnifiedLogin(): Promise<void> {
+  infoNotice.value = null;
+  await auth.startInteractiveSignIn("all");
+}
+
+async function handleCancelLogin(): Promise<void> {
+  infoNotice.value = null;
+  await auth.cancelInteractiveSignIn();
+}
+
+async function handleProbeRefresh(): Promise<void> {
+  infoNotice.value = "正在探测各校园站点实时登录态...";
+  const ok = await auth.refreshStatus(true);
+  infoNotice.value = ok ? "已刷新各站点实时连接状态。" : null;
+}
+
+async function handleMockLogin(rolePreset: "student" | "admin"): Promise<void> {
+  infoNotice.value = null;
+  const code =
+    rolePreset === "admin"
+      ? "mock:demo-admin:同济演示管理员:user,organizer,kb_admin"
+      : "mock:demo-student:同济演示同学:user";
+  const ok = await auth.signInWithMock(code);
+  if (ok) {
+    infoNotice.value =
+      rolePreset === "admin"
+        ? "已进入离线演示模式（同济演示管理员），仅用于本地预览。"
+        : "已进入离线演示模式（同济演示同学），仅用于本地预览。";
+  }
+}
+
+async function handleLogout(): Promise<void> {
+  infoNotice.value = null;
+  await auth.signOut();
+  infoNotice.value = "已退出当前应用会话。";
+}
+</script>
+
+<template>
+  <HModal
+    :open="auth.authModalOpen.value"
+    title="同济统一身份认证"
+    max-width-class="max-w-lg"
+    @close="auth.closeAuthModal()"
+  >
+    <div class="space-y-4 text-foreground">
+      <div class="rounded-[18px] bg-surface-secondary p-4 space-y-3.5">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+            <p class="text-[14px] font-semibold text-foreground truncate">
+              {{
+                auth.currentUser.value
+                  ? auth.currentUser.value.displayName
+                  : "同济统一身份认证"
+              }}
+            </p>
+            <template v-if="auth.currentUser.value">
+              <HBadge
+                v-for="role in auth.currentUser.value.roles"
+                :key="role"
+                color="primary"
+                size="sm"
+              >
+                {{ ROLE_LABELS[role] }}
+              </HBadge>
+            </template>
+          </div>
+
+          <HButton
+            data-testid="tongji-probe-btn"
+            class="shrink-0 whitespace-nowrap"
+            variant="bordered"
+            color="default"
+            size="sm"
+            :loading="auth.loadingStatus.value"
+            @click="handleProbeRefresh"
+          >
+            <MagpieIcon name="sync" :size="12" />
+            探测
+          </HButton>
+        </div>
+
+        <HButton
+          data-testid="tongji-oneclick-login-btn"
+          variant="solid"
+          color="primary"
+          size="lg"
+          full-width
+          :loading="isInteractiveLoginActive || auth.actionLoading.value"
+          @click="handleUnifiedLogin"
+        >
+          一键同济统一身份认证登录
+        </HButton>
+
+        <!-- Zero-Stutter 3-Stage Live AgentHUD SSO Progress Card -->
+        <div
+          v-if="isInteractiveLoginActive"
+          data-testid="tongji-login-progress-card"
+          :data-login-phase="auth.loginPhase.value"
+          class="hud-glow-card-upcoming rounded-2xl bg-accent-soft p-3.5 space-y-2.5"
+        >
+          <div class="flex items-center justify-between gap-2.5">
+            <div class="flex min-w-0 items-center gap-2">
+              <MagpieIcon name="spin" :size="13" class="animate-spin text-accent" />
+              <p class="truncate text-[12px] font-medium text-foreground">
+                {{ auth.loginProgressMessage.value || "正在等待官方统一身份认证完成..." }}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              data-testid="tongji-login-cancel-btn"
+              class="button button--tertiary button--sm !h-7 !px-2.5 !text-[11.5px] shrink-0 whitespace-nowrap cursor-pointer"
+              @click="handleCancelLogin"
+            >
+              <span>取消等待</span>
+            </button>
+          </div>
+
+          <ol class="space-y-1.5 text-[12px]">
+            <!-- Stage 1 -->
+            <li
+              data-testid="tongji-login-stage-1"
+              :data-stage-state="isStage1Complete ? 'done' : 'active'"
+              class="flex items-center gap-2"
+            >
+              <MagpieIcon
+                v-if="isStage1Complete"
+                name="check"
+                :size="13"
+                class="text-success"
+              />
+              <span
+                v-else
+                class="relative flex h-3.5 w-3.5 shrink-0 items-center justify-center"
+                aria-hidden="true"
+              >
+                <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-accent/45" />
+                <span class="relative h-2 w-2 rounded-full bg-accent" />
+              </span>
+              <span
+                :class="
+                  isStage1Complete
+                    ? 'font-medium text-success-soft-foreground'
+                    : 'font-medium text-foreground'
+                "
+              >
+                内置引擎唤起官方认证窗口
+              </span>
+            </li>
+
+            <!-- Stage 2 -->
+            <li
+              data-testid="tongji-login-stage-2"
+              :data-stage-state="isStage1Complete ? 'active' : 'pending'"
+              class="flex items-center gap-2"
+            >
+              <span
+                v-if="isStage1Complete"
+                class="relative flex h-3.5 w-3.5 shrink-0 items-center justify-center"
+                aria-hidden="true"
+              >
+                <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-accent/45" />
+                <span class="relative h-2 w-2 rounded-full bg-accent" />
+              </span>
+              <span
+                v-else
+                class="flex h-3.5 w-3.5 shrink-0 items-center justify-center"
+                aria-hidden="true"
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-muted/60" />
+              </span>
+              <span
+                :class="
+                  isStage1Complete
+                    ? 'font-semibold text-foreground'
+                    : 'text-muted'
+                "
+              >
+                在弹出的 iam.tongji.edu.cn 窗口登录一次
+              </span>
+            </li>
+
+            <!-- Stage 3 -->
+            <li
+              data-testid="tongji-login-stage-3"
+              data-stage-state="pending"
+              class="flex items-center gap-2 text-muted"
+            >
+              <span
+                class="flex h-3.5 w-3.5 shrink-0 items-center justify-center"
+                aria-hidden="true"
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-muted/60" />
+              </span>
+              <span>自动同步课表、Canvas 与一卡通</span>
+            </li>
+          </ol>
+        </div>
+
+        <!-- Compact 4 live service status pills -->
+        <div class="grid grid-cols-2 gap-2">
+          <div
+            v-for="row in siteStatusRows"
+            :key="row.key"
+            :data-testid="`tongji-site-pill-${row.key}`"
+            class="flex items-center justify-between gap-2 rounded-2xl bg-surface px-3 py-2.5"
+          >
+            <div class="flex items-center gap-2 min-w-0">
+              <MagpieIcon :name="row.icon" :size="13" class="text-muted" />
+              <p class="text-[12px] font-medium text-foreground truncate">
+                {{ row.label }}
+              </p>
+            </div>
+            <HBadge :color="badgeColorForSiteState(row.state)" size="sm" dot>
+              {{ labelForSiteState(row.state, row.key) }}
+            </HBadge>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-muted">
+          <span
+            v-if="hasBuiltInCliEngine"
+            data-testid="tongji-cli-builtin-badge"
+            class="chip chip--success chip--soft chip--sm !px-2.5 !py-0.5 gap-1.5"
+          >
+            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-success" aria-hidden="true" />
+            <span>内置 tongji-cli 引擎 · 开箱即用</span>
+          </span>
+          <span
+            v-else
+            data-testid="tongji-cli-builtin-badge"
+            class="chip chip--default chip--soft chip--sm !px-2.5 !py-0.5 gap-1.5"
+          >
+            <MagpieIcon name="cmd" :size="11" />
+            <span>离线演示引擎就绪 · 支持本地预览</span>
+          </span>
+
+          <a
+            href="https://iam.tongji.edu.cn"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1 text-accent-soft-foreground hover:underline"
+          >
+            <span>iam.tongji.edu.cn</span>
+            <MagpieIcon name="open" :size="11" />
+          </a>
+        </div>
+      </div>
+
+      <!-- Alerts -->
+      <div
+        v-if="auth.authError.value"
+        role="alert"
+        class="rounded-2xl bg-danger-soft px-3.5 py-2.5 text-xs text-danger-soft-foreground"
+      >
+        {{ auth.authError.value }}
+      </div>
+      <div
+        v-if="infoNotice && !isInteractiveLoginActive"
+        class="rounded-2xl bg-accent-soft px-3.5 py-2.5 text-xs text-foreground"
+      >
+        {{ infoNotice }}
+      </div>
+
+      <!-- Collapsible Offline Demo Mode Disclosure -->
+      <details
+        data-testid="offline-demo-disclosure"
+        class="group rounded-2xl bg-surface-secondary"
+      >
+        <summary
+          class="flex list-none items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] font-medium text-muted hover:text-foreground cursor-pointer select-none"
+        >
+          <span>离线演示模式</span>
+          <MagpieIcon
+            name="chev-right"
+            :size="12"
+            class="transition-transform duration-150 group-open:rotate-90"
+          />
+        </summary>
+        <div class="px-3.5 pb-3 pt-1">
+          <div class="flex flex-wrap gap-2">
+            <HButton
+              data-testid="mock-login-student"
+              variant="bordered"
+              color="default"
+              size="sm"
+              :disabled="auth.actionLoading.value"
+              @click="handleMockLogin('student')"
+            >
+              同济演示同学
+            </HButton>
+            <HButton
+              data-testid="mock-login-admin"
+              variant="flat"
+              color="default"
+              size="sm"
+              :disabled="auth.actionLoading.value"
+              @click="handleMockLogin('admin')"
+            >
+              Mock 演示登录（管理员）
+            </HButton>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <template #footer>
+      <HButton
+        v-if="auth.isAuthenticated.value"
+        data-testid="tongji-logout-btn"
+        variant="flat"
+        color="danger"
+        size="sm"
+        :loading="auth.actionLoading.value"
+        @click="handleLogout"
+      >
+        退出登录
+      </HButton>
+      <HButton variant="bordered" color="default" size="sm" @click="auth.closeAuthModal()">
+        完成
+      </HButton>
+    </template>
+  </HModal>
+</template>

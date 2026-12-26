@@ -1,0 +1,905 @@
+/* HeroUI v3 Native Theme Bridge for Tongji Campus HUD (flat borderless surfaces powered by @heroui/styles OKLCH palette) */
+
+:root,
+.dark,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --hud-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+    "Hiragino Sans GB", "Segoe UI", system-ui, sans-serif;
+  --hud-font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+
+  /* Keep HeroUI v3 cards & fields flat and borderless, separated purely by HeroUI's OKLCH surface ramp */
+  --surface-shadow: none;
+  --field-shadow: none;
+  --field-border-width: 0px;
+  --field-border: transparent;
+  --radius: 0.5rem;
+
+  /* Map --hud-* tokens directly onto HeroUI v3 native OKLCH theme variables */
+  --hud-bg: var(--background);
+  --hud-sidebar: color-mix(in oklab, var(--background) 62%, var(--surface) 38%);
+  --hud-rail: var(--background-secondary);
+  --hud-notch: #000000;
+  --hud-panel: var(--surface);
+  --hud-elevated: var(--overlay);
+  --hud-card: var(--surface);
+  --hud-card-2: var(--surface-secondary);
+  --hud-card-hover: var(--surface-hover);
+  --hud-card-subtle: var(--surface-secondary);
+  --hud-card-tinted: var(--accent-soft);
+  --hud-card-tinted-border: transparent;
+  --hud-pill: var(--default);
+  --hud-pill-hover: var(--default-hover);
+
+  /* Pure flat borderless design: zero card borders, zero hairlines, separated purely by tonal fills */
+  --hud-border: transparent;
+  --hud-border-strong: transparent;
+  --hud-hairline: transparent;
+  --hud-input: var(--background-secondary);
+  --hud-backdrop: var(--backdrop);
+
+  /* HeroUI v3 native segmented control & fill tokens */
+  --hud-seg-bg: color-mix(in oklab, var(--foreground) 8%, transparent);
+  --hud-seg-active: var(--segment);
+  --hud-seg-active-shadow: none;
+  --hud-card-edge: none;
+
+  --hud-scroll-thumb: var(--scrollbar-thumb);
+  --hud-scroll-thumb-hover: color-mix(in oklab, var(--foreground) 28%, transparent);
+
+  /* HeroUI v3 native foreground & muted ink ramp */
+  --hud-ink: var(--foreground);
+  --hud-ink-2: color-mix(in oklab, var(--foreground) 80%, var(--background) 20%);
+  --hud-dim: var(--muted);
+  --hud-muted: color-mix(in oklab, var(--muted) 86%, var(--background) 14%);
+  --hud-ctl-fg: var(--muted);
+
+  /* HeroUI v3 native semantic colors (OKLCH accent / success / warning / danger) */
+  --hud-blue: var(--accent);
+  --hud-blue-hover: var(--accent-hover);
+  --hud-blue-text: var(--accent-soft-foreground);
+  --hud-blue-tint: var(--accent-soft);
+  --hud-blue-tint-hover: var(--accent-soft-hover);
+  --hud-blue-ring: transparent;
+
+  --hud-ok: var(--success);
+  --hud-ok-ink: var(--success-foreground);
+  --hud-ok-text: var(--success-soft-foreground);
+  --hud-ok-tint: var(--success-soft);
+  --hud-ok-tint-hover: var(--success-soft-hover);
+  --hud-ok-ring: transparent;
+
+  --hud-warn: var(--warning);
+  --hud-warn-ink: var(--warning-foreground);
+  --hud-warn-text: var(--warning-soft-foreground);
+  --hud-warn-tint: var(--warning-soft);
+  --hud-warn-tint-hover: var(--warning-soft-hover);
+  --hud-warn-ring: transparent;
+
+  --hud-peach: oklch(0.76 0.12 52);
+
+  --hud-crit: var(--danger);
+  --hud-crit-text: var(--danger-soft-foreground);
+  --hud-crit-tint: var(--danger-soft);
+  --hud-crit-tint-hover: var(--danger-soft-hover);
+  --hud-crit-ring: transparent;
+
+  --hud-turn: var(--accent-soft-foreground);
+  --hud-idle: var(--muted);
+
+  --hud-purple: oklch(0.71 0.16 293);
+  --hud-purple-ink: var(--snow);
+  --hud-purple-text: oklch(0.81 0.13 293);
+  --hud-purple-tint: color-mix(in oklab, oklch(0.71 0.16 293) 16%, transparent);
+  --hud-purple-tint-hover: color-mix(in oklab, oklch(0.71 0.16 293) 24%, transparent);
+  --hud-purple-ring: transparent;
+
+  --hud-pink: oklch(0.72 0.16 348);
+
+  /* Cohesive semantic OKLCH pastel accents for domain identity & timetable blocks */
+  --hud-cyan: oklch(0.75 0.14 215);
+  --hud-cyan-text: oklch(0.84 0.12 215);
+  --hud-cyan-tint: color-mix(in oklab, oklch(0.75 0.14 215) 15%, transparent);
+  --hud-cyan-tint-hover: color-mix(in oklab, oklch(0.75 0.14 215) 23%, transparent);
+
+  --hud-teal: oklch(0.74 0.14 172);
+  --hud-teal-text: oklch(0.84 0.12 172);
+  --hud-teal-tint: color-mix(in oklab, oklch(0.74 0.14 172) 15%, transparent);
+  --hud-teal-tint-hover: color-mix(in oklab, oklch(0.74 0.14 172) 23%, transparent);
+
+  --hud-amber: oklch(0.78 0.15 74);
+  --hud-amber-text: oklch(0.86 0.13 74);
+  --hud-amber-tint: color-mix(in oklab, oklch(0.78 0.15 74) 15%, transparent);
+  --hud-amber-tint-hover: color-mix(in oklab, oklch(0.78 0.15 74) 23%, transparent);
+
+  --hud-rose: oklch(0.72 0.17 12);
+  --hud-rose-text: oklch(0.83 0.14 12);
+  --hud-rose-tint: color-mix(in oklab, oklch(0.72 0.17 12) 15%, transparent);
+  --hud-rose-tint-hover: color-mix(in oklab, oklch(0.72 0.17 12) 23%, transparent);
+
+  --hud-ring-track: var(--fill);
+  --hud-heat-0: var(--surface-secondary);
+  --hud-heat-1: #0e4429;
+  --hud-heat-2: #006d32;
+  --hud-heat-3: #26a641;
+  --hud-heat-4: #39d353;
+
+  --hud-ease-island: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --hud-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --hud-morph-t: 0.32s;
+  --hud-morph-ease: cubic-bezier(0.77, 0, 0.175, 1);
+  --hud-duration-island: 0.36s;
+
+  --hud-shadow-card: none;
+  --hud-shadow-card-hover: none;
+  --hud-shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.62);
+  --hud-shadow-panel: 0 20px 48px rgba(0, 0, 0, 0.58);
+}
+
+.light,
+[data-theme="light"] {
+  color-scheme: light;
+
+  --surface-shadow: none;
+  --field-shadow: none;
+  --field-border-width: 0px;
+  --field-border: transparent;
+
+  --hud-bg: var(--background);
+  --hud-sidebar: var(--surface-secondary);
+  --hud-rail: var(--surface-tertiary);
+  --hud-notch: #000000;
+  --hud-panel: var(--surface);
+  --hud-elevated: var(--overlay);
+  --hud-card: var(--surface);
+  --hud-card-2: var(--surface-secondary);
+  --hud-card-hover: var(--surface-hover);
+  --hud-card-subtle: var(--surface-secondary);
+  --hud-card-tinted: var(--accent-soft);
+  --hud-card-tinted-border: transparent;
+  --hud-pill: var(--default);
+  --hud-pill-hover: var(--default-hover);
+
+  --hud-border: transparent;
+  --hud-border-strong: transparent;
+  --hud-hairline: transparent;
+  --hud-input: var(--surface-secondary);
+  --hud-backdrop: var(--backdrop);
+
+  --hud-seg-bg: color-mix(in oklab, var(--foreground) 6.5%, transparent);
+  --hud-seg-active: #ffffff;
+  --hud-seg-active-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --hud-card-edge: none;
+
+  --hud-scroll-thumb: var(--scrollbar-thumb);
+  --hud-scroll-thumb-hover: color-mix(in oklab, var(--foreground) 28%, transparent);
+
+  --hud-ink: var(--foreground);
+  --hud-ink-2: color-mix(in oklab, var(--foreground) 78%, var(--background) 22%);
+  --hud-dim: var(--muted);
+  --hud-muted: color-mix(in oklab, var(--muted) 88%, var(--background) 12%);
+  --hud-ctl-fg: var(--muted);
+
+  --hud-blue: var(--accent);
+  --hud-blue-hover: var(--accent-hover);
+  --hud-blue-text: var(--accent-soft-foreground);
+  --hud-blue-tint: var(--accent-soft);
+  --hud-blue-tint-hover: var(--accent-soft-hover);
+  --hud-blue-ring: transparent;
+
+  --hud-ok: var(--success);
+  --hud-ok-ink: var(--success-foreground);
+  --hud-ok-text: var(--success-soft-foreground);
+  --hud-ok-tint: var(--success-soft);
+  --hud-ok-tint-hover: var(--success-soft-hover);
+  --hud-ok-ring: transparent;
+
+  --hud-warn: var(--warning);
+  --hud-warn-ink: var(--warning-foreground);
+  --hud-warn-text: var(--warning-soft-foreground);
+  --hud-warn-tint: var(--warning-soft);
+  --hud-warn-tint-hover: var(--warning-soft-hover);
+  --hud-warn-ring: transparent;
+
+  --hud-peach: oklch(0.62 0.14 50);
+
+  --hud-crit: var(--danger);
+  --hud-crit-text: var(--danger-soft-foreground);
+  --hud-crit-tint: var(--danger-soft);
+  --hud-crit-tint-hover: var(--danger-soft-hover);
+  --hud-crit-ring: transparent;
+
+  --hud-turn: var(--accent-soft-foreground);
+  --hud-idle: var(--muted);
+
+  --hud-purple: oklch(0.55 0.2 293);
+  --hud-purple-ink: var(--white);
+  --hud-purple-text: oklch(0.48 0.2 293);
+  --hud-purple-tint: color-mix(in oklab, oklch(0.55 0.2 293) 12%, transparent);
+  --hud-purple-tint-hover: color-mix(in oklab, oklch(0.55 0.2 293) 18%, transparent);
+  --hud-purple-ring: transparent;
+
+  --hud-pink: oklch(0.56 0.18 348);
+
+  --hud-cyan: oklch(0.58 0.14 220);
+  --hud-cyan-text: oklch(0.46 0.14 220);
+  --hud-cyan-tint: color-mix(in oklab, oklch(0.58 0.14 220) 11%, transparent);
+  --hud-cyan-tint-hover: color-mix(in oklab, oklch(0.58 0.14 220) 17%, transparent);
+
+  --hud-teal: oklch(0.56 0.13 172);
+  --hud-teal-text: oklch(0.44 0.13 172);
+  --hud-teal-tint: color-mix(in oklab, oklch(0.56 0.13 172) 11%, transparent);
+  --hud-teal-tint-hover: color-mix(in oklab, oklch(0.56 0.13 172) 17%, transparent);
+
+  --hud-amber: oklch(0.66 0.16 68);
+  --hud-amber-text: oklch(0.52 0.15 62);
+  --hud-amber-tint: color-mix(in oklab, oklch(0.66 0.16 68) 12%, transparent);
+  --hud-amber-tint-hover: color-mix(in oklab, oklch(0.66 0.16 68) 19%, transparent);
+
+  --hud-rose: oklch(0.58 0.18 14);
+  --hud-rose-text: oklch(0.48 0.18 14);
+  --hud-rose-tint: color-mix(in oklab, oklch(0.58 0.18 14) 11%, transparent);
+  --hud-rose-tint-hover: color-mix(in oklab, oklch(0.58 0.18 14) 17%, transparent);
+
+  --hud-ring-track: var(--fill);
+  --hud-heat-0: var(--surface-tertiary);
+  --hud-heat-1: #9be9a8;
+  --hud-heat-2: #40c463;
+  --hud-heat-3: #30a14e;
+  --hud-heat-4: #216e39;
+
+  --hud-shadow-card: none;
+  --hud-shadow-card-hover: none;
+  --hud-shadow-modal: var(--overlay-shadow);
+  --hud-shadow-panel: var(--overlay-shadow);
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--hud-font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+}
+
+@keyframes hud-glow-breathe {
+  0%,
+  100% {
+    opacity: 0.72;
+    filter: drop-shadow(0 0 6px var(--hud-glow-color, rgba(61, 220, 132, 0.45)));
+  }
+
+  50% {
+    opacity: 1;
+    filter: drop-shadow(0 0 14px var(--hud-glow-color, rgba(61, 220, 132, 0.78)));
+  }
+}
+
+/* ---- Magpie One-Motion Sidebar <-> Topbar View Transition Morph (.magpie-nav-morph) ---- */
+.magpie-nav-morph [data-vt-name="side"] {
+  view-transition-name: magpie-side;
+}
+.magpie-nav-morph [data-vt-name="brand"] {
+  view-transition-name: magpie-brand;
+}
+.magpie-nav-morph [data-vt-name="side-toggle"] {
+  view-transition-name: magpie-side-toggle;
+}
+.magpie-nav-morph [data-vt-name="actions"] {
+  view-transition-name: magpie-actions;
+}
+.magpie-nav-morph [data-vt-name="page"] {
+  view-transition-name: magpie-page;
+}
+.magpie-nav-morph [data-vt-name="nav-workbench"] {
+  view-transition-name: magpie-nav-workbench;
+}
+.magpie-nav-morph [data-vt-name="nav-chat"] {
+  view-transition-name: magpie-nav-chat;
+}
+.magpie-nav-morph [data-vt-name="nav-portal"] {
+  view-transition-name: magpie-nav-portal;
+}
+.magpie-nav-morph [data-vt-name="nav-stats"] {
+  view-transition-name: magpie-nav-stats;
+}
+.magpie-nav-morph [data-vt-name="nav-settings"] {
+  view-transition-name: magpie-nav-settings;
+}
+
+::view-transition-group(*) {
+  z-index: 1;
+  animation-duration: var(--hud-morph-t);
+  animation-timing-function: var(--hud-morph-ease);
+}
+
+::view-transition-old(*),
+::view-transition-new(*) {
+  inline-size: auto;
+  block-size: auto;
+}
+
+::view-transition-group(root),
+::view-transition-group(magpie-side) {
+  z-index: 0;
+}
+
+::view-transition-old(magpie-page) {
+  display: none;
+}
+
+::view-transition-new(magpie-page) {
+  animation: none;
+}
+
+::view-transition-old(magpie-actions),
+::view-transition-new(magpie-actions) {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
+::view-transition-old(magpie-side):only-child {
+  animation: magpie-side-out var(--hud-morph-t) var(--hud-morph-ease) both;
+}
+
+::view-transition-new(magpie-side):only-child {
+  animation: magpie-side-in var(--hud-morph-t) var(--hud-morph-ease) both;
+}
+
+@keyframes magpie-side-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes magpie-side-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+/* ---- Magpie Sidebar Torch-Light Hover (navlamp.js) ---- */
+@supports (color: color-mix(in oklab, red, blue)) {
+  [data-nav-torch-row]:not([data-nav-active="true"]) > [data-nav-label].magpie-lit {
+    --lo: var(--hud-ink-2);
+    --hi: var(--hud-ink);
+    --hot: color-mix(in oklab, var(--hi) calc(var(--si) * 100%), var(--lo));
+    --far: color-mix(in oklab, var(--hud-ink) calc(var(--si) * 18%), var(--lo));
+    background: radial-gradient(
+      36px 400px at var(--lx) 50%,
+      var(--hot) 0%,
+      var(--hot) 12%,
+      color-mix(in oklab, var(--hot) 45%, var(--far)) 45%,
+      var(--far) 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  [data-nav-torch-row]:not([data-nav-active="true"]) > [data-nav-icon].magpie-lit {
+    --lo: var(--hud-dim);
+    --hi: var(--hud-ink);
+    --hot: color-mix(in oklab, var(--hi) calc(var(--si) * 100%), var(--lo));
+    --far: color-mix(in oklab, var(--hud-ink) calc(var(--si) * 18%), var(--lo));
+    color: color-mix(in oklab, var(--hot) calc(var(--iw) * 100%), var(--far));
+    transition: none;
+  }
+}
+
+@layer components {
+  .hud-glow-breathing {
+    animation: hud-glow-breathe 2.6s var(--hud-ease-island) infinite;
+  }
+
+  .hud-island-transition {
+    transition-property: width, height, transform, opacity, background-color, border-color, box-shadow;
+    transition-duration: var(--hud-duration-island);
+    transition-timing-function: var(--hud-ease-island);
+  }
+
+  .hud-tabular {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+
+  .hud-surface {
+    background-color: var(--hud-bg);
+    color: var(--hud-ink);
+  }
+
+  /* Flat tonal card surface (zero border, lifted purely by fill step) */
+  .hud-card-surface {
+    background-color: var(--hud-card);
+    border: none;
+    border-radius: 12px;
+    color: var(--hud-ink);
+    transition: background-color 150ms var(--hud-ease-island);
+  }
+
+  .hud-card-surface:hover {
+    background-color: var(--hud-card-hover);
+  }
+
+  /* Completely invisible scrollbars everywhere */
+  .hud-bare-scroll {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .hud-bare-scroll::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  /* HeroUI v3 flat tonal segmented control (rounded-full pill track on --hud-seg-bg) */
+  .hud-seg-track {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 30px;
+    padding: 3px;
+    border-radius: 9999px;
+    background-color: var(--hud-seg-bg);
+    border: none;
+  }
+
+  .hud-seg-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 24px;
+    min-height: 24px;
+    padding: 0 12px;
+    border-radius: 9999px;
+    font-size: 12px;
+    line-height: 1;
+    font-weight: 500;
+    color: var(--muted);
+    background-color: transparent;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition:
+      background-color 150ms var(--hud-ease-island),
+      color 150ms var(--hud-ease-island),
+      transform 120ms var(--hud-ease-out);
+  }
+
+  .hud-seg-pill:hover {
+    color: var(--foreground);
+  }
+
+  .hud-seg-pill:active {
+    transform: scale(0.97);
+  }
+
+  .hud-seg-pill-active {
+    color: var(--segment-foreground);
+    background-color: var(--hud-seg-active);
+    box-shadow: var(--hud-seg-active-shadow);
+  }
+
+  .hud-seg-pill-active:hover {
+    color: var(--segment-foreground);
+    background-color: var(--hud-seg-active);
+  }
+
+  /* HeroUI v3 rounded-2xl grouped settings surface (zero inner hairlines) */
+  .hud-settings-card {
+    border-radius: 18px;
+    overflow: hidden;
+    padding: 6px;
+    background-color: var(--surface);
+    border: none;
+    color: var(--surface-foreground);
+  }
+
+  .hud-settings-card > * {
+    position: relative;
+  }
+
+  .hud-settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 42px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--hud-ink);
+    transition: background-color 140ms var(--hud-ease-island);
+  }
+
+  /* Flat tonal compact window list & row primitives (zero border / inset rim) */
+  .magpie-panel-card {
+    background-color: var(--hud-card);
+    border-radius: 11px;
+    border: none;
+    box-shadow: none;
+  }
+
+  .magpie-panel-row {
+    border-radius: 7px;
+    transition: background-color 130ms var(--hud-ease-island);
+  }
+
+  .magpie-panel-row:hover {
+    background-color: var(--hud-card-hover);
+  }
+
+  .magpie-panel-row:active {
+    background-color: var(--hud-pill-hover);
+  }
+
+  /* Shared GPU-only sliding capsule for all segmented controls & tab bars */
+  .hud-sliding-track {
+    position: relative;
+  }
+
+  .hud-sliding-track > :not([data-hud-sliding-pill]) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .hud-sliding-pill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 0;
+    opacity: 0;
+    pointer-events: none;
+    background-color: var(--hud-seg-active);
+    box-shadow: var(--hud-seg-active-shadow);
+    transform-origin: left center;
+    will-change: transform;
+  }
+
+  .hud-sliding-track[data-sliding-ready="true"] > .hud-seg-pill-active,
+  .hud-sliding-track[data-sliding-ready="true"] > .hud-seg-pill-active:hover,
+  .hud-sliding-track[data-sliding-ready="true"] > .hud-seg-btn[aria-selected="true"] {
+    background-color: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .magpie-view-enter {
+    animation: magpie-view-in 220ms var(--hud-ease-out);
+  }
+}
+
+/* ---- UI Continuity: Directional Route Transitions (a/g) ---- */
+.hud-route-fwd-enter-active,
+.hud-route-back-enter-active,
+.hud-route-fade-enter-active {
+  transition:
+    opacity 170ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 210ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: opacity, transform;
+}
+
+.hud-route-fwd-leave-active,
+.hud-route-back-leave-active,
+.hud-route-fade-leave-active {
+  transition:
+    opacity 110ms ease-out,
+    transform 120ms ease-out;
+  will-change: opacity, transform;
+}
+
+.hud-route-fwd-enter-from {
+  opacity: 0;
+  transform: translate3d(12px, 0, 0);
+}
+
+.hud-route-fwd-leave-to {
+  opacity: 0;
+  transform: translate3d(-8px, 0, 0);
+}
+
+.hud-route-back-enter-from {
+  opacity: 0;
+  transform: translate3d(-12px, 0, 0);
+}
+
+.hud-route-back-leave-to {
+  opacity: 0;
+  transform: translate3d(8px, 0, 0);
+}
+
+.hud-route-fade-enter-from,
+.hud-route-fade-leave-to {
+  opacity: 0;
+}
+
+/* ---- UI Continuity: Modal, Command Palette & Slide-Over Drawer (b/d/f) ---- */
+.hud-modal-enter-active,
+.hud-modal-leave-active {
+  transition: opacity 180ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.hud-modal-enter-active [data-hud-modal-card],
+.hud-modal-leave-active [data-hud-modal-card] {
+  transition:
+    transform 220ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 180ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: transform, opacity;
+}
+
+.hud-modal-enter-from,
+.hud-modal-leave-to {
+  opacity: 0;
+}
+
+.hud-modal-enter-from [data-hud-modal-card] {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0) scale(0.96);
+}
+
+.hud-modal-leave-to [data-hud-modal-card] {
+  opacity: 0;
+  transform: translate3d(0, 6px, 0) scale(0.97);
+}
+
+.hud-palette-enter-active,
+.hud-palette-leave-active {
+  transition: opacity 150ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.hud-palette-enter-active [data-hud-palette-panel],
+.hud-palette-leave-active [data-hud-palette-panel] {
+  transition:
+    transform 190ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 150ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: transform, opacity;
+}
+
+.hud-palette-enter-from,
+.hud-palette-leave-to {
+  opacity: 0;
+}
+
+.hud-palette-enter-from [data-hud-palette-panel],
+.hud-palette-leave-to [data-hud-palette-panel] {
+  opacity: 0;
+  transform: translate3d(0, -10px, 0) scale(0.98);
+}
+
+.hud-drawer-right-enter-active,
+.hud-drawer-right-leave-active {
+  transition: opacity 200ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.hud-drawer-right-enter-active [data-hud-drawer-panel],
+.hud-drawer-right-leave-active [data-hud-drawer-panel] {
+  transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: transform;
+}
+
+.hud-drawer-right-leave-active [data-hud-drawer-panel] {
+  transition-duration: 180ms;
+}
+
+.hud-drawer-right-enter-from,
+.hud-drawer-right-leave-to {
+  opacity: 0;
+}
+
+.hud-drawer-right-enter-from [data-hud-drawer-panel],
+.hud-drawer-right-leave-to [data-hud-drawer-panel] {
+  transform: translate3d(100%, 0, 0);
+}
+
+/* ---- UI Continuity: Directional Tab Panes, Inline Reveals, FLIP Lists & Floating Pills (b/g/h) ---- */
+.hud-tab-fwd-enter-active,
+.hud-tab-back-enter-active {
+  transition:
+    opacity 165ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 200ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: opacity, transform;
+}
+
+.hud-tab-fwd-leave-active,
+.hud-tab-back-leave-active {
+  transition:
+    opacity 100ms ease-out,
+    transform 110ms ease-out;
+  will-change: opacity, transform;
+}
+
+.hud-tab-fwd-enter-from {
+  opacity: 0;
+  transform: translate3d(10px, 0, 0);
+}
+
+.hud-tab-fwd-leave-to {
+  opacity: 0;
+  transform: translate3d(-8px, 0, 0);
+}
+
+.hud-tab-back-enter-from {
+  opacity: 0;
+  transform: translate3d(-10px, 0, 0);
+}
+
+.hud-tab-back-leave-to {
+  opacity: 0;
+  transform: translate3d(8px, 0, 0);
+}
+
+.hud-reveal-enter-active,
+.hud-reveal-leave-active {
+  transition:
+    opacity 170ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 190ms cubic-bezier(0.32, 0.72, 0, 1);
+  transform-origin: top center;
+  will-change: opacity, transform;
+}
+
+.hud-reveal-leave-active {
+  transition-duration: 130ms;
+}
+
+.hud-reveal-enter-from,
+.hud-reveal-leave-to {
+  opacity: 0;
+  transform: translate3d(0, -6px, 0) scaleY(0.97);
+}
+
+.hud-list-move {
+  transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.hud-list-enter-active {
+  transition:
+    opacity 180ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 200ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.hud-list-leave-active {
+  position: absolute;
+  left: 0;
+  right: 0;
+  transition:
+    opacity 130ms ease-out,
+    transform 140ms ease-out;
+  pointer-events: none;
+}
+
+.hud-list-enter-from {
+  opacity: 0;
+  transform: translate3d(0, 6px, 0);
+}
+
+.hud-list-leave-to {
+  opacity: 0;
+  transform: translate3d(0, -4px, 0);
+}
+
+.hud-pill-pop-enter-active,
+.hud-pill-pop-leave-active {
+  transition:
+    opacity 160ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 190ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: opacity, transform;
+}
+
+.hud-pill-pop-enter-from,
+.hud-pill-pop-leave-to {
+  opacity: 0;
+  transform: translate3d(0, 8px, 0) scale(0.92);
+}
+
+.hud-rail-left-enter-active,
+.hud-rail-left-leave-active {
+  transition:
+    opacity 170ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 210ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: opacity, transform;
+}
+
+.hud-rail-left-leave-active {
+  transition-duration: 150ms;
+}
+
+.hud-rail-left-enter-from,
+.hud-rail-left-leave-to {
+  opacity: 0;
+  transform: translate3d(-14px, 0, 0);
+}
+
+@keyframes magpie-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-glow-breathing {
+    animation: none;
+  }
+
+  .hud-island-transition,
+  .magpie-view-enter {
+    transition-duration: 0.01ms;
+    animation: none;
+  }
+
+  .hud-route-fwd-enter-active,
+  .hud-route-back-enter-active,
+  .hud-route-fade-enter-active,
+  .hud-route-fwd-leave-active,
+  .hud-route-back-leave-active,
+  .hud-route-fade-leave-active,
+  .hud-modal-enter-active,
+  .hud-modal-leave-active,
+  .hud-palette-enter-active,
+  .hud-palette-leave-active,
+  .hud-drawer-right-enter-active,
+  .hud-drawer-right-leave-active,
+  .hud-tab-fwd-enter-active,
+  .hud-tab-back-enter-active,
+  .hud-tab-fwd-leave-active,
+  .hud-tab-back-leave-active,
+  .hud-reveal-enter-active,
+  .hud-reveal-leave-active,
+  .hud-list-enter-active,
+  .hud-list-leave-active,
+  .hud-pill-pop-enter-active,
+  .hud-pill-pop-leave-active,
+  .hud-rail-left-enter-active,
+  .hud-rail-left-leave-active {
+    transition: opacity 140ms ease !important;
+  }
+
+  .hud-list-move {
+    transition: none !important;
+  }
+
+  .hud-route-fwd-enter-from,
+  .hud-route-fwd-leave-to,
+  .hud-route-back-enter-from,
+  .hud-route-back-leave-to,
+  .hud-modal-enter-from [data-hud-modal-card],
+  .hud-modal-leave-to [data-hud-modal-card],
+  .hud-palette-enter-from [data-hud-palette-panel],
+  .hud-palette-leave-to [data-hud-palette-panel],
+  .hud-drawer-right-enter-from [data-hud-drawer-panel],
+  .hud-drawer-right-leave-to [data-hud-drawer-panel],
+  .hud-tab-fwd-enter-from,
+  .hud-tab-fwd-leave-to,
+  .hud-tab-back-enter-from,
+  .hud-tab-back-leave-to,
+  .hud-reveal-enter-from,
+  .hud-reveal-leave-to,
+  .hud-list-enter-from,
+  .hud-list-leave-to,
+  .hud-pill-pop-enter-from,
+  .hud-pill-pop-leave-to,
+  .hud-rail-left-enter-from,
+  .hud-rail-left-leave-to {
+    transform: none !important;
+  }
+
+  .hud-modal-enter-active [data-hud-modal-card],
+  .hud-modal-leave-active [data-hud-modal-card],
+  .hud-palette-enter-active [data-hud-palette-panel],
+  .hud-palette-leave-active [data-hud-palette-panel],
+  .hud-drawer-right-enter-active [data-hud-drawer-panel],
+  .hud-drawer-right-leave-active [data-hud-drawer-panel] {
+    transition: opacity 140ms ease !important;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0.01ms !important;
+  }
+}
