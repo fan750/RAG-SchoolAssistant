@@ -248,7 +248,7 @@ def _has_matching_staged_chunks(
             or chunk.chunk_text != draft.chunk_text
             or chunk.locator != draft.locator
             or chunk.table_payload != draft.table_payload
-            or not chunk.embedding
+            or chunk.embedding is None
             or len(chunk.embedding) != builder.embedding_dim
         ):
             return False
@@ -400,7 +400,8 @@ def review_version(
         .order_by(DocumentChunk.chunk_index.asc())
     ).all()
     if not staged_chunks or any(
-        not c.chunk_text.strip() or not c.locator or not c.embedding for c in staged_chunks
+        not c.chunk_text.strip() or not c.locator or c.embedding is None or len(c.embedding) == 0
+        for c in staged_chunks
     ):
         raise AppError(409, "STAGED_CHUNKS_INVALID", "暂存切片校验失败，已中止切版")
 

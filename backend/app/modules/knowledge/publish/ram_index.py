@@ -1109,7 +1109,7 @@ def _build_snapshot(
             safe_table = _sanitize_table_payload(chunk.table_payload, pending_set, forbidden_vals)
             body_tokens = frozenset(_raw_meaningful_tokens(safe_text))
 
-            has_embedding = bool(chunk.embedding)
+            has_embedding = chunk.embedding is not None and len(chunk.embedding) > 0
             embedding_dim = 0
             embedding_unit: tuple[float, ...] = ()
             if has_embedding and chunk.embedding is not None:

@@ -1063,7 +1063,7 @@ def _read_sqlite_eval_conn_state(
 
 
 def _normalize_vector(vec: Sequence[float] | None) -> list[float] | None:
-    if not vec:
+    if vec is None or len(vec) == 0:
         return None
     floats = [float(x) for x in vec]
     norm_sq = math.sumprod(floats, floats)
@@ -1369,7 +1369,11 @@ def _build_eval_corpus_index(
         tf = Counter(tokens)
         exact_codes = frozenset(_extract_exact_codes(combined_for_index))
         concept_vec = _project_semantic_concept_vector(combined_for_index)
-        gw_unit = _normalize_vector(chunk.embedding) if chunk.embedding else None
+        gw_unit = (
+            _normalize_vector(chunk.embedding)
+            if chunk.embedding is not None and len(chunk.embedding) > 0
+            else None
+        )
         pub_fields = extract_public_structured_fields(version.structured_fields)
         confirmed_pub_facets = frozenset(
             k
