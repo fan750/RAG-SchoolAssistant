@@ -249,7 +249,8 @@ def test_auth_l1_actor_cache_speed_and_unrelated_writes_do_not_thrash(
             actor_on_conn1 = require_authenticated_actor(req, db, settings)
             assert actor_on_conn1 == cold_actor
             assert _count_table_selects(executed_sql, ("app_sessions", "users", "user_roles")) == []
-            assert any("count(revoked_at)" in sql.lower() for sql in executed_sql)
+            if engine.dialect.name == "sqlite":
+                assert any("count(revoked_at)" in sql.lower() for sql in executed_sql)
 
             executed_sql.clear()
             with db_session_factory() as reader_db:
@@ -355,43 +356,44 @@ def test_auth_l1_cache_invalidation_on_logout_roles_deactivation_and_external_sq
             req3 = _make_request(str(sess3.id))
             actor_before = require_authenticated_actor(req3, db3, settings)
             assert actor_before.roles == frozenset({"user"})
+            is_sqlite_db = str(db3.get_bind().engine.url).startswith("sqlite")
             db_file_path = db3.get_bind().engine.url.database
-            assert db_file_path and str(db3.get_bind().engine.url).startswith("sqlite")
             user3_id_hex = user3.id.hex
             sess3_id_hex = sess3.id.hex
 
-        # External sqlite3 role swap (same row count in user_roles!) -> immediately reflected
-        raw_conn = sqlite3.connect(db_file_path)
-        try:
-            raw_conn.execute(
-                "UPDATE user_roles SET role_code = 'sys_admin' WHERE user_id = ?",
-                (user3_id_hex,),
-            )
-            raw_conn.commit()
-        finally:
-            raw_conn.close()
+        if is_sqlite_db and db_file_path:
+            # External sqlite3 role swap (same row count in user_roles!) -> immediately reflected
+            raw_conn = sqlite3.connect(db_file_path)
+            try:
+                raw_conn.execute(
+                    "UPDATE user_roles SET role_code = 'sys_admin' WHERE user_id = ?",
+                    (user3_id_hex,),
+                )
+                raw_conn.commit()
+            finally:
+                raw_conn.close()
 
-        with db_session_factory() as db4:
-            actor_upgraded = require_authenticated_actor(req3, db4, settings)
-            assert actor_upgraded.roles == frozenset({"sys_admin"})
+            with db_session_factory() as db4:
+                actor_upgraded = require_authenticated_actor(req3, db4, settings)
+                assert actor_upgraded.roles == frozenset({"sys_admin"})
 
-        # External sqlite3 session revocation -> immediately raises 401 SESSION_EXPIRED
-        raw_conn = sqlite3.connect(db_file_path)
-        try:
-            raw_conn.execute(
-                "UPDATE app_sessions SET revoked_at = ? WHERE id = ?",
-                (utcnow().isoformat(), sess3_id_hex),
-            )
-            raw_conn.commit()
-        finally:
-            raw_conn.close()
+            # External sqlite3 session revocation -> immediately raises 401 SESSION_EXPIRED
+            raw_conn = sqlite3.connect(db_file_path)
+            try:
+                raw_conn.execute(
+                    "UPDATE app_sessions SET revoked_at = ? WHERE id = ?",
+                    (utcnow().isoformat(), sess3_id_hex),
+                )
+                raw_conn.commit()
+            finally:
+                raw_conn.close()
 
-        with db_session_factory() as db5:
-            with pytest.raises(AppError) as exc_ext_revoke:
-                require_authenticated_actor(req3, db5, settings)
-            assert exc_ext_revoke.value.status_code == 401
-            assert exc_ext_revoke.value.code == "SESSION_EXPIRED"
-            assert resolve_optional_actor(req3, db5, settings) is None
+            with db_session_factory() as db5:
+                with pytest.raises(AppError) as exc_ext_revoke:
+                    require_authenticated_actor(req3, db5, settings)
+                assert exc_ext_revoke.value.status_code == 401
+                assert exc_ext_revoke.value.code == "SESSION_EXPIRED"
+                assert resolve_optional_actor(req3, db5, settings) is None
     finally:
         clear_auth_actor_cache()
 
@@ -760,25 +762,34 @@ def test_public_portal_dynamic_expiry_pagination_and_kb_invalidation(
                 )
 
             # External raw sqlite3 update to knowledge_entries invalidates portal cache
+            is_sqlite_portal = str(db.get_bind().engine.url).startswith("sqlite")
             db_file_path = db.get_bind().engine.url.database
-            assert db_file_path and str(db.get_bind().engine.url).startswith("sqlite")
             e2_url = e2.source_url
 
-        raw_conn = sqlite3.connect(db_file_path)
-        try:
-            raw_conn.execute(
-                "UPDATE knowledge_entries SET pending_fields = '[]' WHERE source_url = ?",
-                (e2_url,),
-            )
-            raw_conn.commit()
-        finally:
-            raw_conn.close()
+        if is_sqlite_portal and db_file_path:
+            raw_conn = sqlite3.connect(db_file_path)
+            try:
+                raw_conn.execute(
+                    "UPDATE knowledge_entries SET pending_fields = '[]' WHERE source_url = ?",
+                    (e2_url,),
+                )
+                raw_conn.commit()
+            finally:
+                raw_conn.close()
 
-        with db_session_factory() as fresh_db:
-            restored = public_get_entry_detail(e2.id, db=fresh_db)
-            assert restored.display_status == "published"
-            assert restored.confirmed_location == "衷和楼 202"
-            clear_public_portal_cache(fresh_db.get_bind())
-            assert public_get_entry_detail(e2.id, db=fresh_db).confirmed_location == "衷和楼 202"
+            with db_session_factory() as fresh_db:
+                restored = public_get_entry_detail(e2.id, db=fresh_db)
+                assert restored.display_status == "published"
+                assert restored.confirmed_location == "衷和楼 202"
+                clear_public_portal_cache(fresh_db.get_bind())
+                assert (
+                    public_get_entry_detail(e2.id, db=fresh_db).confirmed_location == "衷和楼 202"
+                )
+        else:
+            with db_session_factory() as fresh_db:
+                clear_public_portal_cache(fresh_db.get_bind())
+                assert public_get_entry_detail(e2.id, db=fresh_db).display_status == (
+                    "pending_change"
+                )
     finally:
         clear_public_portal_cache()

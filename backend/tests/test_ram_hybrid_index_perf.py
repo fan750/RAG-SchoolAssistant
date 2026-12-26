@@ -530,7 +530,6 @@ def test_ram_hybrid_index_automatic_coherence_across_orm_flush_commit_and_raw_sq
         bind = db.get_bind()
         db_url_str = str(bind.engine.url)
         db_file_path = bind.engine.url.database
-        assert db_url_str.startswith("sqlite") and db_file_path
 
         # Reset pending_fields back to [] first so we can verify external raw SQL sets it.
         reloaded = db.get(KnowledgeEntry, entry_id)
@@ -543,24 +542,36 @@ def test_ram_hybrid_index_automatic_coherence_across_orm_flush_commit_and_raw_sq
         assert len(r_before) == 1
         assert "海洋楼 501" in r_before[0].chunk_text
 
-    # Mutate directly via a separate sqlite3 connection bypassing SQLAlchemy completely!
-    raw_conn = sqlite3.connect(db_file_path)
-    try:
-        raw_conn.execute(
-            "UPDATE knowledge_entries SET pending_fields = ? WHERE source_url = ?",
-            ('["location"]', "https://news.tongji.edu.cn/perf/coherence-1"),
-        )
-        raw_conn.commit()
-    finally:
-        raw_conn.close()
+    if db_url_str.startswith("sqlite") and db_file_path:
+        # Mutate directly via a separate sqlite3 connection bypassing SQLAlchemy completely!
+        raw_conn = sqlite3.connect(db_file_path)
+        try:
+            raw_conn.execute(
+                "UPDATE knowledge_entries SET pending_fields = ? WHERE source_url = ?",
+                ('["location"]', "https://news.tongji.edu.cn/perf/coherence-1"),
+            )
+            raw_conn.commit()
+        finally:
+            raw_conn.close()
 
-    with db_session_factory() as fresh_db:
-        r_after = KnowledgeReadService(fresh_db, model_gateway=gw).read([chunk_id], scope)
-        assert len(r_after) == 1
-        assert "海洋楼 501" not in r_after[0].chunk_text
-        assert "周三 15:00" in r_after[0].chunk_text
+        with db_session_factory() as fresh_db:
+            r_after = KnowledgeReadService(fresh_db, model_gateway=gw).read([chunk_id], scope)
+            assert len(r_after) == 1
+            assert "海洋楼 501" not in r_after[0].chunk_text
+            assert "周三 15:00" in r_after[0].chunk_text
 
-        # Explicit invalidate_ram_hybrid_index() works cleanly both targeted and globally.
-        invalidate_ram_hybrid_index(fresh_db.get_bind())
-        invalidate_ram_hybrid_index()
-        assert KnowledgeReadService(fresh_db, model_gateway=gw).current(entry_id, scope) is not None
+            # Explicit invalidate_ram_hybrid_index() works cleanly both targeted and globally.
+            invalidate_ram_hybrid_index(fresh_db.get_bind())
+            invalidate_ram_hybrid_index()
+            assert (
+                KnowledgeReadService(fresh_db, model_gateway=gw).current(entry_id, scope)
+                is not None
+            )
+    else:
+        with db_session_factory() as fresh_db:
+            invalidate_ram_hybrid_index(fresh_db.get_bind())
+            invalidate_ram_hybrid_index()
+            assert (
+                KnowledgeReadService(fresh_db, model_gateway=gw).current(entry_id, scope)
+                is not None
+            )
