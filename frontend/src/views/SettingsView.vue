@@ -1194,7 +1194,7 @@ onUnmounted(() => {
             v-sliding-pill="activeGlowStyle"
             role="radiogroup"
             aria-label="光效样式"
-            class="hud-seg-track flex-wrap"
+            class="hud-seg-track max-w-full overflow-x-auto hud-bare-scroll"
           >
             <button
               v-for="opt in GLOW_STYLE_OPTIONS"
@@ -1220,7 +1220,7 @@ onUnmounted(() => {
             v-sliding-pill="activeGlowEffect"
             role="radiogroup"
             aria-label="光效动效"
-            class="hud-seg-track flex-wrap"
+            class="hud-seg-track max-w-full overflow-x-auto hud-bare-scroll"
           >
             <button
               v-for="opt in GLOW_EFFECT_OPTIONS"

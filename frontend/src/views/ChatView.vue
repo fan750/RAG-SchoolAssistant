@@ -18,7 +18,6 @@ import AssistantMessageCard, {
 } from "../components/AssistantMessageCard.vue";
 import HBadge from "../components/ui/HBadge.vue";
 import HButton from "../components/ui/HButton.vue";
-import HChip from "../components/ui/HChip.vue";
 import HModal from "../components/ui/HModal.vue";
 import MagpieIcon, { type MagpieIconName } from "../components/ui/MagpieIcon.vue";
 import { useAuthStore } from "../composables/useAuthStore";
@@ -33,6 +32,7 @@ import {
   SCENE_LABELS,
   type SceneCode,
   type TurnId,
+  isSceneCode,
 } from "../types/domain";
 
 const route = useRoute();
@@ -82,9 +82,9 @@ const STARTER_CARDS: readonly StarterCardItem[] = [
     prompt: "帮我查未来 7 天有哪些 Canvas 作业截止，按紧急程度排一下",
   },
   {
-    icon: "requests",
-    title: "跨校区班车时刻",
-    prompt: "四平到嘉定校车下一班几点？需要提前预约吗？",
+    icon: "library",
+    title: "图书馆余座与空教室",
+    prompt: "帮我查看同济四平与嘉定图书馆今日余座，以及当前哪些教学楼有空闲自习教室",
   },
   {
     icon: "people",
@@ -257,6 +257,13 @@ async function handleNewConversation(): Promise<ConversationId | null> {
     sidebarError.value = "创建新对话失败";
   }
   return null;
+}
+
+function handleSceneSelectChange(event: Event): void {
+  const target = event.target;
+  if (!(target instanceof HTMLSelectElement)) return;
+  const val = target.value;
+  void handleSceneChange(isSceneCode(val) ? val : null);
 }
 
 async function handleSceneChange(scene: SceneCode | null): Promise<void> {
@@ -584,10 +591,14 @@ onUnmounted(() => {
         class="flex w-[256px] shrink-0 flex-col bg-[var(--hud-sidebar)] p-3 gap-3"
       >
       <div class="flex items-center gap-2">
-        <HButton variant="solid" color="primary" size="md" full-width @click="handleNewConversation()">
+        <button
+          type="button"
+          class="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-xl bg-surface px-3 text-[12.5px] font-medium text-foreground transition-colors hover:bg-surface-hover cursor-pointer"
+          @click="handleNewConversation()"
+        >
           <MagpieIcon name="plus" :size="13" />
-          新建对话
-        </HButton>
+          <span>新建对话</span>
+        </button>
         <button
           type="button"
           aria-label="收起会话列表"
@@ -599,21 +610,29 @@ onUnmounted(() => {
         </button>
       </div>
 
-      <!-- Compact Scene Filter Chips -->
-      <div class="space-y-1.5">
-        <p class="px-1 text-[10.5px] font-medium tracking-wider text-muted">场景</p>
-        <div class="flex flex-wrap gap-1">
-          <HChip :selected="activeSceneFilter === null" @click="handleSceneChange(null)">
-            全部
-          </HChip>
-          <HChip
-            v-for="scene in SCENE_CODES"
-            :key="scene"
-            :selected="activeSceneFilter === scene"
-            @click="handleSceneChange(scene)"
+      <!-- Clean Single-Line Scene Filter Select -->
+      <div class="space-y-1">
+        <label for="chat-scene-select" class="block px-1 text-[10.5px] font-medium tracking-wider text-muted">
+          场景
+        </label>
+        <div class="relative">
+          <select
+            id="chat-scene-select"
+            data-testid="chat-scene-select"
+            :value="activeSceneFilter ?? ''"
+            class="w-full appearance-none rounded-xl bg-surface pl-3 pr-8 py-1.5 text-[12px] font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-accent/45 cursor-pointer"
+            @change="handleSceneSelectChange"
           >
-            {{ SCENE_LABELS[scene] }}
-          </HChip>
+            <option value="">全部场景</option>
+            <option v-for="scene in SCENE_CODES" :key="scene" :value="scene">
+              {{ SCENE_LABELS[scene] }}
+            </option>
+          </select>
+          <MagpieIcon
+            name="chev-down"
+            :size="12"
+            class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted"
+          />
         </div>
       </div>
 
@@ -814,7 +833,7 @@ onUnmounted(() => {
             v-model="inputQuestion"
             rows="1"
             maxlength="2000"
-            placeholder="提问课表、Canvas 作业、校车时刻或选课口碑..."
+            placeholder="提问课表、Canvas 作业、图书馆余座、空教室或选课口碑..."
             class="hud-bare-scroll w-full resize-none bg-transparent text-[14px] leading-[1.6] text-foreground placeholder:text-muted focus:outline-none"
             @keydown="handleComposerKeydown"
           />

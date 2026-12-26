@@ -1994,9 +1994,9 @@ def build_hud_statistics(
             label="课业与待核实",
             value=f"{pending_count} 待核实" if pending_count > 0 else f"{active_events_count} 活动",
             subtext=(
-                f"BR-09 变更守护生效 · 在期活动 {active_events_count} 场"
+                f"变更待核实拦截 · 在期活动 {active_events_count} 场"
                 if pending_count > 0
-                else f"BR-09 零风险 · 连续活跃 {heatmap_summary.streak_days} 天"
+                else f"无待核实变更 · 连续活跃 {heatmap_summary.streak_days} 天"
             ),
             accent="warning" if pending_count > 0 else "ok",
             sparkline=_pad_or_slice_sparkline(
@@ -2017,7 +2017,7 @@ def build_hud_statistics(
             id="rag_citation",
             label="RAG 引用覆盖",
             value=f"{citation_pct:.1f}%",
-            subtext=f"累计问答 {len(all_turns)} 轮 · 严格引用与 BR-09 校验",
+            subtext=f"累计问答 {len(all_turns)} 轮 · 原文引用核验",
             accent="ok" if citation_pct >= 90.0 else "warning",
             sparkline=_pad_or_slice_sparkline(
                 [
