@@ -1034,7 +1034,8 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
     expect(chips.map((c) => c.text())).toEqual([
       "今日课表",
       "近期 DDL",
-      "班车/图书馆",
+      "座位/空教室",
+      "班车/馆舍",
     ]);
   });
 

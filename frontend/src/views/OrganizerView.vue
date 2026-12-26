@@ -215,7 +215,7 @@ onUnmounted(() => {
           <p v-if="formNotice" role="status" class="text-xs text-[var(--hud-ok)]">{{ formNotice }}</p>
 
           <HButton type="submit" variant="solid" color="primary" full-width :loading="submitting">
-            <MagpieIcon name="bolt" :size="14" />
+            <MagpieIcon name="plus" :size="14" />
             提交活动信息
           </HButton>
         </form>
@@ -282,19 +282,17 @@ onUnmounted(() => {
               </p>
             </div>
 
-            <template #footer>
-              <div class="flex justify-end">
-                <HButton
-                  variant="flat"
-                  color="primary"
-                  size="sm"
-                  @click="router.push({ path: '/chat', query: { q: `关于「${item.title}」的最新安排是什么？` } })"
-                >
-                  <MagpieIcon name="sessions" :size="13" />
-                  向助手核对详情
-                </HButton>
-              </div>
-            </template>
+            <div class="mt-3 flex justify-end">
+              <HButton
+                variant="flat"
+                color="primary"
+                size="sm"
+                @click="router.push({ path: '/chat', query: { q: `关于「${item.title}」的最新安排是什么？` } })"
+              >
+                <MagpieIcon name="sessions" :size="13" />
+                向助手核对详情
+              </HButton>
+            </div>
           </HCard>
         </div>
       </div>

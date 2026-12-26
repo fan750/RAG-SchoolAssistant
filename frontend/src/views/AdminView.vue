@@ -68,6 +68,32 @@ const isKbAdmin = computed(
     auth.currentUser.value?.roles.includes("sys_admin") === true,
 );
 
+function reviewStatusLabel(status: string): string {
+  switch (status) {
+    case "pending":
+      return "待审核";
+    case "approved":
+      return "已批准";
+    case "rejected":
+      return "已驳回";
+    default:
+      return status;
+  }
+}
+
+function indexStatusLabel(status: string): string {
+  switch (status) {
+    case "pending":
+      return "待索引";
+    case "indexed":
+      return "已索引";
+    case "failed":
+      return "索引失败";
+    default:
+      return status;
+  }
+}
+
 const failedIndexCount = computed(
   () => pendingQueue.value.filter((item) => item.indexStatus === "failed").length,
 );
@@ -445,13 +471,13 @@ onUnmounted(() => {
                   :color="item.reviewStatus === 'pending' ? 'warning' : item.reviewStatus === 'approved' ? 'success' : 'danger'"
                   size="sm"
                 >
-                  审核：{{ item.reviewStatus }}
+                  {{ reviewStatusLabel(item.reviewStatus) }}
                 </HBadge>
                 <HBadge
                   :color="item.indexStatus === 'failed' ? 'danger' : item.indexStatus === 'indexed' ? 'success' : 'default'"
                   size="sm"
                 >
-                  索引：{{ item.indexStatus }}
+                  {{ indexStatusLabel(item.indexStatus) }}
                 </HBadge>
                 <HBadge v-if="item.lowConfidenceFields.length > 0" color="danger" size="sm" dot>
                   {{ item.lowConfidenceFields.length }} 个低置信字段

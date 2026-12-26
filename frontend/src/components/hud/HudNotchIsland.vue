@@ -436,7 +436,8 @@ const DEFAULT_MINI_TIMETABLE_SECTIONS = 11;
 const QUICK_PROMPT_CHIPS: readonly QuickPromptChip[] = [
   { id: "today-classes", label: "今日课表", prompt: "今天我有哪些课？几点在哪上？" },
   { id: "upcoming-ddl", label: "近期 DDL", prompt: "近期有哪些 Canvas 待办和截止作业？" },
-  { id: "shuttle-lib", label: "班车/图书馆", prompt: "今天四平与嘉定校区班车和图书馆开放时间？" },
+  { id: "study-space", label: "座位/空教室", prompt: "今天四平与嘉定图书馆余座以及当前空闲教室有哪些？" },
+  { id: "shuttle-lib", label: "班车/馆舍", prompt: "今天四平与嘉定校区班车和图书馆开放时间？" },
 ];
 
 const props = withDefaults(
