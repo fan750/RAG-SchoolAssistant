@@ -10,7 +10,11 @@ import {
 import {
   type FetchOptions,
   type ParseResult,
+  clampInt,
+  fail,
   isRecord,
+  lenientList,
+  ok,
   pickFirstBoolean,
   pickFirstNumber,
   pickFirstString,
@@ -148,6 +152,8 @@ export interface StudentPrefsState {
 }
 
 const PREFS_STORAGE_KEY = "tongji_hud_student_prefs_v1";
+const NEXT_CLASS_STATES = ["in_progress", "upcoming", "done_today", "auth_required"] as const;
+const TODO_URGENCIES = ["critical", "high", "medium", "low"] as const;
 
 const DEFAULT_PREFS: StudentPrefsState = {
   dormCampus: "",
@@ -161,66 +167,27 @@ const DEFAULT_PREFS: StudentPrefsState = {
   glowEffect: AGENT_HUD_GLOW_DEFAULTS.effect,
 };
 
-function isNextClassState(value: unknown): value is NextClassState {
-  return (
-    value === "in_progress" ||
-    value === "upcoming" ||
-    value === "done_today" ||
-    value === "auth_required"
-  );
-}
-
-function isTodoUrgency(value: unknown): value is TodoUrgency {
-  return value === "critical" || value === "high" || value === "medium" || value === "low";
-}
-
-function isEdgeDockSide(value: unknown): value is EdgeDockSide {
-  return value === "edge-right" || value === "edge-left";
-}
-
-function isTimetableWeekMode(value: unknown): value is TimetableWeekMode {
-  return value === "this" || value === "next";
-}
-
 function readStoredPrefs(): StudentPrefsState {
-  if (typeof window === "undefined") {
-    return DEFAULT_PREFS;
-  }
+  if (typeof window === "undefined") return DEFAULT_PREFS;
   try {
     const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
     if (!raw) return DEFAULT_PREFS;
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) return DEFAULT_PREFS;
     const rawEdge = parsed["edgeSide"];
-    const rawGlowStyle = parsed["glowStyle"];
-    const rawGlowEffect = parsed["glowEffect"];
     return {
       dormCampus: typeof parsed["dormCampus"] === "string" ? parsed["dormCampus"] : "",
       dormBuilding: typeof parsed["dormBuilding"] === "string" ? parsed["dormBuilding"] : "",
       dormFloor: typeof parsed["dormFloor"] === "string" ? parsed["dormFloor"] : "",
       dormRoom: typeof parsed["dormRoom"] === "string" ? parsed["dormRoom"] : "",
-      edgeSide: isEdgeDockSide(rawEdge) ? rawEdge : "edge-right",
+      edgeSide: rawEdge === "edge-left" || rawEdge === "edge-right" ? rawEdge : "edge-right",
       demoMode: typeof parsed["demoMode"] === "boolean" ? parsed["demoMode"] : false,
-      glowEnabled:
-        typeof parsed["glowEnabled"] === "boolean" ? parsed["glowEnabled"] : true,
-      glowStyle: isGlowStyle(rawGlowStyle)
-        ? rawGlowStyle
-        : AGENT_HUD_GLOW_DEFAULTS.style,
-      glowEffect: isGlowEffect(rawGlowEffect)
-        ? rawGlowEffect
-        : AGENT_HUD_GLOW_DEFAULTS.effect,
+      glowEnabled: typeof parsed["glowEnabled"] === "boolean" ? parsed["glowEnabled"] : true,
+      glowStyle: isGlowStyle(parsed["glowStyle"]) ? parsed["glowStyle"] : AGENT_HUD_GLOW_DEFAULTS.style,
+      glowEffect: isGlowEffect(parsed["glowEffect"]) ? parsed["glowEffect"] : AGENT_HUD_GLOW_DEFAULTS.effect,
     };
   } catch {
     return DEFAULT_PREFS;
-  }
-}
-
-function persistPrefs(next: StudentPrefsState): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore storage quota / private-browsing errors cleanly.
   }
 }
 
@@ -243,69 +210,29 @@ export function useStudentPrefs(): StudentPrefsStore {
   if (typeof window !== "undefined" && !storageListenerBound) {
     storageListenerBound = true;
     window.addEventListener("storage", (event: StorageEvent) => {
-      if (event.key === PREFS_STORAGE_KEY) {
-        sharedPrefs.value = readStoredPrefs();
-      }
+      if (event.key === PREFS_STORAGE_KEY) sharedPrefs.value = readStoredPrefs();
     });
   }
-
-  function updatePrefs(patch: Partial<StudentPrefsState>): void {
-    const next: StudentPrefsState = {
-      ...sharedPrefs.value,
-      ...patch,
-    };
+  const updatePrefs = (patch: Partial<StudentPrefsState>): void => {
+    const next: StudentPrefsState = { ...sharedPrefs.value, ...patch };
     sharedPrefs.value = next;
-    persistPrefs(next);
-  }
-
-  function setDormBinding(campus: string, building: string, floor: string, room: string): void {
-    updatePrefs({
-      dormCampus: campus.trim(),
-      dormBuilding: building.trim(),
-      dormFloor: floor.trim(),
-      dormRoom: room.trim(),
-    });
-  }
-
-  function clearDormBinding(): void {
-    updatePrefs({
-      dormCampus: "",
-      dormBuilding: "",
-      dormFloor: "",
-      dormRoom: "",
-    });
-  }
-
-  function setEdgeSide(side: EdgeDockSide): void {
-    updatePrefs({ edgeSide: side });
-  }
-
-  function setDemoMode(enabled: boolean): void {
-    updatePrefs({ demoMode: enabled });
-  }
-
-  function setGlowEnabled(enabled: boolean): void {
-    updatePrefs({ glowEnabled: enabled });
-  }
-
-  function setGlowStyle(style: GlowStyle): void {
-    updatePrefs({ glowStyle: style });
-  }
-
-  function setGlowEffect(effect: GlowEffect): void {
-    updatePrefs({ glowEffect: effect });
-  }
-
+    try {
+      if (typeof window !== "undefined") window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors cleanly.
+    }
+  };
   return {
     prefs: sharedPrefs,
     updatePrefs,
-    setDormBinding,
-    clearDormBinding,
-    setEdgeSide,
-    setDemoMode,
-    setGlowEnabled,
-    setGlowStyle,
-    setGlowEffect,
+    setDormBinding: (c, b, f, r) =>
+      updatePrefs({ dormCampus: c.trim(), dormBuilding: b.trim(), dormFloor: f.trim(), dormRoom: r.trim() }),
+    clearDormBinding: () => updatePrefs({ dormCampus: "", dormBuilding: "", dormFloor: "", dormRoom: "" }),
+    setEdgeSide: (edgeSide) => updatePrefs({ edgeSide }),
+    setDemoMode: (demoMode) => updatePrefs({ demoMode }),
+    setGlowEnabled: (glowEnabled) => updatePrefs({ glowEnabled }),
+    setGlowStyle: (glowStyle) => updatePrefs({ glowStyle }),
+    setGlowEffect: (glowEffect) => updatePrefs({ glowEffect }),
   };
 }
 
@@ -336,221 +263,141 @@ export function createFallbackStudentBoard(): StudentBoardData {
       todayWeekday: new Date().getDay() === 0 ? 7 : new Date().getDay(),
       courses: [],
     },
-    canvasTodos: {
-      status: "login_required",
-      totalPending: 0,
-      overdueCount: 0,
-      officialUrl: "https://canvas.tongji.edu.cn/",
-      items: [],
-    },
-    cardBalance: {
-      status: "login_required",
-      balanceText: "--",
-      subtitle: "登录后同步余额",
-      officialUrl: "https://yikatong.tongji.edu.cn/",
-    },
-    dormBalance: {
-      status: "unconfigured",
-      electricityText: "--",
-      waterText: "--",
-      roomLabel: "未绑定寝室",
-      notice: "前往设置绑定寝室查水电",
-    },
-    yourtjHot: {
-      status: "unavailable",
-      officialUrl: "https://f.yourtj.de/?sort=hot",
-      items: [],
-    },
+    canvasTodos: { status: "login_required", totalPending: 0, overdueCount: 0, officialUrl: "https://canvas.tongji.edu.cn/", items: [] },
+    cardBalance: { status: "login_required", balanceText: "--", subtitle: "登录后同步余额", officialUrl: "https://yikatong.tongji.edu.cn/" },
+    dormBalance: { status: "unconfigured", electricityText: "--", waterText: "--", roomLabel: "未绑定寝室", notice: "前往设置绑定寝室查水电" },
+    yourtjHot: { status: "unavailable", officialUrl: "https://f.yourtj.de/?sort=hot", items: [] },
   };
 }
 
-function parseSitesMap(raw: unknown): Readonly<Record<string, string>> {
-  const result: Record<string, string> = {};
-  if (!isRecord(raw)) return result;
-  for (const [key, value] of Object.entries(raw)) {
-    if (typeof value === "string") {
-      result[key] = value;
-    }
-  }
-  return result;
-}
-
-function parseCourseSlot(raw: unknown, idx: number): StudentCourseSlot | null {
-  if (!isRecord(raw)) return null;
-  const courseName = pickFirstString(raw, ["course_name", "courseName"]);
-  if (courseName === null) return null;
-  const weekday = pickFirstNumber(raw, ["weekday"]) ?? 1;
-  const startSection = pickFirstNumber(raw, ["start_section", "startSection"]) ?? 1;
-  const endSection = pickFirstNumber(raw, ["end_section", "endSection"]) ?? startSection + 1;
-  return {
-    id: pickFirstString(raw, ["id"]) ?? `course-${idx}`,
-    courseName,
-    shortName: pickFirstString(raw, ["short_name", "shortName"]) ?? courseName.slice(0, 6),
-    teacher: pickFirstString(raw, ["teacher"]) ?? "",
-    room: pickFirstString(raw, ["room"]) ?? "",
-    campus: pickFirstString(raw, ["campus"]) ?? "",
-    weekday: Math.max(1, Math.min(7, Math.round(weekday))),
-    startSection: Math.max(1, Math.min(12, Math.round(startSection))),
-    endSection: Math.max(1, Math.min(12, Math.round(endSection))),
-    timeRange: pickFirstString(raw, ["time_range", "timeRange"]) ?? "",
-    isCurrent: pickFirstBoolean(raw, ["is_current", "isCurrent"]) ?? false,
-    isNext: pickFirstBoolean(raw, ["is_next", "isNext"]) ?? false,
-  };
-}
-
-function parseCanvasTodo(raw: unknown, idx: number): StudentCanvasTodoItem | null {
-  if (!isRecord(raw)) return null;
-  const title = pickFirstString(raw, ["title"]);
-  if (title === null) return null;
-  const rawUrgency = pickFirstString(raw, ["urgency"]);
-  return {
-    id: pickFirstString(raw, ["id"]) ?? `todo-${idx}`,
-    title,
-    courseName: pickFirstString(raw, ["course_name", "courseName"]) ?? "Canvas",
-    dueAt: pickFirstString(raw, ["due_at", "dueAt"]),
-    dueLabel: pickFirstString(raw, ["due_label", "dueLabel"]) ?? "待定",
-    urgency: isTodoUrgency(rawUrgency) ? rawUrgency : "medium",
-    submitted: pickFirstBoolean(raw, ["submitted"]) ?? false,
-    url: pickFirstString(raw, ["url"]) ?? "https://canvas.tongji.edu.cn/",
-  };
-}
-
-function parseYourtjHotItem(raw: unknown, idx: number): YourtjHotItem | null {
-  if (!isRecord(raw)) return null;
-  const title = pickFirstString(raw, ["title"]);
-  if (title === null) return null;
-  const rawId = raw["id"];
-  const id =
-    typeof rawId === "string"
-      ? rawId
-      : typeof rawId === "number" && Number.isFinite(rawId)
-        ? String(rawId)
-        : `hot-${idx}`;
-  return {
-    id,
-    title,
-    category: pickFirstString(raw, ["category"]) ?? "热议",
-    author: pickFirstString(raw, ["author"]) ?? "",
-    replyCount: Math.max(0, Math.round(pickFirstNumber(raw, ["reply_count", "replyCount"]) ?? 0)),
-    viewCount: Math.max(0, Math.round(pickFirstNumber(raw, ["view_count", "viewCount"]) ?? 0)),
-    likeCount: Math.max(0, Math.round(pickFirstNumber(raw, ["like_count", "likeCount"]) ?? 0)),
-    url: pickFirstString(raw, ["url"]) ?? "https://f.yourtj.de/?sort=hot",
-  };
+function rec(value: unknown): Record<string, unknown> {
+  return isRecord(value) ? value : {};
 }
 
 export function parseStudentBoard(raw: unknown): ParseResult<StudentBoardData> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "学生看板响应格式无效" };
+  if (!isRecord(raw)) return fail("学生看板响应格式无效");
+  const rawAuth = rec(raw["auth_state"]);
+  const rawBanner = rec(raw["current_or_next_class"]);
+  const rawWeek = rec(raw["week_timetable"]);
+  const rawCanvas = rec(raw["canvas_todos"]);
+  const rawCard = rec(raw["card_balance"]);
+  const rawDorm = rec(raw["dorm_balance"]);
+  const rawHot = rec(raw["yourtj_hot"]);
+
+  const sites: Record<string, string> = {};
+  if (isRecord(rawAuth["sites"])) {
+    for (const [k, v] of Object.entries(rawAuth["sites"])) {
+      if (typeof v === "string") sites[k] = v;
+    }
   }
 
-  const rawAuth = isRecord(raw["auth_state"]) ? raw["auth_state"] : {};
-  const rawBanner = isRecord(raw["current_or_next_class"]) ? raw["current_or_next_class"] : {};
-  const rawWeek = isRecord(raw["week_timetable"]) ? raw["week_timetable"] : {};
-  const rawCanvas = isRecord(raw["canvas_todos"]) ? raw["canvas_todos"] : {};
-  const rawCard = isRecord(raw["card_balance"]) ? raw["card_balance"] : {};
-  const rawDorm = isRecord(raw["dorm_balance"]) ? raw["dorm_balance"] : {};
-  const rawHot = isRecord(raw["yourtj_hot"]) ? raw["yourtj_hot"] : {};
+  const courses: readonly StudentCourseSlot[] = lenientList(rawWeek["courses"], [], (r, idx) => {
+    const courseName = pickFirstString(r, ["course_name", "courseName"]);
+    if (courseName === null) return null;
+    const start = pickFirstNumber(r, ["start_section", "startSection"]) ?? 1;
+    const end = pickFirstNumber(r, ["end_section", "endSection"]) ?? start + 1;
+    return {
+      id: pickFirstString(r, ["id"]) ?? `course-${idx}`,
+      courseName,
+      shortName: pickFirstString(r, ["short_name", "shortName"]) ?? courseName.slice(0, 6),
+      teacher: pickFirstString(r, ["teacher"]) ?? "",
+      room: pickFirstString(r, ["room"]) ?? "",
+      campus: pickFirstString(r, ["campus"]) ?? "",
+      weekday: clampInt(pickFirstNumber(r, ["weekday"]) ?? 1, 1, 7),
+      startSection: clampInt(start, 1, 12),
+      endSection: clampInt(end, 1, 12),
+      timeRange: pickFirstString(r, ["time_range", "timeRange"]) ?? "",
+      isCurrent: pickFirstBoolean(r, ["is_current", "isCurrent"]) ?? false,
+      isNext: pickFirstBoolean(r, ["is_next", "isNext"]) ?? false,
+    };
+  });
 
-  const bannerState = pickFirstString(rawBanner, ["state"]);
-  const weekMode = pickFirstString(rawWeek, ["week_mode", "weekMode"]);
+  const todos: readonly StudentCanvasTodoItem[] = lenientList(rawCanvas["items"], [], (r, idx) => {
+    const title = pickFirstString(r, ["title"]);
+    if (title === null) return null;
+    const u = pickFirstString(r, ["urgency"]);
+    const urgency: TodoUrgency = u !== null && (TODO_URGENCIES as readonly string[]).includes(u) ? (u as TodoUrgency) : "medium";
+    return {
+      id: pickFirstString(r, ["id"]) ?? `todo-${idx}`,
+      title,
+      courseName: pickFirstString(r, ["course_name", "courseName"]) ?? "Canvas",
+      dueAt: pickFirstString(r, ["due_at", "dueAt"]),
+      dueLabel: pickFirstString(r, ["due_label", "dueLabel"]) ?? "待定",
+      urgency,
+      submitted: pickFirstBoolean(r, ["submitted"]) ?? false,
+      url: pickFirstString(r, ["url"]) ?? "https://canvas.tongji.edu.cn/",
+    };
+  });
 
-  const coursesRaw = Array.isArray(rawWeek["courses"]) ? rawWeek["courses"] : [];
-  const courses: StudentCourseSlot[] = [];
-  for (let i = 0; i < coursesRaw.length; i += 1) {
-    const item = parseCourseSlot(coursesRaw[i], i);
-    if (item !== null) courses.push(item);
-  }
+  const hotItems: readonly YourtjHotItem[] = lenientList(rawHot["items"], [], (r, idx) => {
+    const title = pickFirstString(r, ["title"]);
+    if (title === null) return null;
+    return {
+      id: pickFirstString(r, ["id"]) ?? `hot-${idx}`,
+      title,
+      category: pickFirstString(r, ["category"]) ?? "热议",
+      author: pickFirstString(r, ["author"]) ?? "",
+      replyCount: Math.max(0, Math.round(pickFirstNumber(r, ["reply_count", "replyCount"]) ?? 0)),
+      viewCount: Math.max(0, Math.round(pickFirstNumber(r, ["view_count", "viewCount"]) ?? 0)),
+      likeCount: Math.max(0, Math.round(pickFirstNumber(r, ["like_count", "likeCount"]) ?? 0)),
+      url: pickFirstString(r, ["url"]) ?? "https://f.yourtj.de/?sort=hot",
+    };
+  });
 
-  const todosRaw = Array.isArray(rawCanvas["items"]) ? rawCanvas["items"] : [];
-  const todos: StudentCanvasTodoItem[] = [];
-  for (let i = 0; i < todosRaw.length; i += 1) {
-    const item = parseCanvasTodo(todosRaw[i], i);
-    if (item !== null) todos.push(item);
-  }
-
-  const hotRaw = Array.isArray(rawHot["items"]) ? rawHot["items"] : [];
-  const hotItems: YourtjHotItem[] = [];
-  for (let i = 0; i < hotRaw.length; i += 1) {
-    const item = parseYourtjHotItem(hotRaw[i], i);
-    if (item !== null) hotItems.push(item);
-  }
-
-  return {
-    ok: true,
-    value: {
-      generatedAt:
-        pickFirstString(raw, ["generated_at", "generatedAt"]) ?? new Date().toISOString(),
-      isDemoData: pickFirstBoolean(raw, ["is_demo_data", "isDemoData"]) ?? false,
-      authState: {
-        authenticated: pickFirstBoolean(rawAuth, ["authenticated"]) ?? false,
-        tongjiConnected:
-          pickFirstBoolean(rawAuth, ["tongji_connected", "tongjiConnected"]) ?? false,
-        userName: pickFirstString(rawAuth, ["user_name", "userName"]),
-        sites: parseSitesMap(rawAuth["sites"]),
-      },
-      currentOrNextClass: {
-        state: isNextClassState(bannerState) ? bannerState : "auth_required",
-        courseName: pickFirstString(rawBanner, ["course_name", "courseName"]) ?? "点击登录同济认证",
-        statusLabel: pickFirstString(rawBanner, ["status_label", "statusLabel"]) ?? "未登录",
-        timeRange: pickFirstString(rawBanner, ["time_range", "timeRange"]) ?? "",
-        room: pickFirstString(rawBanner, ["room"]) ?? "",
-        sectionLabel: pickFirstString(rawBanner, ["section_label", "sectionLabel"]) ?? "",
-        campus: pickFirstString(rawBanner, ["campus"]) ?? "",
-        progressPercent: Math.max(
-          0,
-          Math.min(100, Math.round(pickFirstNumber(rawBanner, ["progress_percent"]) ?? 0)),
-        ),
-      },
-      weekTimetable: {
-        semesterLabel:
-          pickFirstString(rawWeek, ["semester_label", "semesterLabel"]) ?? "同济大学",
-        weekNumber: Math.max(1, Math.round(pickFirstNumber(rawWeek, ["week_number"]) ?? 1)),
-        weekMode: isTimetableWeekMode(weekMode) ? weekMode : "this",
-        todayWeekday: Math.max(
-          1,
-          Math.min(7, Math.round(pickFirstNumber(rawWeek, ["today_weekday"]) ?? 1)),
-        ),
-        courses,
-      },
-      canvasTodos: {
-        status: pickFirstString(rawCanvas, ["status"]) ?? "unavailable",
-        totalPending: Math.max(
-          0,
-          Math.round(pickFirstNumber(rawCanvas, ["total_pending", "totalPending"]) ?? todos.length),
-        ),
-        overdueCount: Math.max(
-          0,
-          Math.round(pickFirstNumber(rawCanvas, ["overdue_count", "overdueCount"]) ?? 0),
-        ),
-        officialUrl:
-          pickFirstString(rawCanvas, ["official_url", "officialUrl"]) ??
-          "https://canvas.tongji.edu.cn/",
-        items: todos,
-      },
-      cardBalance: {
-        status: pickFirstString(rawCard, ["status"]) ?? "unavailable",
-        balanceText: pickFirstString(rawCard, ["balance_text", "balanceText"]) ?? "--",
-        subtitle: pickFirstString(rawCard, ["subtitle"]) ?? "校园一卡通",
-        officialUrl:
-          pickFirstString(rawCard, ["official_url", "officialUrl"]) ??
-          "https://yikatong.tongji.edu.cn/",
-      },
-      dormBalance: {
-        status: pickFirstString(rawDorm, ["status"]) ?? "unconfigured",
-        electricityText: pickFirstString(rawDorm, ["electricity_text", "electricityText"]) ?? "--",
-        waterText: pickFirstString(rawDorm, ["water_text", "waterText"]) ?? "--",
-        roomLabel: pickFirstString(rawDorm, ["room_label", "roomLabel"]) ?? "未绑定寝室",
-        notice: pickFirstString(rawDorm, ["notice"]),
-      },
-      yourtjHot: {
-        status: pickFirstString(rawHot, ["status"]) ?? "unavailable",
-        officialUrl:
-          pickFirstString(rawHot, ["official_url", "officialUrl"]) ??
-          "https://f.yourtj.de/?sort=hot",
-        items: hotItems,
-      },
+  const bState = pickFirstString(rawBanner, ["state"]);
+  const wMode = pickFirstString(rawWeek, ["week_mode", "weekMode"]);
+  return ok({
+    generatedAt: pickFirstString(raw, ["generated_at", "generatedAt"]) ?? new Date().toISOString(),
+    isDemoData: pickFirstBoolean(raw, ["is_demo_data", "isDemoData"]) ?? false,
+    authState: {
+      authenticated: pickFirstBoolean(rawAuth, ["authenticated"]) ?? false,
+      tongjiConnected: pickFirstBoolean(rawAuth, ["tongji_connected", "tongjiConnected"]) ?? false,
+      userName: pickFirstString(rawAuth, ["user_name", "userName"]),
+      sites,
     },
-  };
+    currentOrNextClass: {
+      state: bState !== null && (NEXT_CLASS_STATES as readonly string[]).includes(bState) ? (bState as NextClassState) : "auth_required",
+      courseName: pickFirstString(rawBanner, ["course_name", "courseName"]) ?? "点击登录同济认证",
+      statusLabel: pickFirstString(rawBanner, ["status_label", "statusLabel"]) ?? "未登录",
+      timeRange: pickFirstString(rawBanner, ["time_range", "timeRange"]) ?? "",
+      room: pickFirstString(rawBanner, ["room"]) ?? "",
+      sectionLabel: pickFirstString(rawBanner, ["section_label", "sectionLabel"]) ?? "",
+      campus: pickFirstString(rawBanner, ["campus"]) ?? "",
+      progressPercent: clampInt(pickFirstNumber(rawBanner, ["progress_percent"]) ?? 0, 0, 100),
+    },
+    weekTimetable: {
+      semesterLabel: pickFirstString(rawWeek, ["semester_label", "semesterLabel"]) ?? "同济大学",
+      weekNumber: Math.max(1, Math.round(pickFirstNumber(rawWeek, ["week_number"]) ?? 1)),
+      weekMode: wMode === "next" ? "next" : "this",
+      todayWeekday: clampInt(pickFirstNumber(rawWeek, ["today_weekday"]) ?? 1, 1, 7),
+      courses,
+    },
+    canvasTodos: {
+      status: pickFirstString(rawCanvas, ["status"]) ?? "unavailable",
+      totalPending: Math.max(0, Math.round(pickFirstNumber(rawCanvas, ["total_pending", "totalPending"]) ?? todos.length)),
+      overdueCount: Math.max(0, Math.round(pickFirstNumber(rawCanvas, ["overdue_count", "overdueCount"]) ?? 0)),
+      officialUrl: pickFirstString(rawCanvas, ["official_url", "officialUrl"]) ?? "https://canvas.tongji.edu.cn/",
+      items: todos,
+    },
+    cardBalance: {
+      status: pickFirstString(rawCard, ["status"]) ?? "unavailable",
+      balanceText: pickFirstString(rawCard, ["balance_text", "balanceText"]) ?? "--",
+      subtitle: pickFirstString(rawCard, ["subtitle"]) ?? "校园一卡通",
+      officialUrl: pickFirstString(rawCard, ["official_url", "officialUrl"]) ?? "https://yikatong.tongji.edu.cn/",
+    },
+    dormBalance: {
+      status: pickFirstString(rawDorm, ["status"]) ?? "unconfigured",
+      electricityText: pickFirstString(rawDorm, ["electricity_text", "electricityText"]) ?? "--",
+      waterText: pickFirstString(rawDorm, ["water_text", "waterText"]) ?? "--",
+      roomLabel: pickFirstString(rawDorm, ["room_label", "roomLabel"]) ?? "未绑定寝室",
+      notice: pickFirstString(rawDorm, ["notice"]),
+    },
+    yourtjHot: {
+      status: pickFirstString(rawHot, ["status"]) ?? "unavailable",
+      officialUrl: pickFirstString(rawHot, ["official_url", "officialUrl"]) ?? "https://f.yourtj.de/?sort=hot",
+      items: hotItems,
+    },
+  });
 }
 
 export interface FetchStudentBoardParams {
@@ -573,13 +420,15 @@ export async function fetchStudentBoard(
   if (params.dormBuilding) qs.set("dorm_building", params.dormBuilding);
   if (params.dormFloor) qs.set("dorm_floor", params.dormFloor);
   if (params.dormRoom) qs.set("dorm_room", params.dormRoom);
-
   const query = qs.toString();
-  const url = query.length > 0 ? `/api/v1/hud/student-board?${query}` : "/api/v1/hud/student-board";
   try {
-    return await requestJson(url, parseStudentBoard, options);
+    return await requestJson(
+      query.length > 0 ? `/api/v1/hud/student-board?${query}` : "/api/v1/hud/student-board",
+      parseStudentBoard,
+      options,
+    );
   } catch (err: unknown) {
-    return { ok: false, reason: err instanceof Error ? err.message : "网络连接失败" };
+    return fail(err instanceof Error ? err.message : "网络连接失败");
   }
 }
 
@@ -592,34 +441,25 @@ export async function fetchDormLocations(
   if (params.building) qs.set("building", params.building);
   if (params.floor) qs.set("floor", params.floor);
   const query = qs.toString();
-  const url =
-    query.length > 0 ? `/api/v1/hud/dorm-locations?${query}` : "/api/v1/hud/dorm-locations";
+  const readStrs = (obj: Record<string, unknown>, key: string): readonly string[] =>
+    Array.isArray(obj[key]) ? obj[key].filter((x): x is string => typeof x === "string" && x.length > 0) : [];
   try {
     return await requestJson(
-      url,
-      (raw) => {
-        if (!isRecord(raw)) {
-          return { ok: false, reason: "宿舍目录响应格式无效" };
-        }
-        const readStrArray = (key: string): readonly string[] =>
-          Array.isArray(raw[key])
-            ? raw[key].filter((item): item is string => typeof item === "string" && item.length > 0)
-            : [];
-        return {
-          ok: true,
-          value: {
-            status: pickFirstString(raw, ["status"]) ?? "unavailable",
-            campuses: readStrArray("campuses"),
-            buildings: readStrArray("buildings"),
-            floors: readStrArray("floors"),
-            rooms: readStrArray("rooms"),
-            notice: pickFirstString(raw, ["notice"]),
-          },
-        };
-      },
+      query.length > 0 ? `/api/v1/hud/dorm-locations?${query}` : "/api/v1/hud/dorm-locations",
+      (raw) =>
+        isRecord(raw)
+          ? ok({
+              status: pickFirstString(raw, ["status"]) ?? "unavailable",
+              campuses: readStrs(raw, "campuses"),
+              buildings: readStrs(raw, "buildings"),
+              floors: readStrs(raw, "floors"),
+              rooms: readStrs(raw, "rooms"),
+              notice: pickFirstString(raw, ["notice"]),
+            })
+          : fail("宿舍目录响应格式无效"),
       options,
     );
   } catch (err: unknown) {
-    return { ok: false, reason: err instanceof Error ? err.message : "网络连接失败" };
+    return fail(err instanceof Error ? err.message : "网络连接失败");
   }
 }

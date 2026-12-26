@@ -1,11 +1,4 @@
-import {
-  type FetchOptions,
-  type ParseResult,
-  buildRequestInit,
-  isRecord,
-  pickFirstString,
-  readHttpErrorMessage,
-} from "./guards";
+import { type FetchOptions, type ParseResult, type Parser, p, requestJson } from "./guards";
 
 export interface EventCreatePayload {
   readonly title: string;
@@ -29,53 +22,24 @@ export interface PublishedEventItem {
   readonly sourceUrl: string;
 }
 
-export function parsePublishedEvent(raw: unknown): ParseResult<PublishedEventItem> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "Event payload must be an object" };
-  }
-  const eventId = pickFirstString(raw, ["event_id", "id"]);
-  const knowledgeEntryId = pickFirstString(raw, ["knowledge_entry_id"]);
-  const title = pickFirstString(raw, ["title"]);
-  const eventType = pickFirstString(raw, ["event_type"]) ?? "lecture";
-  const startsAt = pickFirstString(raw, ["starts_at"]);
-  const validUntil = pickFirstString(raw, ["valid_until"]);
-  const locationText = pickFirstString(raw, ["location_text"]);
-  const sourceUrl = pickFirstString(raw, ["source_url"]) ?? "";
-  if (!eventId || !knowledgeEntryId || !title || !startsAt || !validUntil || !locationText) {
-    return { ok: false, reason: "Incomplete EventDetail payload" };
-  }
-  return {
-    ok: true,
-    value: {
-      eventId,
-      knowledgeEntryId,
-      title,
-      eventType,
-      startsAt,
-      validUntil,
-      locationText,
-      sourceUrl,
-    },
-  };
-}
+export const parsePublishedEvent: Parser<PublishedEventItem> = p.object("PublishedEvent", {
+  eventId: p.pickReqStr(["event_id", "id"]),
+  knowledgeEntryId: p.pickReqStr(["knowledge_entry_id"]),
+  title: p.pickReqStr(["title"]),
+  eventType: p.pickReqStr(["event_type"], "lecture"),
+  startsAt: p.pickReqStr(["starts_at"]),
+  validUntil: p.pickReqStr(["valid_until"]),
+  locationText: p.pickReqStr(["location_text"]),
+  sourceUrl: p.pickReqStr(["source_url"], ""),
+});
 
-export async function createCampusEvent(
+export function createCampusEvent(
   payload: EventCreatePayload,
   options: FetchOptions = {},
 ): Promise<ParseResult<PublishedEventItem>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
-    "/api/v1/events",
-    buildRequestInit({
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-      signal: options.signal,
-    }),
-  );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const raw: unknown = await response.json();
-  return parsePublishedEvent(raw);
+  return requestJson("/api/v1/events", parsePublishedEvent, {
+    ...options,
+    method: "POST",
+    jsonBody: payload,
+  });
 }

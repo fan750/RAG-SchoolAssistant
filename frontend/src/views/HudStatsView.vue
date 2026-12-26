@@ -2,10 +2,9 @@
 import {
   type FetchOptions,
   type ParseResult,
-  isRecord,
-  parseList,
-  readOptionalNumber,
-  readRequiredString,
+  fail,
+  ok,
+  p,
   requestJson,
 } from "../api/guards";
 import { runEvalBenchmark } from "../api/ops_and_events";
@@ -176,333 +175,92 @@ export function upsampleSparklineBars(
   });
 }
 
-function readStringField(obj: Record<string, unknown>, key: string): ParseResult<string> {
-  const raw = obj[key];
-  if (typeof raw === "string") {
-    return { ok: true, value: raw };
-  }
-  return { ok: false, reason: `Field "${key}" must be a string` };
-}
+const parseKpiItem = p.object("HudKpiItem", {
+  id: p.reqStr("id"),
+  label: p.reqStr("label"),
+  value: p.reqStr("value"),
+  subtext: p.str("subtext"),
+  accent: p.custom((obj): ParseResult<HudKpiAccent> =>
+    isHudKpiAccent(obj["accent"]) ? ok(obj["accent"]) : fail("Invalid kpi accent"),
+  ),
+  sparkline: p.numList("sparkline"),
+});
 
-function readNonNegativeNumber(obj: Record<string, unknown>, key: string): ParseResult<number> {
-  const raw = obj[key];
-  if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) {
-    return { ok: true, value: raw };
-  }
-  return { ok: false, reason: `Field "${key}" must be a non-negative finite number` };
-}
+const parseHeatmapCell = p.object("HudHeatmapCell", {
+  week: p.num("week", { int: true, min: 1, max: 18 }),
+  weekday: p.num("weekday", { int: true, min: 1, max: 7 }),
+  date: p.reqStr("date"),
+  count: p.num("count", { int: true, min: 0 }),
+  level: p.custom((obj): ParseResult<HudHeatmapCell["level"]> =>
+    isHudHeatmapLevel(obj["level"]) ? ok(obj["level"]) : fail("Invalid heatmap level"),
+  ),
+  courses: p.num("courses", { int: true, min: 0 }),
+  deadlines: p.num("deadlines", { int: true, min: 0 }),
+  events: p.num("events", { int: true, min: 0 }),
+  summary: p.str("summary"),
+});
 
-function readNonNegativeInt(obj: Record<string, unknown>, key: string): ParseResult<number> {
-  const raw = obj[key];
-  if (typeof raw === "number" && Number.isInteger(raw) && raw >= 0) {
-    return { ok: true, value: raw };
-  }
-  return { ok: false, reason: `Field "${key}" must be a non-negative integer` };
-}
+const parseHeatmapSummary = p.object("HudHeatmapSummary", {
+  activeDays: p.num("active_days", { int: true, min: 0 }),
+  totalDays: p.num("total_days", { int: true, min: 0 }),
+  dailyAvg: p.num("daily_avg", { min: 0 }),
+  peakLabel: p.reqStr("peak_label"),
+  streakDays: p.num("streak_days", { int: true, min: 0 }),
+});
 
-function readFiniteNumberArray(
-  obj: Record<string, unknown>,
-  key: string,
-): ParseResult<readonly number[]> {
-  const raw = obj[key];
-  if (!Array.isArray(raw)) {
-    return { ok: false, reason: `Field "${key}" must be an array of numbers` };
-  }
-  const values: number[] = [];
-  for (const item of raw) {
-    if (typeof item !== "number" || !Number.isFinite(item)) {
-      return { ok: false, reason: `Field "${key}" contains a non-finite number` };
-    }
-    values.push(item);
-  }
-  return { ok: true, value: values };
-}
+const parseDailyBar = p.object("HudDailyBar", {
+  label: p.reqStr("label"),
+  schedule: p.num("schedule", { min: 0 }),
+  homework: p.num("homework", { min: 0 }),
+  ragQa: p.num("rag_qa", { min: 0 }),
+  campusLife: p.num("campus_life", { min: 0 }),
+});
 
-function parseKpiItem(raw: unknown, index: number): ParseResult<HudKpiItem> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: `kpis[${index}] must be an object` };
-  }
-  const id = readRequiredString(raw, "id");
-  if (!id.ok) return id;
-  const label = readRequiredString(raw, "label");
-  if (!label.ok) return label;
-  const value = readRequiredString(raw, "value");
-  if (!value.ok) return value;
-  const subtext = readStringField(raw, "subtext");
-  if (!subtext.ok) return subtext;
-  const accent = raw["accent"];
-  if (!isHudKpiAccent(accent)) {
-    return { ok: false, reason: `kpis[${index}].accent is invalid` };
-  }
-  const sparkline = readFiniteNumberArray(raw, "sparkline");
-  if (!sparkline.ok) return sparkline;
+const parseEvalModeMetric = p.object("HudEvalModeMetric", {
+  mode: p.custom((obj): ParseResult<HudEvalModeMetric["mode"]> =>
+    isHudEvalModeName(obj["mode"]) ? ok(obj["mode"]) : fail("Invalid eval mode"),
+  ),
+  hitRate: p.num("hit_rate", { min: 0, max: 100 }),
+  citationAccuracy: p.num("citation_accuracy", { min: 0, max: 100 }),
+  refusalAccuracy: p.num("refusal_accuracy", { min: 0, max: 100 }),
+  p95LatencyMs: p.optNum("p95_latency_ms", { min: 0 }),
+});
 
-  return {
-    ok: true,
-    value: {
-      id: id.value,
-      label: label.value,
-      value: value.value,
-      subtext: subtext.value,
-      accent,
-      sparkline: sparkline.value,
-    },
-  };
-}
+const parseEvalComparison = p.object("HudEvalComparison", {
+  datasetVersion: p.reqStr("dataset_version"),
+  totalCases: p.num("total_cases", { int: true, min: 0 }),
+  source: p.custom((obj): ParseResult<HudEvalComparison["source"]> =>
+    isHudEvalSource(obj["source"]) ? ok(obj["source"]) : fail("Invalid eval source"),
+  ),
+  modes: p.list("modes", parseEvalModeMetric),
+});
 
-function parseHeatmapCell(raw: unknown, index: number): ParseResult<HudHeatmapCell> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: `heatmap_cells[${index}] must be an object` };
-  }
-  const week = readNonNegativeInt(raw, "week");
-  if (!week.ok || week.value < 1 || week.value > 18) {
-    return { ok: false, reason: `heatmap_cells[${index}].week must be an integer between 1 and 18` };
-  }
-  const weekday = readNonNegativeInt(raw, "weekday");
-  if (!weekday.ok || weekday.value < 1 || weekday.value > 7) {
-    return {
-      ok: false,
-      reason: `heatmap_cells[${index}].weekday must be an integer between 1 and 7`,
-    };
-  }
-  const date = readRequiredString(raw, "date");
-  if (!date.ok) return date;
-  const count = readNonNegativeInt(raw, "count");
-  if (!count.ok) return count;
-  const level = raw["level"];
-  if (!isHudHeatmapLevel(level)) {
-    return { ok: false, reason: `heatmap_cells[${index}].level must be 0..4` };
-  }
-  const courses = readNonNegativeInt(raw, "courses");
-  if (!courses.ok) return courses;
-  const deadlines = readNonNegativeInt(raw, "deadlines");
-  if (!deadlines.ok) return deadlines;
-  const events = readNonNegativeInt(raw, "events");
-  if (!events.ok) return events;
-  const summary = readStringField(raw, "summary");
-  if (!summary.ok) return summary;
+const parseSourceShareItem = p.object("HudSourceShareItem", {
+  id: p.reqStr("id"),
+  label: p.reqStr("label"),
+  count: p.num("count", { min: 0 }),
+  sharePercent: p.num("share_percent", { min: 0, max: 100.5 }),
+  color: p.reqStr("color"),
+  detail: p.str("detail"),
+});
 
-  return {
-    ok: true,
-    value: {
-      week: week.value,
-      weekday: weekday.value,
-      date: date.value,
-      count: count.value,
-      level,
-      courses: courses.value,
-      deadlines: deadlines.value,
-      events: events.value,
-      summary: summary.value,
-    },
-  };
-}
-
-function parseHeatmapSummary(raw: unknown): ParseResult<HudHeatmapSummary> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "heatmap_summary must be an object" };
-  }
-  const activeDays = readNonNegativeInt(raw, "active_days");
-  if (!activeDays.ok) return activeDays;
-  const totalDays = readNonNegativeInt(raw, "total_days");
-  if (!totalDays.ok) return totalDays;
-  const dailyAvg = readNonNegativeNumber(raw, "daily_avg");
-  if (!dailyAvg.ok) return dailyAvg;
-  const peakLabel = readRequiredString(raw, "peak_label");
-  if (!peakLabel.ok) return peakLabel;
-  const streakDays = readNonNegativeInt(raw, "streak_days");
-  if (!streakDays.ok) return streakDays;
-
-  return {
-    ok: true,
-    value: {
-      activeDays: activeDays.value,
-      totalDays: totalDays.value,
-      dailyAvg: dailyAvg.value,
-      peakLabel: peakLabel.value,
-      streakDays: streakDays.value,
-    },
-  };
-}
-
-function parseDailyBar(raw: unknown, index: number): ParseResult<HudDailyBar> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: `daily_bars[${index}] must be an object` };
-  }
-  const label = readRequiredString(raw, "label");
-  if (!label.ok) return label;
-  const schedule = readNonNegativeNumber(raw, "schedule");
-  if (!schedule.ok) return schedule;
-  const homework = readNonNegativeNumber(raw, "homework");
-  if (!homework.ok) return homework;
-  const ragQa = readNonNegativeNumber(raw, "rag_qa");
-  if (!ragQa.ok) return ragQa;
-  const campusLife = readNonNegativeNumber(raw, "campus_life");
-  if (!campusLife.ok) return campusLife;
-
-  return {
-    ok: true,
-    value: {
-      label: label.value,
-      schedule: schedule.value,
-      homework: homework.value,
-      ragQa: ragQa.value,
-      campusLife: campusLife.value,
-    },
-  };
-}
-
-function parseEvalModeMetric(raw: unknown, index: number): ParseResult<HudEvalModeMetric> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: `eval_comparison.modes[${index}] must be an object` };
-  }
-  const mode = raw["mode"];
-  if (!isHudEvalModeName(mode)) {
-    return { ok: false, reason: `eval_comparison.modes[${index}].mode is invalid` };
-  }
-  const hitRate = readNonNegativeNumber(raw, "hit_rate");
-  if (!hitRate.ok || hitRate.value > 100) {
-    return { ok: false, reason: `eval_comparison.modes[${index}].hit_rate must be in [0, 100]` };
-  }
-  const citationAccuracy = readNonNegativeNumber(raw, "citation_accuracy");
-  if (!citationAccuracy.ok || citationAccuracy.value > 100) {
-    return {
-      ok: false,
-      reason: `eval_comparison.modes[${index}].citation_accuracy must be in [0, 100]`,
-    };
-  }
-  const refusalAccuracy = readNonNegativeNumber(raw, "refusal_accuracy");
-  if (!refusalAccuracy.ok || refusalAccuracy.value > 100) {
-    return {
-      ok: false,
-      reason: `eval_comparison.modes[${index}].refusal_accuracy must be in [0, 100]`,
-    };
-  }
-  const p95Latency = readOptionalNumber(raw, "p95_latency_ms");
-  if (!p95Latency.ok || (p95Latency.value !== null && p95Latency.value < 0)) {
-    return {
-      ok: false,
-      reason: `eval_comparison.modes[${index}].p95_latency_ms must be non-negative or null`,
-    };
-  }
-
-  return {
-    ok: true,
-    value: {
-      mode,
-      hitRate: hitRate.value,
-      citationAccuracy: citationAccuracy.value,
-      refusalAccuracy: refusalAccuracy.value,
-      p95LatencyMs: p95Latency.value,
-    },
-  };
-}
-
-function parseEvalComparison(raw: unknown): ParseResult<HudEvalComparison> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "eval_comparison must be an object" };
-  }
-  const datasetVersion = readRequiredString(raw, "dataset_version");
-  if (!datasetVersion.ok) return datasetVersion;
-  const totalCases = readNonNegativeInt(raw, "total_cases");
-  if (!totalCases.ok) return totalCases;
-  const source = raw["source"];
-  if (!isHudEvalSource(source)) {
-    return { ok: false, reason: "eval_comparison.source is invalid" };
-  }
-  const modes = parseList(raw["modes"], parseEvalModeMetric, "eval_comparison.modes must be an array");
-  if (!modes.ok) return modes;
-
-  return {
-    ok: true,
-    value: {
-      datasetVersion: datasetVersion.value,
-      totalCases: totalCases.value,
-      source,
-      modes: modes.value,
-    },
-  };
-}
-
-function parseSourceShareItem(raw: unknown, index: number): ParseResult<HudSourceShareItem> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: `source_share[${index}] must be an object` };
-  }
-  const id = readRequiredString(raw, "id");
-  if (!id.ok) return id;
-  const label = readRequiredString(raw, "label");
-  if (!label.ok) return label;
-  const count = readNonNegativeNumber(raw, "count");
-  if (!count.ok) return count;
-  const sharePercent = readNonNegativeNumber(raw, "share_percent");
-  if (!sharePercent.ok || sharePercent.value > 100.5) {
-    return { ok: false, reason: `source_share[${index}].share_percent must be in [0, 100.5]` };
-  }
-  const color = readRequiredString(raw, "color");
-  if (!color.ok) return color;
-  const detail = readStringField(raw, "detail");
-  if (!detail.ok) return detail;
-
-  return {
-    ok: true,
-    value: {
-      id: id.value,
-      label: label.value,
-      count: count.value,
-      sharePercent: sharePercent.value,
-      color: color.value,
-      detail: detail.value,
-    },
-  };
-}
-
-export function parseHudStatistics(raw: unknown): ParseResult<HudStatisticsData> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "HUD statistics payload must be an object" };
-  }
-  const range = raw["range"];
-  if (!isHudStatsRange(range)) {
-    return { ok: false, reason: "Invalid statistics range" };
-  }
-  const generatedAt = readRequiredString(raw, "generated_at");
-  if (!generatedAt.ok) return generatedAt;
-  const semesterLabel = readRequiredString(raw, "semester_label");
-  if (!semesterLabel.ok) return semesterLabel;
-  const currentWeek = readNonNegativeInt(raw, "current_week");
-  if (!currentWeek.ok) return currentWeek;
-
-  const kpis = parseList(raw["kpis"], parseKpiItem, "kpis must be a non-empty array");
-  if (!kpis.ok) return kpis;
-  if (kpis.value.length === 0) {
-    return { ok: false, reason: "kpis must be a non-empty array" };
-  }
-  const heatmapCells = parseList(raw["heatmap_cells"], parseHeatmapCell, "heatmap_cells must be an array");
-  if (!heatmapCells.ok) return heatmapCells;
-  const heatmapSummary = parseHeatmapSummary(raw["heatmap_summary"]);
-  if (!heatmapSummary.ok) return heatmapSummary;
-  const dailyBars = parseList(raw["daily_bars"], parseDailyBar, "daily_bars must be an array");
-  if (!dailyBars.ok) return dailyBars;
-  const evalComparison = parseEvalComparison(raw["eval_comparison"]);
-  if (!evalComparison.ok) return evalComparison;
-  const sourceShare = parseList(raw["source_share"], parseSourceShareItem, "source_share must be an array");
-  if (!sourceShare.ok) return sourceShare;
-
-  return {
-    ok: true,
-    value: {
-      range,
-      generatedAt: generatedAt.value,
-      semesterLabel: semesterLabel.value,
-      currentWeek: currentWeek.value,
-      kpis: kpis.value,
-      heatmapCells: heatmapCells.value,
-      heatmapSummary: heatmapSummary.value,
-      dailyBars: dailyBars.value,
-      evalComparison: evalComparison.value,
-      sourceShare: sourceShare.value,
-    },
-  };
-}
+export const parseHudStatistics: (raw: unknown) => ParseResult<HudStatisticsData> = p.object(
+  "HudStatisticsData",
+  {
+    range: p.custom((obj): ParseResult<HudStatsRange> =>
+      isHudStatsRange(obj["range"]) ? ok(obj["range"]) : fail("Invalid statistics range"),
+    ),
+    generatedAt: p.reqStr("generated_at"),
+    semesterLabel: p.reqStr("semester_label"),
+    currentWeek: p.num("current_week", { int: true, min: 0 }),
+    kpis: p.list("kpis", parseKpiItem, 1),
+    heatmapCells: p.list("heatmap_cells", parseHeatmapCell),
+    heatmapSummary: p.field("heatmap_summary", parseHeatmapSummary),
+    dailyBars: p.list("daily_bars", parseDailyBar),
+    evalComparison: p.field("eval_comparison", parseEvalComparison),
+    sourceShare: p.list("source_share", parseSourceShareItem),
+  },
+);
 
 export function fetchHudStatistics(
   options: FetchOptions & {

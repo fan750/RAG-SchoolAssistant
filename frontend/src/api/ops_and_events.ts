@@ -1,12 +1,13 @@
 import {
   type FetchOptions,
   type ParseResult,
+  fail,
   isRecord,
+  ok,
+  p,
   parseList,
   pickFirstNumber,
   pickFirstString,
-  readOptionalString,
-  readStringArray,
   requestJson,
 } from "./guards";
 
@@ -28,21 +29,14 @@ export type EventTypeCode = (typeof EVENT_TYPE_CODES)[number];
 export const SUBSCRIPTION_STATUSES = ["active", "cancelled"] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
-export function isQualityMetricPeriod(value: string): value is QualityMetricPeriod {
-  return QUALITY_METRIC_PERIODS.some((item) => item === value);
-}
-
-export function isEvalRetrievalMode(value: string): value is EvalRetrievalMode {
-  return EVAL_RETRIEVAL_MODES.some((item) => item === value);
-}
-
-export function isModerationStatus(value: string): value is ModerationStatus {
-  return MODERATION_STATUSES.some((item) => item === value);
-}
-
-export function isSubscriptionStatus(value: string): value is SubscriptionStatus {
-  return SUBSCRIPTION_STATUSES.some((item) => item === value);
-}
+export const isQualityMetricPeriod = (value: string): value is QualityMetricPeriod =>
+  QUALITY_METRIC_PERIODS.some((item) => item === value);
+export const isEvalRetrievalMode = (value: string): value is EvalRetrievalMode =>
+  EVAL_RETRIEVAL_MODES.some((item) => item === value);
+export const isModerationStatus = (value: string): value is ModerationStatus =>
+  MODERATION_STATUSES.some((item) => item === value);
+export const isSubscriptionStatus = (value: string): value is SubscriptionStatus =>
+  SUBSCRIPTION_STATUSES.some((item) => item === value);
 
 export interface SceneQualityMetric {
   readonly scene: string;
@@ -199,99 +193,47 @@ export interface VenueItem {
   readonly longitude: number | null;
 }
 
-interface VenueNavigationBase {
-  readonly venueId: string;
-  readonly name: string;
-  readonly campus: string;
-  readonly address: string;
-  readonly latitude: number | null;
-  readonly longitude: number | null;
+interface VenueNavigationBase extends VenueItem {
   readonly fallbackDirections: string;
 }
 
 export type VenueNavigation =
-  | (VenueNavigationBase & {
-      readonly mapStatus: "ok";
-      readonly mapUrl: string;
-    })
-  | (VenueNavigationBase & {
-      readonly mapStatus: "degraded";
-      readonly mapUrl: null;
-    });
+  | (VenueNavigationBase & { readonly mapStatus: "ok"; readonly mapUrl: string })
+  | (VenueNavigationBase & { readonly mapStatus: "degraded"; readonly mapUrl: null });
+
+const RETRIEVAL_MODE_ALIASES: Readonly<Record<string, EvalRetrievalMode>> = {
+  keyword_only: "keyword",
+  vector_only: "vector",
+};
+
+const MODERATION_STATUS_ALIASES: Readonly<Record<string, ModerationStatus>> = {
+  approved_release: "approved",
+  confirmed_block: "blocked",
+};
 
 function normalizeRetrievalMode(raw: unknown): EvalRetrievalMode | null {
-  if (typeof raw !== "string") {
-    return null;
-  }
+  if (typeof raw !== "string") return null;
   const lowered = raw.trim().toLowerCase();
-  if (lowered === "keyword_only") {
-    return "keyword";
-  }
-  if (lowered === "vector_only") {
-    return "vector";
-  }
-  if (isEvalRetrievalMode(lowered)) {
-    return lowered;
-  }
-  return null;
+  return RETRIEVAL_MODE_ALIASES[lowered] ?? (isEvalRetrievalMode(lowered) ? lowered : null);
 }
 
 function normalizeModerationStatus(raw: unknown): ModerationStatus | null {
-  if (typeof raw !== "string") {
-    return null;
-  }
+  if (typeof raw !== "string") return null;
   const lowered = raw.trim().toLowerCase();
-  if (lowered === "approved_release") {
-    return "approved";
-  }
-  if (lowered === "confirmed_block") {
-    return "blocked";
-  }
-  if (isModerationStatus(lowered)) {
-    return lowered;
-  }
-  return null;
+  return MODERATION_STATUS_ALIASES[lowered] ?? (isModerationStatus(lowered) ? lowered : null);
 }
 
-function parseSceneQualityMetric(raw: unknown): ParseResult<SceneQualityMetric> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "SceneQualityMetric must be an object" };
-  }
-  const scene = pickFirstString(raw, ["scene", "period_date"]);
-  if (scene === null) {
-    return { ok: false, reason: "SceneQualityMetric requires scene" };
-  }
-  const questionCount = pickFirstNumber(raw, ["question_count", "total_questions"]);
-  const refusalRate = pickFirstNumber(raw, ["refusal_rate"]);
-  const citationCoverage = pickFirstNumber(raw, ["citation_coverage"]);
-  const helpfulRate = pickFirstNumber(raw, ["helpful_rate"]);
-  if (
-    questionCount === null ||
-    refusalRate === null ||
-    citationCoverage === null ||
-    helpfulRate === null
-  ) {
-    return { ok: false, reason: "SceneQualityMetric contains invalid numeric fields" };
-  }
-  return {
-    ok: true,
-    value: {
-      scene,
-      questionCount,
-      refusalRate,
-      citationCoverage,
-      helpfulRate,
-    },
-  };
-}
+const parseSceneQualityRow = p.object("SceneQualityMetric", {
+  scene: p.pickReqStr(["scene", "period_date"]),
+  questionCount: p.pickReqNum(["question_count", "total_questions"]),
+  refusalRate: p.pickReqNum(["refusal_rate"]),
+  citationCoverage: p.pickReqNum(["citation_coverage"]),
+  helpfulRate: p.pickReqNum(["helpful_rate"]),
+});
 
 function parseTopUnansweredList(raw: unknown): ParseResult<readonly TopUnansweredItem[]> {
-  if (raw === undefined || raw === null) {
-    return { ok: true, value: [] };
-  }
-  if (!Array.isArray(raw)) {
-    return { ok: false, reason: "top_unanswered must be an array" };
-  }
+  if (raw === undefined || raw === null) return ok([]);
+  if (!Array.isArray(raw)) return fail("top_unanswered must be an array");
   const items: TopUnansweredItem[] = [];
   for (const entry of raw) {
     if (typeof entry === "string") {
@@ -299,165 +241,76 @@ function parseTopUnansweredList(raw: unknown): ParseResult<readonly TopUnanswere
       if (trimmed.length > 0) {
         items.push({ question: trimmed, count: null, scene: null, resultType: null });
       }
-      continue;
-    }
-    if (isRecord(entry)) {
+    } else if (isRecord(entry)) {
       const question = pickFirstString(entry, ["question", "query", "text", "title"]);
-      if (question === null) {
-        return { ok: false, reason: "top_unanswered entry missing question text" };
-      }
-      const count = pickFirstNumber(entry, ["count", "occurrences", "frequency"]);
-      const scene = pickFirstString(entry, ["scene"]);
-      const resultType = pickFirstString(entry, ["result_type"]);
-      items.push({ question, count, scene, resultType });
-      continue;
+      if (question === null) return fail("top_unanswered entry missing question text");
+      items.push({
+        question,
+        count: pickFirstNumber(entry, ["count", "occurrences", "frequency"]),
+        scene: pickFirstString(entry, ["scene"]),
+        resultType: pickFirstString(entry, ["result_type"]),
+      });
+    } else {
+      return fail("Invalid element in top_unanswered");
     }
-    return { ok: false, reason: "Invalid element in top_unanswered" };
   }
-  return { ok: true, value: items };
+  return ok(items);
 }
 
-export function parseQualityMetrics(raw: unknown): ParseResult<QualityMetricsSummary> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "QualityMetrics payload must be an object" };
-  }
-  const periodRaw = pickFirstString(raw, ["period_type", "period"]);
-  if (periodRaw === null || !isQualityMetricPeriod(periodRaw)) {
-    return { ok: false, reason: "Invalid period_type in QualityMetrics" };
-  }
+export const parseQualityMetrics = p.object("QualityMetrics", {
+  periodType: p.custom((obj): ParseResult<QualityMetricPeriod> => {
+    const raw = pickFirstString(obj, ["period_type", "period"]);
+    return raw !== null && isQualityMetricPeriod(raw) ? ok(raw) : fail("Invalid period_type");
+  }),
+  totalQuestions: p.pickReqNum(["total_questions", "question_count"]),
+  refusalRate: p.pickReqNum(["refusal_rate"]),
+  citationCoverage: p.pickReqNum(["citation_coverage"]),
+  helpfulRate: p.pickReqNum(["helpful_rate"]),
+  byScene: p.custom((obj) => parseList(obj["by_scene"] ?? obj["items"] ?? [], parseSceneQualityRow, "by_scene")),
+  topUnanswered: p.field("top_unanswered", parseTopUnansweredList),
+  refreshedAt: p.optStr("refreshed_at"),
+});
 
-  const totalQuestions = pickFirstNumber(raw, ["total_questions", "question_count"]);
-  const refusalRate = pickFirstNumber(raw, ["refusal_rate"]);
-  const citationCoverage = pickFirstNumber(raw, ["citation_coverage"]);
-  const helpfulRate = pickFirstNumber(raw, ["helpful_rate"]);
-
-  if (
-    totalQuestions === null ||
-    refusalRate === null ||
-    citationCoverage === null ||
-    helpfulRate === null
-  ) {
-    return { ok: false, reason: "QualityMetrics missing required numeric KPI fields" };
-  }
-
-  const bySceneRes = parseList(raw["by_scene"] ?? raw["items"] ?? [], parseSceneQualityMetric, "by_scene");
-  if (!bySceneRes.ok) return bySceneRes;
-  const topUnansweredRes = parseTopUnansweredList(raw["top_unanswered"]);
-  if (!topUnansweredRes.ok) return topUnansweredRes;
-  const refreshedAt = readOptionalString(raw, "refreshed_at");
-  if (!refreshedAt.ok) return refreshedAt;
-
-  return {
-    ok: true,
-    value: {
-      periodType: periodRaw,
-      totalQuestions,
-      refusalRate,
-      citationCoverage,
-      helpfulRate,
-      byScene: bySceneRes.value,
-      topUnanswered: topUnansweredRes.value,
-      refreshedAt: refreshedAt.value,
-    },
-  };
-}
-
-export function parseSeedEvalDatasetResult(raw: unknown): ParseResult<SeedEvalDatasetResult> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "SeedEvalDataset payload must be an object" };
-  }
-  const datasetVersion = pickFirstString(raw, ["dataset_version"]) ?? "tongji-eval-v1";
-  const totalCases = pickFirstNumber(raw, [
-    "total_cases",
-    "case_count",
-    "seeded_cases",
-    "seeded_count",
-    "count",
-    "total",
-  ]);
-  if (totalCases === null) {
-    return { ok: false, reason: "SeedEvalDataset missing numeric total_cases" };
-  }
-  const insertedCount =
-    pickFirstNumber(raw, ["cases_created", "inserted_count", "created_count", "inserted"]) ?? 0;
-  const updatedCount =
-    pickFirstNumber(raw, [
-      "cases_updated",
-      "updated_count",
-      "existing_count",
-      "updated",
-      "skipped_count",
-    ]) ?? 0;
-  const knowledgeEntriesSeeded =
-    pickFirstNumber(raw, [
-      "kb_entries_created",
-      "knowledge_entries_seeded",
-      "entries_seeded",
-      "reference_entries",
-    ]) ?? 0;
-  const knowledgeChunksSeeded =
-    pickFirstNumber(raw, ["kb_chunks_created", "knowledge_chunks_seeded"]) ?? 0;
-
-  return {
-    ok: true,
-    value: {
-      datasetVersion,
-      totalCases,
-      insertedCount,
-      updatedCount,
-      knowledgeEntriesSeeded,
-      knowledgeChunksSeeded,
-    },
-  };
-}
+export const parseSeedEvalDatasetResult = p.object("SeedEvalDataset", {
+  datasetVersion: p.pickReqStr(["dataset_version"], "tongji-eval-v1"),
+  totalCases: p.pickReqNum(["total_cases", "case_count", "seeded_cases", "seeded_count", "count", "total"]),
+  insertedCount: p.pickReqNum(["cases_created", "inserted_count", "created_count", "inserted"], 0),
+  updatedCount: p.pickReqNum(["cases_updated", "updated_count", "existing_count", "updated", "skipped_count"], 0),
+  knowledgeEntriesSeeded: p.pickReqNum(
+    ["kb_entries_created", "knowledge_entries_seeded", "entries_seeded", "reference_entries"],
+    0,
+  ),
+  knowledgeChunksSeeded: p.pickReqNum(["kb_chunks_created", "knowledge_chunks_seeded"], 0),
+});
 
 export function parseEvalRunSummary(
   raw: unknown,
   fallbackMode?: EvalRetrievalMode,
-  fallbackDatasetVersion?: string,
+  fallbackDatasetVersion = "tongji-eval-v1",
 ): ParseResult<EvalRunSummary> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "EvalRunSummary must be an object" };
-  }
-  const retrievalMode =
-    normalizeRetrievalMode(raw["retrieval_mode"] ?? raw["mode"]) ?? fallbackMode ?? null;
-  if (retrievalMode === null) {
-    return { ok: false, reason: "EvalRunSummary has invalid retrieval_mode" };
-  }
-
+  if (!isRecord(raw)) return fail("EvalRunSummary must be an object");
+  const retrievalMode = normalizeRetrievalMode(raw["retrieval_mode"] ?? raw["mode"]) ?? fallbackMode ?? null;
+  if (retrievalMode === null) return fail("EvalRunSummary has invalid retrieval_mode");
   const hitRate = pickFirstNumber(raw, ["hit_rate"]);
   const citationAccuracy = pickFirstNumber(raw, ["citation_accuracy"]);
   const refusalAccuracy = pickFirstNumber(raw, ["refusal_accuracy"]);
   if (hitRate === null || citationAccuracy === null || refusalAccuracy === null) {
-    return { ok: false, reason: "EvalRunSummary missing required accuracy metrics" };
+    return fail("EvalRunSummary missing required accuracy metrics");
   }
-
-  const datasetVersion =
-    pickFirstString(raw, ["dataset_version"]) ?? fallbackDatasetVersion ?? "tongji-eval-v1";
-  const runId =
-    pickFirstString(raw, ["run_id", "eval_run_id", "id"]) ?? `${datasetVersion}:${retrievalMode}`;
-  const totalCases = pickFirstNumber(raw, ["total_cases", "case_count"]) ?? 0;
-  const passedCases = pickFirstNumber(raw, ["passed_cases", "passed_count"]) ?? 0;
-  const avgLatencyMs = pickFirstNumber(raw, ["avg_latency_ms"]);
-  const p95LatencyMs = pickFirstNumber(raw, ["p95_latency_ms"]);
-  const executedAt = pickFirstString(raw, ["executed_at", "created_at"]);
-
-  return {
-    ok: true,
-    value: {
-      runId,
-      datasetVersion,
-      retrievalMode,
-      totalCases,
-      passedCases,
-      hitRate,
-      citationAccuracy,
-      refusalAccuracy,
-      avgLatencyMs,
-      p95LatencyMs,
-      executedAt,
-    },
-  };
+  const datasetVersion = pickFirstString(raw, ["dataset_version"]) ?? fallbackDatasetVersion;
+  return ok({
+    runId: pickFirstString(raw, ["run_id", "eval_run_id", "id"]) ?? `${datasetVersion}:${retrievalMode}`,
+    datasetVersion,
+    retrievalMode,
+    totalCases: pickFirstNumber(raw, ["total_cases", "case_count"]) ?? 0,
+    passedCases: pickFirstNumber(raw, ["passed_cases", "passed_count"]) ?? 0,
+    hitRate,
+    citationAccuracy,
+    refusalAccuracy,
+    avgLatencyMs: pickFirstNumber(raw, ["avg_latency_ms"]),
+    p95LatencyMs: pickFirstNumber(raw, ["p95_latency_ms"]),
+    executedAt: pickFirstString(raw, ["executed_at", "created_at"]),
+  });
 }
 
 export function parseEvalBenchmarkRunResponse(
@@ -465,110 +318,54 @@ export function parseEvalBenchmarkRunResponse(
   fallbackDatasetVersion = "tongji-eval-v1",
 ): ParseResult<EvalBenchmarkRunResponse> {
   if (Array.isArray(raw)) {
-    const runs: EvalRunSummary[] = [];
-    for (const item of raw) {
-      const parsed = parseEvalRunSummary(item, undefined, fallbackDatasetVersion);
-      if (!parsed.ok) {
-        return parsed;
-      }
-      runs.push(parsed.value);
-    }
-    return {
-      ok: true,
-      value: {
-        datasetVersion: runs[0]?.datasetVersion ?? fallbackDatasetVersion,
-        runs,
-        comparison: null,
-      },
-    };
+    const runs = parseList(raw, (item) => parseEvalRunSummary(item, undefined, fallbackDatasetVersion), "runs");
+    if (!runs.ok) return runs;
+    return ok({ datasetVersion: runs.value[0]?.datasetVersion ?? fallbackDatasetVersion, runs: runs.value, comparison: null });
   }
-
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "EvalBenchmarkRun response must be an object or array" };
-  }
-
+  if (!isRecord(raw)) return fail("EvalBenchmarkRun response must be an object or array");
   const datasetVersion = pickFirstString(raw, ["dataset_version"]) ?? fallbackDatasetVersion;
-  const runsRaw = raw["runs"];
-  if (Array.isArray(runsRaw)) {
-    const runs: EvalRunSummary[] = [];
-    for (const item of runsRaw) {
-      const parsed = parseEvalRunSummary(item, undefined, datasetVersion);
-      if (!parsed.ok) {
-        return parsed;
-      }
-      runs.push(parsed.value);
-    }
-    let parsedComparison: EvalComparisonReport | null = null;
-    if (raw["comparison"] !== undefined && raw["comparison"] !== null) {
-      const compRes = parseEvalComparison(raw["comparison"]);
-      if (compRes.ok) {
-        parsedComparison = compRes.value;
-      }
-    }
-    return {
-      ok: true,
-      value: { datasetVersion, runs, comparison: parsedComparison },
-    };
+  if (Array.isArray(raw["runs"])) {
+    const runs = parseList(raw["runs"], (item) => parseEvalRunSummary(item, undefined, datasetVersion), "runs");
+    if (!runs.ok) return runs;
+    const comp = raw["comparison"] !== undefined && raw["comparison"] !== null ? parseEvalComparison(raw["comparison"]) : null;
+    return ok({ datasetVersion, runs: runs.value, comparison: comp?.ok ? comp.value : null });
   }
-
-  // Single-run response shape
   const single = parseEvalRunSummary(raw, undefined, datasetVersion);
-  if (!single.ok) {
-    return single;
-  }
-  return {
-    ok: true,
-    value: {
-      datasetVersion: single.value.datasetVersion,
-      runs: [single.value],
-      comparison: null,
-    },
-  };
+  return single.ok ? ok({ datasetVersion: single.value.datasetVersion, runs: [single.value], comparison: null }) : single;
+}
+
+function diffMetric(
+  runsMap: Readonly<Partial<Record<EvalRetrievalMode, EvalRunSummary>>>,
+  source: Record<string, unknown>,
+  key: string,
+  other: "keyword" | "vector",
+  field: "hitRate" | "citationAccuracy" | "refusalAccuracy",
+): number | null {
+  const explicit = pickFirstNumber(source, [key]);
+  if (explicit !== null) return explicit;
+  const h = runsMap.hybrid;
+  const o = runsMap[other];
+  return h !== undefined && o !== undefined ? h[field] - o[field] : null;
 }
 
 function buildComparisonDeltas(
   runsMap: Readonly<Partial<Record<EvalRetrievalMode, EvalRunSummary>>>,
   deltaSource: Record<string, unknown>,
 ): EvalComparisonDeltas {
-  const hybrid = runsMap.hybrid;
-  const keyword = runsMap.keyword;
-  const vector = runsMap.vector;
-
-  const hybridVsKeywordHitDelta =
-    pickFirstNumber(deltaSource, ["hybrid_vs_keyword_hit_delta"]) ??
-    (hybrid !== undefined && keyword !== undefined ? hybrid.hitRate - keyword.hitRate : null);
-  const hybridVsVectorHitDelta =
-    pickFirstNumber(deltaSource, ["hybrid_vs_vector_hit_delta"]) ??
-    (hybrid !== undefined && vector !== undefined ? hybrid.hitRate - vector.hitRate : null);
-  const hybridVsKeywordCitationDelta =
-    pickFirstNumber(deltaSource, ["hybrid_vs_keyword_citation_delta"]) ??
-    (hybrid !== undefined && keyword !== undefined
-      ? hybrid.citationAccuracy - keyword.citationAccuracy
-      : null);
-  const hybridVsVectorCitationDelta =
-    pickFirstNumber(deltaSource, ["hybrid_vs_vector_citation_delta"]) ??
-    (hybrid !== undefined && vector !== undefined
-      ? hybrid.citationAccuracy - vector.citationAccuracy
-      : null);
-  const hybridVsKeywordRefusalDelta =
-    pickFirstNumber(deltaSource, ["hybrid_vs_keyword_refusal_delta"]) ??
-    (hybrid !== undefined && keyword !== undefined
-      ? hybrid.refusalAccuracy - keyword.refusalAccuracy
-      : null);
-  const hybridVsVectorRefusalDelta =
-    pickFirstNumber(deltaSource, ["hybrid_vs_vector_refusal_delta"]) ??
-    (hybrid !== undefined && vector !== undefined
-      ? hybrid.refusalAccuracy - vector.refusalAccuracy
-      : null);
-
   return {
-    hybridVsKeywordHitDelta,
-    hybridVsVectorHitDelta,
-    hybridVsKeywordCitationDelta,
-    hybridVsVectorCitationDelta,
-    hybridVsKeywordRefusalDelta,
-    hybridVsVectorRefusalDelta,
+    hybridVsKeywordHitDelta: diffMetric(runsMap, deltaSource, "hybrid_vs_keyword_hit_delta", "keyword", "hitRate"),
+    hybridVsVectorHitDelta: diffMetric(runsMap, deltaSource, "hybrid_vs_vector_hit_delta", "vector", "hitRate"),
+    hybridVsKeywordCitationDelta: diffMetric(runsMap, deltaSource, "hybrid_vs_keyword_citation_delta", "keyword", "citationAccuracy"),
+    hybridVsVectorCitationDelta: diffMetric(runsMap, deltaSource, "hybrid_vs_vector_citation_delta", "vector", "citationAccuracy"),
+    hybridVsKeywordRefusalDelta: diffMetric(runsMap, deltaSource, "hybrid_vs_keyword_refusal_delta", "keyword", "refusalAccuracy"),
+    hybridVsVectorRefusalDelta: diffMetric(runsMap, deltaSource, "hybrid_vs_vector_refusal_delta", "vector", "refusalAccuracy"),
   };
+}
+
+function orderEvalRuns(
+  runsMap: Readonly<Partial<Record<EvalRetrievalMode, EvalRunSummary>>>,
+): readonly EvalRunSummary[] {
+  return EVAL_RETRIEVAL_MODES.flatMap((mode) => (runsMap[mode] !== undefined ? [runsMap[mode]] : []));
 }
 
 export function buildEvalComparisonFromRuns(
@@ -576,464 +373,163 @@ export function buildEvalComparisonFromRuns(
   runsList: readonly EvalRunSummary[],
 ): EvalComparisonReport {
   const runsMap: Partial<Record<EvalRetrievalMode, EvalRunSummary>> = {};
-  for (const run of runsList) {
-    runsMap[run.retrievalMode] = run;
-  }
-  const orderedRuns: EvalRunSummary[] = [];
-  for (const mode of EVAL_RETRIEVAL_MODES) {
-    const found = runsMap[mode];
-    if (found !== undefined) {
-      orderedRuns.push(found);
-    }
-  }
-  return {
-    datasetVersion,
-    runs: runsMap,
-    orderedRuns,
-    deltas: buildComparisonDeltas(runsMap, {}),
-  };
+  for (const run of runsList) runsMap[run.retrievalMode] = run;
+  return { datasetVersion, runs: runsMap, orderedRuns: orderEvalRuns(runsMap), deltas: buildComparisonDeltas(runsMap, {}) };
 }
 
 export function parseEvalComparison(raw: unknown): ParseResult<EvalComparisonReport> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "EvalComparison payload must be an object" };
-  }
+  if (!isRecord(raw)) return fail("EvalComparison payload must be an object");
   const datasetVersion = pickFirstString(raw, ["dataset_version"]) ?? "tongji-eval-v1";
   const runsMap: Partial<Record<EvalRetrievalMode, EvalRunSummary>> = {};
-
   const container = raw["runs"] ?? raw["modes"] ?? raw["by_mode"] ?? raw["latest_runs"];
+
   if (Array.isArray(container)) {
-    for (const item of container) {
-      const parsed = parseEvalRunSummary(item, undefined, datasetVersion);
-      if (!parsed.ok) {
-        return parsed;
-      }
-      runsMap[parsed.value.retrievalMode] = parsed.value;
-    }
+    const parsed = parseList(container, (item) => parseEvalRunSummary(item, undefined, datasetVersion), "runs");
+    if (!parsed.ok) return parsed;
+    for (const run of parsed.value) runsMap[run.retrievalMode] = run;
   } else if (isRecord(container)) {
     for (const [modeKey, value] of Object.entries(container)) {
-      if (value === null || value === undefined) {
-        continue;
-      }
-      const mode = normalizeRetrievalMode(modeKey);
-      if (mode === null) {
-        continue;
-      }
+      const mode = value !== null && value !== undefined ? normalizeRetrievalMode(modeKey) : null;
+      if (mode === null) continue;
       const parsed = parseEvalRunSummary(value, mode, datasetVersion);
-      if (!parsed.ok) {
-        return parsed;
-      }
+      if (!parsed.ok) return parsed;
       runsMap[mode] = parsed.value;
     }
   } else {
     let sawModeKey = false;
     for (const mode of EVAL_RETRIEVAL_MODES) {
-      const candidate = raw[mode];
-      if (candidate !== undefined && candidate !== null) {
+      if (raw[mode] !== undefined && raw[mode] !== null) {
         sawModeKey = true;
-        const parsed = parseEvalRunSummary(candidate, mode, datasetVersion);
-        if (!parsed.ok) {
-          return parsed;
-        }
+        const parsed = parseEvalRunSummary(raw[mode], mode, datasetVersion);
+        if (!parsed.ok) return parsed;
         runsMap[mode] = parsed.value;
       }
     }
     if (!sawModeKey && container !== undefined && container !== null) {
-      return { ok: false, reason: "Invalid runs structure in EvalComparison" };
-    }
-  }
-
-  const orderedRuns: EvalRunSummary[] = [];
-  for (const mode of EVAL_RETRIEVAL_MODES) {
-    const found = runsMap[mode];
-    if (found !== undefined) {
-      orderedRuns.push(found);
+      return fail("Invalid runs structure in EvalComparison");
     }
   }
 
   const deltaContainer = isRecord(raw["deltas"]) ? { ...raw, ...raw["deltas"] } : raw;
-
-  return {
-    ok: true,
-    value: {
-      datasetVersion,
-      runs: runsMap,
-      orderedRuns,
-      deltas: buildComparisonDeltas(runsMap, deltaContainer),
-    },
-  };
+  return ok({
+    datasetVersion,
+    runs: runsMap,
+    orderedRuns: orderEvalRuns(runsMap),
+    deltas: buildComparisonDeltas(runsMap, deltaContainer),
+  });
 }
 
-export function parseModerationTicket(raw: unknown): ParseResult<ModerationTicketItem> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "ModerationTicket must be an object" };
-  }
-  const ticketId = pickFirstString(raw, ["ticket_id", "moderation_id", "id"]);
-  const turnId = pickFirstString(raw, ["turn_id"]);
-  const blockReason = pickFirstString(raw, ["block_reason"]);
-  const restrictedRaw = raw["restricted_content"];
-  if (
-    ticketId === null ||
-    turnId === null ||
-    blockReason === null ||
-    typeof restrictedRaw !== "string"
-  ) {
-    return { ok: false, reason: "ModerationTicket missing required fields" };
-  }
-  const restrictedContent = restrictedRaw;
+export const parseModerationTicket = p.object("ModerationTicket", {
+  ticketId: p.pickReqStr(["ticket_id", "moderation_id", "id"]),
+  turnId: p.pickReqStr(["turn_id"]),
+  blockReason: p.pickReqStr(["block_reason"]),
+  restrictedContent: p.str("restricted_content"),
+  status: p.custom((obj): ParseResult<ModerationStatus> => {
+    const status = normalizeModerationStatus(obj["status"]);
+    return status !== null ? ok(status) : fail("ModerationTicket has invalid status");
+  }),
+  handlerUserId: p.optStr("handler_user_id"),
+  handledAt: p.optStr("handled_at"),
+  resolution: p.optStr("resolution"),
+  questionPreview: p.optStr("question_preview"),
+});
 
-  const status = normalizeModerationStatus(raw["status"]);
-  if (status === null) {
-    return { ok: false, reason: "ModerationTicket has invalid status" };
-  }
+export const parseKnowledgeExpirySweep = p.object("KnowledgeExpirySweep", {
+  scannedCount: p.pickReqNum(["scanned_count"]),
+  expiredCount: p.pickReqNum(["expired_count"]),
+  expiredEntryIds: p.strList("expired_entry_ids"),
+});
 
-  const handlerUserId = readOptionalString(raw, "handler_user_id");
-  if (!handlerUserId.ok) {
-    return handlerUserId;
-  }
-  const handledAt = readOptionalString(raw, "handled_at");
-  if (!handledAt.ok) {
-    return handledAt;
-  }
-  const resolution = readOptionalString(raw, "resolution");
-  if (!resolution.ok) {
-    return resolution;
-  }
-  const questionPreview = readOptionalString(raw, "question_preview");
-  if (!questionPreview.ok) {
-    return questionPreview;
-  }
-
-  return {
-    ok: true,
-    value: {
-      ticketId,
-      turnId,
-      blockReason,
-      restrictedContent,
-      status,
-      handlerUserId: handlerUserId.value,
-      handledAt: handledAt.value,
-      resolution: resolution.value,
-      questionPreview: questionPreview.value,
-    },
-  };
-}
-
-export function parseKnowledgeExpirySweep(
-  raw: unknown,
-): ParseResult<KnowledgeExpirySweepResult> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "KnowledgeExpirySweep payload must be an object" };
-  }
-  const scannedCount = pickFirstNumber(raw, ["scanned_count"]);
-  const expiredCount = pickFirstNumber(raw, ["expired_count"]);
-  if (scannedCount === null || expiredCount === null) {
-    return { ok: false, reason: "KnowledgeExpirySweep missing numeric counts" };
-  }
-  const expiredEntryIds = readStringArray(raw, "expired_entry_ids");
-  if (!expiredEntryIds.ok) {
-    return expiredEntryIds;
-  }
-  return {
-    ok: true,
-    value: {
-      scannedCount,
-      expiredCount,
-      expiredEntryIds: expiredEntryIds.value,
-    },
-  };
-}
-
-export function parseEventItemSummary(raw: unknown): ParseResult<EventItemSummary> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "EventItemSummary must be an object" };
-  }
-  const eventId = pickFirstString(raw, ["event_id", "id"]);
-  const title = pickFirstString(raw, ["title"]);
-  const startsAt = pickFirstString(raw, ["starts_at"]);
-  const validUntil = pickFirstString(raw, ["valid_until"]);
-  const locationText = pickFirstString(raw, ["location_text"]);
-  if (
-    eventId === null ||
-    title === null ||
-    startsAt === null ||
-    validUntil === null ||
-    locationText === null
-  ) {
-    return { ok: false, reason: "EventItemSummary missing required fields" };
-  }
-  const eventType = pickFirstString(raw, ["event_type"]) ?? "lecture";
-  const knowledgeEntryId = pickFirstString(raw, ["knowledge_entry_id"]) ?? undefined;
-  const organizerUserId = pickFirstString(raw, ["organizer_user_id"]) ?? undefined;
-  const venueId = pickFirstString(raw, ["venue_id"]);
-  const bodyText = pickFirstString(raw, ["body_text", "body_markdown"]);
-  const registrationUrl = pickFirstString(raw, ["registration_url"]);
-  const sourceUrl = pickFirstString(raw, ["source_url"]);
-  const subscriberCount = pickFirstNumber(raw, ["subscriber_count"]) ?? undefined;
-  const subscribedByMeRaw = raw["subscribed_by_me"];
-  const subscribedByMe = typeof subscribedByMeRaw === "boolean" ? subscribedByMeRaw : undefined;
-
-  return {
-    ok: true,
-    value: {
-      eventId,
-      knowledgeEntryId,
-      organizerUserId,
-      venueId,
-      title,
-      eventType,
-      startsAt,
-      validUntil,
-      locationText,
-      bodyText,
-      registrationUrl,
-      sourceUrl,
-      subscriberCount,
-      subscribedByMe,
-    },
-  };
-}
+export const parseEventItemSummary: (raw: unknown) => ParseResult<EventItemSummary> = p.object(
+  "EventItemSummary",
+  {
+    eventId: p.pickReqStr(["event_id", "id"]),
+    knowledgeEntryId: p.custom((o) => ok(pickFirstString(o, ["knowledge_entry_id"]) ?? undefined)),
+    organizerUserId: p.custom((o) => ok(pickFirstString(o, ["organizer_user_id"]) ?? undefined)),
+    venueId: p.pickStr(["venue_id"]),
+    title: p.pickReqStr(["title"]),
+    eventType: p.pickReqStr(["event_type"], "lecture"),
+    startsAt: p.pickReqStr(["starts_at"]),
+    validUntil: p.pickReqStr(["valid_until"]),
+    locationText: p.pickReqStr(["location_text"]),
+    bodyText: p.pickStr(["body_text", "body_markdown"]),
+    registrationUrl: p.pickStr(["registration_url"]),
+    sourceUrl: p.pickStr(["source_url"]),
+    subscriberCount: p.custom((o) => ok(pickFirstNumber(o, ["subscriber_count"]) ?? undefined)),
+    subscribedByMe: p.custom((o) =>
+      ok(typeof o["subscribed_by_me"] === "boolean" ? o["subscribed_by_me"] : undefined),
+    ),
+  },
+);
 
 export function parseUpdatedCampusEvent(raw: unknown): ParseResult<UpdatedCampusEventResult> {
   const base = parseEventItemSummary(raw);
-  if (!base.ok) {
-    return base;
-  }
-  const notifiedSubscribers = isRecord(raw)
-    ? (pickFirstNumber(raw, ["notified_subscribers"]) ?? 0)
-    : 0;
-  return {
-    ok: true,
-    value: {
-      ...base.value,
-      notifiedSubscribers,
-    },
-  };
+  if (!base.ok) return base;
+  const notifiedSubscribers = isRecord(raw) ? (pickFirstNumber(raw, ["notified_subscribers"]) ?? 0) : 0;
+  return ok({ ...base.value, notifiedSubscribers });
 }
 
-function parseSubscriptionNotification(
-  raw: unknown,
-): ParseResult<SubscriptionNotificationItem> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "SubscriptionNotification must be an object" };
-  }
-  const notificationId = pickFirstString(raw, ["notification_id", "id"]);
-  const triggerReason = pickFirstString(raw, ["trigger_reason"]);
-  const deliveryStatus = pickFirstString(raw, ["delivery_status"]);
-  if (notificationId === null || triggerReason === null || deliveryStatus === null) {
-    return { ok: false, reason: "SubscriptionNotification missing required fields" };
-  }
-  const sentAt = readOptionalString(raw, "sent_at");
-  if (!sentAt.ok) {
-    return sentAt;
-  }
-  return {
-    ok: true,
-    value: {
-      notificationId,
-      triggerReason,
-      deliveryStatus,
-      sentAt: sentAt.value,
-    },
-  };
-}
+const parseSubscriptionNotification = p.object("SubscriptionNotification", {
+  notificationId: p.pickReqStr(["notification_id", "id"]),
+  triggerReason: p.pickReqStr(["trigger_reason"]),
+  deliveryStatus: p.pickReqStr(["delivery_status"]),
+  sentAt: p.optStr("sent_at"),
+});
 
-export function parseMyEventSubscription(raw: unknown): ParseResult<MyEventSubscriptionItem> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "MyEventSubscription must be an object" };
-  }
-  const subscriptionId = pickFirstString(raw, ["subscription_id", "id"]);
-  const eventId = pickFirstString(raw, ["event_id"]);
-  const title = pickFirstString(raw, ["title"]);
-  const startsAt = pickFirstString(raw, ["starts_at"]);
-  const locationText = pickFirstString(raw, ["location_text"]);
-  const statusRaw = pickFirstString(raw, ["status"]);
-  if (
-    subscriptionId === null ||
-    eventId === null ||
-    title === null ||
-    startsAt === null ||
-    locationText === null
-  ) {
-    return { ok: false, reason: "MyEventSubscription missing required fields" };
-  }
-  if (statusRaw === null || !isSubscriptionStatus(statusRaw)) {
-    return { ok: false, reason: "MyEventSubscription has invalid status" };
-  }
+const subscriptionStatusField = p.custom((obj): ParseResult<SubscriptionStatus> => {
+  const raw = pickFirstString(obj, ["status"]);
+  return raw !== null && isSubscriptionStatus(raw) ? ok(raw) : fail("Invalid subscription status");
+});
 
-  const notificationsRes = parseList(
-    raw["notifications"] ?? [],
-    parseSubscriptionNotification,
-    "notifications",
-  );
-  if (!notificationsRes.ok) return notificationsRes;
+export const parseMyEventSubscription = p.object("MyEventSubscription", {
+  subscriptionId: p.pickReqStr(["subscription_id", "id"]),
+  eventId: p.pickReqStr(["event_id"]),
+  title: p.pickReqStr(["title"]),
+  startsAt: p.pickReqStr(["starts_at"]),
+  locationText: p.pickReqStr(["location_text"]),
+  status: subscriptionStatusField,
+  notifications: p.optList("notifications", parseSubscriptionNotification),
+});
 
-  return {
-    ok: true,
-    value: {
-      subscriptionId,
-      eventId,
-      title,
-      startsAt,
-      locationText,
-      status: statusRaw,
-      notifications: notificationsRes.value,
-    },
-  };
-}
+export const parseEventSubscriptionMutation = p.object("EventSubscriptionMutation", {
+  subscriptionId: p.pickReqStr(["subscription_id", "id"]),
+  eventId: p.pickReqStr(["event_id"]),
+  status: subscriptionStatusField,
+  createdAt: p.optStr("created_at"),
+});
 
-export function parseEventSubscriptionMutation(
-  raw: unknown,
-): ParseResult<EventSubscriptionMutationResult> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "EventSubscriptionMutation must be an object" };
-  }
-  const subscriptionId = pickFirstString(raw, ["subscription_id", "id"]);
-  const eventId = pickFirstString(raw, ["event_id"]);
-  const statusRaw = pickFirstString(raw, ["status"]);
-  if (subscriptionId === null || eventId === null) {
-    return { ok: false, reason: "EventSubscriptionMutation missing subscription_id or event_id" };
-  }
-  if (statusRaw === null || !isSubscriptionStatus(statusRaw)) {
-    return { ok: false, reason: "EventSubscriptionMutation has invalid status" };
-  }
-  const createdAt = readOptionalString(raw, "created_at");
-  if (!createdAt.ok) {
-    return createdAt;
-  }
-  return {
-    ok: true,
-    value: {
-      subscriptionId,
-      eventId,
-      status: statusRaw,
-      createdAt: createdAt.value,
-    },
-  };
-}
-
-export function parseVenueItem(raw: unknown): ParseResult<VenueItem> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "Venue payload must be an object" };
-  }
-  const venueId = pickFirstString(raw, ["venue_id", "id"]);
-  const name = pickFirstString(raw, ["name"]);
-  const campus = pickFirstString(raw, ["campus"]);
-  const address = pickFirstString(raw, ["address"]);
-  if (venueId === null || name === null || campus === null || address === null) {
-    return { ok: false, reason: "Venue missing required fields" };
-  }
-  const latitude = pickFirstNumber(raw, ["latitude"]);
-  const longitude = pickFirstNumber(raw, ["longitude"]);
-  return {
-    ok: true,
-    value: {
-      venueId,
-      name,
-      campus,
-      address,
-      latitude,
-      longitude,
-    },
-  };
-}
+export const parseVenueItem = p.object("Venue", {
+  venueId: p.pickReqStr(["venue_id", "id"]),
+  name: p.pickReqStr(["name"]),
+  campus: p.pickReqStr(["campus"]),
+  address: p.pickReqStr(["address"]),
+  latitude: p.pickNum(["latitude"]),
+  longitude: p.pickNum(["longitude"]),
+});
 
 export function parseVenueNavigation(raw: unknown): ParseResult<VenueNavigation> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "VenueNavigation payload must be an object" };
-  }
-  const venueId = pickFirstString(raw, ["venue_id", "id"]);
-  const name = pickFirstString(raw, ["name"]);
-  const campus = pickFirstString(raw, ["campus"]);
-  const address = pickFirstString(raw, ["address"]);
-  if (venueId === null || name === null || campus === null || address === null) {
-    return { ok: false, reason: "VenueNavigation missing required venue fields" };
-  }
-
-  const latitude = pickFirstNumber(raw, ["latitude"]);
-  const longitude = pickFirstNumber(raw, ["longitude"]);
+  const venue = parseVenueItem(raw);
+  if (!venue.ok || !isRecord(raw)) return venue.ok ? fail("Invalid VenueNavigation") : venue;
+  const base: VenueNavigationBase = {
+    ...venue.value,
+    fallbackDirections: pickFirstString(raw, ["fallback_directions"]) ?? `${venue.value.campus} · ${venue.value.address}`,
+  };
   const mapUrl = pickFirstString(raw, ["map_url"]);
-  const fallbackDirections =
-    pickFirstString(raw, ["fallback_directions"]) ?? `${campus} · ${address}`;
-
   const mapStatusRaw = raw["map_status"];
   if (mapStatusRaw === "ok") {
-    if (mapUrl === null) {
-      return {
-        ok: false,
-        reason: 'VenueNavigation with map_status="ok" requires a non-empty map_url',
-      };
-    }
-    return {
-      ok: true,
-      value: {
-        venueId,
-        name,
-        campus,
-        address,
-        latitude,
-        longitude,
-        fallbackDirections,
-        mapStatus: "ok",
-        mapUrl,
-      },
-    };
+    return mapUrl !== null
+      ? ok({ ...base, mapStatus: "ok", mapUrl })
+      : fail('VenueNavigation with map_status="ok" requires a non-empty map_url');
   }
-
   if (mapStatusRaw === "degraded") {
-    return {
-      ok: true,
-      value: {
-        venueId,
-        name,
-        campus,
-        address,
-        latitude,
-        longitude,
-        fallbackDirections,
-        mapStatus: "degraded",
-        mapUrl: null,
-      },
-    };
+    return ok({ ...base, mapStatus: "degraded", mapUrl: null });
   }
-
-  // Fallback compatibility with boolean `degraded` field from OpenAPI v0.1
-  const degradedFlag = raw["degraded"];
-  if (typeof degradedFlag === "boolean") {
-    if (!degradedFlag && mapUrl !== null) {
-      return {
-        ok: true,
-        value: {
-          venueId,
-          name,
-          campus,
-          address,
-          latitude,
-          longitude,
-          fallbackDirections,
-          mapStatus: "ok",
-          mapUrl,
-        },
-      };
-    }
-    return {
-      ok: true,
-      value: {
-        venueId,
-        name,
-        campus,
-        address,
-        latitude,
-        longitude,
-        fallbackDirections,
-        mapStatus: "degraded",
-        mapUrl: null,
-      },
-    };
+  if (typeof raw["degraded"] === "boolean") {
+    return !raw["degraded"] && mapUrl !== null
+      ? ok({ ...base, mapStatus: "ok", mapUrl })
+      : ok({ ...base, mapStatus: "degraded", mapUrl: null });
   }
-
-  return { ok: false, reason: "VenueNavigation has invalid map_status" };
+  return fail("VenueNavigation has invalid map_status");
 }
 
 // ---------------------------------------------------------------------------
@@ -1070,9 +566,7 @@ export function runEvalBenchmark(
 ): Promise<ParseResult<EvalBenchmarkRunResponse>> {
   const datasetVersion = options.datasetVersion ?? "tongji-eval-v1";
   const bodyObj: Record<string, unknown> = { dataset_version: datasetVersion, modes: [...modes] };
-  if (modes.length === 1 && modes[0] !== undefined) {
-    bodyObj["retrieval_mode"] = modes[0];
-  }
+  if (modes.length === 1 && modes[0] !== undefined) bodyObj["retrieval_mode"] = modes[0];
   return requestJson(
     "/api/v1/admin/eval/runs",
     (raw) => parseEvalBenchmarkRunResponse(raw, datasetVersion),
@@ -1097,12 +591,7 @@ export function fetchModerationTickets(
   const query = options.status !== undefined ? `?status=${encodeURIComponent(options.status)}` : "";
   return requestJson(
     `/api/v1/admin/moderation${query}`,
-    (raw) =>
-      parseList(
-        Array.isArray(raw) ? raw : isRecord(raw) ? raw["items"] : null,
-        parseModerationTicket,
-        "/api/v1/admin/moderation",
-      ),
+    (raw) => parseList(Array.isArray(raw) ? raw : isRecord(raw) ? raw["items"] : null, parseModerationTicket, "moderation"),
     options,
   );
 }
@@ -1123,24 +612,15 @@ export function resolveModerationTicket(
 export function triggerKnowledgeExpirySweep(
   options: FetchOptions = {},
 ): Promise<ParseResult<KnowledgeExpirySweepResult>> {
-  return requestJson("/api/v1/admin/entries/run-expiry", parseKnowledgeExpirySweep, {
-    ...options,
-    method: "POST",
-  });
+  return requestJson("/api/v1/admin/entries/run-expiry", parseKnowledgeExpirySweep, { ...options, method: "POST" });
 }
 
 // ---------------------------------------------------------------------------
 // Events v2 & Venues API functions
 // ---------------------------------------------------------------------------
 
-export function fetchCampusEvents(
-  options: FetchOptions = {},
-): Promise<ParseResult<readonly EventItemSummary[]>> {
-  return requestJson(
-    "/api/v1/events",
-    (raw) => parseList(raw, parseEventItemSummary, "/api/v1/events"),
-    options,
-  );
+export function fetchCampusEvents(options: FetchOptions = {}): Promise<ParseResult<readonly EventItemSummary[]>> {
+  return requestJson("/api/v1/events", (raw) => parseList(raw, parseEventItemSummary, "/api/v1/events"), options);
 }
 
 export function fetchMyEventSubscriptions(
@@ -1157,22 +637,20 @@ export function subscribeToEvent(
   eventId: string,
   options: FetchOptions = {},
 ): Promise<ParseResult<EventSubscriptionMutationResult>> {
-  return requestJson(
-    `/api/v1/events/${encodeURIComponent(eventId)}/subscriptions`,
-    parseEventSubscriptionMutation,
-    { ...options, method: "POST" },
-  );
+  return requestJson(`/api/v1/events/${encodeURIComponent(eventId)}/subscriptions`, parseEventSubscriptionMutation, {
+    ...options,
+    method: "POST",
+  });
 }
 
 export function unsubscribeFromEvent(
   eventId: string,
   options: FetchOptions = {},
 ): Promise<ParseResult<EventSubscriptionMutationResult>> {
-  return requestJson(
-    `/api/v1/events/${encodeURIComponent(eventId)}/subscriptions`,
-    parseEventSubscriptionMutation,
-    { ...options, method: "DELETE" },
-  );
+  return requestJson(`/api/v1/events/${encodeURIComponent(eventId)}/subscriptions`, parseEventSubscriptionMutation, {
+    ...options,
+    method: "DELETE",
+  });
 }
 
 export function updateCampusEvent(
@@ -1180,21 +658,15 @@ export function updateCampusEvent(
   payload: EventUpdatePayload,
   options: FetchOptions = {},
 ): Promise<ParseResult<UpdatedCampusEventResult>> {
-  return requestJson(
-    `/api/v1/events/${encodeURIComponent(eventId)}`,
-    parseUpdatedCampusEvent,
-    { ...options, method: "PUT", jsonBody: payload },
-  );
+  return requestJson(`/api/v1/events/${encodeURIComponent(eventId)}`, parseUpdatedCampusEvent, {
+    ...options,
+    method: "PUT",
+    jsonBody: payload,
+  });
 }
 
-export function fetchVenues(
-  options: FetchOptions = {},
-): Promise<ParseResult<readonly VenueItem[]>> {
-  return requestJson(
-    "/api/v1/venues",
-    (raw) => parseList(raw, parseVenueItem, "/api/v1/venues"),
-    options,
-  );
+export function fetchVenues(options: FetchOptions = {}): Promise<ParseResult<readonly VenueItem[]>> {
+  return requestJson("/api/v1/venues", (raw) => parseList(raw, parseVenueItem, "/api/v1/venues"), options);
 }
 
 export function fetchVenueNavigation(
@@ -1202,9 +674,5 @@ export function fetchVenueNavigation(
   options: FetchOptions & { readonly simulateMapOutage?: boolean | undefined } = {},
 ): Promise<ParseResult<VenueNavigation>> {
   const query = options.simulateMapOutage === true ? "?simulate_map_outage=true" : "";
-  return requestJson(
-    `/api/v1/venues/${encodeURIComponent(venueId)}/navigation${query}`,
-    parseVenueNavigation,
-    options,
-  );
+  return requestJson(`/api/v1/venues/${encodeURIComponent(venueId)}/navigation${query}`, parseVenueNavigation, options);
 }
