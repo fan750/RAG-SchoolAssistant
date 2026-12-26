@@ -18,12 +18,12 @@ export const STATE1_PILL_WIDTH = 40;
 export const STATE1_PILL_HEIGHT = 196;
 export const STATE1_VERTICAL_MAX_CHARS = 7;
 export const STATE2_PANEL_WIDTH = 516;
-export const STATE2_PANEL_HEIGHT = 452;
+export const STATE2_PANEL_HEIGHT = 372;
 
 const NATIVE_COMPACT_WIDTH = 68;
 const NATIVE_COMPACT_HEIGHT = 228;
 const NATIVE_EXPANDED_WIDTH = 560;
-const NATIVE_EXPANDED_HEIGHT = 528;
+const NATIVE_EXPANDED_HEIGHT = 448;
 
 export function isHudSurfaceMode(value: unknown): value is HudSurfaceMode {
   return value === "notch" || value === "edge-left" || value === "edge-right";
@@ -406,7 +406,6 @@ function hasWebkitHudBridge(): boolean {
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import MagpieIcon from "../ui/MagpieIcon.vue";
 
-import { createConversation, streamConversationTurn } from "../../api/chat";
 import {
   type StudentCanvasTodoItem,
   type StudentCourseSlot,
@@ -417,7 +416,6 @@ import {
 } from "../../api/studentBoard";
 import { useAuthStore } from "../../composables/useAuthStore";
 import { hudMiniCourseToneClass } from "../../composables/useCoursePalette";
-import { type ConversationId, formatOutcomeLabel } from "../../types/domain";
 import HudGlowLayer, {
   AGENT_HUD_ALERT_ACCENTS,
   AGENT_HUD_GLOW_DEFAULTS,
@@ -426,20 +424,7 @@ import HudGlowLayer, {
   type GlowStyle,
 } from "./HudGlowLayer.vue";
 
-interface QuickPromptChip {
-  readonly id: string;
-  readonly label: string;
-  readonly prompt: string;
-}
-
 const DEFAULT_MINI_TIMETABLE_SECTIONS = 11;
-
-const QUICK_PROMPT_CHIPS: readonly QuickPromptChip[] = [
-  { id: "today-classes", label: "今日课表", prompt: "今天我有哪些课？几点在哪上？" },
-  { id: "upcoming-ddl", label: "近期 DDL", prompt: "近期有哪些 Canvas 待办和截止作业？" },
-  { id: "study-space", label: "座位/空教室", prompt: "今天四平与嘉定图书馆余座以及当前空闲教室有哪些？" },
-  { id: "shuttle-lib", label: "班车/馆舍", prompt: "今天四平与嘉定校区班车和图书馆开放时间？" },
-];
 
 const props = withDefaults(
   defineProps<{
@@ -478,23 +463,14 @@ const internalBoard = ref<StudentBoardData>(createFallbackStudentBoard());
 const internalBoardLoaded = ref<boolean>(false);
 let lastInternalBoardFetchAt = 0;
 
-const chatInputRef = ref<HTMLInputElement | null>(null);
-
 const isPointerInside = ref<boolean>(false);
 const isHovered = ref<boolean>(false);
 const isManualPinned = ref<boolean>(props.initialExpanded === true);
-const isChatInputFocused = ref<boolean>(false);
-const isChatStreaming = ref<boolean>(false);
 const keyboardFocusActive = ref<boolean>(false);
 const isHoveringDragGrip = ref<boolean>(false);
 const glowPulseKey = ref<number>(props.initialExpanded === true ? 1 : 0);
 
 const hoveredCourse = ref<StudentCourseSlot | null>(null);
-const chatDraft = ref<string>("");
-const inlineReply = ref<string>("");
-const inlineChatError = ref<string | null>(null);
-const lastAskedQuestion = ref<string>("");
-const inlineConversationId = ref<ConversationId | null>(null);
 
 const browserDragOffsetY = ref<number>(0);
 const isBrowserDragging = ref<boolean>(false);
@@ -504,7 +480,6 @@ let lastEmittedHoverExpanded: boolean = props.initialExpanded === true;
 
 let hoverCloseTimer: ReturnType<typeof setTimeout> | null = null;
 let boardFetchController: AbortController | null = null;
-let chatStreamController: AbortController | null = null;
 
 const edgeSide = computed<EdgeDockSide>(() =>
   resolveEdgeDockSide(props.mode, studentPrefs.prefs.value.edgeSide),
@@ -524,11 +499,7 @@ const isBoardAuthenticated = computed<boolean>(
 );
 
 const isExpanded = computed<boolean>(
-  () =>
-    isHovered.value ||
-    isManualPinned.value ||
-    isChatInputFocused.value ||
-    isChatStreaming.value,
+  () => isHovered.value || isManualPinned.value,
 );
 
 const classBanner = computed<StudentClassBanner>(() => board.value.currentOrNextClass);
@@ -546,7 +517,7 @@ const glowStyle = computed<GlowStyle>(() => studentPrefs.prefs.value.glowStyle);
 const glowEffect = computed<GlowEffect>(() => studentPrefs.prefs.value.glowEffect);
 
 const glowStops = computed<readonly string[]>(() =>
-  resolveHudGlowStops(board.value, isChatStreaming.value),
+  resolveHudGlowStops(board.value, false),
 );
 
 const hasOverdueCanvasAlert = computed<boolean>(
@@ -556,22 +527,15 @@ const hasOverdueCanvasAlert = computed<boolean>(
 );
 
 const glowAlertColor = computed<string>(() =>
-  isChatStreaming.value
-    ? AGENT_HUD_ALERT_ACCENTS.turn
-    : hasOverdueCanvasAlert.value
-      ? AGENT_HUD_ALERT_ACCENTS.warning
-      : AGENT_HUD_ALERT_ACCENTS.calm,
+  hasOverdueCanvasAlert.value
+    ? AGENT_HUD_ALERT_ACCENTS.warning
+    : AGENT_HUD_ALERT_ACCENTS.calm,
 );
 
-const glowAlertWarning = computed<boolean>(
-  () => !isChatStreaming.value && hasOverdueCanvasAlert.value,
-);
+const glowAlertWarning = computed<boolean>(() => hasOverdueCanvasAlert.value);
 
 const glowAlertSpan = computed<GlowAlertSpan | null>(() => {
   const count = Math.max(1, glowStops.value.length);
-  if (isChatStreaming.value) {
-    return { from: 0, to: 1 / count, feather: 0.15 / count };
-  }
   if (hasOverdueCanvasAlert.value && count >= 2) {
     return { from: (count - 1) / count, to: 1, feather: 0.15 / count };
   }
@@ -632,12 +596,7 @@ const isStripGlowActive = computed<boolean>(
     board.value.canvasTodos.items.some((item) => item.urgency === "critical"),
 );
 
-const isPanelGlowActive = computed<boolean>(
-  () =>
-    isChatStreaming.value ||
-    isChatInputFocused.value ||
-    isStripGlowActive.value,
-);
+const isPanelGlowActive = computed<boolean>(() => isStripGlowActive.value);
 
 const state1AriaCourseText = computed<string>(() =>
   formatState1CourseLine(classBanner.value),
@@ -760,24 +719,6 @@ const formattedDormBalance = computed<string>(() =>
   ),
 );
 
-const showInlineReplyBar = computed<boolean>(
-  () =>
-    isChatStreaming.value ||
-    inlineReply.value.trim().length > 0 ||
-    inlineChatError.value !== null,
-);
-
-const sanitizedInlineReply = computed<string>(() => {
-  if (inlineChatError.value !== null) {
-    return inlineChatError.value;
-  }
-  const cleaned = inlineReply.value.replace(/\s+/gu, " ").trim();
-  if (cleaned.length > 0) {
-    return cleaned;
-  }
-  return "正在检索同济知识库与实时工具...";
-});
-
 const rootTransformStyle = computed<Record<string, string>>(() => {
   if (browserDragOffsetY.value === 0) {
     return {};
@@ -865,7 +806,7 @@ function scheduleHoverClose(): void {
   clearHoverCloseTimer();
   hoverCloseTimer = setTimeout(() => {
     hoverCloseTimer = null;
-    if (!isPointerInside.value && !isChatInputFocused.value && !isChatStreaming.value) {
+    if (!isPointerInside.value) {
       isHovered.value = false;
       isManualPinned.value = false;
       hoveredCourse.value = null;
@@ -906,7 +847,7 @@ function handlePanelMouseEnter(): void {
 function handleSurfaceMouseLeave(): void {
   isPointerInside.value = false;
   isHoveringDragGrip.value = false;
-  if (isNativeDesktopHost() || isChatInputFocused.value || isChatStreaming.value) {
+  if (isNativeDesktopHost()) {
     return;
   }
   scheduleHoverClose();
@@ -930,18 +871,11 @@ function handlePillClick(): void {
 
 function collapseImmediately(forceEmitHoverFalse: boolean): void {
   clearHoverCloseTimer();
-  if (chatStreamController !== null) {
-    chatStreamController.abort();
-    chatStreamController = null;
-  }
-  isChatStreaming.value = false;
   isPointerInside.value = false;
   isHoveringDragGrip.value = false;
-  isChatInputFocused.value = false;
   isManualPinned.value = false;
   isHovered.value = false;
   hoveredCourse.value = null;
-  chatInputRef.value?.blur();
   keyboardFocusActive.value = false;
   emit("keyboard-focus", false);
   if (forceEmitHoverFalse) {
@@ -1037,25 +971,6 @@ function setNativeKeyboardFocus(enabled: boolean): void {
   emit("keyboard-focus", enabled);
 }
 
-function handleChatInputFocus(): void {
-  clearHoverCloseTimer();
-  isChatInputFocused.value = true;
-  setNativeKeyboardFocus(true);
-}
-
-function handleChatInputBlur(): void {
-  isChatInputFocused.value = false;
-  if (isNativeDesktopHost()) {
-    if (!isChatStreaming.value) {
-      setNativeKeyboardFocus(false);
-    }
-    return;
-  }
-  if (!isPointerInside.value && !isChatStreaming.value) {
-    scheduleHoverClose();
-  }
-}
-
 function handleEscapeCollapse(): void {
   collapseImmediately(false);
 }
@@ -1094,133 +1009,7 @@ function handleYourtjItemClick(item: YourtjHotItem): void {
     handleOpenExternal(item.url);
     return;
   }
-  void submitInlineQuestion(`帮我看看 YourTJ 热帖：${item.title}`);
-}
-
-function handleContinueInFullWindow(): void {
   handleOpenRoute("/workbench");
-}
-
-function handlePromptChipClick(chip: QuickPromptChip): void {
-  void submitInlineQuestion(chip.prompt);
-}
-
-async function submitInlineQuestion(overridePrompt?: string): Promise<void> {
-  const question = (overridePrompt ?? chatDraft.value).trim();
-  if (question.length === 0 || isChatStreaming.value) {
-    return;
-  }
-
-  if (!isBoardAuthenticated.value) {
-    if (typeof window !== "undefined") {
-      try {
-        window.sessionStorage.setItem(
-          "tongji_hud_pending_ask",
-          JSON.stringify({ question, contextLabel: "来自边栏 HUD 提问" }),
-        );
-      } catch {
-        // Ignore sandboxed storage restrictions cleanly.
-      }
-    }
-    handleOpenRoute("/workbench");
-    handleOpenAuth();
-    return;
-  }
-
-  lastAskedQuestion.value = question;
-  chatDraft.value = "";
-  inlineChatError.value = null;
-  inlineReply.value = "";
-  isChatStreaming.value = true;
-  triggerGlowPulse();
-
-  if (chatStreamController !== null) {
-    chatStreamController.abort();
-  }
-  const controller = new AbortController();
-  chatStreamController = controller;
-
-  let pulsedFirstDelta = false;
-
-  try {
-    let activeConvId = inlineConversationId.value;
-    if (activeConvId === null) {
-      const created = await createConversation(null, { signal: controller.signal });
-      if (!created.ok) {
-        if (!controller.signal.aborted) {
-          inlineChatError.value = created.reason;
-        }
-        return;
-      }
-      activeConvId = created.value.conversationId;
-      inlineConversationId.value = activeConvId;
-    }
-
-    const result = await streamConversationTurn(
-      {
-        conversationId: activeConvId,
-        question,
-        useTongjiCli: true,
-        onEvent: (event) => {
-          switch (event.type) {
-            case "turn.started":
-            case "tool.executed":
-            case "evidence.retrieved":
-              return;
-            case "answer.delta":
-              inlineReply.value += event.delta;
-              if (!pulsedFirstDelta) {
-                pulsedFirstDelta = true;
-                triggerGlowPulse();
-              }
-              return;
-            case "turn.completed": {
-              const summary = event.answer.summaryText?.trim() ?? "";
-              if (summary.length > 0) {
-                inlineReply.value = summary;
-              } else if (inlineReply.value.trim().length === 0) {
-                const firstFact =
-                  "confirmedFacts" in event.answer.outcome
-                    ? event.answer.outcome.confirmedFacts[0]?.statement
-                    : undefined;
-                inlineReply.value =
-                  firstFact ?? formatOutcomeLabel(event.answer.outcome);
-              }
-              return;
-            }
-            case "turn.error":
-              inlineChatError.value = event.message;
-              return;
-            default: {
-              const _exhaustive: never = event;
-              return _exhaustive;
-            }
-          }
-        },
-      },
-      { signal: controller.signal },
-    );
-
-    if (!result.ok && !controller.signal.aborted) {
-      inlineChatError.value = result.reason;
-    }
-  } catch (err: unknown) {
-    if (!controller.signal.aborted) {
-      inlineChatError.value = err instanceof Error ? err.message : "助手响应失败";
-    }
-  } finally {
-    if (chatStreamController === controller) {
-      chatStreamController = null;
-    }
-    isChatStreaming.value = false;
-    if (isNativeDesktopHost()) {
-      if (!isChatInputFocused.value) {
-        setNativeKeyboardFocus(false);
-      }
-    } else if (!isPointerInside.value && !isChatInputFocused.value && !isManualPinned.value) {
-      scheduleHoverClose();
-    }
-  }
 }
 
 async function loadInternalStudentBoard(): Promise<void> {
@@ -1267,12 +1056,6 @@ function refreshInternalBoardIfStale(): void {
     Date.now() - lastInternalBoardFetchAt >= STALE_BOARD_THRESHOLD_MS
   ) {
     void loadInternalStudentBoard();
-  }
-}
-
-function handleInlineChatKeydown(event: KeyboardEvent): void {
-  if (event.key === "Enter" && (event.isComposing || event.keyCode === 229)) {
-    event.preventDefault();
   }
 }
 
@@ -1337,10 +1120,6 @@ onUnmounted(() => {
     boardFetchController.abort();
     boardFetchController = null;
   }
-  if (chatStreamController !== null) {
-    chatStreamController.abort();
-    chatStreamController = null;
-  }
 });
 </script>
 
@@ -1353,7 +1132,7 @@ onUnmounted(() => {
     :data-expanded="isExpanded ? 'true' : 'false'"
     :data-class-state="classBanner.state"
     :style="rootTransformStyle"
-    class="dark hud-edge-root relative h-[528px] w-[560px] shrink-0 overflow-visible select-none pointer-events-none"
+    class="dark hud-edge-root relative h-[448px] w-[560px] shrink-0 overflow-visible select-none pointer-events-none"
     @mouseleave="handleSurfaceMouseLeave"
     @keydown.escape="handleEscapeCollapse"
   >
@@ -1509,7 +1288,7 @@ onUnmounted(() => {
         data-testid="hud-state2-panel"
         :data-visible="isExpanded ? 'true' : 'false'"
         aria-label="同济边栏悬浮速览面板"
-        class="hud-state2-panel hud-obsidian-panel relative z-10 h-[452px] w-[516px] shrink-0 overflow-hidden px-3 py-2 flex flex-col gap-1.5 text-[#ededf1] shadow-[0_18px_48px_rgba(0,0,0,0.58)]"
+        class="hud-state2-panel hud-obsidian-panel relative z-10 h-[372px] w-[516px] shrink-0 overflow-hidden px-3 py-2 flex flex-col gap-1.5 text-[#ededf1] shadow-[0_18px_48px_rgba(0,0,0,0.58)]"
         :class="
           edgeSide === 'edge-left'
             ? 'rounded-r-[14px] hud-origin-left'
@@ -1941,102 +1720,6 @@ onUnmounted(() => {
                 </div>
               </div>
             </div>
-          </div>
-
-          <!-- 3. Bottom Module 6: Inline Assistant Chat (h-[72px], HeroUI flat tonal composer card) -->
-          <div
-            data-testid="hud-module-chat"
-            :data-streaming="isChatStreaming ? 'true' : 'false'"
-            class="hud-stagger-3 h-[72px] shrink-0 rounded-[14px] px-2.5 py-1.5 flex flex-col justify-between overflow-hidden transition-colors duration-200"
-            :class="[
-              state2ModuleEntranceClass,
-              isChatStreaming ? 'bg-accent-soft' : 'bg-surface',
-            ]"
-          >
-            <!-- Top Line (h-[24px]): Streaming/Verified Reply Preview OR Quick Prompt Chips -->
-            <div
-              v-if="showInlineReplyBar"
-              data-testid="hud-inline-reply-bar"
-              class="h-[24px] shrink-0 flex items-center justify-between gap-2 overflow-hidden"
-            >
-              <div class="min-w-0 flex flex-1 items-center gap-1.5 overflow-hidden">
-                <span
-                  class="h-1.5 w-1.5 shrink-0 rounded-full"
-                  :class="
-                    inlineChatError !== null
-                      ? 'bg-danger'
-                      : isChatStreaming
-                        ? 'bg-accent hud-status-dot-pulse'
-                        : 'bg-success'
-                  "
-                  aria-hidden="true"
-                />
-                <span
-                  data-testid="hud-inline-reply-text"
-                  class="min-w-0 truncate text-[11px]"
-                  :class="
-                    inlineChatError !== null ? 'text-danger-soft-foreground' : 'text-foreground'
-                  "
-                >
-                  {{ sanitizedInlineReply }}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                data-testid="hud-inline-continue-btn"
-                class="shrink-0 text-[10px] font-medium text-accent-soft-foreground hover:underline transition-opacity cursor-pointer"
-                @click="handleContinueInFullWindow"
-              >
-                继续对话 ↗
-              </button>
-            </div>
-
-            <div
-              v-else
-              data-testid="hud-inline-prompt-chips"
-              class="h-[24px] shrink-0 flex items-center gap-1.5 overflow-hidden"
-            >
-              <button
-                v-for="chip in QUICK_PROMPT_CHIPS"
-                :key="chip.id"
-                type="button"
-                data-testid="hud-inline-prompt-chip"
-                class="h-[20px] shrink-0 rounded-full bg-default px-2.5 text-[10px] font-medium text-muted hover:bg-default-hover hover:text-foreground active:scale-[0.97] transition-all duration-150 cursor-pointer"
-                @click="handlePromptChipClick(chip)"
-              >
-                {{ chip.label }}
-              </button>
-            </div>
-
-            <!-- Bottom Line (h-[30px]): HeroUI Recessed Pill Input + Circular Accent Send Button -->
-            <form
-              data-testid="hud-inline-chat-form"
-              class="h-[30px] shrink-0 flex items-center gap-1.5 overflow-hidden"
-              @submit.prevent="submitInlineQuestion()"
-            >
-              <input
-                ref="chatInputRef"
-                v-model="chatDraft"
-                type="text"
-                data-testid="hud-inline-chat-input"
-                placeholder="向同济助手提问，Enter 发送..."
-                autocomplete="off"
-                class="h-[26px] min-w-0 flex-1 rounded-full bg-surface-secondary px-3 text-[11.5px] text-foreground placeholder:text-muted focus:bg-overlay focus:outline-none focus:ring-2 focus:ring-accent/45 transition-colors duration-150"
-                @focus="handleChatInputFocus"
-                @blur="handleChatInputBlur"
-                @keydown="handleInlineChatKeydown"
-              />
-              <button
-                type="submit"
-                data-testid="hud-inline-chat-send"
-                aria-label="发送提问"
-                :disabled="isChatStreaming"
-                class="inline-flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full bg-accent text-[12px] font-bold leading-none text-accent-foreground hover:bg-accent-hover active:scale-[0.94] disabled:opacity-50 transition-all duration-150 cursor-pointer"
-              >
-                ↑
-              </button>
-            </form>
           </div>
         </section>
       </div>

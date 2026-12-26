@@ -86,7 +86,7 @@ enum HudSurfaceMode: String, CaseIterable {
 
 struct NotchGeometry {
     static let edgeCompactSize = NSSize(width: 68, height: 228)
-    static let edgeExpandedSize = NSSize(width: 560, height: 528)
+    static let edgeExpandedSize = NSSize(width: 560, height: 448)
     /// Constant pre-allocated transparent NSPanel stage so hover expand/collapse never resizes WKWebView
     /// and AgentHUD's 38px outward glow overhang never clips on top, bottom, or inward edges.
     static let edgeStageSize = edgeExpandedSize
@@ -117,7 +117,7 @@ struct NotchGeometry {
 
     static func expandedHitRect(for panelFrame: NSRect, mode: HudSurfaceMode) -> NSRect {
         let width: CGFloat = 526.0
-        let height: CGFloat = 462.0
+        let height: CGFloat = 382.0
         let y = panelFrame.midY - height / 2.0
         switch mode.effectiveEdgeMode {
         case .edgeLeft:
@@ -231,7 +231,7 @@ struct NotchGeometry {
     static func verifySelf() -> Bool {
         guard edgeLift == 0.0,
             edgeCompactSize == NSSize(width: 68, height: 228),
-            edgeExpandedSize == NSSize(width: 560, height: 528),
+            edgeExpandedSize == NSSize(width: 560, height: 448),
             edgeMinSize == NSSize(width: 48, height: 140),
             edgeMaxSize == NSSize(width: 600, height: 560)
         else {
@@ -304,7 +304,7 @@ struct NotchGeometry {
             topSafeInset: 38
         )
         guard edgeRightExpanded.width == 560,
-            edgeRightExpanded.height == 528,
+            edgeRightExpanded.height == 448,
             edgeRightExpanded.maxX == mbpVisible.maxX,
             edgeRightExpanded.midY == expectedDefaultCenterY,
             edgeRightCompact.minY >= edgeRightExpanded.minY,
@@ -333,7 +333,7 @@ struct NotchGeometry {
         let notchExpandedHit = expandedHitRect(for: edgeRightExpanded, mode: .notch)
         guard rightExpandedHit.equalTo(notchExpandedHit),
             rightExpandedHit.width == 526,
-            rightExpandedHit.height == 462,
+            rightExpandedHit.height == 382,
             rightExpandedHit.minX == edgeRightExpanded.maxX - 524,
             rightExpandedHit.maxX == edgeRightExpanded.maxX + 2,
             rightExpandedHit.midY == edgeRightExpanded.midY,
@@ -371,7 +371,7 @@ struct NotchGeometry {
         )
         guard edgeLeftExpanded.minX == mbpVisible.minX,
             edgeLeftExpanded.width == 560,
-            edgeLeftExpanded.height == 528,
+            edgeLeftExpanded.height == 448,
             edgeLeftExpanded.midY == expectedLowerCenterY
         else {
             return false
@@ -388,7 +388,7 @@ struct NotchGeometry {
             leftCompactHit.contains(NSPoint(x: mbpVisible.minX, y: edgeLeftCompact.midY)),
             !leftCompactHit.contains(NSPoint(x: edgeLeftCompact.maxX - 10, y: edgeLeftCompact.midY)),
             leftExpandedHit.width == 526,
-            leftExpandedHit.height == 462,
+            leftExpandedHit.height == 382,
             leftExpandedHit.minX == edgeLeftExpanded.minX - 2,
             leftExpandedHit.maxX == edgeLeftExpanded.minX + 524,
             leftExpandedHit.midY == edgeLeftExpanded.midY,

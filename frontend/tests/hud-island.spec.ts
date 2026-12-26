@@ -385,33 +385,6 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function createControlledSseResponse(): {
-  readonly response: Response;
-  readonly push: (chunk: string) => void;
-  readonly close: () => void;
-} {
-  const encoder = new TextEncoder();
-  let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      streamController = controller;
-    },
-  });
-
-  return {
-    response: new Response(stream, {
-      status: 200,
-      headers: { "Content-Type": "text/event-stream" },
-    }),
-    push(chunk: string) {
-      streamController?.enqueue(encoder.encode(chunk));
-    },
-    close() {
-      streamController?.close();
-    },
-  };
-}
-
 function installWebkitStub(
   postMessage: ReturnType<typeof vi.fn>,
   desktopHostFlag = false,
@@ -829,7 +802,7 @@ describe("State 1: 40x196 Vertical Screen-Edge Tab, Upright Chinese Title & Ener
   });
 });
 
-describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web Hover & Native HoverMachine Sync", () => {
+describe("State 2: 516x372 Zero-Scroll Bento Canvas (No AI Assistant), Multi-Layer Glow, 160ms Web Hover & Native HoverMachine Sync", () => {
   beforeEach(() => {
     useStudentPrefs().clearDormBinding();
     useStudentPrefs().setEdgeSide("edge-right");
@@ -844,9 +817,9 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
     clearWebkitStub();
   });
 
-  it("renders all 6 modules on a fixed 516x452 overflow-hidden canvas wrapped with panel HudGlowLayer and zero scrollbars anywhere", async () => {
+  it("renders all 5 campus glance modules on a fixed 516x372 overflow-hidden canvas with zero AI assistant module and zero scrollbars anywhere", async () => {
     expect(STATE2_PANEL_WIDTH).toBe(516);
-    expect(STATE2_PANEL_HEIGHT).toBe(452);
+    expect(STATE2_PANEL_HEIGHT).toBe(372);
 
     const wrapper = mount(HudNotchIsland, {
       props: {
@@ -879,7 +852,7 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
     expect(panel.attributes("data-visible")).toBe("true");
     expect(panel.element).toBe(prewarmedPanel.element);
     expect(panel.classes()).toContain("w-[516px]");
-    expect(panel.classes()).toContain("h-[452px]");
+    expect(panel.classes()).toContain("h-[372px]");
     expect(panel.classes()).toContain("overflow-hidden");
     expect(panel.classes()).toContain("hud-origin-right");
 
@@ -1025,18 +998,10 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
       "https://f.yourtj.de/t/topic/1001",
     ]);
 
-    // Module 6: Inline Assistant Chat
-    const chatMod = wrapper.get('[data-testid="hud-module-chat"]');
-    expect(chatMod.classes()).toContain("h-[72px]");
-    expect(chatMod.classes()).toContain("overflow-hidden");
-    expect(chatMod.attributes("data-streaming")).toBe("false");
-    const chips = wrapper.findAll('[data-testid="hud-inline-prompt-chip"]');
-    expect(chips.map((c) => c.text())).toEqual([
-      "今日课表",
-      "近期 DDL",
-      "座位/空教室",
-      "班车/馆舍",
-    ]);
+    // State 2 omits inline AI Assistant to stay focused on glanceable campus data
+    expect(wrapper.find('[data-testid="hud-module-chat"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="hud-inline-chat-input"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="hud-inline-prompt-chip"]').exists()).toBe(false);
   });
 
   it("switches to 7-column timetable when weekend courses exist and renders unconfigured dorm CTA & unauthenticated login CTAs cleanly", async () => {
@@ -1082,37 +1047,12 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
 
     await unauthWrapper.get('[data-testid="hud-canvas-auth-cta"]').trigger("click");
     expect(unauthWrapper.emitted("open-auth")).toHaveLength(2);
-
-    const chatInput = unauthWrapper.get('[data-testid="hud-inline-chat-input"]');
-    await chatInput.setValue("今天下午有什么课？");
-    await unauthWrapper.get('[data-testid="hud-inline-chat-form"]').trigger("submit");
-    expect(unauthWrapper.emitted("open-route")?.slice(-1)[0]).toEqual([
-      "/workbench",
-    ]);
+    expect(unauthWrapper.find('[data-testid="hud-inline-chat-input"]').exists()).toBe(false);
     unauthWrapper.unmount();
   });
 
-  it("enforces 160ms web hover-leave grace timer, glows #82aaff on inline chat streaming, and pins State 2 open while focused or streaming", async () => {
+  it("enforces 160ms web hover-leave grace timer and Escape collapse cleanly without AI assistant pinning", async () => {
     vi.useFakeTimers();
-    const sse = createControlledSseResponse();
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(async (input: RequestInfo | URL) => {
-        const url = typeof input === "string" ? input : input.toString();
-        if (url === "/api/v1/conversations") {
-          return jsonResponse({
-            conversation_id: "00000000-0000-4000-8000-000000000777",
-            title: "边栏速问",
-            scene_filter: null,
-            created_at: "2026-06-08T06:00:00Z",
-            updated_at: "2026-06-08T06:00:00Z",
-          });
-        }
-        if (url.includes("/turns")) {
-          return sse.response;
-        }
-        return jsonResponse({}, 404);
-      });
 
     const wrapper = mount(HudNotchIsland, {
       props: {
@@ -1150,7 +1090,7 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
       wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
     ).toBe("true");
 
-    // 3. Leave for full 160ms without focus -> collapses back to State 1 cleanly
+    // 3. Leave for full 160ms -> collapses back to State 1 cleanly
     await wrapper.get('[data-testid="hud-edge-root"]').trigger("mouseleave");
     await vi.advanceTimersByTimeAsync(160);
     expect(
@@ -1159,75 +1099,17 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
     expect(
       wrapper.get('[data-testid="hud-state1-shell"]').attributes("data-visible"),
     ).toBe("true");
-
-    // 4. Re-hover and focus inline chat input -> pins State 2 open even after mouseleave > 500ms
-    await wrapper.get('[data-testid="hud-state1-pill"]').trigger("mouseenter");
-    const input = wrapper.get('[data-testid="hud-inline-chat-input"]');
-    await input.trigger("focus");
-    expect(wrapper.emitted("keyboard-focus")?.[0]).toEqual([true]);
-
-    await wrapper.get('[data-testid="hud-edge-root"]').trigger("mouseleave");
-    await vi.advanceTimersByTimeAsync(600);
-    expect(
-      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
-    ).toBe("true");
-
-    // 5. Submit question -> streams inline SSE answer with #82aaff streaming outline + glow pulse
-    await input.setValue("嘉定图书馆几点闭馆？");
-    await wrapper.get('[data-testid="hud-inline-chat-form"]').trigger("submit");
-    await flushPromises();
-
-    expect(
-      wrapper.get('[data-testid="hud-module-chat"]').attributes("data-streaming"),
-    ).toBe("true");
-    expect(
-      wrapper.get('[data-testid="hud-module-chat"]').classes().join(" "),
-    ).toContain("bg-accent-soft");
-    expect(wrapper.get('[data-testid="hud-module-chat"]').classes()).not.toContain("border");
-
-    await input.trigger("blur");
-    await vi.advanceTimersByTimeAsync(500);
-    expect(
-      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
-    ).toBe("true");
-
-    sse.push(
-      'event: answer.delta\ndata: {"delta":"嘉定校区图书馆今日开放至 22:00。"}\n\n',
-    );
-    await flushPromises();
-    expect(wrapper.get('[data-testid="hud-inline-reply-text"]').text()).toContain(
-      "嘉定校区图书馆今日开放至 22:00。",
-    );
-    expect(
-      Number(
-        wrapper
-          .get('[data-testid="hud-glow-layer"][data-variant="panel"]')
-          .attributes("data-pulse-key"),
-      ),
-    ).toBeGreaterThan(2);
-
-    await wrapper.get('[data-testid="hud-inline-continue-btn"]').trigger("click");
-    expect(wrapper.emitted("open-route")?.slice(-1)[0]).toEqual(["/workbench"]);
-
-    sse.close();
-    await flushPromises();
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(
-      wrapper.get('[data-testid="hud-module-chat"]').attributes("data-streaming"),
-    ).toBe("false");
-
-    // 6. After stream completes with pointer outside & input blurred -> collapses cleanly after 160ms
-    await vi.advanceTimersByTimeAsync(159);
-    expect(
-      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
-    ).toBe("true");
-
-    await vi.advanceTimersByTimeAsync(1);
-    expect(
-      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
-    ).toBe("false");
     expect(wrapper.emitted("hover-change")?.slice(-1)[0]).toEqual([false]);
-    expect(wrapper.emitted("keyboard-focus")?.slice(-1)[0]).toEqual([false]);
+
+    // 4. Re-hover then press Escape -> collapses immediately
+    await wrapper.get('[data-testid="hud-state1-pill"]').trigger("mouseenter");
+    expect(
+      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+    ).toBe("true");
+    await wrapper.get('[data-testid="hud-edge-root"]').trigger("keydown.escape");
+    expect(
+      wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
+    ).toBe("false");
 
     wrapper.unmount();
   });
@@ -1278,10 +1160,7 @@ describe("State 2: 516x452 Zero-Scroll Bento Canvas, Multi-Layer Glow, 160ms Web
       wrapper.get('[data-testid="hud-state2-panel"]').attributes("data-visible"),
     ).toBe("true");
 
-    // Focus chat input, then Swift HoverMachine dispatches { expanded: false } -> blurs, collapses & emits keyboard-focus(false)
-    await wrapper.get('[data-testid="hud-inline-chat-input"]').trigger("focus");
-    expect(wrapper.emitted("keyboard-focus")?.slice(-1)[0]).toEqual([true]);
-
+    // Swift HoverMachine dispatches { expanded: false } -> collapses cleanly & emits keyboard-focus(false)
     window.dispatchEvent(
       new CustomEvent("tongji-hud:native-hover", { detail: { expanded: false } }),
     );
@@ -1392,14 +1271,7 @@ describe("HudOverlayView standalone /hud native & browser integration", () => {
       expanded: true,
     });
 
-    // 3. Focus chat input -> forwards setKeyboardFocus(true)
-    await wrapper.get('[data-testid="hud-inline-chat-input"]').trigger("focus");
-    expect(postMessage).toHaveBeenCalledWith({
-      action: "setKeyboardFocus",
-      enabled: true,
-    });
-
-    // 4. Settings & expand buttons -> forward openRoute
+    // 3. Settings & expand buttons -> forward openRoute
     await wrapper.get('[data-testid="hud-state2-settings-btn"]').trigger("click");
     expect(postMessage).toHaveBeenCalledWith({
       action: "openRoute",
