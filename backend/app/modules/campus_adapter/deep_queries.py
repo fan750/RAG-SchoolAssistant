@@ -1024,6 +1024,8 @@ def _compute_rooms_info(
         raw_notice = primary.notice or ""
         if "未能读取校方教室信息发布页面" in raw_notice:
             notice = "需连接同济校园网或校内 VPN 查询实时空教室，也可直接前往校方教室发布系统。"
+        elif "TONGJI_OPEN_TOKEN" in raw_notice:
+            notice = "点选上方教学楼或输入教室名即可直接查询公开空教室状态。"
         else:
             notice = raw_notice or "教室信息服务当前不可用，请稍后重试或前往校方教室发布系统。"
 
