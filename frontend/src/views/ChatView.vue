@@ -66,6 +66,7 @@ const correctionError = ref<string | null>(null);
 
 interface StarterCardItem {
   readonly icon: MagpieIconName;
+  readonly iconTone: string;
   readonly title: string;
   readonly prompt: string;
 }
@@ -73,21 +74,25 @@ interface StarterCardItem {
 const STARTER_CARDS: readonly StarterCardItem[] = [
   {
     icon: "clock",
+    iconTone: "bg-accent-soft text-accent",
     title: "本周课表与校历",
     prompt: "这周是第几教学周？帮我查本周课表和四平、嘉定图书馆开放时间",
   },
   {
     icon: "rules",
+    iconTone: "bg-[var(--hud-amber-tint)] text-[var(--hud-amber-text)]",
     title: "近 7 天 Canvas 作业",
     prompt: "帮我查未来 7 天有哪些 Canvas 作业截止，按紧急程度排一下",
   },
   {
     icon: "library",
+    iconTone: "bg-[var(--hud-teal-tint)] text-[var(--hud-teal-text)]",
     title: "图书馆余座与空教室",
     prompt: "帮我查看同济四平与嘉定图书馆今日余座，以及当前哪些教学楼有空闲自习教室",
   },
   {
     icon: "people",
+    iconTone: "bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)]",
     title: "YourTJ 选课口碑",
     prompt: "搜一下 YourTJ 上数据结构这门课的评分与选课评价",
   },
@@ -781,10 +786,17 @@ onUnmounted(() => {
                 v-for="card in STARTER_CARDS"
                 :key="card.title"
                 type="button"
-                class="group flex items-center gap-2.5 rounded-[18px] bg-surface px-4 py-3.5 text-left transition-all duration-150 hover:bg-surface-hover active:scale-[0.985] cursor-pointer"
+                class="group flex items-center gap-3 rounded-[18px] bg-surface px-4 py-3.5 text-left transition-all duration-150 hover:bg-surface-hover active:scale-[0.985] cursor-pointer"
                 @click="sendQuestion(card.prompt)"
               >
-                <MagpieIcon :name="card.icon" :size="15" class="text-muted group-hover:text-foreground" />
+                <span
+                  :class="[
+                    'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-transform duration-150 group-hover:scale-105',
+                    card.iconTone,
+                  ]"
+                >
+                  <MagpieIcon :name="card.icon" :size="15" />
+                </span>
                 <span class="text-[13px] font-medium text-foreground">{{ card.title }}</span>
               </button>
             </div>

@@ -493,7 +493,7 @@ onUnmounted(() => {
         id="settings-auth-heading"
         class="flex items-center gap-1.5 px-1 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
       >
-        <MagpieIcon name="shield-check" :size="13" />
+        <MagpieIcon name="shield-check" :size="13" class="text-accent" />
         <span>同济统一身份认证</span>
       </h2>
 
@@ -733,7 +733,7 @@ onUnmounted(() => {
           id="settings-dorm-heading"
           class="flex items-center gap-1.5 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
         >
-          <MagpieIcon name="bolt" :size="13" />
+          <MagpieIcon name="bolt" :size="13" class="text-[var(--hud-cyan-text)]" />
           <span>宿舍水电</span>
         </h2>
 
@@ -1065,7 +1065,7 @@ onUnmounted(() => {
         id="settings-edge-heading"
         class="flex items-center gap-1.5 px-1 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
       >
-        <MagpieIcon name="sliders" :size="13" />
+        <MagpieIcon name="sliders" :size="13" class="text-[var(--hud-purple-text)]" />
         <span>悬浮小组件与外观</span>
       </h2>
 
@@ -1291,11 +1291,23 @@ onUnmounted(() => {
           class="hud-settings-row hover:bg-[var(--hud-card-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--hud-blue)]"
         >
           <div class="flex items-center gap-3 min-w-0">
-            <span class="inline-flex h-4 w-4 shrink-0 items-center justify-center text-muted" aria-hidden="true">
-              <MagpieIcon v-if="item.icon === 'portal'" name="library" :size="15" />
-              <MagpieIcon v-else-if="item.icon === 'stats'" name="usage" :size="15" />
-              <MagpieIcon v-else-if="item.icon === 'organizer'" name="doc" :size="15" />
-              <MagpieIcon v-else name="shield" :size="15" />
+            <span
+              :class="[
+                'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg',
+                item.icon === 'portal'
+                  ? 'bg-[var(--hud-teal-tint)] text-[var(--hud-teal-text)]'
+                  : item.icon === 'stats'
+                    ? 'bg-[var(--hud-amber-tint)] text-[var(--hud-amber-text)]'
+                    : item.icon === 'organizer'
+                      ? 'bg-[var(--hud-rose-tint)] text-[var(--hud-rose-text)]'
+                      : 'bg-accent-soft text-accent',
+              ]"
+              aria-hidden="true"
+            >
+              <MagpieIcon v-if="item.icon === 'portal'" name="library" :size="13" />
+              <MagpieIcon v-else-if="item.icon === 'stats'" name="usage" :size="13" />
+              <MagpieIcon v-else-if="item.icon === 'organizer'" name="doc" :size="13" />
+              <MagpieIcon v-else name="shield" :size="13" />
             </span>
             <p class="text-[13px] font-medium text-[var(--hud-ink)] truncate">
               {{ item.title }}

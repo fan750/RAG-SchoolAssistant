@@ -339,7 +339,9 @@ onUnmounted(() => {
       <div>
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4 py-3">
           <div class="flex min-w-0 items-center gap-2">
-            <MagpieIcon name="library" :size="14" class="text-muted" />
+            <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--hud-teal-tint)] text-[var(--hud-teal-text)]">
+              <MagpieIcon name="library" :size="13" />
+            </span>
             <h3 class="truncate text-[13.5px] font-semibold text-foreground">图书馆座位</h3>
             <span
               v-if="totalAvailableSeats !== null"
@@ -529,7 +531,9 @@ onUnmounted(() => {
       <div>
         <div class="flex items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4 py-3">
           <div class="flex min-w-0 items-center gap-2">
-            <MagpieIcon name="cube" :size="14" class="text-muted" />
+            <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--hud-cyan-tint)] text-[var(--hud-cyan-text)]">
+              <MagpieIcon name="cube" :size="13" />
+            </span>
             <h3 class="truncate text-[13.5px] font-semibold text-foreground">空教室</h3>
             <span
               v-if="displayedRooms.length > 0"

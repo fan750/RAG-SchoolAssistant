@@ -190,6 +190,35 @@ const shellSidebarStyle = computed<Record<string, string>>(() => ({
   "--magpie-side-w": `${magpieNav.sidebarWidth.value}px`,
 }));
 
+function navIconColorClass(icon: PrimaryNavItem["icon"], active: boolean): string {
+  if (!active) {
+    switch (icon) {
+      case "workbench":
+        return "text-accent/75 group-hover:text-accent";
+      case "chat":
+        return "text-[var(--hud-purple-text)]/80 group-hover:text-[var(--hud-purple-text)]";
+      case "portal":
+        return "text-[var(--hud-teal-text)]/80 group-hover:text-[var(--hud-teal-text)]";
+      case "stats":
+        return "text-[var(--hud-amber-text)]/80 group-hover:text-[var(--hud-amber-text)]";
+      case "settings":
+        return "text-muted group-hover:text-foreground";
+    }
+  }
+  switch (icon) {
+    case "workbench":
+      return "text-accent";
+    case "chat":
+      return "text-[var(--hud-purple-text)]";
+    case "portal":
+      return "text-[var(--hud-teal-text)]";
+    case "stats":
+      return "text-[var(--hud-amber-text)]";
+    case "settings":
+      return "text-foreground";
+  }
+}
+
 function isNavItemActive(to: string): boolean {
   return route.path === to || route.path.startsWith(`${to}/`);
 }
@@ -634,7 +663,7 @@ onUnmounted(() => {
               :data-nav-active="isNavItemActive(item.to) ? 'true' : 'false'"
               data-nav-torch-row
               :class="[
-                'magpie-side-row relative z-10 flex h-[32px] w-full items-center gap-[9px] rounded-xl px-2.5 text-[13px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+                'magpie-side-row group relative z-10 flex h-[32px] w-full items-center gap-[9px] rounded-xl px-2.5 text-[13px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
                 isNavItemActive(item.to)
                   ? 'font-medium text-foreground'
                   : 'text-[var(--hud-ink-2)] hover:text-foreground',
@@ -645,7 +674,7 @@ onUnmounted(() => {
                 data-nav-icon
                 :class="[
                   'inline-flex h-[16px] w-[16px] shrink-0 items-center justify-center transition-colors duration-150',
-                  isNavItemActive(item.to) ? 'text-foreground' : 'text-muted',
+                  navIconColorClass(item.icon, isNavItemActive(item.to)),
                 ]"
                 aria-hidden="true"
               >

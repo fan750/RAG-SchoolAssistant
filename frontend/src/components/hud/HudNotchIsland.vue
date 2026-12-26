@@ -416,6 +416,7 @@ import {
   useStudentPrefs,
 } from "../../api/studentBoard";
 import { useAuthStore } from "../../composables/useAuthStore";
+import { hudMiniCourseToneClass } from "../../composables/useCoursePalette";
 import { type ConversationId, formatOutcomeLabel } from "../../types/domain";
 import HudGlowLayer, {
   AGENT_HUD_ALERT_ACCENTS,
@@ -835,7 +836,7 @@ function resolveCourseCellClasses(slot: StudentCourseSlot): string {
   if (slot.isNext) {
     return "bg-[#0a84ff]/22 text-[#7cb6ff] font-semibold";
   }
-  return "bg-[#2e313c] text-[#ededf1] hover:bg-[#393d4a]";
+  return hudMiniCourseToneClass(slot.courseName);
 }
 
 function triggerGlowPulse(): void {

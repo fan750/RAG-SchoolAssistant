@@ -22,6 +22,7 @@ import {
 import MagpieIcon from "../components/ui/MagpieIcon.vue";
 import StudySpaceCards from "../components/workbench/StudySpaceCards.vue";
 import { useAuthStore } from "../composables/useAuthStore";
+import { workbenchCourseToneClass } from "../composables/useCoursePalette";
 import { postNativeHudMessage } from "../composables/useHudTheme";
 import { vSlidingPill } from "../composables/useSlidingIndicator";
 
@@ -844,7 +845,9 @@ onUnmounted(() => {
             <div class="space-y-1.5 min-w-0">
               <div class="flex items-center justify-between gap-1.5">
                 <span class="inline-flex items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-muted">
-                  <MagpieIcon name="rules" :size="12" />
+                  <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-[var(--hud-amber-tint)] text-[var(--hud-amber-text)]">
+                    <MagpieIcon name="rules" :size="11" />
+                  </span>
                   <span>Canvas</span>
                 </span>
 
@@ -902,7 +905,9 @@ onUnmounted(() => {
             <div class="space-y-1.5 min-w-0">
               <div class="flex items-center justify-between gap-1.5">
                 <span class="inline-flex items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-muted">
-                  <MagpieIcon name="gauge" :size="12" />
+                  <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-[var(--hud-teal-tint)] text-[var(--hud-teal-text)]">
+                    <MagpieIcon name="gauge" :size="11" />
+                  </span>
                   <span>一卡通</span>
                 </span>
 
@@ -966,7 +971,9 @@ onUnmounted(() => {
             <div class="space-y-1.5 min-w-0">
               <div class="flex items-center justify-between gap-1.5">
                 <span class="inline-flex items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-muted">
-                  <MagpieIcon name="bolt" :size="12" />
+                  <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-[var(--hud-cyan-tint)] text-[var(--hud-cyan-text)]">
+                    <MagpieIcon name="bolt" :size="11" />
+                  </span>
                   <span>宿舍水电</span>
                 </span>
 
@@ -1032,7 +1039,9 @@ onUnmounted(() => {
           >
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4 py-3">
               <div class="flex min-w-0 flex-wrap items-center gap-2">
-                <MagpieIcon name="clock" :size="14" class="text-muted" />
+                <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                  <MagpieIcon name="clock" :size="13" />
+                </span>
                 <h3 class="text-[13.5px] font-semibold text-foreground">
                   {{ weekMode === "this" ? "本周课表" : "下周课表" }}
                 </h3>
@@ -1266,7 +1275,7 @@ onUnmounted(() => {
                             ? 'hud-glow-card-upcoming bg-accent-soft hover:bg-accent-soft-hover'
                             : selectedCourse?.id === placed.course.id
                               ? 'bg-accent-soft'
-                              : 'bg-surface-secondary hover:bg-surface-hover',
+                              : workbenchCourseToneClass(placed.course.courseName),
                       ]"
                       @click="selectCourseSlot(placed.course)"
                     >
@@ -1352,7 +1361,9 @@ onUnmounted(() => {
             >
               <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4 py-3">
                 <div class="flex items-center gap-2">
-                  <MagpieIcon name="rules" :size="14" class="text-muted" />
+                  <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--hud-amber-tint)] text-[var(--hud-amber-text)]">
+                    <MagpieIcon name="rules" :size="13" />
+                  </span>
                   <h3 class="text-[13.5px] font-semibold text-foreground">Canvas 待办</h3>
                   <span class="hud-tabular rounded-full bg-default px-2 py-0.5 text-[11px] font-medium text-muted">
                     {{ filteredCanvasTodos.length }}
@@ -1477,7 +1488,9 @@ onUnmounted(() => {
             >
               <div class="flex items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4 py-3">
                 <div class="flex items-center gap-2">
-                  <MagpieIcon name="people" :size="14" class="text-muted" />
+                  <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)]">
+                    <MagpieIcon name="people" :size="13" />
+                  </span>
                   <h3 class="text-[13.5px] font-semibold text-foreground">YourTJ</h3>
                 </div>
 

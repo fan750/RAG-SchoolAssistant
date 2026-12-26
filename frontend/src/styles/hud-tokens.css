@@ -97,6 +97,27 @@
 
   --hud-pink: oklch(0.72 0.16 348);
 
+  /* Cohesive semantic OKLCH pastel accents for domain identity & timetable blocks */
+  --hud-cyan: oklch(0.75 0.14 215);
+  --hud-cyan-text: oklch(0.84 0.12 215);
+  --hud-cyan-tint: color-mix(in oklab, oklch(0.75 0.14 215) 15%, transparent);
+  --hud-cyan-tint-hover: color-mix(in oklab, oklch(0.75 0.14 215) 23%, transparent);
+
+  --hud-teal: oklch(0.74 0.14 172);
+  --hud-teal-text: oklch(0.84 0.12 172);
+  --hud-teal-tint: color-mix(in oklab, oklch(0.74 0.14 172) 15%, transparent);
+  --hud-teal-tint-hover: color-mix(in oklab, oklch(0.74 0.14 172) 23%, transparent);
+
+  --hud-amber: oklch(0.78 0.15 74);
+  --hud-amber-text: oklch(0.86 0.13 74);
+  --hud-amber-tint: color-mix(in oklab, oklch(0.78 0.15 74) 15%, transparent);
+  --hud-amber-tint-hover: color-mix(in oklab, oklch(0.78 0.15 74) 23%, transparent);
+
+  --hud-rose: oklch(0.72 0.17 12);
+  --hud-rose-text: oklch(0.83 0.14 12);
+  --hud-rose-tint: color-mix(in oklab, oklch(0.72 0.17 12) 15%, transparent);
+  --hud-rose-tint-hover: color-mix(in oklab, oklch(0.72 0.17 12) 23%, transparent);
+
   --hud-ring-track: var(--fill);
   --hud-heat-0: var(--surface-secondary);
   --hud-heat-1: #0e4429;
@@ -200,6 +221,26 @@
   --hud-purple-ring: transparent;
 
   --hud-pink: oklch(0.56 0.18 348);
+
+  --hud-cyan: oklch(0.58 0.14 220);
+  --hud-cyan-text: oklch(0.46 0.14 220);
+  --hud-cyan-tint: color-mix(in oklab, oklch(0.58 0.14 220) 11%, transparent);
+  --hud-cyan-tint-hover: color-mix(in oklab, oklch(0.58 0.14 220) 17%, transparent);
+
+  --hud-teal: oklch(0.56 0.13 172);
+  --hud-teal-text: oklch(0.44 0.13 172);
+  --hud-teal-tint: color-mix(in oklab, oklch(0.56 0.13 172) 11%, transparent);
+  --hud-teal-tint-hover: color-mix(in oklab, oklch(0.56 0.13 172) 17%, transparent);
+
+  --hud-amber: oklch(0.66 0.16 68);
+  --hud-amber-text: oklch(0.52 0.15 62);
+  --hud-amber-tint: color-mix(in oklab, oklch(0.66 0.16 68) 12%, transparent);
+  --hud-amber-tint-hover: color-mix(in oklab, oklch(0.66 0.16 68) 19%, transparent);
+
+  --hud-rose: oklch(0.58 0.18 14);
+  --hud-rose-text: oklch(0.48 0.18 14);
+  --hud-rose-tint: color-mix(in oklab, oklch(0.58 0.18 14) 11%, transparent);
+  --hud-rose-tint-hover: color-mix(in oklab, oklch(0.58 0.18 14) 17%, transparent);
 
   --hud-ring-track: var(--fill);
   --hud-heat-0: var(--surface-tertiary);

@@ -201,7 +201,9 @@ onUnmounted(() => {
         <template #header>
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <MagpieIcon name="requests" :size="14" class="text-muted" />
+              <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-accent-soft text-accent-soft-foreground">
+                <MagpieIcon name="requests" :size="13" />
+              </span>
               <h3 class="text-[13.5px] font-semibold text-foreground">校车与短驳</h3>
             </div>
             <HButton
@@ -323,7 +325,9 @@ onUnmounted(() => {
         <template #header>
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <MagpieIcon name="cube" :size="14" class="text-muted" />
+              <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--hud-cyan-tint)] text-[var(--hud-cyan-text)]">
+                <MagpieIcon name="cube" :size="13" />
+              </span>
               <h3 class="text-[13.5px] font-semibold text-foreground">教学楼与空教室</h3>
             </div>
             <HButton
@@ -490,7 +494,9 @@ onUnmounted(() => {
         <template #header>
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <MagpieIcon name="pulse" :size="14" class="text-muted" />
+              <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--hud-teal-tint)] text-[var(--hud-teal-text)]">
+                <MagpieIcon name="pulse" :size="13" />
+              </span>
               <h3 class="text-[13.5px] font-semibold text-foreground">体育场馆</h3>
             </div>
             <HButton

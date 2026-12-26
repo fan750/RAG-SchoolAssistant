@@ -149,7 +149,9 @@ onUnmounted(() => {
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
-          <MagpieIcon name="people" :size="14" class="text-muted" />
+          <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--hud-amber-tint)] text-[var(--hud-amber-text)]">
+            <MagpieIcon name="people" :size="13" />
+          </span>
           <h2 class="text-[13.5px] font-semibold text-foreground">选课口碑与 PK 排课</h2>
           <HBadge color="secondary" size="sm">YourTJ</HBadge>
         </div>

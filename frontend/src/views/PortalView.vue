@@ -553,7 +553,9 @@ onUnmounted(() => {
         <template #header>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <MagpieIcon name="network" :size="14" class="text-muted" />
+              <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-accent-soft text-accent-soft-foreground">
+                <MagpieIcon name="network" :size="13" />
+              </span>
               <h2 class="text-[13.5px] font-semibold text-foreground">1系统教务公告</h2>
               <HBadge
                 v-if="jwNoticesEnvelope?.data && jwNoticesEnvelope.data.length > 0"
@@ -716,7 +718,9 @@ onUnmounted(() => {
           <template #header>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2">
-                <MagpieIcon name="doc" :size="14" class="text-muted" />
+                <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--hud-rose-tint)] text-[var(--hud-rose-text)]">
+                  <MagpieIcon name="doc" :size="13" />
+                </span>
                 <h2 class="text-[13.5px] font-semibold text-foreground">校内讲座与公告</h2>
                 <HBadge color="default" size="sm">{{ publicEntries.length }}</HBadge>
               </div>
@@ -807,7 +811,9 @@ onUnmounted(() => {
           <template #header>
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
-                <MagpieIcon name="search" :size="14" class="text-muted" />
+                <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--hud-cyan-tint)] text-[var(--hud-cyan-text)]">
+                  <MagpieIcon name="search" :size="13" />
+                </span>
                 <h2 class="text-[13.5px] font-semibold text-foreground">部门公开通知</h2>
               </div>
               <a
@@ -893,7 +899,9 @@ onUnmounted(() => {
       <HCard v-if="!auth.isAuthenticated.value" data-testid="curriculum-auth-gate">
         <template #header>
           <div class="flex items-center gap-2">
-            <MagpieIcon name="rules" :size="14" class="text-muted" />
+            <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)]">
+              <MagpieIcon name="rules" :size="13" />
+            </span>
             <h2 class="text-[13.5px] font-semibold text-foreground">培养方案 · 考试 · 成绩</h2>
           </div>
         </template>
@@ -912,7 +920,9 @@ onUnmounted(() => {
         <template #header>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <MagpieIcon name="rules" :size="14" class="text-muted" />
+              <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)]">
+                <MagpieIcon name="rules" :size="13" />
+              </span>
               <h2 class="text-[13.5px] font-semibold text-foreground">我的培养方案</h2>
             </div>
 
@@ -1090,7 +1100,9 @@ onUnmounted(() => {
       <HCard data-testid="jw-exams-card">
         <template #header>
           <div class="flex items-center gap-2">
-            <MagpieIcon name="clock" :size="14" class="text-muted" />
+            <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--hud-amber-tint)] text-[var(--hud-amber-text)]">
+              <MagpieIcon name="clock" :size="13" />
+            </span>
             <h2 class="text-[13.5px] font-semibold text-foreground">考试安排</h2>
           </div>
         </template>
@@ -1134,7 +1146,9 @@ onUnmounted(() => {
         <template #header>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <MagpieIcon name="gauge" :size="14" class="text-muted" />
+              <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--hud-teal-tint)] text-[var(--hud-teal-text)]">
+                <MagpieIcon name="gauge" :size="13" />
+              </span>
               <h2 class="text-[13.5px] font-semibold text-foreground">成绩与学分</h2>
             </div>
 
@@ -1317,7 +1331,9 @@ onUnmounted(() => {
         <HCard>
           <template #header>
             <div class="flex items-center gap-2">
-              <MagpieIcon name="library" :size="14" class="text-muted" />
+              <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--hud-teal-tint)] text-[var(--hud-teal-text)]">
+                <MagpieIcon name="library" :size="13" />
+              </span>
               <h2 class="text-[13.5px] font-semibold text-foreground">馆藏检索</h2>
             </div>
           </template>
@@ -1390,7 +1406,9 @@ onUnmounted(() => {
           <template #header>
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
-                <MagpieIcon name="cube" :size="14" class="text-muted" />
+                <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--hud-cyan-tint)] text-[var(--hud-cyan-text)]">
+                  <MagpieIcon name="cube" :size="13" />
+                </span>
                 <h2 class="text-[13.5px] font-semibold text-foreground">余座与借阅</h2>
               </div>
               <HButton
@@ -1456,7 +1474,9 @@ onUnmounted(() => {
         <template #header>
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <MagpieIcon name="info" :size="14" class="text-muted" />
+              <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-accent-soft text-accent-soft-foreground">
+                <MagpieIcon name="info" :size="13" />
+              </span>
               <h2 class="text-[13.5px] font-semibold text-foreground">一网通办办事指南</h2>
             </div>
             <a
@@ -1537,7 +1557,9 @@ onUnmounted(() => {
         <template #header>
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <MagpieIcon name="library" :size="14" class="text-muted" />
+              <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)]">
+                <MagpieIcon name="library" :size="13" />
+              </span>
               <h2 class="text-[13.5px] font-semibold text-foreground">校园百科</h2>
               <HBadge color="secondary" size="sm">社区经验 · YourTJ</HBadge>
             </div>
