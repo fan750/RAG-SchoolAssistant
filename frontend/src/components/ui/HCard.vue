@@ -35,11 +35,11 @@ const surfaceClass = computed(() => TONE_CLASSES[props.tone]);
   >
     <div
       v-if="$slots.header"
-      :class="['border-b border-[var(--hud-hairline)]', padded ? 'px-4 py-3' : '']"
+      :class="padded ? 'px-4 pt-3.5 pb-1' : ''"
     >
       <slot name="header" />
     </div>
-    <div :class="padded ? 'p-4' : ''">
+    <div :class="padded ? ($slots.header ? 'px-4 pt-2 pb-4' : 'p-4') : ''">
       <slot />
     </div>
     <div

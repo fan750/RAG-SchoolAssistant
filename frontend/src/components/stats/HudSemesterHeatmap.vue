@@ -936,10 +936,10 @@ function handleLegendLevelClick(level: HudHeatmapLevel): void {
       </div>
     </div>
 
-    <!-- Single 1px Hairline Divider + Borderless 4-Column Summary -->
+    <!-- Borderless 4-Column Summary -->
     <div
       data-testid="heatmap-summary-metrics"
-      class="mt-2.5 pt-2.5 border-t border-[var(--hud-hairline)] grid grid-cols-2 sm:grid-cols-4 gap-4"
+      class="mt-3 pt-1 grid grid-cols-2 sm:grid-cols-4 gap-4"
     >
       <div data-testid="summary-metric-active-days">
         <p class="text-[11px] leading-[14px] text-muted">

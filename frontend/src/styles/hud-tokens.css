@@ -32,10 +32,10 @@
   --hud-pill: var(--default);
   --hud-pill-hover: var(--default-hover);
 
-  /* Zero borders on cards/buttons; hairline used only for subtle matrix/list dividers */
+  /* Pure flat borderless design: zero card borders, zero hairlines, separated purely by tonal fills */
   --hud-border: transparent;
   --hud-border-strong: transparent;
-  --hud-hairline: color-mix(in oklab, var(--separator) 72%, transparent);
+  --hud-hairline: transparent;
   --hud-input: var(--background-secondary);
   --hud-backdrop: var(--backdrop);
 
@@ -163,7 +163,7 @@
 
   --hud-border: transparent;
   --hud-border-strong: transparent;
-  --hud-hairline: color-mix(in oklab, var(--separator) 78%, transparent);
+  --hud-hairline: transparent;
   --hud-input: var(--surface-secondary);
   --hud-backdrop: var(--backdrop);
 
@@ -424,32 +424,16 @@
     background-color: var(--hud-card-hover);
   }
 
-  /* Thin 6px translucent macOS overlay scrollbar */
+  /* Completely invisible scrollbars everywhere */
   .hud-bare-scroll {
-    scrollbar-width: thin;
-    scrollbar-color: var(--hud-scroll-thumb) transparent;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
 
   .hud-bare-scroll::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-
-  .hud-bare-scroll::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  .hud-bare-scroll::-webkit-scrollbar-thumb {
-    background-color: var(--hud-scroll-thumb);
-    border-radius: 9999px;
-  }
-
-  .hud-bare-scroll::-webkit-scrollbar-thumb:hover {
-    background-color: var(--hud-scroll-thumb-hover);
-  }
-
-  .hud-bare-scroll::-webkit-scrollbar-corner {
-    background: transparent;
+    display: none;
+    width: 0;
+    height: 0;
   }
 
   /* HeroUI v3 flat tonal segmented control (rounded-full pill track on --hud-seg-bg) */
@@ -506,10 +490,11 @@
     background-color: var(--hud-seg-active);
   }
 
-  /* HeroUI v3 rounded-2xl grouped settings surface */
+  /* HeroUI v3 rounded-2xl grouped settings surface (zero inner hairlines) */
   .hud-settings-card {
     border-radius: 18px;
     overflow: hidden;
+    padding: 6px;
     background-color: var(--surface);
     border: none;
     color: var(--surface-foreground);
@@ -519,24 +504,14 @@
     position: relative;
   }
 
-  .hud-settings-card > * + *::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 14px;
-    right: 14px;
-    height: 1px;
-    background-color: var(--hud-hairline);
-    pointer-events: none;
-  }
-
   .hud-settings-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    min-height: 44px;
-    padding: 9px 14px;
+    min-height: 42px;
+    padding: 8px 12px;
+    border-radius: 12px;
     font-size: 13px;
     line-height: 18px;
     color: var(--hud-ink);
@@ -552,11 +527,8 @@
   }
 
   .magpie-panel-row {
+    border-radius: 7px;
     transition: background-color 130ms var(--hud-ease-island);
-  }
-
-  .magpie-panel-row + .magpie-panel-row {
-    border-top: 1px solid var(--hud-hairline);
   }
 
   .magpie-panel-row:hover {

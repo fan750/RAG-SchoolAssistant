@@ -302,7 +302,7 @@ onUnmounted(() => {
                 </p>
               </div>
 
-              <div class="mt-3 flex items-center justify-between gap-2 border-t border-[var(--hud-hairline)] pt-2.5">
+              <div class="mt-3 flex items-center justify-between gap-2 pt-1">
                 <a
                   v-if="course.url !== null"
                   :href="course.url"

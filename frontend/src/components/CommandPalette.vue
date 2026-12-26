@@ -467,7 +467,7 @@ onUnmounted(() => {
           @keydown="handlePaletteKeydown"
         >
         <!-- Search Bar -->
-        <div class="flex items-center gap-2.5 border-b border-[var(--hud-hairline)] px-4 py-3">
+        <div class="flex items-center gap-2.5 px-4 py-3">
           <MagpieIcon name="search" :size="15" class="text-muted" />
           <input
             ref="searchInputRef"
@@ -562,7 +562,7 @@ onUnmounted(() => {
 
         <!-- Keyboard Hints Footer -->
         <div
-          class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hud-hairline)] bg-[var(--hud-panel)]/85 px-3.5 py-2 text-[11px] text-[var(--hud-dim)]"
+          class="flex flex-wrap items-center justify-between gap-2 bg-[var(--hud-panel)]/85 px-3.5 py-2 text-[11px] text-[var(--hud-dim)]"
         >
           <div class="flex flex-wrap items-center gap-3">
             <span class="inline-flex items-center gap-1">

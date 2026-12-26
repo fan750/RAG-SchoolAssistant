@@ -403,7 +403,7 @@ onUnmounted(() => {
           class="relative z-10 flex h-full w-full max-w-lg flex-col bg-[var(--hud-panel)]/95 text-[var(--hud-ink)] shadow-[var(--hud-shadow-panel)] backdrop-blur-xl"
         >
         <!-- Header -->
-        <div class="flex items-start justify-between gap-3 border-b border-[var(--hud-hairline)] px-5 py-3.5">
+        <div class="flex items-start justify-between gap-3 px-5 py-3.5">
           <div class="min-w-0">
             <div class="flex items-center gap-2">
               <h2 class="truncate text-[14px] font-semibold tracking-tight text-foreground">
@@ -436,7 +436,7 @@ onUnmounted(() => {
 
         <!-- Context Banner + Live Stage Pill -->
         <div
-          class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] bg-[var(--hud-sidebar)] px-5 py-2"
+          class="flex flex-wrap items-center justify-between gap-2 bg-[var(--hud-sidebar)] px-5 py-2"
         >
           <div
             class="inline-flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium text-[var(--hud-dim)]"
@@ -538,7 +538,7 @@ onUnmounted(() => {
         </div>
 
         <!-- Composer Footer -->
-        <div class="border-t border-[var(--hud-hairline)] bg-[var(--hud-sidebar)] px-5 py-3.5 space-y-2.5">
+        <div class="bg-[var(--hud-sidebar)] px-5 py-3.5 space-y-2.5">
           <!-- tongji-cli Toggle Switch -->
           <div class="flex items-center justify-between gap-2">
             <button

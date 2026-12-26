@@ -528,6 +528,9 @@ final class TongjiWorkbenchWindow: NSWindow {
         appearance = NSAppearance(named: .darkAqua)
         titlebarAppearsTransparent = true
         titleVisibility = .hidden
+        if #available(macOS 11.0, *) {
+            titlebarSeparatorStyle = .none
+        }
         backgroundColor = AppConstants.workbenchBackground
         minSize = AppConstants.workbenchMinSize
         isReleasedWhenClosed = false
@@ -1827,9 +1830,8 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
             display: flex; align-items: center; justify-content: center;
           }
           .card {
-            background: rgba(255,255,255,0.05);
-            border: 1px solid rgba(255,255,255,0.12);
-            border-radius: 16px;
+            background: rgba(255,255,255,0.06);
+            border-radius: 18px;
             padding: 24px 28px;
             max-width: 420px;
             text-align: center;
@@ -1863,9 +1865,8 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
             display: flex; align-items: center; justify-content: center;
           }
           .card {
-            background: rgba(255,255,255,0.05);
-            border: 1px solid rgba(255,255,255,0.12);
-            border-radius: 16px;
+            background: rgba(255,255,255,0.06);
+            border-radius: 18px;
             padding: 24px 28px;
             max-width: 480px;
           }

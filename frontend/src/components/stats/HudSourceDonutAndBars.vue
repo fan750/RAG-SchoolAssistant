@@ -778,11 +778,11 @@ function toggleSourceSelection(sourceId: string): void {
             </div>
           </div>
 
-          <!-- Hairline Readout Strip -->
+          <!-- Readout Strip -->
           <div
             v-if="selectedBar !== null"
             data-testid="daily-bar-readout"
-            class="mt-1.5 pt-1.5 border-t border-[var(--hud-hairline)] flex flex-wrap items-center justify-between gap-2 text-[11px] hud-tabular"
+            class="mt-2 rounded-xl bg-surface-secondary px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] hud-tabular"
           >
             <div class="flex items-center gap-2 min-w-0">
               <span class="font-semibold text-[var(--hud-ink)]">{{ selectedBar.label }}</span>
@@ -914,7 +914,7 @@ function toggleSourceSelection(sourceId: string): void {
           </div>
 
           <!-- 4 Metric Comparison Columns in Single Compact Row (Hit Rate / Citation / Refusal / P95 ms) -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1.5 border-t border-[var(--hud-hairline)]">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1.5">
             <!-- Hit Rate -->
             <div data-testid="eval-metric-hit-rate" class="space-y-1 min-w-0">
               <div class="flex items-center justify-between text-[10.5px]">
@@ -1154,11 +1154,11 @@ function toggleSourceSelection(sourceId: string): void {
           </div>
         </div>
 
-      <!-- Borderless Hairline Selected Source Footnote -->
+      <!-- Selected Source Footnote -->
       <div
         v-if="focusedSource !== null"
         data-testid="donut-selected-detail"
-        class="mt-1.5 pt-1.5 border-t border-[var(--hud-hairline)] text-[10.5px] leading-[14px] text-[var(--hud-dim)] truncate"
+        class="mt-2 rounded-xl bg-surface-secondary px-3 py-1.5 text-[10.5px] leading-[14px] text-[var(--hud-dim)] truncate"
       >
         <strong class="font-semibold text-[var(--hud-ink)]">{{ focusedSource.label }}</strong>
         <span> · {{ focusedSource.detail }}</span>
@@ -1195,10 +1195,10 @@ function toggleSourceSelection(sourceId: string): void {
 }
 
 .hud-dashed-gridline {
-  border-top: 1px dashed rgba(255, 255, 255, 0.06);
+  border-top: none;
 }
 
 :global([data-theme="light"]) .hud-dashed-gridline {
-  border-top-color: rgba(0, 0, 0, 0.07);
+  border-top: none;
 }
 </style>

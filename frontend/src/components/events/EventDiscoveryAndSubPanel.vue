@@ -531,7 +531,7 @@ onUnmounted(() => {
       <!-- Active Subscriptions Strip -->
       <div
         v-if="authenticated && activeSubscriptions.length > 0"
-        class="mt-3.5 border-t border-[var(--hud-hairline)] pt-3 space-y-2"
+        class="mt-3.5 rounded-2xl bg-surface-secondary px-3.5 py-2.5 space-y-2"
         data-testid="active-subscriptions-strip"
       >
         <p class="text-[11px] font-semibold uppercase tracking-wide text-[var(--hud-muted)]">

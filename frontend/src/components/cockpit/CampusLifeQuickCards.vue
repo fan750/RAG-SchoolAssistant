@@ -242,11 +242,11 @@ onUnmounted(() => {
 
             <div v-if="shuttleEnvelope.data.nextBuses.length > 0" class="space-y-1.5">
               <p class="text-[11px] font-medium text-muted">即将发车</p>
-              <ul class="overflow-hidden rounded-2xl bg-accent-soft divide-y divide-[var(--hud-hairline)]">
+              <ul class="space-y-1.5">
                 <li
                   v-for="(bus, idx) in shuttleEnvelope.data.nextBuses.slice(0, 4)"
                   :key="`bus-${idx}`"
-                  class="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                  class="flex items-center justify-between gap-2 rounded-2xl bg-accent-soft px-3 py-2 text-xs"
                 >
                   <div class="min-w-0">
                     <p class="truncate font-semibold text-foreground">{{ bus.route }}</p>
@@ -267,11 +267,11 @@ onUnmounted(() => {
 
             <div v-if="shuttleEnvelope.data.shuttleLines.length > 0" class="space-y-1.5">
               <p class="text-[11px] font-medium text-muted">班车线路</p>
-              <ul class="overflow-hidden rounded-2xl bg-surface-secondary divide-y divide-[var(--hud-hairline)]">
+              <ul class="space-y-1.5">
                 <li
                   v-for="(line, idx) in shuttleEnvelope.data.shuttleLines.slice(0, 5)"
                   :key="`line-${idx}`"
-                  class="px-3 py-2 text-xs"
+                  class="rounded-2xl bg-surface-secondary px-3 py-2 text-xs"
                 >
                   <div class="flex items-center justify-between gap-2">
                     <span class="font-semibold text-foreground">{{ line.name }}</span>
@@ -423,13 +423,13 @@ onUnmounted(() => {
 
             <ul
               v-if="roomsEnvelope.data.rooms.length > 0"
-              class="overflow-hidden rounded-2xl bg-surface-secondary divide-y divide-[var(--hud-hairline)]"
+              class="space-y-1.5"
             >
               <li
                 v-for="(room, idx) in roomsEnvelope.data.rooms.slice(0, 6)"
                 :key="`room-${room.name}-${idx}`"
                 data-testid="room-result-row"
-                class="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                class="flex items-center justify-between gap-2 rounded-2xl bg-surface-secondary px-3 py-2 text-xs"
               >
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5">
@@ -535,13 +535,13 @@ onUnmounted(() => {
 
             <ul
               v-if="sportsEnvelope.data.venues.length > 0"
-              class="overflow-hidden rounded-2xl bg-surface-secondary divide-y divide-[var(--hud-hairline)]"
+              class="space-y-1.5"
             >
               <li
                 v-for="(venue, idx) in sportsEnvelope.data.venues.slice(0, 6)"
                 :key="`venue-${venue.name}-${idx}`"
                 data-testid="sports-venue-row"
-                class="px-3 py-2.5 text-xs"
+                class="rounded-2xl bg-surface-secondary px-3 py-2.5 text-xs"
               >
                 <div class="flex items-start justify-between gap-2">
                   <div class="min-w-0">

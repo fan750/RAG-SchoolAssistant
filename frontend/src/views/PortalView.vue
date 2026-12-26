@@ -613,13 +613,13 @@ onUnmounted(() => {
         >
           <div
             v-if="jwNoticesEnvelope?.data && jwNoticesEnvelope.data.length > 0"
-            class="divide-y divide-[var(--hud-hairline)]"
+            class="space-y-1"
           >
             <div
               v-for="item in jwNoticesEnvelope.data.slice(0, 20)"
               :key="item.id"
               data-testid="jw-notice-row"
-              class="py-2.5 first:pt-0 last:pb-0"
+              class="rounded-xl px-2.5 py-2 transition-colors hover:bg-surface-secondary"
             >
               <div class="flex items-center justify-between gap-3">
                 <button
@@ -864,12 +864,12 @@ onUnmounted(() => {
 
             <ul
               v-else-if="publicNoticesEnvelope?.data && publicNoticesEnvelope.data.length > 0"
-              class="divide-y divide-[var(--hud-hairline)] rounded-2xl bg-surface-secondary"
+              class="space-y-1.5"
             >
               <li
                 v-for="(item, idx) in publicNoticesEnvelope.data.slice(0, 12)"
                 :key="`pub-notice-${idx}`"
-                class="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                class="flex items-center justify-between gap-2 rounded-2xl bg-surface-secondary px-3.5 py-2.5 text-xs"
               >
                 <div class="min-w-0 flex-1">
                   <p class="truncate font-medium text-foreground">{{ item.title }}</p>
@@ -1051,7 +1051,7 @@ onUnmounted(() => {
                 >
                   <table class="w-full text-left text-xs">
                     <thead>
-                      <tr class="border-b border-[var(--hud-hairline)] text-[11px] text-muted">
+                      <tr class="bg-surface-secondary/60 text-[11px] text-muted">
                         <th
                           v-for="col in tbl.columns"
                           :key="col"
@@ -1061,7 +1061,7 @@ onUnmounted(() => {
                         </th>
                       </tr>
                     </thead>
-                    <tbody class="divide-y divide-[var(--hud-hairline)]">
+                    <tbody>
                       <tr v-for="(row, rIdx) in tbl.rows.slice(0, 60)" :key="`r-${rIdx}`">
                         <template v-if="row['分类'] && Object.keys(row).length <= 2">
                           <td
@@ -1120,14 +1120,14 @@ onUnmounted(() => {
           >
             <table class="w-full text-left text-xs">
               <thead>
-                <tr class="border-b border-[var(--hud-hairline)] text-[11px] text-muted">
+                <tr class="bg-default/40 text-[11px] text-muted">
                   <th class="px-3.5 py-2.5 font-medium">课程</th>
                   <th class="px-3.5 py-2.5 font-medium">时间</th>
                   <th class="px-3.5 py-2.5 font-medium">考场</th>
                   <th class="px-3.5 py-2.5 font-medium">座位</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-[var(--hud-hairline)]">
+              <tbody>
                 <tr v-for="(exam, eIdx) in examsEnvelope.data" :key="`exam-${eIdx}`">
                   <td class="px-3.5 py-2.5 font-medium text-foreground">{{ exam.courseName }}</td>
                   <td class="px-3.5 py-2.5 text-muted hud-tabular">{{ exam.examTime ?? "-" }}</td>
@@ -1228,7 +1228,7 @@ onUnmounted(() => {
             >
               <table class="w-full text-left text-xs">
                 <thead>
-                  <tr class="border-b border-[var(--hud-hairline)] text-[11px] text-muted">
+                  <tr class="bg-default/40 text-[11px] text-muted">
                     <th class="px-3.5 py-2.5 font-medium">课程</th>
                     <th class="px-3.5 py-2.5 font-medium">学期</th>
                     <th class="px-3.5 py-2.5 font-medium">学分</th>
@@ -1236,7 +1236,7 @@ onUnmounted(() => {
                     <th class="px-3.5 py-2.5 font-medium">绩点</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-[var(--hud-hairline)]">
+                <tbody>
                   <tr
                     v-for="(grade, idx) in academicsEnvelope.data.grades.slice(0, 30)"
                     :key="`${grade.courseName}-${idx}`"
@@ -1378,12 +1378,12 @@ onUnmounted(() => {
 
             <ul
               v-else-if="bookResultsEnvelope?.data && bookResultsEnvelope.data.length > 0"
-              class="divide-y divide-[var(--hud-hairline)] rounded-2xl bg-surface-secondary"
+              class="space-y-1.5"
             >
               <li
                 v-for="(book, idx) in bookResultsEnvelope.data.slice(0, 8)"
                 :key="`book-${idx}`"
-                class="px-3.5 py-2.5 text-xs space-y-1"
+                class="rounded-2xl bg-surface-secondary px-3.5 py-2.5 text-xs space-y-1"
               >
                 <div class="flex items-center justify-between gap-2">
                   <span class="font-semibold text-foreground">{{ book.title }}</span>
@@ -1447,11 +1447,11 @@ onUnmounted(() => {
 
               <div v-if="librarySeatsEnvelope.data.loans.length > 0" class="space-y-1.5">
                 <p class="text-[11px] font-medium text-muted">当前借阅</p>
-                <ul class="divide-y divide-[var(--hud-hairline)] rounded-2xl bg-surface-secondary">
+                <ul class="space-y-1.5">
                   <li
                     v-for="(loan, idx) in librarySeatsEnvelope.data.loans"
                     :key="`loan-${idx}`"
-                    class="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                    class="flex items-center justify-between gap-2 rounded-2xl bg-surface-secondary px-3 py-2 text-xs"
                   >
                     <span class="truncate font-medium text-foreground">{{ loan.title }}</span>
                     <span v-if="loan.dueDate" class="shrink-0 text-[11px] text-muted hud-tabular">

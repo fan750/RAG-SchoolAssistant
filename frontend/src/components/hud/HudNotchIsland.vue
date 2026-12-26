@@ -1518,10 +1518,10 @@ onUnmounted(() => {
         @mouseenter="handlePanelMouseEnter"
         @mouseleave="handleSurfaceMouseLeave"
       >
-          <!-- 1. Top Bar (h-[28px], Magpie quiet header with subtle hairline) -->
+          <!-- 1. Top Bar (h-[28px], pure flat borderless header) -->
           <header
             data-testid="hud-state2-topbar"
-            class="hud-stagger-0 h-[28px] shrink-0 flex items-center justify-between gap-2 overflow-hidden border-b border-white/[0.06] pb-1"
+            class="hud-stagger-0 h-[28px] shrink-0 flex items-center justify-between gap-2 overflow-hidden pb-0.5"
             :class="state2ModuleEntranceClass"
           >
             <div class="min-w-0 flex flex-1 items-center gap-1.5 overflow-hidden">
@@ -1642,29 +1642,31 @@ onUnmounted(() => {
                     gridTemplateRows: `repeat(${miniTimetableTotalSections}, minmax(0, 1fr))`,
                   }"
                 >
-                  <!-- Section axis labels + subtle per-section background cells -->
-                  <template v-for="sec in miniTimetableSectionNumbers" :key="`mini-sec-${sec}`">
-                    <span
-                      class="hud-tabular flex items-center justify-center text-[7.5px] leading-none text-[#90909a]"
-                      :class="sec === 4 || sec === 8 ? 'border-b border-white/[0.06]' : ''"
-                      :style="{ gridColumn: '1', gridRow: String(sec) }"
-                    >
-                      {{ sec }}
-                    </span>
+                  <!-- Continuous flat vertical day-column tracks (zero grid lines) -->
+                  <div
+                    v-for="(wd, wdIdx) in visibleWeekdays"
+                    :key="`mini-col-${wd}`"
+                    aria-hidden="true"
+                    class="min-h-0 min-w-0 rounded-[5px]"
+                    :class="
+                      wd === board.weekTimetable.todayWeekday
+                        ? 'bg-[#0a84ff]/[0.08]'
+                        : 'bg-white/[0.025]'
+                    "
+                    :style="{
+                      gridColumn: String(wdIdx + 2),
+                      gridRow: `1 / span ${miniTimetableTotalSections}`,
+                    }"
+                  />
 
-                    <div
-                      v-for="(wd, wdIdx) in visibleWeekdays"
-                      :key="`mini-bg-${sec}-${wd}`"
-                      class="min-h-0 min-w-0 rounded-[2px]"
-                      :class="[
-                        wd === board.weekTimetable.todayWeekday
-                          ? 'bg-[#0a84ff]/[0.055]'
-                          : 'bg-white/[0.015]',
-                        sec === 4 || sec === 8 ? 'border-b border-white/[0.06]' : '',
-                      ]"
-                      :style="{ gridColumn: String(wdIdx + 2), gridRow: String(sec) }"
-                    />
-                  </template>
+                  <span
+                    v-for="sec in miniTimetableSectionNumbers"
+                    :key="`mini-sec-${sec}`"
+                    class="hud-tabular flex items-center justify-center text-[7.5px] leading-none text-[#90909a]"
+                    :style="{ gridColumn: '1', gridRow: String(sec) }"
+                  >
+                    {{ sec }}
+                  </span>
 
                   <!-- Single continuous spanning course blocks -->
                   <button
@@ -1804,12 +1806,12 @@ onUnmounted(() => {
               class="hud-stagger-2 flex h-full min-h-0 flex-col gap-2 overflow-hidden"
               :class="state2ModuleEntranceClass"
             >
-              <!-- Module 2: Canvas 待办 (h-[157px], Magpie grouped hairline rows, strictly max 3 items) -->
+              <!-- Module 2: Canvas 待办 (h-[157px], pure flat borderless rows, strictly max 3 items) -->
               <div
                 data-testid="hud-module-canvas"
                 class="magpie-panel-card h-[157px] shrink-0 flex flex-col overflow-hidden"
               >
-                <div class="h-[26px] shrink-0 flex items-center justify-between gap-1.5 border-b border-white/[0.06] px-2.5 overflow-hidden">
+                <div class="h-[26px] shrink-0 flex items-center justify-between gap-1.5 px-2.5 pt-1 overflow-hidden">
                   <span class="truncate text-[10.5px] font-semibold tracking-[0.03em] text-[#b9b9c1]">
                     Canvas 待办
                   </span>
@@ -1832,14 +1834,14 @@ onUnmounted(() => {
 
                 <div
                   v-if="cappedCanvasTodos.length > 0"
-                  class="flex-1 min-h-0 flex flex-col justify-center py-0.5 overflow-hidden"
+                  class="flex-1 min-h-0 flex flex-col justify-center gap-0.5 px-1 py-0.5 overflow-hidden"
                 >
                   <button
                     v-for="todo in cappedCanvasTodos"
                     :key="todo.id"
                     type="button"
                     data-testid="hud-canvas-todo-row"
-                    class="magpie-panel-row h-[36px] w-full shrink-0 overflow-hidden px-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                    class="magpie-panel-row h-[36px] w-full shrink-0 overflow-hidden px-2 flex items-center justify-between gap-2 text-left cursor-pointer"
                     @click="handleCanvasItemClick(todo)"
                   >
                     <div class="min-w-0 flex-1 overflow-hidden leading-tight">
@@ -1878,12 +1880,12 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <!-- Module 5: YourTJ 热门 (h-[157px], Magpie grouped hairline rows, strictly max 3 items) -->
+              <!-- Module 5: YourTJ 热门 (h-[157px], pure flat borderless rows, strictly max 3 items) -->
               <div
                 data-testid="hud-module-yourtj"
                 class="magpie-panel-card h-[157px] shrink-0 flex flex-col overflow-hidden"
               >
-                <div class="h-[26px] shrink-0 flex items-center justify-between gap-1.5 border-b border-white/[0.06] px-2.5 overflow-hidden">
+                <div class="h-[26px] shrink-0 flex items-center justify-between gap-1.5 px-2.5 pt-1 overflow-hidden">
                   <span class="truncate text-[10.5px] font-semibold tracking-[0.03em] text-[#b9b9c1]">
                     YourTJ 热门
                   </span>
@@ -1899,14 +1901,14 @@ onUnmounted(() => {
 
                 <div
                   v-if="cappedYourtjHot.length > 0"
-                  class="flex-1 min-h-0 flex flex-col justify-center py-0.5 overflow-hidden"
+                  class="flex-1 min-h-0 flex flex-col justify-center gap-0.5 px-1 py-0.5 overflow-hidden"
                 >
                   <button
                     v-for="post in cappedYourtjHot"
                     :key="post.id"
                     type="button"
                     data-testid="hud-yourtj-hot-row"
-                    class="magpie-panel-row h-[36px] w-full shrink-0 overflow-hidden px-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                    class="magpie-panel-row h-[36px] w-full shrink-0 overflow-hidden px-2 flex items-center justify-between gap-2 text-left cursor-pointer"
                     @click="handleYourtjItemClick(post)"
                   >
                     <div class="min-w-0 flex-1 overflow-hidden leading-tight">
@@ -2044,7 +2046,7 @@ onUnmounted(() => {
 <style scoped>
 .hud-edge-root {
   --hud-border: transparent;
-  --hud-border-strong: rgba(255, 255, 255, 0.08);
+  --hud-border-strong: transparent;
 }
 
 .hud-obsidian-strip {

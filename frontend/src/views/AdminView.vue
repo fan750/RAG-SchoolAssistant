@@ -672,7 +672,7 @@ onUnmounted(() => {
                               </th>
                             </tr>
                           </thead>
-                          <tbody class="divide-y divide-[var(--hud-hairline)]">
+                          <tbody>
                             <tr v-for="(row, rIdx) in chunk.tableRows" :key="rIdx">
                               <td
                                 v-for="(cell, cIdx) in row"

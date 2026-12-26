@@ -566,14 +566,14 @@ onUnmounted(() => {
           <!-- Scene Breakdown Table & Top Unanswered -->
           <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <div class="lg:col-span-7 overflow-hidden rounded-[10px] bg-[var(--hud-sidebar)]">
-              <div class="border-b border-[var(--hud-hairline)] px-4 py-2.5">
+              <div class="px-4 pt-3 pb-1.5">
                 <h3 class="text-xs font-semibold text-[var(--hud-ink)]">分场景质量明细</h3>
               </div>
               <div v-if="metrics.byScene.length === 0" class="px-4 py-8 text-center text-xs text-[var(--hud-dim)]">
                 当前周期内暂无分场景问答统计数据。
               </div>
               <div v-else class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-[var(--hud-hairline)] text-left text-xs">
+                <table class="min-w-full text-left text-xs">
                   <thead class="text-[var(--hud-dim)]">
                     <tr>
                       <th scope="col" class="px-4 py-2 font-medium">场景</th>
@@ -583,7 +583,7 @@ onUnmounted(() => {
                       <th scope="col" class="px-4 py-2 font-medium text-right">有用率</th>
                     </tr>
                   </thead>
-                  <tbody class="divide-y divide-[var(--hud-hairline)]">
+                  <tbody>
                     <tr v-for="row in metrics.byScene" :key="row.scene" class="transition-colors hover:bg-[var(--hud-card-hover)]">
                       <td class="px-4 py-2.5 font-medium text-[var(--hud-ink)]">
                         {{ formatSceneLabel(row.scene) }}
@@ -619,12 +619,12 @@ onUnmounted(() => {
               </p>
               <ol
                 v-else
-                class="mt-3 overflow-hidden rounded-[8px] bg-[var(--hud-card)] divide-y divide-[var(--hud-hairline)]"
+                class="mt-3 space-y-1.5"
               >
                 <li
                   v-for="(item, idx) in metrics.topUnanswered"
                   :key="`${idx}-${item.question}`"
-                  class="flex items-start justify-between gap-2 px-3 py-2 text-xs transition-colors hover:bg-[var(--hud-card-hover)]"
+                  class="flex items-start justify-between gap-2 rounded-xl bg-[var(--hud-card)] px-3 py-2 text-xs transition-colors hover:bg-[var(--hud-card-hover)]"
                 >
                   <div class="min-w-0 space-y-1">
                     <p class="font-medium text-[var(--hud-ink)] leading-snug">

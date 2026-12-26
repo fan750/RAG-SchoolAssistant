@@ -671,9 +671,9 @@ onUnmounted(() => {
   >
     <main
       data-testid="student-dashboard-pane"
-      class="@container hud-bare-scroll flex-1 min-w-0 overflow-y-auto px-5 py-4"
+      class="@container hud-bare-scroll flex-1 min-w-0 overflow-y-auto px-5 py-3"
     >
-      <div class="mx-auto max-w-[1440px] space-y-4">
+      <div class="mx-auto max-w-[1440px] space-y-3">
         <!-- Unauthenticated / Demo Strip -->
         <div
           v-if="showUnauthActionStrip"
@@ -756,12 +756,12 @@ onUnmounted(() => {
             data-testid="hero-card-class"
             :data-class-state="board.currentOrNextClass.state"
             :class="[
-              'hud-spring-card relative flex min-w-0 flex-col justify-between rounded-[18px] p-4 cursor-pointer',
+              'hud-spring-card relative flex min-w-0 flex-col justify-between rounded-[18px] px-3.5 py-2.5 cursor-pointer',
               heroClassCardClasses(),
             ]"
             @click="handleHeroClassClick"
           >
-            <div class="space-y-1.5 min-w-0">
+            <div class="space-y-1 min-w-0">
               <div class="flex items-center justify-between gap-1.5 min-w-0">
                 <span
                   data-testid="hero-class-status"
@@ -788,13 +788,13 @@ onUnmounted(() => {
 
               <h2
                 data-testid="hero-class-name"
-                class="truncate text-[16px] font-bold leading-snug tracking-tight text-foreground"
+                class="truncate text-[15px] font-bold leading-snug tracking-tight text-foreground"
               >
                 {{ board.currentOrNextClass.courseName }}
               </h2>
             </div>
 
-            <div class="mt-2.5 space-y-1 min-w-0">
+            <div class="mt-1.5 space-y-0.5 min-w-0">
               <p
                 v-if="board.currentOrNextClass.timeRange.length > 0"
                 class="hud-tabular truncate text-[11.5px] leading-snug text-muted"
@@ -840,9 +840,9 @@ onUnmounted(() => {
           <!-- Card 2: Canvas 待办 -->
           <article
             data-testid="hero-card-canvas"
-            class="hud-spring-card flex min-w-0 flex-col justify-between rounded-[18px] bg-surface p-4 hover:bg-surface-hover"
+            class="hud-spring-card flex min-w-0 flex-col justify-between rounded-[18px] bg-surface px-3.5 py-2.5 hover:bg-surface-hover"
           >
-            <div class="space-y-1.5 min-w-0">
+            <div class="space-y-1 min-w-0">
               <div class="flex items-center justify-between gap-1.5">
                 <span class="inline-flex items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-muted">
                   <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-[var(--hud-amber-tint)] text-[var(--hud-amber-text)]">
@@ -869,7 +869,7 @@ onUnmounted(() => {
 
               <p
                 data-testid="hero-canvas-count"
-                class="hud-tabular truncate text-[18px] font-bold leading-snug tracking-tight text-foreground"
+                class="hud-tabular truncate text-[17px] font-bold leading-snug tracking-tight text-foreground"
               >
                 {{
                   board.canvasTodos.status === "login_required" && !isDemoActive
@@ -879,7 +879,7 @@ onUnmounted(() => {
               </p>
             </div>
 
-            <div class="mt-2.5 flex items-center justify-between gap-2 text-[11.5px]">
+            <div class="mt-1.5 flex items-center justify-between gap-2 text-[11.5px]">
               <span class="truncate text-muted">近 7 日</span>
 
               <a
@@ -900,9 +900,9 @@ onUnmounted(() => {
           <!-- Card 3: 一卡通 -->
           <article
             data-testid="hero-card-balance"
-            class="hud-spring-card flex min-w-0 flex-col justify-between rounded-[18px] bg-surface p-4 hover:bg-surface-hover"
+            class="hud-spring-card flex min-w-0 flex-col justify-between rounded-[18px] bg-surface px-3.5 py-2.5 hover:bg-surface-hover"
           >
-            <div class="space-y-1.5 min-w-0">
+            <div class="space-y-1 min-w-0">
               <div class="flex items-center justify-between gap-1.5">
                 <span class="inline-flex items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-muted">
                   <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-[var(--hud-teal-tint)] text-[var(--hud-teal-text)]">
@@ -942,13 +942,13 @@ onUnmounted(() => {
 
               <p
                 data-testid="hero-card-balance-value"
-                class="hud-tabular truncate text-[18px] font-bold leading-snug tracking-tight text-foreground"
+                class="hud-tabular truncate text-[17px] font-bold leading-snug tracking-tight text-foreground"
               >
                 {{ formattedCardBalance }}
               </p>
             </div>
 
-            <div class="mt-2.5 flex items-center justify-between gap-2 text-[11.5px] text-muted">
+            <div class="mt-1.5 flex items-center justify-between gap-2 text-[11.5px] text-muted">
               <span class="truncate">{{ board.cardBalance.subtitle }}</span>
               <a
                 :href="board.cardBalance.officialUrl"
@@ -966,9 +966,9 @@ onUnmounted(() => {
           <!-- Card 4: 宿舍水电 -->
           <article
             data-testid="hero-card-dorm"
-            class="hud-spring-card flex min-w-0 flex-col justify-between rounded-[18px] bg-surface p-4 hover:bg-surface-hover"
+            class="hud-spring-card flex min-w-0 flex-col justify-between rounded-[18px] bg-surface px-3.5 py-2.5 hover:bg-surface-hover"
           >
-            <div class="space-y-1.5 min-w-0">
+            <div class="space-y-1 min-w-0">
               <div class="flex items-center justify-between gap-1.5">
                 <span class="inline-flex items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium text-muted">
                   <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-[var(--hud-cyan-tint)] text-[var(--hud-cyan-text)]">
@@ -1004,7 +1004,7 @@ onUnmounted(() => {
               </p>
             </div>
 
-            <div class="mt-2.5 flex items-center justify-between gap-2 text-[11.5px]">
+            <div class="mt-1.5 flex items-center justify-between gap-2 text-[11.5px]">
               <span
                 v-if="isDormConfigured"
                 data-testid="hero-dorm-room-label"
@@ -1029,15 +1029,15 @@ onUnmounted(() => {
         </section>
 
         <!-- 2. FULL-WIDTH ASYMMETRIC DESKTOP WORKSPACE: Timetable + Study Space (8/12) + Canvas & YourTJ (4/12) -->
-        <div class="grid grid-cols-1 @[980px]:grid-cols-12 gap-4 items-start">
+        <div class="grid grid-cols-1 @[980px]:grid-cols-12 gap-3 items-start">
           <!-- LEFT 8 COLS: Continuous Weekly Timetable + Library Seats & Free Classrooms -->
-          <div class="@[980px]:col-span-8 space-y-4 min-w-0">
+          <div class="@[980px]:col-span-8 space-y-3 min-w-0">
           <section
             data-testid="weekly-timetable-section"
             aria-label="周课表"
             class="overflow-hidden rounded-[18px] bg-surface"
           >
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4 py-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 pb-2">
               <div class="flex min-w-0 flex-wrap items-center gap-2">
                 <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
                   <MagpieIcon name="clock" :size="13" />
@@ -1178,12 +1178,12 @@ onUnmounted(() => {
               </div>
             </Transition>
 
-            <!-- 7-Day × Exact Section Matrix -->
-            <div class="hud-bare-scroll overflow-x-auto">
+            <!-- 7-Day × Exact Section Matrix (pure flat tonal columns, zero grid lines) -->
+            <div class="hud-bare-scroll overflow-x-auto px-3 pb-3">
               <Transition :name="weekMode === 'next' ? 'hud-tab-fwd' : 'hud-tab-back'" mode="out-in">
-              <div :key="weekMode" class="min-w-[600px]">
-                <div class="grid grid-cols-[52px_repeat(7,minmax(0,1fr))] border-b border-[var(--hud-hairline)] text-[11.5px]">
-                  <div class="flex items-center justify-center py-2 text-[10.5px] font-medium text-muted">
+              <div :key="weekMode" class="min-w-[580px]">
+                <div class="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-x-1.5 pb-1.5 text-[11px]">
+                  <div class="flex items-center justify-center py-1 text-[10px] font-medium text-muted">
                     节次
                   </div>
                   <div
@@ -1192,7 +1192,7 @@ onUnmounted(() => {
                     :data-testid="`timetable-day-header-${col.weekday}`"
                     :data-today="col.weekday === board.weekTimetable.todayWeekday ? 'true' : 'false'"
                     :class="[
-                      'flex items-center justify-center gap-1 border-l border-[var(--hud-hairline)] py-2 font-medium whitespace-nowrap',
+                      'flex items-center justify-center gap-1 rounded-xl py-1 font-medium whitespace-nowrap transition-colors',
                       col.weekday === board.weekTimetable.todayWeekday
                         ? 'bg-accent-soft font-semibold text-accent-soft-foreground'
                         : 'text-muted',
@@ -1210,45 +1210,48 @@ onUnmounted(() => {
 
                 <div
                   data-testid="timetable-section-grid"
-                  class="relative grid"
+                  class="relative grid gap-x-1.5 gap-y-[3px]"
                   :style="{
-                    gridTemplateColumns: '52px repeat(7, minmax(0, 1fr))',
-                    gridTemplateRows: `repeat(${visibleTimetableSections.length}, minmax(40px, 1fr))`,
+                    gridTemplateColumns: '44px repeat(7, minmax(0, 1fr))',
+                    gridTemplateRows: `repeat(${visibleTimetableSections.length}, minmax(31px, 1fr))`,
                   }"
                 >
-                  <template v-for="slot in visibleTimetableSections" :key="`sec-row-${slot.section}`">
-                    <div
-                      :data-testid="`timetable-section-row-${slot.section}`"
-                      :class="[
-                        'flex flex-col items-center justify-center border-b border-[var(--hud-hairline)] px-1 py-1 text-center',
-                        slot.section === visibleTimetableSections.length ? 'border-b-0' : '',
-                      ]"
-                      :style="{ gridColumn: '1', gridRow: String(slot.section) }"
-                    >
-                      <span class="hud-tabular text-[11px] font-semibold leading-tight text-foreground">
-                        {{ slot.section }}
-                      </span>
-                      <span class="hud-tabular text-[9.5px] leading-tight text-muted">
-                        {{ slot.startTime }}
-                      </span>
-                    </div>
+                  <!-- Soft continuous flat vertical column tracks (zero borders) -->
+                  <div
+                    v-for="col in WEEKDAY_COLUMNS"
+                    :key="`day-track-${col.weekday}`"
+                    aria-hidden="true"
+                    :class="[
+                      'pointer-events-none rounded-2xl transition-colors',
+                      col.weekday === board.weekTimetable.todayWeekday
+                        ? 'bg-accent-soft/45'
+                        : 'bg-surface-secondary/55',
+                    ]"
+                    :style="{
+                      gridColumn: String(col.weekday + 1),
+                      gridRow: `1 / span ${visibleTimetableSections.length}`,
+                    }"
+                  />
 
-                    <div
-                      v-for="col in WEEKDAY_COLUMNS"
-                      :key="`sec-cell-${slot.section}-${col.weekday}`"
-                      :class="[
-                        'border-l border-b border-[var(--hud-hairline)] transition-colors',
-                        slot.section === visibleTimetableSections.length ? 'border-b-0' : '',
-                        col.weekday === board.weekTimetable.todayWeekday ? 'bg-accent-soft/40' : '',
-                      ]"
-                      :style="{ gridColumn: String(col.weekday + 1), gridRow: String(slot.section) }"
-                    />
-                  </template>
+                  <div
+                    v-for="slot in visibleTimetableSections"
+                    :key="`sec-row-${slot.section}`"
+                    :data-testid="`timetable-section-row-${slot.section}`"
+                    class="flex flex-col items-center justify-center px-0.5 text-center"
+                    :style="{ gridColumn: '1', gridRow: String(slot.section) }"
+                  >
+                    <span class="hud-tabular text-[10.5px] font-semibold leading-tight text-foreground">
+                      {{ slot.section }}
+                    </span>
+                    <span class="hud-tabular text-[9px] leading-tight text-muted">
+                      {{ slot.startTime }}
+                    </span>
+                  </div>
 
                   <div
                     v-for="placed in placedWorkbenchCourses"
                     :key="`placed-${placed.course.id}`"
-                    class="relative z-10 p-1 min-h-0 min-w-0 flex"
+                    class="relative z-10 p-[2px] min-h-0 min-w-0 flex"
                     :style="{
                       gridColumn: String(placed.weekdayColumn),
                       gridRow: `${placed.startRow} / ${placed.endRowExclusive}`,
@@ -1281,7 +1284,15 @@ onUnmounted(() => {
                     >
                       <div class="space-y-0.5 min-w-0">
                         <div class="flex items-start justify-between gap-1">
-                          <span class="line-clamp-2 text-[11px] font-semibold leading-[1.3] text-foreground">
+                          <span
+                            :class="[
+                              'text-[11px] font-semibold leading-[1.25] text-foreground',
+                              placed.endRowExclusive - placed.startRow >= 3
+                                ? 'line-clamp-2'
+                                : 'line-clamp-1',
+                            ]"
+                            :title="placed.course.courseName"
+                          >
                             {{ placed.course.courseName }}
                           </span>
                           <span
@@ -1298,20 +1309,20 @@ onUnmounted(() => {
 
                         <p
                           v-if="placed.course.room.length > 0"
-                          class="truncate text-[10.5px] text-muted"
+                          class="truncate text-[10px] leading-tight text-muted"
                         >
                           {{ placed.course.room }}
                         </p>
                       </div>
 
-                      <div class="mt-1 flex flex-wrap items-center gap-1 min-w-0">
-                        <span class="hud-tabular shrink-0 whitespace-nowrap rounded-full bg-default px-1.5 py-[1px] text-[9.5px] font-medium leading-tight text-muted">
+                      <div class="mt-0.5 flex flex-nowrap items-center gap-1 min-w-0 overflow-hidden">
+                        <span class="hud-tabular shrink-0 whitespace-nowrap rounded-full bg-default px-1.5 py-[1px] text-[9px] font-medium leading-tight text-muted">
                           {{ formatSectionRange(placed.course) }}
                         </span>
                         <span
                           v-if="placed.course.campus.length > 0"
                           :class="[
-                            'shrink-0 whitespace-nowrap rounded-full px-1.5 py-[1px] text-[9.5px] font-medium leading-tight',
+                            'shrink-0 whitespace-nowrap rounded-full px-1.5 py-[1px] text-[9px] font-medium leading-tight',
                             campusPillClass(placed.course.campus),
                           ]"
                         >
@@ -1328,7 +1339,7 @@ onUnmounted(() => {
             <div
               v-if="board.weekTimetable.courses.length === 0"
               data-testid="timetable-empty-hint"
-              class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hud-hairline)] bg-surface-secondary px-4 py-2.5 text-[12px] text-muted"
+              class="mx-3 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface-secondary px-4 py-2 text-[12px] text-muted"
             >
               <span>{{ effectiveAuthenticated ? "本周无排课" : "登录后同步本周排课" }}</span>
               <button
@@ -1352,14 +1363,14 @@ onUnmounted(() => {
           </div>
 
           <!-- RIGHT 4 COLS: Stacked Canvas To-Dos + YourTJ -->
-          <div class="@[980px]:col-span-4 space-y-4 min-w-0">
+          <div class="@[980px]:col-span-4 space-y-3 min-w-0">
             <!-- Canvas To-Dos -->
             <section
               data-testid="canvas-todos-section"
               aria-label="Canvas 待办"
               class="flex flex-col rounded-[18px] bg-surface"
             >
-              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4 py-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 pb-2">
                 <div class="flex items-center gap-2">
                   <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--hud-amber-tint)] text-[var(--hud-amber-text)]">
                     <MagpieIcon name="rules" :size="13" />
@@ -1398,13 +1409,13 @@ onUnmounted(() => {
                 v-if="filteredCanvasTodos.length > 0"
                 name="hud-list"
                 tag="div"
-                class="relative divide-y divide-[var(--hud-hairline)]"
+                class="relative px-3 pb-3 space-y-1.5"
               >
                 <div
                   v-for="todo in filteredCanvasTodos"
                   :key="todo.id"
                   data-testid="canvas-todo-item"
-                  class="hud-spring-card flex items-start justify-between gap-2 px-4 py-3 hover:bg-surface-secondary"
+                  class="hud-spring-card flex items-start justify-between gap-2 rounded-2xl bg-surface-secondary/75 px-3 py-2 hover:bg-surface-hover"
                 >
                   <div class="min-w-0 flex-1 space-y-1">
                     <div class="flex flex-wrap items-center gap-1.5">
@@ -1486,7 +1497,7 @@ onUnmounted(() => {
               aria-label="YourTJ 热门与查课"
               class="flex flex-col rounded-[18px] bg-surface"
             >
-              <div class="flex items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4 py-3">
+              <div class="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
                 <div class="flex items-center gap-2">
                   <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--hud-purple-tint)] text-[var(--hud-purple-text)]">
                     <MagpieIcon name="people" :size="13" />
@@ -1507,7 +1518,7 @@ onUnmounted(() => {
                 </a>
               </div>
 
-              <div class="border-b border-[var(--hud-hairline)] px-4 py-3 space-y-2.5">
+              <div class="px-3.5 pb-2 space-y-2">
                 <form class="flex items-center gap-2" @submit.prevent="runYourtjCourseSearch()">
                   <div class="relative flex-1">
                     <MagpieIcon
@@ -1629,15 +1640,15 @@ onUnmounted(() => {
                 </TransitionGroup>
               </div>
 
-              <div v-if="board.yourtjHot.items.length > 0" class="divide-y divide-[var(--hud-hairline)]">
+              <div v-if="board.yourtjHot.items.length > 0" class="px-3 pb-3 space-y-1.5">
                 <a
-                  v-for="hot in board.yourtjHot.items.slice(0, 5)"
+                  v-for="hot in board.yourtjHot.items.slice(0, 4)"
                   :key="hot.id"
                   data-testid="yourtj-hot-item"
                   :href="hot.url"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="hud-spring-card flex items-start justify-between gap-2 px-4 py-2.5 hover:bg-surface-secondary"
+                  class="hud-spring-card flex items-start justify-between gap-2 rounded-2xl bg-surface-secondary/65 px-3 py-2 hover:bg-surface-hover"
                   @click="handleExternalLinkClick($event, hot.url)"
                 >
                   <div class="min-w-0 flex-1 space-y-1">

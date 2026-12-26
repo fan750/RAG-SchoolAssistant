@@ -382,7 +382,7 @@ async function handleLogout(): Promise<void> {
             class="transition-transform duration-150 group-open:rotate-90"
           />
         </summary>
-        <div class="border-t border-[var(--hud-hairline)] px-3.5 py-3">
+        <div class="px-3.5 pb-3 pt-1">
           <div class="flex flex-wrap gap-2">
             <HButton
               data-testid="mock-login-student"

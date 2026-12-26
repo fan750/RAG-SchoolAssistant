@@ -532,9 +532,10 @@ describe("HudSemesterHeatmap component", () => {
     expect(wrapper.findAll('[data-testid="heatmap-month-label"]').length).toBeGreaterThanOrEqual(4);
     expect(wrapper.findAll('[data-testid="heatmap-week-tick"]')).toHaveLength(18);
 
-    // Borderless 4-column summary below single 1px hairline divider (zero nested boxes)
+    // Pure borderless 4-column summary (zero divider hairlines and zero nested boxes)
     const summaryContainer = wrapper.find('[data-testid="heatmap-summary-metrics"]');
-    expect(summaryContainer.classes()).toContain("border-t");
+    expect(summaryContainer.classes()).toContain("grid");
+    expect(summaryContainer.classes()).not.toContain("border-t");
 
     const statIds = [
       "summary-metric-active-days",

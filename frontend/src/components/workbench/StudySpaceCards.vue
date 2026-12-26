@@ -329,7 +329,7 @@ onUnmounted(() => {
   <section
     data-testid="study-space-section"
     aria-label="图书馆座位与空教室"
-    class="grid grid-cols-1 @[620px]:grid-cols-2 gap-4 items-stretch"
+    class="grid grid-cols-1 @[620px]:grid-cols-2 gap-3 items-stretch"
   >
     <!-- Card 1: 图书馆座位 -->
     <article
@@ -337,7 +337,7 @@ onUnmounted(() => {
       class="flex min-w-0 flex-col justify-between rounded-[18px] bg-surface"
     >
       <div>
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4 py-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 pt-3 pb-1.5">
           <div class="flex min-w-0 items-center gap-2">
             <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--hud-teal-tint)] text-[var(--hud-teal-text)]">
               <MagpieIcon name="library" :size="13" />
@@ -391,16 +391,16 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div class="p-4">
+        <div class="px-3.5 py-1.5">
           <div
             v-if="seatsLoading && filteredSeatAreas.length === 0"
-            class="space-y-2"
+            class="grid grid-cols-1 sm:grid-cols-2 gap-1.5"
             aria-busy="true"
           >
             <div
-              v-for="idx in 3"
+              v-for="idx in 4"
               :key="`seat-skel-${idx}`"
-              class="h-11 rounded-2xl bg-surface-secondary animate-pulse"
+              class="h-10 rounded-2xl bg-surface-secondary animate-pulse"
             />
           </div>
 
@@ -409,13 +409,13 @@ onUnmounted(() => {
             name="hud-list"
             tag="ul"
             data-testid="home-library-seats-list"
-            class="relative space-y-2"
+            class="relative grid grid-cols-1 sm:grid-cols-2 gap-1.5"
           >
             <li
               v-for="area in filteredSeatAreas.slice(0, 4)"
               :key="`${area.campus ?? ''}-${area.name}`"
               data-testid="home-library-seat-row"
-              class="hud-spring-card rounded-2xl bg-surface-secondary px-3 py-2.5 space-y-1.5 hover:bg-surface-hover"
+              class="hud-spring-card rounded-2xl bg-surface-secondary/75 px-3 py-2 space-y-1 hover:bg-surface-hover"
             >
               <div class="flex items-center justify-between gap-2">
                 <div class="flex min-w-0 items-center gap-1.5">
@@ -500,7 +500,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div class="flex items-center justify-between gap-2 border-t border-[var(--hud-hairline)] px-4 py-2.5 text-[11.5px]">
+      <div class="flex items-center justify-between gap-2 px-3.5 pt-1 pb-2.5 text-[11.5px]">
         <button
           type="button"
           class="inline-flex items-center gap-1 font-medium text-accent-soft-foreground hover:underline cursor-pointer"
@@ -529,7 +529,7 @@ onUnmounted(() => {
       class="flex min-w-0 flex-col justify-between rounded-[18px] bg-surface"
     >
       <div>
-        <div class="flex items-center justify-between gap-2 border-b border-[var(--hud-hairline)] px-4 py-3">
+        <div class="flex items-center justify-between gap-2 px-3.5 pt-3 pb-1.5">
           <div class="flex min-w-0 items-center gap-2">
             <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--hud-cyan-tint)] text-[var(--hud-cyan-text)]">
               <MagpieIcon name="cube" :size="13" />
@@ -553,7 +553,7 @@ onUnmounted(() => {
           </span>
         </div>
 
-        <div class="p-4 space-y-2.5">
+        <div class="px-3.5 py-1.5 space-y-2">
           <form class="flex items-center gap-2" @submit.prevent="searchRooms()">
             <div class="relative flex-1 min-w-0">
               <MagpieIcon
@@ -617,13 +617,13 @@ onUnmounted(() => {
             name="hud-list"
             tag="ul"
             data-testid="home-free-rooms-list"
-            class="relative space-y-1.5"
+            class="relative grid grid-cols-1 sm:grid-cols-2 gap-1.5"
           >
             <li
               v-for="room in displayedRooms.slice(0, 4)"
               :key="`${room.campus}-${room.name}`"
               data-testid="home-free-room-row"
-              class="hud-spring-card flex items-center justify-between gap-2 rounded-2xl bg-surface-secondary px-3 py-2 hover:bg-surface-hover"
+              class="hud-spring-card flex items-center justify-between gap-1.5 rounded-2xl bg-surface-secondary/75 px-2.5 py-1.5 hover:bg-surface-hover"
             >
               <div class="flex min-w-0 items-center gap-1.5">
                 <span class="truncate text-[12.5px] font-medium text-foreground">
@@ -671,7 +671,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div class="flex items-center justify-between gap-2 border-t border-[var(--hud-hairline)] px-4 py-2.5 text-[11.5px]">
+      <div class="flex items-center justify-between gap-2 px-3.5 pt-1 pb-2.5 text-[11.5px]">
         <button
           type="button"
           class="inline-flex items-center gap-1 font-medium text-accent-soft-foreground hover:underline cursor-pointer"
