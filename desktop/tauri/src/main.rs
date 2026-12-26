@@ -1,237 +1,190 @@
-//! Cross-platform Tauri v2 desktop host for Tongji Campus HUD.
-//!
-//! Manages the dual-window desktop shell (`main` workbench and floating `hud` overlay),
-//! system tray actions, allowlisted route navigation, and loopback health checks against
-//! the local FastAPI backend sidecar.
-
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::io::{Read, Write};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
-use std::time::{Duration, Instant};
+mod engine;
+mod overlay;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::sync::{mpsc, Mutex};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::webview::NewWindowResponse;
+use tauri::{
+    AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+};
 
-const MAIN_WINDOW_LABEL: &str = "main";
-const HUD_WINDOW_LABEL: &str = "hud";
-const DEFAULT_BACKEND_PORT: u16 = 8765;
-const HEALTH_PATH: &str = "/api/v1/health";
-const HEALTH_IO_TIMEOUT: Duration = Duration::from_millis(800);
+use overlay::{Action, Edge};
 
-const ALLOWED_APP_ROUTES: &[&str] = &[
-    "/workbench",
-    "/stats",
-    "/hud",
-    "/portal",
-    "/chat",
-    "/admin",
-    "/organizer",
-];
-
-/// Health status snapshot returned by the loopback FastAPI sidecar probe.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct BackendHealthStatus {
-    pub healthy: bool,
-    pub port: u16,
-    pub base_url: String,
-    pub detail: String,
-}
-
-fn parse_backend_port(raw: Option<&str>) -> u16 {
-    raw.and_then(|val| val.trim().parse::<u16>().ok())
-        .filter(|&port| port >= 1024)
-        .unwrap_or(DEFAULT_BACKEND_PORT)
-}
-
-fn resolve_backend_port() -> u16 {
-    let raw = std::env::var("TONGJI_HUD_PORT").ok();
-    parse_backend_port(raw.as_deref())
-}
-
-fn sanitize_app_route(route: Option<&str>) -> String {
-    let Some(candidate) = route.map(str::trim) else {
-        return "/workbench".to_string();
-    };
-    if ALLOWED_APP_ROUTES.contains(&candidate) {
-        candidate.to_string()
-    } else {
-        "/workbench".to_string()
+fn internal_path(path: &str) -> &str {
+    match path.split(['?', '#']).next().unwrap_or("") {
+        "/workbench" | "/stats" | "/portal" | "/chat" | "/admin" | "/organizer" | "/settings" => {
+            path
+        }
+        _ => "/workbench",
     }
 }
 
-fn is_http_200_health_response(response: &str) -> bool {
-    let first_line = response.lines().next().unwrap_or_default();
-    let status_ok =
-        first_line.starts_with("HTTP/1.1 200") || first_line.starts_with("HTTP/1.0 200");
-    status_ok && response.contains("\"status\"")
+fn dispatch(view: &WebviewWindow, name: &str, detail: impl Serialize) {
+    let detail = serde_json::to_string(&detail).unwrap();
+    let _ = view.eval(format!(
+        "window.dispatchEvent(new CustomEvent('tongji-hud:{name}',{{detail:{detail}}}));"
+    ));
 }
 
-/// Probes `http://127.0.0.1:<port>/api/v1/health` over a bounded loopback TCP socket.
-pub fn probe_local_backend(port: u16) -> BackendHealthStatus {
-    let base_url = format!("http://127.0.0.1:{port}");
-    let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
+fn reveal_main(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    overlay::send(app, Action::Collapse);
+    let win = app.get_webview_window("main").unwrap();
+    win.show()?;
+    win.unminimize()?;
+    win.set_focus()?;
+    Ok(win)
+}
 
-    let mut stream = match TcpStream::connect_timeout(&addr, HEALTH_IO_TIMEOUT) {
-        Ok(conn) => conn,
-        Err(err) => {
-            return BackendHealthStatus {
-                healthy: false,
-                port,
-                base_url,
-                detail: format!("local FastAPI sidecar unreachable: {err}"),
-            };
+fn navigate(app: &AppHandle, path: &str) -> tauri::Result<()> {
+    dispatch(&reveal_main(app)?, "navigate", internal_path(path));
+    Ok(())
+}
+
+fn open_external(url: &Url) {
+    if !matches!(url.scheme(), "https" | "http") {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        use std::ptr::{null, null_mut};
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let address: Vec<u16> = url.as_str().encode_utf16().chain([0]).collect();
+        // ShellExecuteW opens the URL directly, without passing its parameters through cmd.
+        unsafe {
+            ShellExecuteW(
+                null_mut(),
+                null(),
+                address.as_ptr(),
+                null(),
+                null(),
+                SW_SHOWNORMAL,
+            );
         }
-    };
-
-    let _ = stream.set_read_timeout(Some(HEALTH_IO_TIMEOUT));
-    let _ = stream.set_write_timeout(Some(HEALTH_IO_TIMEOUT));
-
-    let request = format!(
-        "GET {HEALTH_PATH} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
-    );
-    if let Err(err) = stream.write_all(request.as_bytes()) {
-        return BackendHealthStatus {
-            healthy: false,
-            port,
-            base_url,
-            detail: format!("failed to write health request: {err}"),
+    }
+    #[cfg(not(windows))]
+    {
+        let client = if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
         };
-    }
-
-    let mut buffer = [0u8; 2048];
-    let bytes_read = match stream.read(&mut buffer) {
-        Ok(n) => n,
-        Err(err) => {
-            return BackendHealthStatus {
-                healthy: false,
-                port,
-                base_url,
-                detail: format!("failed to read health response: {err}"),
-            };
-        }
-    };
-
-    let response_text = String::from_utf8_lossy(&buffer[..bytes_read]);
-    if is_http_200_health_response(&response_text) {
-        BackendHealthStatus {
-            healthy: true,
-            port,
-            base_url,
-            detail: "ok".to_string(),
-        }
-    } else {
-        BackendHealthStatus {
-            healthy: false,
-            port,
-            base_url,
-            detail: "backend returned non-200 health status".to_string(),
-        }
+        let _ = std::process::Command::new(client).arg(url.as_str()).spawn();
     }
 }
 
-/// Polls the loopback FastAPI sidecar until healthy or until `max_wait` elapses.
-pub fn wait_for_local_backend(port: u16, max_wait: Duration) -> BackendHealthStatus {
-    let deadline = Instant::now() + max_wait;
-    let poll_interval = Duration::from_millis(250);
-    loop {
-        let status = probe_local_backend(port);
-        if status.healthy || Instant::now() >= deadline {
-            return status;
+#[derive(Deserialize)]
+#[serde(
+    tag = "action",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum HudMessage {
+    OpenRoute {
+        path: String,
+    },
+    OpenExternal {
+        url: Url,
+    },
+    OpenTongjiAuth,
+    OpenQuickAsk {
+        question: String,
+        context_label: String,
+    },
+    BridgeReady,
+    AuthSucceeded,
+    ToggleHud,
+    SetHudVisible {
+        visible: bool,
+    },
+    SetMode {
+        mode: Edge,
+    },
+    StartOverlayDrag,
+    StartWindowDrag,
+    ToggleWindowZoom,
+    SetKeyboardFocus {
+        enabled: bool,
+    },
+    HudHoverChanged,
+    Resize,
+}
+
+#[tauri::command]
+fn hud_message(app: AppHandle, window: WebviewWindow, payload: HudMessage) -> tauri::Result<()> {
+    match payload {
+        HudMessage::OpenRoute { path } => navigate(&app, &path)?,
+        HudMessage::OpenExternal { url } => open_external(&url),
+        HudMessage::OpenTongjiAuth => dispatch(&reveal_main(&app)?, "open-auth", ()),
+        HudMessage::OpenQuickAsk {
+            question,
+            context_label,
+        } => {
+            dispatch(
+                &reveal_main(&app)?,
+                "open-quick-ask",
+                json!({"question":question,"contextLabel":context_label}),
+            );
         }
-        std::thread::sleep(poll_interval);
+        HudMessage::BridgeReady => overlay::send(&app, Action::Ready),
+        HudMessage::AuthSucceeded => {
+            if let Some(hud) = app.get_webview_window("hud") {
+                dispatch(&hud, "auth-succeeded", json!({"nativeSync":true}));
+            }
+        }
+        HudMessage::ToggleHud => overlay::send(&app, Action::Toggle),
+        HudMessage::SetHudVisible { visible } => overlay::send(&app, Action::Show(visible)),
+        HudMessage::SetMode { mode } => overlay::send(&app, Action::Position(mode)),
+        HudMessage::StartOverlayDrag => {
+            overlay::send(&app, Action::Drag);
+            window.start_dragging()?;
+        }
+        HudMessage::StartWindowDrag => window.start_dragging()?,
+        HudMessage::ToggleWindowZoom => {
+            if window.is_maximized()? {
+                window.unmaximize()?;
+            } else {
+                window.maximize()?;
+            }
+        }
+        HudMessage::SetKeyboardFocus { enabled } => {
+            window.set_focusable(enabled)?;
+            if enabled {
+                window.set_focus()?;
+            }
+        }
+        // Native hit testing owns both the fixed stage size and the hover state.
+        HudMessage::Resize | HudMessage::HudHoverChanged => {}
     }
-}
-
-fn toggle_hud_window(app: &AppHandle) -> Result<bool, String> {
-    let window = app
-        .get_webview_window(HUD_WINDOW_LABEL)
-        .ok_or_else(|| "HUD overlay window is not registered".to_string())?;
-    let visible = window.is_visible().map_err(|err| err.to_string())?;
-    if visible {
-        window.hide().map_err(|err| err.to_string())?;
-        Ok(false)
-    } else {
-        window.show().map_err(|err| err.to_string())?;
-        Ok(true)
-    }
-}
-
-fn navigate_main_window(app: &AppHandle, route: &str) -> Result<(), String> {
-    let safe_route = sanitize_app_route(Some(route));
-    let window = app
-        .get_webview_window(MAIN_WINDOW_LABEL)
-        .ok_or_else(|| "Main workbench window is not registered".to_string())?;
-    window.show().map_err(|err| err.to_string())?;
-    let _ = window.unminimize();
-    window.set_focus().map_err(|err| err.to_string())?;
-    window
-        .emit("tongji-hud:navigate", &safe_route)
-        .map_err(|err| err.to_string())
-}
-
-#[tauri::command]
-fn toggle_hud(app: AppHandle) -> Result<bool, String> {
-    toggle_hud_window(&app)
-}
-
-#[tauri::command]
-fn open_workbench(app: AppHandle, route: Option<String>) -> Result<(), String> {
-    let target = sanitize_app_route(route.as_deref());
-    navigate_main_window(&app, &target)
-}
-
-#[tauri::command]
-fn open_stats(app: AppHandle) -> Result<(), String> {
-    navigate_main_window(&app, "/stats")
-}
-
-#[tauri::command]
-fn check_backend_health(port: Option<u16>) -> BackendHealthStatus {
-    let target_port = port
-        .filter(|&p| p >= 1024)
-        .unwrap_or_else(resolve_backend_port);
-    probe_local_backend(target_port)
+    Ok(())
 }
 
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
-    let item_workbench =
-        MenuItem::with_id(app, "open_workbench", "打开同济工作台", true, None::<&str>)?;
-    let item_stats = MenuItem::with_id(app, "open_stats", "学业与校园统计", true, None::<&str>)?;
-    let item_toggle_hud =
-        MenuItem::with_id(app, "toggle_hud", "显示或隐藏悬浮 HUD", true, None::<&str>)?;
+    let item = |id, title| MenuItem::with_id(app, id, title, true, None::<&str>);
+    let open = item("open", "打开工作台")?;
+    let settings = item("settings", "设置")?;
+    let toggle = item("toggle", "显示或隐藏浮窗")?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let item_quit = MenuItem::with_id(app, "quit", "退出同济校园 HUD", true, None::<&str>)?;
-
-    let menu = Menu::with_items(
-        app,
-        &[
-            &item_workbench,
-            &item_stats,
-            &item_toggle_hud,
-            &separator,
-            &item_quit,
-        ],
-    )?;
-
+    let quit = item("quit", "退出同济校园 HUD")?;
+    let menu = Menu::with_items(app, &[&open, &settings, &toggle, &separator, &quit])?;
     let mut builder = TrayIconBuilder::with_id("tongji-hud-tray")
         .tooltip("同济校园 HUD")
         .menu(&menu)
+        .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "open_workbench" => {
-                let _ = navigate_main_window(app, "/workbench");
+            "open" => {
+                let _ = navigate(app, "/workbench");
             }
-            "open_stats" => {
-                let _ = navigate_main_window(app, "/stats");
+            "settings" => {
+                let _ = navigate(app, "/settings");
             }
-            "toggle_hud" => {
-                let _ = toggle_hud_window(app);
-            }
-            "quit" => {
-                app.exit(0);
-            }
+            "toggle" => overlay::send(app, Action::Toggle),
+            "quit" => app.exit(0),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -241,35 +194,90 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 ..
             } = event
             {
-                let _ = toggle_hud_window(tray.app_handle());
+                let _ = reveal_main(tray.app_handle());
             }
         });
-
     if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
     }
-
     builder.build(app)?;
+    Ok(())
+}
+
+fn create_windows(app: &AppHandle, port: u16) -> tauri::Result<()> {
+    for mut cfg in app.config().app.windows.clone() {
+        let WebviewUrl::External(url) = &mut cfg.url else {
+            unreachable!()
+        };
+        url.set_port(Some(port)).unwrap();
+        let origin = url.origin();
+        WebviewWindowBuilder::from_config(app, &cfg)?
+            .initialization_script("window.__TONGJI_HUD_DESKTOP__ = true;")
+            .on_navigation(move |url| {
+                if url.origin() == origin {
+                    return true;
+                }
+                open_external(url);
+                false
+            })
+            .on_new_window(|url, _| {
+                open_external(&url);
+                NewWindowResponse::Deny
+            })
+            .build()?;
+    }
     Ok(())
 }
 
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
+            let port = engine::port();
+            let engine = engine::Engine::ensure(
+                port,
+                &app.path().resource_dir()?,
+                &app.path().app_data_dir()?,
+            );
+            #[cfg(windows)]
+            if let Err(error) = &engine {
+                use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
+                let text: Vec<u16> = error.to_string().encode_utf16().chain([0]).collect();
+                unsafe {
+                    MessageBoxW(
+                        std::ptr::null_mut(),
+                        text.as_ptr(),
+                        windows_sys::w!("同济校园 HUD"),
+                        MB_ICONERROR,
+                    );
+                }
+            }
+            let engine = engine?;
+            let (tx, rx) = mpsc::channel();
+            app.manage(tx);
+            create_windows(app.handle(), port)?;
+            overlay::start(app.handle(), rx)?;
             setup_tray(app.handle())?;
-            let port = resolve_backend_port();
-            let health = wait_for_local_backend(port, Duration::from_secs(2));
-            let _ = app.emit("tongji-hud:backend-health", &health);
+            app.manage(Mutex::new(engine));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            toggle_hud,
-            open_workbench,
-            open_stats,
-            check_backend_health
-        ])
-        .run(tauri::generate_context!())
-        .expect("failed to launch Tongji HUD Tauri desktop host");
+        .on_window_event(|win, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                if win.label() == "hud" {
+                    overlay::send(win.app_handle(), Action::Show(false));
+                } else {
+                    let _ = win.hide();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![hud_message])
+        .build(tauri::generate_context!())
+        .expect("failed to initialize Tongji HUD")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                app.state::<Mutex<engine::Engine>>().lock().unwrap().stop();
+            }
+        });
 }
 
 #[cfg(test)]
@@ -277,33 +285,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sanitize_app_route_allows_known_routes_and_blocks_external_paths() {
-        assert_eq!(sanitize_app_route(Some("/workbench")), "/workbench");
-        assert_eq!(sanitize_app_route(Some("/stats")), "/stats");
-        assert_eq!(sanitize_app_route(Some("/hud")), "/hud");
-        assert_eq!(
-            sanitize_app_route(Some("https://evil.example")),
-            "/workbench"
-        );
-        assert_eq!(sanitize_app_route(Some("../../etc/passwd")), "/workbench");
-        assert_eq!(sanitize_app_route(None), "/workbench");
+    fn navigation_preserves_the_target_but_never_replaces_the_app_origin() {
+        for path in [
+            "/workbench?course=20&week=next",
+            "/settings",
+            "/portal?tab=life",
+            "/stats#week",
+        ] {
+            assert_eq!(internal_path(path), path);
+        }
+        for path in [
+            "https://example.com",
+            "//malicious.com/",
+            "/unknown",
+            "/hud",
+        ] {
+            assert_eq!(internal_path(path), "/workbench");
+        }
     }
 
     #[test]
-    fn parse_backend_port_validates_user_range() {
-        assert_eq!(parse_backend_port(Some("8765")), 8765);
-        assert_eq!(parse_backend_port(Some("8000")), 8000);
-        assert_eq!(parse_backend_port(Some("80")), DEFAULT_BACKEND_PORT);
-        assert_eq!(parse_backend_port(Some("invalid")), DEFAULT_BACKEND_PORT);
-        assert_eq!(parse_backend_port(None), DEFAULT_BACKEND_PORT);
-    }
-
-    #[test]
-    fn health_response_parser_checks_status_line_and_payload() {
-        let ok_resp =
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"ok\"}";
-        let err_resp = "HTTP/1.1 503 Service Unavailable\r\n\r\n{\"status\":\"down\"}";
-        assert!(is_http_200_health_response(ok_resp));
-        assert!(!is_http_200_health_response(err_resp));
+    fn vue_bridge_accepts_the_native_wire_format() {
+        for payload in [
+            json!({"action":"bridgeReady"}),
+            json!({"action":"setHudVisible","visible":true}),
+            json!({"action":"openQuickAsk","question":"选课","contextLabel":"校园公告"}),
+            json!({"action":"setMode","mode":"edge-left"}),
+            json!({"action":"openExternal","url":"https://canvas.tongji.edu.cn/"}),
+            json!({"action":"hudHoverChanged","expanded":false}),
+        ] {
+            serde_json::from_value::<HudMessage>(payload).unwrap();
+        }
     }
 }

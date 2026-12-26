@@ -1,19 +1,8 @@
 {
-  "$schema": "https://schema.tauri.app/capability/2",
+  "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Least-privilege capability for Tongji HUD main workbench and floating overlay windows.",
+  "description": "Allow the two local Tongji views to use the native HUD bridge.",
   "windows": ["main", "hud"],
-  "permissions": [
-    "core:default",
-    "core:event:default",
-    "core:tray:default",
-    "core:window:allow-show",
-    "core:window:allow-hide",
-    "core:window:allow-unminimize",
-    "core:window:allow-set-focus",
-    "core:window:allow-set-size",
-    "core:window:allow-set-position",
-    "core:window:allow-set-always-on-top",
-    "core:window:allow-start-dragging"
-  ]
+  "remote": { "urls": ["http://127.0.0.1:*/*"] },
+  "permissions": ["allow-hud-message"]
 }

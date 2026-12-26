@@ -208,6 +208,32 @@ if ! generate_app_icon; then
   echo "warn: app icon generation skipped (non-fatal)" >&2
 fi
 
+if [[ "${BUNDLE_ENGINE:-0}" == "1" ]]; then
+  runtime="${RESOURCES_DIR}/runtime"
+  backend="${runtime}/backend"
+  python_root="${backend}/.venv"
+  test -f "${REPO_ROOT}/frontend/dist/index.html"
+  mkdir -p "${runtime}/frontend" "${python_root}/bin" "${python_root}/lib"
+  cp -R "${REPO_ROOT}/frontend/dist" "${runtime}/frontend/"
+  (
+    cd "${REPO_ROOT}/backend"
+    /usr/bin/rsync -a --exclude='__pycache__' --exclude='*.pyc' --exclude='.DS_Store' \
+      app alembic alembic.ini bin vendor "${backend}/"
+    python="$(uv python find --managed-python 3.12)"
+    base="$("${python}" -c 'import sys;print(sys.base_prefix)')"
+    cp -L "${python}" "${python_root}/bin/python"
+    /usr/bin/rsync -a --exclude='__pycache__' --exclude='site-packages' \
+      "${base}/lib/python3.12" "${python_root}/lib/"
+    uv export --frozen --no-dev --no-emit-project --output-file "${WORK_TMP}/requirements.txt" >/dev/null
+    uv pip install --python "${python}" --link-mode copy --no-deps \
+      --target "${WORK_TMP}/mac-packages" -r "${WORK_TMP}/requirements.txt"
+    /usr/bin/rsync -a --exclude='/bin' --exclude='__pycache__' \
+      "${WORK_TMP}/mac-packages/" "${python_root}/lib/python3.12/site-packages/"
+    cd "${backend}"
+    PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 "${python_root}/bin/python" -c 'import app.main, alembic, uvicorn, playwright'
+  )
+fi
+
 if command -v codesign >/dev/null 2>&1; then
   codesign --force --deep --sign - "${APP_BUNDLE}" >/dev/null 2>&1
 fi

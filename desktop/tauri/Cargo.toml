@@ -4,7 +4,7 @@ version = "0.2.0"
 description = "Cross-platform Tauri v2 desktop host for Tongji Campus HUD"
 authors = ["Tongji Campus HUD Contributors"]
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.90"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -14,3 +14,9 @@ tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

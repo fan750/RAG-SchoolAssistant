@@ -31,6 +31,7 @@ private enum AppConstants {
     ]
     static let desktopFlagUserScript = "window.__TONGJI_HUD_DESKTOP__ = true;"
     static let hudEdgeSideDefaultsKey = "hudEdgeSide"
+    static let hudVisibleDefaultsKey = "hudVisible"
     static let edgeVerticalRatioDefaultsKey = "edgeVerticalRatio"
     static let overlayDragThreshold: CGFloat = 4.0
     static let overlayHoverEdgeOpenDelay: TimeInterval = 0.035
@@ -113,6 +114,13 @@ struct NotchGeometry {
         case .edgeRight, .notch:
             return NSRect(x: panelFrame.maxX + 2.0 - width, y: y, width: width, height: height)
         }
+    }
+
+    static func shouldExpand(at point: NSPoint, frame: NSRect, mode: HudSurfaceMode) -> Bool {
+        let hit = compactHitRect(for: frame, mode: mode)
+        // The shared 40×24 grip sits 84 points above the centre in both panel states.
+        let grip = NSRect(x: hit.midX - 20, y: frame.midY + 72, width: 40, height: 24)
+        return hit.contains(point) && !grip.contains(point)
     }
 
     static func expandedHitRect(for panelFrame: NSRect, mode: HudSurfaceMode) -> NSRect {
@@ -398,6 +406,16 @@ struct NotchGeometry {
             return false
         }
 
+        for (stage, side) in [(edgeLeftExpanded, HudSurfaceMode.edgeLeft), (edgeRightExpanded, .edgeRight)] {
+            let x = side == .edgeLeft ? stage.minX + 20 : stage.maxX - 20
+            guard !shouldExpand(at: NSPoint(x: x, y: stage.midY + 84), frame: stage, mode: side),
+                shouldExpand(at: NSPoint(x: x, y: stage.midY), frame: stage, mode: side),
+                !shouldExpand(at: NSPoint(x: stage.midX, y: stage.midY), frame: stage, mode: side)
+            else {
+                return false
+            }
+        }
+
         let bottomClampedCompact = frame(
             for: .edgeRight,
             requestedSize: edgeSize(expanded: false),
@@ -681,6 +699,10 @@ final class LocalEngineManager: @unchecked Sendable {
 
     static func discoverRepoRoot(environment: [String: String]) -> URL? {
         let fileManager = FileManager.default
+        if let runtime = Bundle.main.resourceURL?.appendingPathComponent("runtime"),
+           hasBackendMarker(at: runtime, fileManager: fileManager) {
+            return runtime
+        }
         if let configured = environment["TONGJI_HUD_REPO"], !configured.isEmpty {
             let expanded = (configured as NSString).expandingTildeInPath
             let candidate = URL(fileURLWithPath: expanded, isDirectory: true)
@@ -804,6 +826,7 @@ final class LocalEngineManager: @unchecked Sendable {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executablePath)
         process.arguments = arguments
+        process.currentDirectoryURL = repoRoot?.appendingPathComponent("backend")
         process.environment = environment
         process.standardOutput = logHandle ?? FileHandle.nullDevice
         process.standardError = logHandle ?? FileHandle.nullDevice
@@ -857,58 +880,52 @@ final class LocalEngineManager: @unchecked Sendable {
                 return
             }
 
-            guard let repoRoot = self.repoRoot,
-                let uvPath = LocalEngineManager.resolveUvExecutable(environment: self.baseEnvironment)
-            else {
+            guard let repoRoot = self.repoRoot else {
                 deliver(false)
                 return
             }
 
             let fileManager = FileManager.default
-            let dbURL = URL(fileURLWithPath: self.databasePath)
-            let dbParent = dbURL.deletingLastPathComponent()
-            try? fileManager.createDirectory(at: dbParent, withIntermediateDirectories: true)
+            let backendDir = repoRoot.appendingPathComponent("backend", isDirectory: true)
+            let python = backendDir.appendingPathComponent(".venv/bin/python").path
+            let executable: String
+            let prefix: [String]
+            if fileManager.isExecutableFile(atPath: python) {
+                executable = python
+                prefix = ["-m"]
+            } else if let uv = LocalEngineManager.resolveUvExecutable(environment: self.baseEnvironment) {
+                executable = uv
+                prefix = ["run", "python", "-m"]
+            } else {
+                deliver(false)
+                return
+            }
 
-            let childEnv = self.buildChildEnvironment()
-            let backendDir = repoRoot.appendingPathComponent("backend", isDirectory: true).path
+            let dbURL = URL(fileURLWithPath: self.databasePath)
+            try? fileManager.createDirectory(at: dbURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            var childEnv = self.buildChildEnvironment()
+            childEnv["PYTHONDONTWRITEBYTECODE"] = "1"
+            childEnv["PYTHONNOUSERSITE"] = "1"
             let logHandle = self.openEngineLogHandle()
 
             if !fileManager.fileExists(atPath: self.databasePath) {
-                _ = self.runOneShotCommand(
-                    executablePath: uvPath,
-                    arguments: ["--directory", backendDir, "run", "alembic", "upgrade", "head"],
-                    environment: childEnv,
-                    logHandle: logHandle
-                )
-                _ = self.runOneShotCommand(
-                    executablePath: uvPath,
-                    arguments: [
-                        "--directory",
-                        backendDir,
-                        "run",
-                        "python",
-                        "-m",
-                        "app.cli",
-                        "seed",
-                        "--with-demo-data",
-                    ],
-                    environment: childEnv,
-                    logHandle: logHandle
-                )
+                for args in [["alembic", "upgrade", "head"], ["app.cli", "seed", "--with-demo-data"]] {
+                    if self.runOneShotCommand(
+                        executablePath: executable, arguments: prefix + args,
+                        environment: childEnv, logHandle: logHandle
+                    ) != 0 {
+                        deliver(false)
+                        return
+                    }
+                }
             }
 
             let uvicorn = Process()
-            uvicorn.executableURL = URL(fileURLWithPath: uvPath)
-            uvicorn.arguments = [
-                "--directory",
-                backendDir,
-                "run",
-                "uvicorn",
-                "app.main:app",
-                "--host",
-                "127.0.0.1",
-                "--port",
-                "\(self.port)",
+            uvicorn.executableURL = URL(fileURLWithPath: executable)
+            uvicorn.currentDirectoryURL = backendDir
+            uvicorn.arguments = prefix + [
+                "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "\(self.port)",
+                "--no-access-log", "--timeout-graceful-shutdown", "2",
             ]
             uvicorn.environment = childEnv
             uvicorn.standardOutput = logHandle ?? FileHandle.nullDevice
@@ -971,13 +988,14 @@ protocol HudBridgeDelegate: AnyObject {
     func handleOpenRoute(path: String)
     func handleOpenExternal(urlString: String)
     func handleOpenTongjiAuth()
-    func handleToggleHud()
+    func handleBridgeReady(in sender: WKWebView)
+    func handleHudVisibility(_ visible: Bool?)
     func handleSetMode(mode: HudSurfaceMode)
     func handleOpenQuickAsk(question: String, contextLabel: String)
     func handleStartWindowDrag()
     func handleToggleWindowZoom()
     func handleStartOverlayDrag()
-    func handleAuthSucceeded()
+    func handleAuthSucceeded(from sender: WKWebView)
 }
 
 final class HudScriptBridge: NSObject, WKScriptMessageHandler {
@@ -1037,8 +1055,18 @@ final class HudScriptBridge: NSObject, WKScriptMessageHandler {
         case "openTongjiAuth":
             delegate?.handleOpenTongjiAuth()
 
+        case "bridgeReady":
+            if let sender = message.webView {
+                delegate?.handleBridgeReady(in: sender)
+            }
+
         case "toggleHud":
-            delegate?.handleToggleHud()
+            delegate?.handleHudVisibility(nil)
+
+        case "setHudVisible":
+            if let visible = payload["visible"] as? Bool {
+                delegate?.handleHudVisibility(visible)
+            }
 
         case "setMode":
             if let rawMode = payload["mode"] as? String,
@@ -1063,7 +1091,9 @@ final class HudScriptBridge: NSObject, WKScriptMessageHandler {
             delegate?.handleStartOverlayDrag()
 
         case "authSucceeded":
-            delegate?.handleAuthSucceeded()
+            if let sender = message.webView {
+                delegate?.handleAuthSucceeded(from: sender)
+            }
 
         default:
             break
@@ -1084,8 +1114,8 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var isHudVisible = true
     private var engineReady = false
     private var workbenchLoaded = false
-    private var pendingAuthDispatch = false
-    private var pendingQuickAsk: (question: String, contextLabel: String)?
+    private var pendingWorkbenchEvent: (name: String, detail: Any)?
+    private var visibilityMenuItems: [NSMenuItem] = []
 
     private var bridge: HudScriptBridge?
     private var overlayPanel: TongjiOverlayPanel?
@@ -1094,11 +1124,6 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var workbenchWebView: WKWebView?
     private var statusItem: NSStatusItem?
     private var hudModeMenuItem: NSMenuItem?
-
-    private struct NativeHoverEventDetail: Encodable {
-        let expanded: Bool
-        let mode: String
-    }
 
     private var mouseDownMonitor: Any?
     private var globalPointerMonitor: Any?
@@ -1135,7 +1160,9 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         )
 
         workbenchWindow?.makeKeyAndOrderFront(nil)
-        overlayPanel?.orderFrontRegardless()
+        if isHudVisible {
+            overlayPanel?.orderFrontRegardless()
+        }
         NSApp.activate(ignoringOtherApps: true)
 
         loadBootPlaceholder()
@@ -1193,6 +1220,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     private func loadPersistedHudPreferences() {
         let defaults = UserDefaults.standard
+        isHudVisible = defaults.object(forKey: AppConstants.hudVisibleDefaultsKey) as? Bool ?? true
         hudMode = HudSurfaceMode.parse(
             defaults.string(forKey: AppConstants.hudEdgeSideDefaultsKey)
         )
@@ -1281,6 +1309,10 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
             let modifiers = event.modifierFlags
                 .intersection(.deviceIndependentFlagsMask)
                 .subtracting([.capsLock, .numericPad, .function])
+            if event.keyCode == 53 && modifiers.isEmpty && self.isHudExpanded {
+                self.collapseOverlayForWorkbenchHandoff()
+                return nil
+            }
             if event.keyCode == 49 && modifiers == .option {
                 self.handleOpenQuickAsk(question: "", contextLabel: "快捷键 ⌥Space")
                 return nil
@@ -1385,8 +1417,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
                 return
             }
 
-            let hit = NotchGeometry.compactHitRect(for: panel.frame, mode: hudMode)
-            if hit.contains(mouse) {
+            if NotchGeometry.shouldExpand(at: mouse, frame: panel.frame, mode: hudMode) {
                 if pendingOpenWorkItem == nil {
                     let atEdge: Bool
                     switch hudMode.effectiveEdgeMode {
@@ -1409,10 +1440,11 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
                             !self.hoverSuppressedUntilExit,
                             (NSEvent.pressedMouseButtons & 1) == 0,
                             let currentPanel = self.overlayPanel,
-                            NotchGeometry.compactHitRect(
-                                for: currentPanel.frame,
+                            NotchGeometry.shouldExpand(
+                                at: NSEvent.mouseLocation,
+                                frame: currentPanel.frame,
                                 mode: self.hudMode
-                            ).contains(NSEvent.mouseLocation)
+                            )
                         else {
                             return
                         }
@@ -1568,7 +1600,6 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
         hudMode = snappedMode
         edgeVerticalRatio = newRatio
-        isHudExpanded = false
         hudSize = NotchGeometry.edgeStageSize
         persistHudPreferences()
         updateHudModeMenuItem()
@@ -1644,6 +1675,22 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         self.hudWebView = webView
     }
 
+    private var visibilityMenuTitle: String {
+        isHudVisible ? "隐藏边栏悬浮窗" : "显示边栏悬浮窗"
+    }
+
+    private func makeVisibilityMenuItem() -> NSMenuItem {
+        let item = NSMenuItem(
+            title: visibilityMenuTitle,
+            action: #selector(menuToggleHud(_:)),
+            keyEquivalent: "h"
+        )
+        item.keyEquivalentModifierMask = [.command, .shift]
+        item.target = self
+        visibilityMenuItems.append(item)
+        return item
+    }
+
     private func setupStatusBarMenu() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
@@ -1689,14 +1736,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
         menu.addItem(.separator())
 
-        let toggleHudItem = NSMenuItem(
-            title: "显示 / 隐藏边栏悬浮窗",
-            action: #selector(menuToggleHud(_:)),
-            keyEquivalent: "h"
-        )
-        toggleHudItem.keyEquivalentModifierMask = [.command, .shift]
-        toggleHudItem.target = self
-        menu.addItem(toggleHudItem)
+        menu.addItem(makeVisibilityMenuItem())
 
         let switchModeItem = NSMenuItem(
             title: "切换停靠边：左侧 / 右侧",
@@ -1758,14 +1798,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
         appMenu.addItem(.separator())
 
-        let toggleHudItem = NSMenuItem(
-            title: "显示 / 隐藏边栏悬浮窗",
-            action: #selector(menuToggleHud(_:)),
-            keyEquivalent: "h"
-        )
-        toggleHudItem.keyEquivalentModifierMask = [.command, .shift]
-        toggleHudItem.target = self
-        appMenu.addItem(toggleHudItem)
+        appMenu.addItem(makeVisibilityMenuItem())
 
         let hideItem = NSMenuItem(
             title: "隐藏同济校园 HUD",
@@ -1883,9 +1916,9 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
           <div class="card">
             <div class="title">本机后端尚未就绪</div>
             <div class="sub">
-              未能检测到 127.0.0.1:\(engine.port) 健康状态。请确认 uv 与仓库目录配置正确，或通过启动脚本运行：
+              本机服务没有启动。请查看运行日志：
             </div>
-            <code>bash scripts/run_tongji_hud_app.sh</code>
+            <code>~/Library/Logs/TongjiHUD/engine.log</code>
           </div>
         </body>
         </html>
@@ -1917,55 +1950,54 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     private func navigateWorkbench(to path: String) {
         let safePath = isAllowedInternalRoute(path) ? path : "/workbench"
+        sendToWorkbench("navigate", detail: safePath)
+    }
+
+    private func sendToWorkbench(_ name: String, detail: Any = NSNull()) {
+        collapseOverlayForWorkbenchHandoff()
         showWorkbenchWindow()
-        guard engineReady else { return }
-        workbenchWebView?.load(URLRequest(url: engine.url(forRoute: safePath)))
-    }
-
-    private func dispatchAuthModalEvent() {
-        let script = "window.dispatchEvent(new CustomEvent('tongji-hud:open-auth'));"
-        workbenchWebView?.evaluateJavaScript(script, completionHandler: nil)
-    }
-
-    private func dispatchQuickAskEvent(question: String, contextLabel: String) {
-        let detail: [String: String] = [
-            "question": question,
-            "contextLabel": contextLabel,
-        ]
-        guard let jsonData = try? JSONSerialization.data(withJSONObject: detail),
-            let jsonLiteral = String(data: jsonData, encoding: .utf8)
-        else {
+        guard workbenchLoaded else {
+            pendingWorkbenchEvent = (name, detail)
             return
         }
-        let script = "window.dispatchEvent(new CustomEvent('tongji-hud:open-quick-ask', { detail: \(jsonLiteral) }));"
-        workbenchWebView?.evaluateJavaScript(script, completionHandler: nil)
+        emit(name, detail: detail, to: workbenchWebView)
+    }
+
+    private func emit(_ name: String, detail: Any, to webView: WKWebView?) {
+        webView?.callAsyncJavaScript(
+            "window.dispatchEvent(new CustomEvent(eventName, { detail: payload }));",
+            arguments: ["eventName": "tongji-hud:" + name, "payload": detail],
+            in: nil,
+            in: .page,
+            completionHandler: nil
+        )
     }
 
     private func dispatchHudModeEvent(_ mode: HudSurfaceMode) {
-        let resolvedMode = mode.effectiveEdgeMode
-        let detail: [String: String] = ["mode": resolvedMode.rawValue]
-        guard let jsonData = try? JSONSerialization.data(withJSONObject: detail),
-            let jsonLiteral = String(data: jsonData, encoding: .utf8)
-        else {
-            return
-        }
-        let script = "window.dispatchEvent(new CustomEvent('tongji-hud:mode-change', { detail: \(jsonLiteral) }));"
-        hudWebView?.evaluateJavaScript(script, completionHandler: nil)
+        let detail = ["mode": mode.effectiveEdgeMode.rawValue]
+        emit("mode-change", detail: detail, to: hudWebView)
+        emit("mode-change", detail: detail, to: workbenchWebView)
     }
 
     private func dispatchNativeHoverEvent(expanded: Bool) {
-        let detail = NativeHoverEventDetail(
-            expanded: expanded,
-            mode: hudMode.effectiveEdgeMode.rawValue
-        )
-        guard let jsonData = try? JSONEncoder().encode(detail),
-            let jsonLiteral = String(data: jsonData, encoding: .utf8)
-        else {
+        let detail: [String: Any] = ["expanded": expanded, "mode": hudMode.effectiveEdgeMode.rawValue]
+        emit("native-hover", detail: detail, to: hudWebView)
+    }
+
+    func handleBridgeReady(in sender: WKWebView) {
+        emit("visibility", detail: isHudVisible, to: sender)
+        emit("mode-change", detail: ["mode": hudMode.effectiveEdgeMode.rawValue], to: sender)
+        if sender === hudWebView {
+            if isHudExpanded {
+                dispatchNativeHoverEvent(expanded: true)
+            }
             return
         }
-        let script =
-            "window.dispatchEvent(new CustomEvent('tongji-hud:native-hover', { detail: \(jsonLiteral) }));"
-        hudWebView?.evaluateJavaScript(script, completionHandler: nil)
+        workbenchLoaded = true
+        if let pending = pendingWorkbenchEvent {
+            pendingWorkbenchEvent = nil
+            emit(pending.name, detail: pending.detail, to: sender)
+        }
     }
 
     // MARK: HudBridgeDelegate
@@ -2010,7 +2042,6 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     func handleOpenRoute(path: String) {
-        collapseOverlayForWorkbenchHandoff()
         navigateWorkbench(to: path)
     }
 
@@ -2025,20 +2056,19 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     func handleOpenTongjiAuth() {
-        collapseOverlayForWorkbenchHandoff()
-        showWorkbenchWindow()
-        if workbenchLoaded {
-            dispatchAuthModalEvent()
-        } else {
-            pendingAuthDispatch = true
-            if engineReady {
-                workbenchWebView?.load(URLRequest(url: engine.url(forRoute: "/workbench")))
-            }
-        }
+        sendToWorkbench("open-auth")
     }
 
-    func handleToggleHud() {
-        isHudVisible.toggle()
+    func handleHudVisibility(_ visible: Bool?) {
+        let next = visible ?? !isHudVisible
+        guard next != isHudVisible else { return }
+        isHudVisible = next
+        UserDefaults.standard.set(next, forKey: AppConstants.hudVisibleDefaultsKey)
+        for item in visibilityMenuItems {
+            item.title = visibilityMenuTitle
+        }
+        emit("visibility", detail: next, to: workbenchWebView)
+        emit("visibility", detail: next, to: hudWebView)
         hoverSuppressedUntilExit = false
         cancelOverlayHoverTimers()
         if isHudVisible {
@@ -2104,16 +2134,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     func handleOpenQuickAsk(question: String, contextLabel: String) {
-        collapseOverlayForWorkbenchHandoff()
-        showWorkbenchWindow()
-        if workbenchLoaded {
-            dispatchQuickAskEvent(question: question, contextLabel: contextLabel)
-        } else {
-            pendingQuickAsk = (question: question, contextLabel: contextLabel)
-            if engineReady {
-                workbenchWebView?.load(URLRequest(url: engine.url(forRoute: "/workbench")))
-            }
-        }
+        sendToWorkbench("open-quick-ask", detail: ["question": question, "contextLabel": contextLabel])
     }
 
     func handleStartWindowDrag() {
@@ -2137,31 +2158,19 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         workbenchWindow?.performZoom(nil)
     }
 
-    func handleAuthSucceeded() {
-        let script =
-            "window.dispatchEvent(new CustomEvent('tongji-hud:auth-succeeded', { detail: { nativeSync: true } }));"
-        hudWebView?.evaluateJavaScript(script, completionHandler: nil)
+    func handleAuthSucceeded(from sender: WKWebView) {
+        let target = sender === hudWebView ? workbenchWebView : hudWebView
+        emit("auth-succeeded", detail: ["nativeSync": true], to: target)
     }
 
     func handleStartOverlayDrag() {
-        guard !isHudExpanded, let panel = overlayPanel else {
-            return
-        }
-        guard (NSEvent.pressedMouseButtons & 1) != 0 else {
+        guard let panel = overlayPanel, (NSEvent.pressedMouseButtons & 1) != 0 else {
             return
         }
 
         stopOverlayDragMonitor()
         overlayDragging = false
-        pendingOpenWorkItem?.cancel()
-        pendingOpenWorkItem = nil
-        pendingCollapseWorkItem?.cancel()
-        pendingCollapseWorkItem = nil
-
-        if let pendingShrink = pendingShrinkWorkItem {
-            pendingShrink.cancel()
-            pendingShrinkWorkItem = nil
-        }
+        cancelOverlayHoverTimers()
         panel.ignoresMouseEvents = false
 
         let mouseOrigin: NSPoint
@@ -2197,7 +2206,6 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
                     }
                     self.overlayDragging = true
                     self.cancelOverlayHoverTimers()
-                    self.isHudExpanded = false
                     panel.setKeyboardFocus(enabled: false)
                     NSCursor.closedHand.set()
                 }
@@ -2226,30 +2234,10 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     // MARK: WKNavigationDelegate
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if webView === hudWebView {
-            if webView.url?.host == "127.0.0.1" || webView.url?.host == "localhost" {
-                dispatchHudModeEvent(hudMode)
-                if isHudExpanded {
-                    dispatchNativeHoverEvent(expanded: true)
-                }
-            }
-            return
-        }
-        guard webView === workbenchWebView else { return }
-        if webView.url?.host == "127.0.0.1" || webView.url?.host == "localhost" {
-            workbenchLoaded = true
-            if pendingAuthDispatch {
-                pendingAuthDispatch = false
-                dispatchAuthModalEvent()
-            }
-            if let quickAsk = pendingQuickAsk {
-                pendingQuickAsk = nil
-                dispatchQuickAskEvent(
-                    question: quickAsk.question,
-                    contextLabel: quickAsk.contextLabel
-                )
-            }
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        if webView === workbenchWebView {
+            // Vue installs its listeners after the document loads, then sends bridgeReady.
+            workbenchLoaded = false
         }
     }
 
@@ -2308,7 +2296,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     @objc private func menuToggleHud(_ sender: Any?) {
-        handleToggleHud()
+        handleHudVisibility(nil)
     }
 
     @objc private func menuCycleHudMode(_ sender: Any?) {
