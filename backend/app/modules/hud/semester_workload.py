@@ -58,6 +58,7 @@ class SemesterWorkload(BaseModel):
     status: SourceStatus
     semester: str | None = None
     is_demo_data: bool = False
+    undated_exam_courses: int = 0
     fetched_at: str = Field(default_factory=utc_iso_now)
     sources: dict[str, SourceStatus]
     weeks: list[WeekWorkload] = Field(default_factory=list)
@@ -96,6 +97,7 @@ def build_semester_workload(
         semester=term.semester,
         fetched_at=data.fetched_at or utc_iso_now(),
         sources=data.statuses,
+        undated_exam_courses=data.undated_exam_courses,
         weeks=_aggregate_weeks(term.start_date, term.end_date, data),
     )
 

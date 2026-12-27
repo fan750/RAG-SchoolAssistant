@@ -90,7 +90,7 @@ const parseWindow: Parser<CommunityWindow> = p.object("CommunityWindow", {
 
 export function fetchCommunityTrends(options: FetchOptions = {}, refresh = false) {
   return fetchCampusEnvelope("/api/v1/public/community-trends" + (refresh ? "?refresh=true" : ""),
-    p.object("CommunityTrends", { windows: p.list("windows", parseWindow, 1) }), options);
+    p.object("CommunityTrends", { windows: p.list("windows", parseWindow, 1), stale: p.bool("stale", false) }), options);
 }
 
 const workloadStatuses = ["ok", "partial", "syncing", "login_required", "unavailable"] as const;
@@ -117,6 +117,7 @@ export interface WorkloadWeek {
 export interface SemesterWorkload {
   readonly status: WorkloadStatus;
   readonly isDemoData: boolean;
+  readonly undatedExamCourses: number;
   readonly semester: string | null;
   readonly fetchedAt: string;
   readonly sources: Readonly<Record<"jw" | "canvas" | "exams", WorkloadStatus>>;
@@ -145,6 +146,7 @@ const parseWeek: Parser<WorkloadWeek> = p.object("WorkloadWeek", {
 const parseWorkload: Parser<SemesterWorkload> = p.object("SemesterWorkload", {
   status: p.enumOf("status", workloadStatuses),
   isDemoData: p.bool("is_demo_data"),
+  undatedExamCourses: p.num("undated_exam_courses", { ...count, fallback: 0 }),
   semester: p.optStr("semester"),
   fetchedAt: p.reqStr("fetched_at"),
   sources: p.field("sources", p.object("WorkloadSources", {

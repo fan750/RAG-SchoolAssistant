@@ -64,6 +64,9 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[tuple[str, str]]]:
         ("jw", "exams"): {
             "items": [
                 {"课程名称": "图论", "考试时间": f"{last} 09:00"},
+                {"课程名称": "实验课", "课程序号": "A1", "考试时间": None},
+                {"课程名称": "实验课", "课程序号": "A1", "考试时间": None},
+                {"课程名称": "操作系统原理", "课程序号": "B2", "考试时间": None},
                 {"课程名称": "其他学期", "考试时间": f"{monday} 12:00"},
             ]
         },
@@ -95,6 +98,7 @@ def test_real_week_boundaries_and_assessment_counts(
     assert body["status"] == "ok"
     assert body["semester"] == "示例学期"
     assert body["is_demo_data"] is False
+    assert body["undated_exam_courses"] == 2
     first, middle, last = body["weeks"]
     assert [week["week"] for week in body["weeks"]] == [1, 2, 3]
     assert dt.date.fromisoformat(first["start_date"]).weekday() == 2

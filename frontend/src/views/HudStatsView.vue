@@ -97,7 +97,7 @@ async function loadCommunity(force = false) {
   const result = await fetchCommunityTrends({ signal }, force).catch(() => null);
   if (signal.aborted) return;
   communityBusy.value = false;
-  communityFailed.value = !result?.ok || !result.value.data;
+  communityFailed.value = !result?.ok || !result.value.data || result.value.data.stale;
   if (result?.ok && result.value.data) {
     trends.value = { windows: result.value.data.windows, fetchedAt: result.value.fetchedAt };
   }

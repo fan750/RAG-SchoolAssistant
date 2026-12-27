@@ -164,10 +164,12 @@ function move(event: KeyboardEvent, index: number) {
         <div class="caption">
           <strong data-testid="workload-peak"
             :title="top.length > 3 ? '第 ' + top.map(b => b.week.week).join('、') + ' 周' : undefined">{{ peakLabel }}</strong>
-          <template v-if="active.id === 'total'">
-            <span><i class="desk-dot" />作业截止</span>
-            <span><i class="desk-dot exam" />考试</span>
-          </template>
+          <span v-if="active.id === 'total'"><i class="desk-dot" />作业截止</span>
+          <span v-if="active.id === 'total' || active.id === 'exams'">
+            <i class="desk-dot exam" />已排考试
+            <small v-if="workload.undatedExamCourses" class="undated"
+              title="教务表未列考试时间的课程不计入周统计">另 {{ workload.undatedExamCourses }} 门未列时间</small>
+          </span>
         </div>
         <div ref="chart" class="chart" role="group" :aria-label="'每周' + active.label"
           data-testid="workload-chart" :class="{ classes: active.id === 'sections' }">
@@ -224,6 +226,7 @@ h2 { font-size: 15px; font-weight: 610; letter-spacing: -.01em; }
 .event strong, .event small { overflow: hidden; text-overflow: ellipsis; }
 .empty { margin: auto; text-align: center; }
 .caption strong { margin-right: auto; }
+.undated { font-size: inherit; margin-left: 4px; }
 .caption span { gap: 5px; }
 .desk-dot { color: var(--desk-mint); }
 .desk-dot.exam { color: var(--desk-amber); }
@@ -282,7 +285,10 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
   .chart button:nth-child(even):not(:last-child, :hover, [aria-current], [aria-pressed=true], .key-week) .week-number,
   .chart button:nth-child(even):not(:hover, [aria-pressed=true], .key-week) .value { visibility: hidden; }
 }
-@container (width < 500px) { .hud-seg-pill { padding-inline: 7px; } }
+@container (width < 500px) {
+  .hud-seg-pill { padding-inline: 7px; }
+  .caption { gap: 7px; font-size: 11px; flex-wrap: wrap; }
+}
 @container (width < 380px) {
   header, .caption, .summary { gap: 6px; }
   .dates, .summary, .caption, .event small, .chart { font-size: 11px; }

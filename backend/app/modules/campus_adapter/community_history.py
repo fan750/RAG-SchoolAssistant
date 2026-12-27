@@ -7,11 +7,11 @@ from bisect import bisect_left
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
+from time import sleep
 
 import httpx
 
 from app.modules.campus_adapter.parsing import SHANGHAI_TZ
-from app.modules.campus_adapter.runner import register_cache_reset_hook
 from app.modules.campus_adapter.schemas import OFFICIAL_PORTAL_URLS
 
 _SOURCE = OFFICIAL_PORTAL_URLS["yourtj"]
@@ -61,16 +61,13 @@ class _Boundary:
 def read_community_history(*, refresh: bool = False) -> CommunityHistory:
     now = dt.datetime.now(dt.UTC)
     today = now.astimezone(SHANGHAI_TZ).date()
-    headers = {"Cache-Control": "no-cache"} if refresh else {}
-    try:
-        index = _CLIENT.get("llms.txt", headers=headers).raise_for_status()
-        topics = parse_index(index.text)
-        sitemap = _CLIENT.get("sitemap.xml", headers=headers).raise_for_status()
-        modified = _modification_dates(sitemap.content)
-    except (httpx.HTTPError, ET.ParseError, ValueError) as exc:
-        raise CommunityHistoryUnavailable("未能读取 YourTJ 公开索引") from exc
-
     with ThreadPoolExecutor(max_workers=2) as pool:
+        sitemap = pool.submit(_daily_hints, today)
+        try:
+            topics = parse_index(_read("llms.txt", refresh=refresh).decode())
+            modified = sitemap.result()
+        except (httpx.HTTPError, ET.ParseError, ValueError) as exc:
+            raise CommunityHistoryUnavailable("未能读取 YourTJ 公开索引") from exc
         checks = {
             days: pool.submit(_boundary, topics, modified, today - dt.timedelta(days=days - 1))
             for days in (7, 14, 30, 60)
@@ -111,15 +108,45 @@ def parse_index(text: str) -> tuple[HistoryTopic, ...]:
         if not row or (topics and int(row[2]) >= int(topics[-1].id)):
             raise CommunityHistoryUnavailable("YourTJ 索引格式或顺序变化")
         title, topic_id, category = row.groups()
-        topics.append(HistoryTopic(topic_id, title.strip(), (category or "未分类").strip()))
+        topics.append(
+            HistoryTopic(
+                topic_id, title.strip() or f"#{topic_id}", (category or "").strip() or "未分类"
+            )
+        )
     if not topics:
         raise CommunityHistoryUnavailable("YourTJ 无可验证索引")
     return tuple(topics)
 
 
-def _modification_dates(xml: bytes) -> dict[str, dt.date]:
+def _read(path: str, *, refresh: bool = False, head_only: bool = False) -> bytes:
+    headers = {"Cache-Control": "no-cache"} if refresh else {}
+    if head_only:
+        headers["Accept"] = "text/html"
+
+    def download() -> bytes:
+        with _CLIENT.stream("GET", path, headers=headers) as response:
+            response.raise_for_status()
+            if not head_only:
+                return response.read()
+            head = b""
+            for chunk in response.iter_bytes():
+                head += chunk
+                if b"</head>" in head:
+                    break
+            return head.partition(b"</head>")[0]
+
+    try:
+        return download()
+    except (httpx.ReadTimeout, httpx.ReadError):
+        sleep(0.5)
+        return download()
+
+
+# Both dates and daily search hints are public. Authentication changes do not invalidate them.
+@lru_cache(maxsize=1)
+def _daily_hints(today: dt.date) -> dict[str, dt.date]:
     dates = {}
-    for url in ET.fromstring(xml):
+    for url in ET.fromstring(_read("sitemap.xml")):
         location = url.findtext("{*}loc") or ""
         modified = url.findtext("{*}lastmod")
         if location.startswith(_SOURCE + "p/post/") and modified:
@@ -138,19 +165,11 @@ def _shanghai_date(timestamp: str) -> dt.date:
 
 @lru_cache(maxsize=128)
 def _publication_date(topic_id: str) -> dt.date:
-    with _CLIENT.stream("GET", f"p/post/{topic_id}", headers={"Accept": "text/html"}) as page:
-        page.raise_for_status()
-        head = b""
-        for chunk in page.iter_bytes():
-            head += chunk
-            if match := _PUBLISHED.search(head.partition(b"</head>")[0]):
-                return _shanghai_date(match[1].decode())
-            if b"</head>" in head:
-                break
-    raise CommunityHistoryUnavailable("YourTJ 未标明发帖时间")
-
-
-register_cache_reset_hook(_publication_date.cache_clear)
+    head = _read(f"p/post/{topic_id}", head_only=True)
+    match = _PUBLISHED.search(head)
+    if not match:
+        raise CommunityHistoryUnavailable("YourTJ 未标明发帖时间")
+    return _shanghai_date(match[1].decode())
 
 
 def _boundary(

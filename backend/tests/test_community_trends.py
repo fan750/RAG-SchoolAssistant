@@ -122,3 +122,28 @@ def test_public_api_reads_both_periods_once_and_failed_refresh_keeps_previous_da
     assert client.get(path, params={"refresh": True}).json()["status"] == "unavailable"
     assert client.get(path).json() == initial
     assert calls == [False, True]
+
+
+def test_incomplete_refresh_keeps_the_pair_and_original_timestamp(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, cached_trends: None
+) -> None:
+    week = _window(["图书馆", "嘉图"], [])
+    month = _window(["图书馆", "嘉图", "德图"], ["图书馆"], days=30)
+    reads = iter(
+        [
+            CommunityHistory(STAMP, (week, month)),
+            CommunityHistory("2026-12-27T11:05:00Z", (week,)),
+            CommunityHistory("2026-12-27T11:10:00Z", (week, month)),
+        ]
+    )
+    monkeypatch.setattr(trends, "read_community_history", lambda **kwargs: next(reads))
+    path = "/api/v1/public/community-trends"
+    initial = client.get(path).json()
+    assert initial["status"] == "ok"
+    stale = client.get(path, params={"refresh": True}).json()
+    assert stale["status"] == "partial" and stale["fetched_at"] == STAMP
+    assert stale["data"]["stale"] is True
+    assert stale["data"]["windows"] == initial["data"]["windows"]
+    recovered = client.get(path, params={"refresh": True}).json()
+    assert recovered["status"] == "ok"
+    assert recovered["fetched_at"] == "2026-12-27T11:10:00Z"

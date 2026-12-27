@@ -76,6 +76,7 @@ describe("YourTJ 热议与升温话题", () => {
     await wrapper.get('[data-days="7"]').trigger("click");
     expect(hot()[0]).toBe("选课");
     await wrapper.setProps({ windows: [month] });
+    expect(wrapper.get('[data-days="7"]').attributes("disabled")).toBeDefined();
     expect(wrapper.get('[data-days="30"]').attributes("aria-pressed")).toBe("true");
     expect(rising()).toEqual(["选课", "校车"]);
   });

@@ -13,7 +13,7 @@ from app.modules.campus_adapter.community_history import (
     read_community_history,
 )
 from app.modules.campus_adapter.parsing import SHANGHAI_TZ
-from app.modules.campus_adapter.runner import SwrMemoCache, register_cache_reset_hook
+from app.modules.campus_adapter.runner import SwrMemoCache
 from app.modules.campus_adapter.schemas import (
     OFFICIAL_PORTAL_URLS,
     CampusServiceEnvelope,
@@ -22,7 +22,6 @@ from app.modules.campus_adapter.schemas import (
 
 _SOURCE = OFFICIAL_PORTAL_URLS["yourtj"]
 _TRENDS = SwrMemoCache(fresh_ttl_seconds=300, stale_ttl_seconds=1800, max_entries=2)
-register_cache_reset_hook(_TRENDS.clear)
 
 # Campus vocabulary joins alternate spellings. Word boundaries below also let new
 # subjects enter the ranking without adding them to this list.
@@ -67,16 +66,17 @@ _SEPARATORS = re.compile(
 
 def fetch_community_trends(*, refresh: bool = False) -> CampusServiceEnvelope:
     """A new Shanghai day changes all four publication boundaries."""
+    key = (dt.datetime.now(SHANGHAI_TZ).date(),)
     return _TRENDS.get_or_compute(
-        (dt.datetime.now(SHANGHAI_TZ).date(),),
-        lambda: _load_trends(refresh),
+        key,
+        lambda: _load_trends(refresh, _TRENDS.peek(key)),
         active=True,
         force=refresh,
         should_cache=lambda value: value.data is not None,
     )
 
 
-def _load_trends(refresh: bool) -> CampusServiceEnvelope:
+def _load_trends(refresh: bool, cached: CampusServiceEnvelope | None) -> CampusServiceEnvelope:
     try:
         history = read_community_history(refresh=refresh)
     except CommunityHistoryUnavailable:
@@ -90,6 +90,16 @@ def _load_trends(refresh: bool) -> CampusServiceEnvelope:
     incomplete = len(history.windows) != 2 or any(
         w.partial or w.previous is None for w in history.windows
     )
+    # Keep the two periods on the same snapshot if a new cutoff cannot be checked.
+    if incomplete and cached and isinstance(cached.data, dict):
+        if cached.status == "ok" or cached.data.get("stale"):
+            return cached.model_copy(
+                update={
+                    "status": "partial",
+                    "notice": "日期边界未能全部核实，沿用上次完整统计",
+                    "data": {**cached.data, "stale": True},
+                }
+            )
     return CampusServiceEnvelope(
         status="partial" if incomplete else "ok",
         fetched_at=history.fetched_at,

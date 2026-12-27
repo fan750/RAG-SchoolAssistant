@@ -50,6 +50,7 @@ class SemesterSources:
     exams: list[Exam] | None
     statuses: dict[str, SourceStatus]
     fetched_at: str | None = None
+    undated_exam_courses: int = 0
 
 
 def read_semester_sources(
@@ -80,21 +81,24 @@ def read_semester_sources(
         records[name] = [row for row in rows if isinstance(row, dict)]
         if source.fetched_at:
             timestamps.append(source.fetched_at)
-        if source.refreshing:
-            statuses[name] = "syncing"
-        elif source.status != "ok" or len(records[name]) < len(rows):
+        # A background refresh does not invalidate the previous snapshot's confirmed zeros.
+        if source.status != "ok" or len(records[name]) < len(rows):
             statuses[name] = "partial"
         else:
             statuses[name] = "ok"
 
     assert term.start_date and term.end_date
     start, end = term.start_date, term.end_date
+    exams, undated = (
+        _exams(records["exams"], start, end, statuses) if "exams" in records else (None, 0)
+    )
     return SemesterSources(
         _lessons(records["jw"], start, end, statuses) if "jw" in records else None,
         _assignments(records["canvas"], start, end, statuses) if "canvas" in records else None,
-        _exams(records["exams"], start, end, statuses) if "exams" in records else None,
-        statuses,
-        min(timestamps, default=None),
+        exams=exams,
+        statuses=statuses,
+        fetched_at=min(timestamps, default=None),
+        undated_exam_courses=undated,
     )
 
 
@@ -153,14 +157,20 @@ def _assignments(
 
 def _exams(
     rows: list[dict[str, Any]], start: dt.date, end: dt.date, statuses: dict[str, SourceStatus]
-) -> list[Exam]:
+) -> tuple[list[Exam], int]:
     exams = {}
+    undated = set()
     for row in rows:
         time = first_non_empty_str(row, ("考试时间", "exam_time", "time", "date"))
         match = re.match(r"^(\d{4})[-./年](\d{1,2})[-./月](\d{1,2})", time)
         title = first_non_empty_str(
             row, ("课程名称", "course_name", "courseName", "course", "name")
         )
+        code = first_non_empty_str(row, ("课程代码", "课程序号", "course_code", "code"))
+        # The official exam table includes course rows with a deliberately blank time cell.
+        if title and not time and "考试时间" in row and row["考试时间"] is None:
+            undated.add((title, code))
+            continue
         if not match or not title:
             statuses["exams"] = "partial"
             continue
@@ -170,6 +180,5 @@ def _exams(
             statuses["exams"] = "partial"
             continue
         if start <= day <= end:
-            code = first_non_empty_str(row, ("课程代码", "课程序号", "course_code", "code"))
             exams[title, code, time] = Exam(day, title)
-    return list(exams.values())
+    return list(exams.values()), len(undated)

@@ -19,6 +19,7 @@ from app.modules.campus_adapter.service import get_jw_exams
 from app.modules.campus_adapter.term_milestones import TermMilestones
 from app.modules.hud import student_board
 from app.modules.hud.semester_sources import Exam, Lesson, read_semester_sources
+from app.modules.hud.semester_workload import _aggregate_weeks
 
 TERM = TermMilestones(
     status="ok",
@@ -180,3 +181,50 @@ def test_slow_exam_query_does_not_block_classes_or_spawn_duplicate_reads(
     assert student_board.wait_for_board_update(version, timeout=3) > version
     assert read_semester_sources(TERM).exams == [Exam(dt.date(2027, 1, 5), "软件工程")]
     assert calls.count("jw exams") == 1
+
+
+def test_complete_snapshot_keeps_zero_weeks_during_background_refresh(
+    readings: tuple[dict[str, dict[str, Any]], list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    blocks, calls = readings
+    previous = read_semester_sources(TERM)
+    read, pending, release = subprocess.run, Event(), Event()
+
+    def hold_canvas(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if command[1:3] == ["canvas", "assignments"]:
+            pending.set()
+            assert release.wait(timeout=5)
+        return read(command, **kwargs)
+
+    blocks["canvas assignments --next 7d"]["deadlines"] = []
+    monkeypatch.setattr(subprocess, "run", hold_canvas)
+    try:
+        assert student_board.spawn_personal_cache_warmup(
+            force=True, sites=("canvas",), refresh="all"
+        )
+        assert pending.wait(timeout=2)
+        version = student_board.wait_for_board_update(0, timeout=0)
+        data = read_semester_sources(TERM)
+        weeks = _aggregate_weeks(TERM.start_date, TERM.end_date, data)
+        assert len(weeks) == 23
+        assert weeks[0].assignments == 1 and weeks[1].assignments == 0
+        assert all(week.assignments is not None for week in weeks)
+        assert data == previous
+    finally:
+        release.set()
+    assert student_board.wait_for_board_update(version, timeout=3) > version
+    assert read_semester_sources(TERM).assignments == []
+    assert calls.count("canvas assignments --next 7d") == 2
+
+
+def test_empty_exam_cells_are_not_unknown_weeks_but_missing_columns_still_are(
+    readings: tuple[dict[str, dict[str, Any]], list[str]],
+) -> None:
+    blocks, _ = readings
+    blocks["jw exams"]["items"] = [{"课程名称": "实践课", "考试时间": None}]
+    complete = read_semester_sources(TERM)
+    assert complete.statuses["exams"] == "ok"
+    assert complete.undated_exam_courses == 1 and complete.exams == []
+    blocks["jw exams"]["items"] = [{"课程名称": "实践课", "上课时间": None}]
+    changed = read_semester_sources(TERM, refresh=True)
+    assert changed.statuses["exams"] == "partial" and changed.undated_exam_courses == 0

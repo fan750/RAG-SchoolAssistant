@@ -14,6 +14,7 @@ const props = defineProps<{
   stale: boolean;
 }>();
 
+const periods = [7, 30];
 const days = ref(7);
 const picked = ref<string>();
 const period = computed(() => props.windows.find(item => item.days === days.value) ?? props.windows[0]!);
@@ -82,9 +83,11 @@ function openTopic(event: MouseEvent, url: string): void {
           {{ stale ? "上次同步" : updated + " 更新" }}
         </time>
         <div v-sliding-pill="period.days" role="group" aria-label="社区统计时段" class="hud-seg-track">
-          <button v-for="item in windows" :key="item.days" type="button" class="hud-seg-pill"
-            :class="{ 'hud-seg-pill-active': item.days === period.days }" :aria-pressed="item.days === period.days"
-            :data-days="item.days" @click="days = item.days">近 {{ item.days }} 天</button>
+          <button v-for="duration in periods" :key="duration" type="button" class="hud-seg-pill"
+            :class="{ 'hud-seg-pill-active': duration === period.days }" :aria-pressed="duration === period.days"
+            :disabled="!windows.some(item => item.days === duration)"
+            :title="windows.some(item => item.days === duration) ? undefined : '这一时段未能核实，刷新后重试'"
+            :data-days="duration" @click="days = duration">近 {{ duration }} 天</button>
         </div>
         <FeedPager v-if="period.themes.length > hotSize" v-model="hotPage"
           label="热议话题" compact :size="hotSize" :total="period.themes.length" />
@@ -177,6 +180,7 @@ header { flex: none; min-height: 26px; }
 h2, .reset { font-size: 15px; letter-spacing: -.01em; font-weight: 610; }
 .scope, time, .trend > span:not(.name), .board { font-size: 12px; color: var(--hud-dim); }
 .stale { color: var(--desk-deadline); }
+.hud-seg-pill:disabled { opacity: .48; cursor: default; }
 .discussions :deep(.pt-pager), .hud-seg-track { margin-left: auto; }
 .reset { min-width: 0; gap: 5px; cursor: pointer; }
 .reset:hover { color: var(--hud-ink-2); }

@@ -8,6 +8,7 @@ import pytest
 
 from app.modules.campus_adapter import community_history as history
 from app.modules.campus_adapter.parsing import SHANGHAI_TZ
+from app.modules.campus_adapter.runner import reset_runner
 
 TODAY = dt.datetime.now(SHANGHAI_TZ).date()
 HOST = "https://f.yourtj.de"
@@ -29,10 +30,14 @@ class _PublicFeed:
         self.bumped: set[int] = set()
         self.missing: set[int] = set()
         self.requests: list[httpx.Request] = []
+        self.timeouts: dict[str, int] = {}
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         assert req.method == "GET" and req.url.host == "f.yourtj.de"
         self.requests.append(req)
+        if self.timeouts.get(req.url.path, 0):
+            self.timeouts[req.url.path] -= 1
+            raise httpx.ReadTimeout("timeout", request=req)
         if req.url.path == "/llms.txt":
             return httpx.Response(
                 200, text="## Topics\n" + "\n".join(map(_title, self.publication))
@@ -60,6 +65,7 @@ def feed(monkeypatch: pytest.MonkeyPatch) -> Iterator[_PublicFeed]:
         monkeypatch.setattr(history, "_CLIENT", client)
         yield site
     history._publication_date.cache_clear()
+    history._daily_hints.cache_clear()
 
 
 def test_publication_boundaries_use_the_first_post_date_not_the_last_reply(
@@ -85,9 +91,47 @@ def test_refresh_reloads_the_index_but_reuses_immutable_publication_dates(
     initial = history.read_community_history()
     assert len(feed.requests) < len(feed.publication)
     feed.requests.clear()
-    assert history.read_community_history(refresh=True).windows == initial.windows
-    assert [r.url.path for r in feed.requests] == ["/llms.txt", "/sitemap.xml"]
-    assert all(r.headers["Cache-Control"] == "no-cache" for r in feed.requests)
+    reset_runner()
+    feed.publication = {101: 0, **feed.publication}
+    fresh = history.read_community_history(refresh=True)
+    for old, new in zip(initial.windows, fresh.windows, strict=True):
+        assert new.current[0].id == "101"
+        assert new.current[1:] == old.current
+        assert new.previous == old.previous
+    assert [r.url.path for r in feed.requests] == ["/llms.txt"]
+    assert feed.requests[0].headers["Cache-Control"] == "no-cache"
+
+
+def test_removing_a_boundary_post_checks_only_its_replacement(feed: _PublicFeed) -> None:
+    history.read_community_history()
+    feed.requests.clear()
+    del feed.publication[93]
+    week, _ = history.read_community_history(refresh=True).windows
+    assert week.previous and [row.id for row in week.previous] == ["92", "87"]
+    assert [r.url.path for r in feed.requests] == ["/llms.txt", "/p/post/92"]
+
+
+def test_only_the_failed_boundary_read_is_retried_once(feed: _PublicFeed) -> None:
+    feed.timeouts = {"/p/post/70": 1}
+    week, month = history.read_community_history().windows
+    assert week.previous and month.previous
+    requested = [r.url.path for r in feed.requests]
+    assert requested.count("/p/post/70") == 2
+    assert len(requested) == len(set(requested)) + 1
+
+
+def test_repeated_index_timeout_stops_after_one_retry(feed: _PublicFeed) -> None:
+    feed.timeouts = {"/llms.txt": 3}
+    with pytest.raises(history.CommunityHistoryUnavailable):
+        history.read_community_history()
+    assert [r.url.path for r in feed.requests].count("/llms.txt") == 2
+
+
+def test_blank_title_and_category_keep_a_post_without_reusing_the_excerpt() -> None:
+    (topic,) = history.parse_index(
+        f"- [ ]({HOST}/p/posts/31.md): Categories:  . 这段摘要不进入统计"
+    )
+    assert topic == history.HistoryTopic("31", "#31", "未分类")
 
 
 def test_truncated_index_reports_actual_coverage_not_zero_previous_posts(
@@ -122,6 +166,7 @@ def test_missing_article_metadata_omits_only_unverified_comparisons(feed: _Publi
     feed.missing = {86}
     week, month = history.read_community_history().windows
     assert week.previous is None and month.previous
+    assert [r.url.path for r in feed.requests].count("/p/post/86") == 1
     feed.missing = {93, 70}
     history._publication_date.cache_clear()
     with pytest.raises(history.CommunityHistoryUnavailable):

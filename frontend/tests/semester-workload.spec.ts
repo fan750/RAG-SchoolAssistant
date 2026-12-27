@@ -27,7 +27,7 @@ const third: WorkloadWeek = {
   courses: [], events: [],
 };
 const term: SemesterWorkload = {
-  status: "ok", semester: "冬学期", isDemoData: false, fetchedAt: "2026-12-23T01:42:00Z",
+  status: "ok", semester: "冬学期", isDemoData: false, undatedExamCourses: 0, fetchedAt: "2026-12-23T01:42:00Z",
   sources: { jw: "ok", canvas: "ok", exams: "ok" }, weeks: [first, second, third],
 };
 
@@ -123,6 +123,17 @@ describe("学期课业", () => {
     expect(peak()).toContain("已知最高");
     expect(week(1).text()).toContain("—");
     expect(week(2).text()).toContain("5");
+  });
+
+  it("keeps undated courses outside scheduled exam totals", async () => {
+    const { view, metric, peak, week } = render({ undatedExamCourses: 5 });
+    expect(peak()).toContain("5 项");
+    expect(view.get(".undated").text()).toContain("5 门未列时间");
+    await metric("exams").trigger("click");
+    expect(peak()).toContain("2 场");
+    expect(week(1).attributes("aria-label")).toContain("考试 0 场");
+    await metric("assignments").trigger("click");
+    expect(view.find(".undated").exists()).toBe(false);
   });
 
   it("does not promote all-zero weeks to peaks or report a missing record as zero", async () => {
