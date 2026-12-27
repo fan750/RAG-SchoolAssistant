@@ -61,15 +61,14 @@ def test_no_timetable_does_not_conflate_sync_failure_and_a_confirmed_free_day() 
     assert (loading.state, failed.state, empty.state) == ("syncing", "unavailable", "done_today")
 
 
-def test_ambiguous_computing_courses_have_distinct_short_names() -> None:
-    items = [
-        {"period": str(i), "detail": name}
-        for i, name in enumerate(("计算机网络", "计算机视觉", "计算机组成原理"), start=1)
-    ]
+def test_legacy_short_name_preserves_the_full_course_name_and_suffix() -> None:
+    names = ["计算机网络", "计算机视觉", "计算机组成原理", "操作系统原理", "高等数学（下） 123456"]
+    items = [{"period": str(i), "detail": name} for i, name in enumerate(names, start=1)]
     courses, _ = _parse_jw_timetable_courses(
         {"jw": {"items": [{"date": "2026-12-21", "items": items}]}}
     )
-    assert [c.short_name for c in courses] == ["计网", "计视", "计组"]
+    assert [c.course_name for c in courses] == names
+    assert [c.short_name for c in courses] == names
 
 
 @pytest.mark.parametrize(

@@ -361,21 +361,6 @@ def _section_label(start_section: int, end_section: int) -> str:
     return f"第{s}节" if s == e else f"第{s}-{e}节"
 
 
-def _abbreviate_course_name(name: str) -> str:
-    cleaned = name.strip()
-    aliases = {
-        "计算机网络": "计网",
-        "计算机视觉": "计视",
-        "计算机组成原理": "计组",
-        "操作系统原理": "操作系统",
-    }
-    if cleaned in aliases:
-        return aliases[cleaned]
-    if len(cleaned) <= 6:
-        return cleaned
-    return f"{cleaned[:3]}…{cleaned[-2:]}"
-
-
 def _derive_semester_meta(today: dt.date, week_mode: TimetableWeekMode) -> tuple[str, int]:
     """Deterministically derive Tongji semester label and week number in < 0.01 ms."""
     if today.month >= 9:
@@ -774,16 +759,16 @@ def _pick_demo_active_block(now_minutes: int) -> tuple[int, int] | None:
     return None
 
 
-_DEMO_COURSE_BLUEPRINT: tuple[tuple[str, str, str, str, str, str, int, int, int], ...] = (
-    ("demo-os", "操作系统原理", "操作系统", "陈明", "济事楼 417", "嘉定", 1, 1, 2),
-    ("demo-ds", "数据结构与算法", "数据结构", "王建国", "博楼 B204", "嘉定", 1, 5, 6),
-    ("demo-se", "软件工程导论", "软件工程", "李明远", "济人楼 312", "嘉定", 2, 3, 4),
-    ("demo-net", "计算机网络", "计网", "赵晓峰", "安楼 A108", "嘉定", 2, 7, 8),
-    ("demo-math", "高等数学（下）", "高数", "周立", "南楼 201", "四平", 3, 1, 2),
-    ("demo-ai", "人工智能基础", "AI基础", "刘思远", "智信馆 205", "嘉定", 3, 5, 6),
-    ("demo-compiler", "编译原理", "编译原理", "孙志强", "济事楼 302", "嘉定", 4, 3, 4),
-    ("demo-db", "数据库系统原理", "数据库", "林静", "衷和楼 403", "四平", 4, 7, 8),
-    ("demo-eng", "大学英语学术写作", "学术英语", "张薇", "北楼 305", "四平", 5, 1, 2),
+_DEMO_COURSE_BLUEPRINT: tuple[tuple[str, str, str, str, str, int, int, int], ...] = (
+    ("demo-os", "操作系统原理", "陈明", "济事楼 417", "嘉定", 1, 1, 2),
+    ("demo-ds", "数据结构与算法", "王建国", "博楼 B204", "嘉定", 1, 5, 6),
+    ("demo-se", "软件工程导论", "李明远", "济人楼 312", "嘉定", 2, 3, 4),
+    ("demo-net", "计算机网络", "赵晓峰", "安楼 A108", "嘉定", 2, 7, 8),
+    ("demo-math", "高等数学（下）", "周立", "南楼 201", "四平", 3, 1, 2),
+    ("demo-ai", "人工智能基础", "刘思远", "智信馆 205", "嘉定", 3, 5, 6),
+    ("demo-compiler", "编译原理", "孙志强", "济事楼 302", "嘉定", 4, 3, 4),
+    ("demo-db", "数据库系统原理", "林静", "衷和楼 403", "四平", 4, 7, 8),
+    ("demo-eng", "大学英语学术写作", "张薇", "北楼 305", "四平", 5, 1, 2),
 )
 
 _DEMO_TODO_BLUEPRINT: tuple[tuple[str, str, str, int, str, TodoUrgency], ...] = (
@@ -814,18 +799,18 @@ def _build_demo_courses(
 
     if 1 <= today_weekday <= 5 and target_block is not None:
         t_start, t_end = target_block
-        today_entries = [row for row in rows if row[6] == today_weekday]
-        already_matches = any(row[7] <= t_end and row[8] >= t_start for row in today_entries)
+        today_entries = [row for row in rows if row[5] == today_weekday]
+        already_matches = any(row[6] <= t_end and row[7] >= t_start for row in today_entries)
         if not already_matches and today_entries:
-            chosen = min(today_entries, key=lambda row: abs(int(row[7]) - t_start))
-            chosen[7], chosen[8] = t_start, t_end
+            chosen = min(today_entries, key=lambda row: abs(int(row[6]) - t_start))
+            chosen[6], chosen[7] = t_start, t_end
 
     suffix = "-next" if week_mode == "next" else ""
     courses = [
         StudentCourseSlot(
             id=f"{cid}{suffix}",
             course_name=name,
-            short_name=short_name,
+            short_name=name,
             teacher=teacher,
             room=room,
             campus=campus,
@@ -836,7 +821,7 @@ def _build_demo_courses(
             is_current=False,
             is_next=False,
         )
-        for cid, name, short_name, teacher, room, campus, wd, start_s, end_s in rows
+        for cid, name, teacher, room, campus, wd, start_s, end_s in rows
     ]
     courses.sort(key=lambda c: (c.weekday, c.start_section, c.end_section))
     return courses
@@ -947,7 +932,7 @@ def _parse_single_jw_course(
     return StudentCourseSlot(
         id=slot_id,
         course_name=name,
-        short_name=_abbreviate_course_name(name),
+        short_name=name,
         teacher=teacher,
         room=room,
         campus=campus,

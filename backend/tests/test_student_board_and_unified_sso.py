@@ -477,6 +477,7 @@ def test_student_board_unauthenticated_demo_and_demo_user_modes(
     assert demo_body["week_timetable"]["week_number"] >= 1
     assert demo_body["current_or_next_class"]["state"] in ("in_progress", "upcoming")
     assert len(demo_body["week_timetable"]["courses"]) == 9
+    assert all(c["short_name"] == c["course_name"] for c in demo_body["week_timetable"]["courses"])
     assert all(1 <= c["weekday"] <= 5 for c in demo_body["week_timetable"]["courses"])
     assert len(demo_body["canvas_todos"]["items"]) == 4
     assert [i["due_label"] for i in demo_body["canvas_todos"]["items"]] == [
