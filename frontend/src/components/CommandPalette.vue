@@ -39,8 +39,8 @@ const pages: readonly PaletteCommandItem[] = [
   },
   {
     id: "nav-stats", path: "/stats", icon: "usage",
-    title: "校园统计", subtitle: "校历、作业空档、课表变化与社区新帖",
-    keywords: ["学习统计", "学业统计", "课程统计", "作业统计", "考试周", "课表对比", "讨论热度"],
+    title: "校园统计", subtitle: "学期课业、课表变化与社区趋势",
+    keywords: ["学习统计", "学业统计", "课程统计", "作业统计", "考试周", "课表对比", "讨论热度", "升温", "课业压力", "YourTJ", "近期空档", "作业空档", "校历"],
   },
   {
     id: "nav-settings", path: "/settings", icon: "settings",

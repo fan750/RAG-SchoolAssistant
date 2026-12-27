@@ -47,10 +47,27 @@ const term = {
 };
 const sample = {
   status: "ok", fetched_at: now, official_portal_url: "https://f.yourtj.de/",
-  data: { pages_fetched: 1, topics: [
-    { id: "15", category: "校园", title: "嘉定班车延时", reply_count: 3, view_count: 131, url: "https://f.yourtj.de/p/post/15" },
-    { id: "16", category: "选课", title: "如何选择体育课", reply_count: 0, view_count: 8, url: "https://f.yourtj.de/p/post/16" },
-  ] },
+  data: { windows: [{
+    days: 7, start_date: "2026-04-02", end_date: "2026-04-08", previous_start_date: "2026-03-26",
+    total: 21, previous_total: 20, partial: false,
+    themes: [{ name: "校车", count: 2, previous_count: 0, examples: [
+      { category: "校园", title: "嘉定班车延时", url: "https://f.yourtj.de/p/post/15" },
+      { category: "校园", title: "校车班次调整", url: "https://f.yourtj.de/p/post/16" },
+    ] }],
+  }] },
+};
+
+const workload = {
+  status: "ok", fetched_at: now, semester: term.semester, is_demo_data: false,
+  sources: { jw: "ok", canvas: "ok", exams: "ok" },
+  weeks: [
+    { week: 1, start_date: "2026-02-23", end_date: "2026-03-01",
+      assignments: 1, exams: 1, sections: 2, courses: [{ title: "高等数学实验", sections: 2 }],
+      events: [{ kind: "assignment", title: "已交的实验", course: "高等数学实验", date: "2026-02-26" },
+        { kind: "exam", title: "软件工程", date: "2026-02-24" }] },
+    { week: 2, start_date: "2026-03-02", end_date: "2026-03-08",
+      assignments: 0, exams: 0, sections: 3, courses: [{ title: "操作系统原理", sections: 3 }], events: [] },
+  ],
 };
 
 async function openStats(authenticated = true, community?: () => Promise<Response>) {
@@ -64,7 +81,8 @@ async function openStats(authenticated = true, community?: () => Promise<Respons
     const url = new URL(input instanceof Request ? input.url : String(input), "https://test.local");
     requests.push(url);
     if (url.pathname === "/api/v1/public/term-milestones") return Response.json(term);
-    if (url.pathname === "/api/v1/public/community-topics") return community ? community() : Response.json(sample);
+    if (url.pathname === "/api/v1/public/community-trends") return community ? community() : Response.json(sample);
+    if (url.pathname === "/api/v1/hud/semester-workload") return Response.json(workload);
     if (url.pathname !== "/api/v1/hud/student-board") return Response.json({}, { status: 404 });
     const week = url.searchParams.get("week") === "next" ? "next" : "this";
     return Response.json({
@@ -99,6 +117,25 @@ async function openStats(authenticated = true, community?: () => Promise<Respons
 }
 
 describe("校园统计", () => {
+  it("shows semester peaks and public themes first and does not fetch a second timetable for the overview", async () => {
+    const { view, requests } = await openStats();
+    expect(view.get('[data-testid="semester-workload"]').isVisible()).toBe(true);
+    expect(view.get('[data-testid="workload-detail"]').text()).toContain("已交的实验");
+    expect(view.get('[data-testid="workload-peak"]').text()).toContain("第 1 周最高");
+    expect(view.find('[data-testid="stats-canvas"]').exists()).toBe(false);
+    expect(view.get('[data-rising-name="校车"]').text()).toContain("+2");
+    expect(requests.some(url => url.searchParams.get("week") === "next")).toBe(false);
+    expect(requests.some(url => url.pathname.endsWith("community-topics"))).toBe(false);
+    await view.get('[data-workload-week="2"]').trigger("click");
+    await view.get('[aria-label="刷新统计"]').trigger("click");
+    await flushPromises();
+    expect(view.get('[data-workload-week="2"]').attributes("aria-pressed")).toBe("true");
+    const forced = requests.filter(url => url.searchParams.has("refresh"));
+    expect(forced.map(url => url.pathname).sort()).toEqual([
+      "/api/v1/hud/semester-workload", "/api/v1/public/community-trends",
+    ]);
+  });
+
   it("counts individual sections and opens the selected day's classes in the workbench", async () => {
     const { view, requests, select } = await openStats();
     await select("课表变化");
@@ -143,7 +180,9 @@ describe("校园统计", () => {
   });
 
   it("separates unconfirmed Canvas submissions from the seven-day pending list", async () => {
-    const { view } = await openStats();
+    const { view, select } = await openStats();
+    await select("近期空档");
+    await flushPromises();
     const canvas = view.get('[data-testid="stats-canvas"]');
     expect(canvas.get('a[href="/workbench?assignment=today"]').attributes("aria-label")).toContain("虚拟内存实验");
     expect(canvas.get('a[href="/workbench?assignment=later"]').attributes("aria-label")).toContain("路由协议报告");
@@ -165,12 +204,16 @@ describe("校园统计", () => {
     expect(requests.some(url => url.searchParams.get("week") === "next")).toBe(false);
     expect(view.find('[data-testid="stats-week-total"]').exists()).toBe(false);
     expect(view.find('[data-testid="stats-canvas"]').exists()).toBe(false);
+    expect(view.find('[data-testid="semester-workload"]').exists()).toBe(false);
+    expect(requests.some(url => url.pathname.endsWith("semester-workload"))).toBe(false);
     expect(view.text()).not.toMatch(/0\s*(节|门|项|份)/);
     expect(requests.some(url => url.pathname.includes("/hud/statistics"))).toBe(false);
   });
 
   it("filters real gaps by the chosen assignment and minimum duration, then restores the full week", async () => {
     const { view, select } = await openStats();
+    await select("近期空档");
+    await flushPromises();
     const gaps = view.get('[data-testid="stats-gaps"]');
     const rows = view.findAll('[data-testid="stats-plan-task"]');
     const count = () => gaps.findAll(".band button").length;
@@ -197,22 +240,26 @@ describe("校园统计", () => {
   it("does not block the student's calendar on a stalled public feed", async () => {
     let resolve!: (response: Response) => void;
     const pending = new Promise<Response>(finish => { resolve = finish; });
-    const { view } = await openStats(true, () => pending);
+    const { view, select } = await openStats(true, () => pending);
+    expect(view.get('[data-testid="workload-detail"]').text()).toContain("已交的实验");
+    await select("近期空档");
     expect(view.get('[data-testid="stats-canvas"]').text()).toContain("虚拟内存实验");
     expect(view.get('[data-testid="term-timeline"]').text()).toContain("距考试周");
     resolve(Response.json({}, { status: 503 }));
     await flushPromises();
-    expect(view.text()).toContain("暂时无法获取社区新帖");
+    expect(view.text()).toContain("暂时无法获取社区趋势");
     expect(view.findAll('[data-testid="stats-plan-task"]')).toHaveLength(2);
   });
 
   it("refreshes both public and personal sources without resetting filters or leaking calendar data", async () => {
     const { view, requests, select } = await openStats();
+    await select("近期空档");
+    await flushPromises();
     await select("2 小时");
     await view.get('[aria-label="刷新统计"]').trigger("click");
     await flushPromises();
     const rereads = requests.filter(url => url.searchParams.has("refresh"));
-    expect(rereads.find(url => url.pathname.endsWith("community-topics"))?.search).toBe("?refresh=true");
+    expect(rereads.find(url => url.pathname.endsWith("community-trends"))?.search).toBe("?refresh=true");
     expect(rereads.find(url => url.searchParams.get("week") === "this")?.searchParams.get("refresh")).toBe("all");
     expect(rereads.find(url => url.searchParams.get("week") === "next")?.searchParams.get("refresh")).toBe("jw");
     expect(view.get('[aria-label="最短空档"] button[aria-pressed="true"]').text()).toBe("2 小时");

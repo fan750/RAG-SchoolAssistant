@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 
-import type { CommunityTopic } from "../../api/campusStats";
+import type { CommunityWindow } from "../../api/campusStats";
 import { postNativeHudMessage } from "../../composables/useHudTheme";
 import { useListPages } from "../../composables/useListPages";
 import { vSlidingPill } from "../../composables/useSlidingIndicator";
@@ -9,54 +9,64 @@ import FeedPager from "../ui/FeedPager.vue";
 import MagpieIcon from "../ui/MagpieIcon.vue";
 
 const props = defineProps<{
-  topics: readonly CommunityTopic[];
-  fetchedAt: string | null;
-  partial: boolean;
-  hot?: boolean;
+  windows: readonly CommunityWindow[];
+  fetchedAt: string;
+  stale: boolean;
 }>();
 
-const modes = [
-  { id: "replies", label: "回复最多" },
-  { id: "unanswered", label: "待回应" },
-  { id: "views", label: "浏览最多" },
-] as const;
-const mode = ref<typeof modes[number]["id"]>("replies");
-const selected = ref<string | null>(null);
-const hasViews = computed(() => props.topics.some(topic => topic.viewCount !== null));
-const hasLikes = computed(() => props.topics.some(topic => topic.likeCount !== null));
-const availableModes = computed(() => modes.filter(item => item.id !== "views" || hasViews.value));
-const updated = computed(() => props.fetchedAt && new Date(props.fetchedAt).toLocaleString("zh-CN", {
+const days = ref(7);
+const picked = ref<string>();
+const period = computed(() => props.windows.find(item => item.days === days.value) ?? props.windows[0]!);
+const selected = computed(() => period.value.themes.find(theme => theme.name === picked.value));
+const peak = computed(() => period.value.themes[0]?.count ?? 1);
+const comparable = computed(() => !period.value.partial && period.value.previousTotal !== null);
+const rising = computed(() => {
+  const { previousTotal, total } = period.value;
+  if (period.value.partial || previousTotal === null) return [];
+  return period.value.themes.flatMap(theme => {
+    const before = theme.previousCount;
+    if (before === null || theme.count <= before) return [];
+    // A busier forum alone can push a topic's raw count up.
+    if (previousTotal > 0 && theme.count * previousTotal <= before * total) return [];
+    return [{ ...theme, before, increase: theme.count - before }];
+  }).sort((a, b) => b.increase - a.increase || b.count - a.count);
+});
+const empty = computed(() => period.value.partial ? "本期数据不全，暂不比较" :
+  !comparable.value ? "上期数据不全，暂不比较" : "暂无升温话题");
+
+const updated = computed(() => new Date(props.fetchedAt).toLocaleString("zh-CN", {
   month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Shanghai",
 }));
-
-const categories = computed(() => {
-  const counts = new Map<string, number>();
-  for (const { category } of props.topics) counts.set(category, (counts.get(category) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1]);
-});
-const peak = computed(() => categories.value[0]?.[1] ?? 1);
-const ranked = computed(() => {
-  const rows = props.topics.filter(topic => selected.value === null || topic.category === selected.value);
-  if (mode.value === "unanswered") return rows.filter(topic => topic.replyCount === 0);
-  if (mode.value === "views") {
-    return rows.filter((topic): topic is CommunityTopic & { viewCount: number } => topic.viewCount !== null)
-      .sort((a, b) => b.viewCount - a.viewCount);
-  }
-  return rows.sort((a, b) => b.replyCount - a.replyCount);
+const previousEnd = computed(() => new Date(Date.parse(period.value.startDate) - 86_400_000).toISOString().slice(0, 10));
+const scope = computed(() => {
+  const p = period.value;
+  const prior = comparable.value ? p.previousStartDate + " 至 " + previousEnd.value + " 共 " + p.previousTotal + " 帖，" : "";
+  return prior + p.startDate + " 至 " + p.endDate + " 共 " + p.total +
+    " 帖。按标题归类，同一帖子可涉及多个话题。升温要求新帖数和占比都上升，按新增帖数排序。";
 });
 
-const { list: categoryList, page: categoryPage, start: categoryStart, size: categorySize } =
-  useListPages(computed(() => categories.value.length), 30, 5);
-const { list: topicList, page: topicPage, start: topicStart, size: topicSize } =
-  useListPages(computed(() => ranked.value.length), 30, 5);
-const shownCategories = computed(() => categories.value.slice(categoryStart.value, categoryStart.value + categorySize.value));
-const shownTopics = computed(() => ranked.value.slice(topicStart.value, topicStart.value + topicSize.value));
+const { list: hotList, page: hotPage, start: hotStart, size: hotSize } =
+  useListPages(computed(() => period.value.themes.length), 30, 5);
+const { list: trendList, page: trendPage, start: trendStart, size: trendSize } =
+  useListPages(computed(() => rising.value.length), 30, 5);
+const { list: postList, page: postPage, start: postStart, size: postSize } =
+  useListPages(computed(() => selected.value?.examples.length ?? 0), 30, 5);
+const visibleHot = computed(() => period.value.themes.slice(hotStart.value, hotStart.value + hotSize.value));
+const visibleTrends = computed(() => rising.value.slice(trendStart.value, trendStart.value + trendSize.value));
+const visiblePosts = computed(() => selected.value?.examples.slice(postStart.value, postStart.value + postSize.value));
 
-watch(categories, groups => {
-  if (!groups.some(([name]) => name === selected.value)) selected.value = null;
-  if (mode.value === "views" && !hasViews.value) mode.value = "replies";
+watch(() => period.value.days, () => {
+  picked.value = undefined;
+  hotPage.value = trendPage.value = 1;
 });
-watch([mode, selected], () => { topicPage.value = 1; });
+watch(() => selected.value?.name, name => {
+  if (!name) picked.value = undefined;
+  postPage.value = 1;
+});
+
+function range(from: string, to: string) {
+  return from.slice(5).replace("-", "/") + "–" + to.slice(5).replace("-", "/");
+}
 
 function openTopic(event: MouseEvent, url: string): void {
   if (postNativeHudMessage({ action: "openExternal", url })) event.preventDefault();
@@ -64,57 +74,80 @@ function openTopic(event: MouseEvent, url: string): void {
 </script>
 
 <template>
-  <div class="community-pulse" data-testid="community-pulse">
-    <section class="desk-panel distribution" :aria-label="hot ? 'YourTJ 热榜板块分布' : 'YourTJ 新帖板块分布'">
+  <div class="community-pulse" data-testid="community-pulse" @keydown.esc="picked = undefined">
+    <section class="desk-panel distribution" aria-label="YourTJ 热议话题">
       <header>
-        <h2>YourTJ<span>{{ hot ? " 热榜" : " 新帖" }}</span></h2>
-        <span class="scope" :title="updated ? '同步于 ' + updated : undefined">
-          <span v-if="partial" class="partial">部分同步 · </span><template v-else-if="!hot">最近 </template>{{ topics.length }} 条
-        </span>
-        <time v-if="updated" :datetime="fetchedAt ?? undefined">{{ updated }} 更新</time>
-        <FeedPager v-if="categories.length > categorySize" v-model="categoryPage"
-          label="社区板块" compact :size="categorySize" :total="categories.length" />
+        <h2 :title="scope">YourTJ<span> 热议</span></h2>
+        <time :class="{ stale }" :datetime="fetchedAt" :title="updated + ' 更新'">
+          {{ stale ? "上次同步" : updated + " 更新" }}
+        </time>
+        <div v-sliding-pill="period.days" role="group" aria-label="社区统计时段" class="hud-seg-track">
+          <button v-for="item in windows" :key="item.days" type="button" class="hud-seg-pill"
+            :class="{ 'hud-seg-pill-active': item.days === period.days }" :aria-pressed="item.days === period.days"
+            :data-days="item.days" @click="days = item.days">近 {{ item.days }} 天</button>
+        </div>
+        <FeedPager v-if="period.themes.length > hotSize" v-model="hotPage"
+          label="热议话题" compact :size="hotSize" :total="period.themes.length" />
       </header>
-      <div ref="categoryList" class="rows" :style="{ '--rows': categorySize }">
-        <button v-for="[name, count] in shownCategories" :key="name" type="button" class="row category"
-          :aria-pressed="selected === name" :title="name" :aria-label="name + '，' + count + (hot ? ' 条热帖' : ' 条新帖')"
-          @click="selected = selected === name ? null : name">
-          <span class="clip">{{ name }}</span>
-          <span class="track"><span :style="{ transform: 'scaleX(' + count / peak + ')' }" /></span>
-          <span class="count">{{ count }}</span>
+      <div ref="hotList" class="rows" :style="{ '--rows': hotSize }">
+        <button v-for="theme in visibleHot" :key="theme.name" type="button" class="row category"
+          :data-theme-name="theme.name" :aria-pressed="selected?.name === theme.name"
+          :title="theme.name" :aria-label="theme.name + '，' + theme.count + ' 帖'"
+          @click="picked = selected === theme ? undefined : theme.name">
+          <span class="clip">{{ theme.name }}</span>
+          <span class="track"><span :style="{ transform: 'scaleX(' + theme.count / peak + ')' }" /></span>
+          <span class="count">{{ theme.count }}</span>
         </button>
+        <p v-if="!period.themes.length" role="status">暂无热议话题</p>
       </div>
     </section>
 
-    <section class="desk-panel discussions" :aria-label="hot ? 'YourTJ 热榜列表' : 'YourTJ 新帖列表'">
+    <section v-if="selected" class="desk-panel discussions" data-testid="topic-examples" :aria-label="selected.name + '相关帖子'">
       <header>
-        <h2 v-if="selected === null">全部板块</h2>
-        <button v-else type="button" class="reset" aria-label="查看全部板块" :title="selected + ' · 查看全部板块'"
-          @click="selected = null">
-          <span class="clip">{{ selected }}</span>
-          <MagpieIcon name="close" :size="12" />
+        <button type="button" class="reset" aria-label="返回升温话题" :title="selected.name + ' · 返回升温话题'"
+          @click="picked = undefined">
+          <MagpieIcon name="chev-left" :size="13" />
+          <span class="clip">{{ selected.name }}</span>
         </button>
-        <span v-if="selected !== null || mode !== 'replies'" class="total">{{ ranked.length }} 条</span>
-        <div v-sliding-pill="mode" class="hud-seg-track" role="group" aria-label="筛选社区话题">
-          <button v-for="item in availableModes" :key="item.id" type="button" class="hud-seg-pill"
-            :class="{ 'hud-seg-pill-active': mode === item.id }" :aria-pressed="mode === item.id"
-            @click="mode = item.id">{{ item.label }}</button>
-        </div>
-        <FeedPager v-if="ranked.length > topicSize" v-model="topicPage"
-          label="社区新帖" compact :size="topicSize" :total="ranked.length" />
+        <span class="scope" :title="scope">{{ range(period.startDate, period.endDate) }} · {{ selected.count }} 帖</span>
+        <FeedPager v-if="selected.examples.length > postSize" v-model="postPage"
+          label="相关帖子" compact :size="postSize" :total="selected.examples.length" />
       </header>
-      <div ref="topicList" class="rows" :style="{ '--rows': topicSize }">
-        <a v-for="topic in shownTopics" :key="topic.id" class="row topic" :href="topic.url" :title="topic.title"
-          target="_blank" rel="noopener noreferrer" @click="openTopic($event, topic.url)">
-          <span class="clip subject">{{ topic.title }}</span>
-          <span class="clip board">{{ topic.category }}</span>
-          <span v-if="hasLikes" class="likes">{{ topic.likeCount ?? '—' }} 赞</span>
-          <span v-if="mode === 'views'" class="secondary">{{ topic.replyCount }} 回复</span>
-          <span v-else-if="mode === 'replies' && hasViews" class="secondary">{{ topic.viewCount ?? '—' }} 浏览</span>
-          <span v-if="mode !== 'replies' && topic.viewCount !== null" class="metric">{{ topic.viewCount }} 浏览</span>
-          <span v-else class="metric">{{ topic.replyCount }} 回复</span>
+      <div ref="postList" class="rows" :style="{ '--rows': postSize }">
+        <a v-for="post in visiblePosts" :key="post.url" class="row topic" :href="post.url" :title="post.title"
+          target="_blank" rel="noopener noreferrer" @click="openTopic($event, post.url)">
+          <span class="clip subject">{{ post.title }}</span>
+          <span class="clip board">{{ post.category }}</span>
+          <MagpieIcon name="open" :size="12" />
         </a>
-        <p v-if="!ranked.length" role="status">{{ mode === "views" ? "暂无浏览数据" : hot ? "这些热帖都已有回复" : "这些新帖都已有回复" }}</p>
+      </div>
+    </section>
+
+    <section v-else class="desk-panel discussions" aria-label="升温话题">
+      <header>
+        <h2 :title="scope">升温话题</h2>
+        <span class="scope" :title="scope" :aria-label="scope">
+          <template v-if="comparable">
+            {{ range(period.previousStartDate, previousEnd) }} <span class="prior">{{ period.previousTotal }} 帖 </span>→
+          </template>
+          {{ range(period.startDate, period.endDate) }} {{ period.total }} 帖
+        </span>
+        <FeedPager v-if="rising.length > trendSize" v-model="trendPage"
+          label="升温话题" compact :size="trendSize" :total="rising.length" />
+      </header>
+      <div ref="trendList" class="rows" :style="{ '--rows': trendSize }">
+        <button v-for="theme in visibleTrends" :key="theme.name" type="button" class="row trend"
+          :data-rising-name="theme.name" :title="theme.examples[0]?.title"
+          :aria-label="theme.name + '，上期 ' + theme.before + ' 帖，本期 ' + theme.count + ' 帖，增加 ' + theme.increase + ' 帖'"
+          @click="picked = theme.name">
+          <span class="clip name">{{ theme.name }}</span>
+          <span class="clip subject">{{ theme.examples[0]?.title }}</span>
+          <span class="before">{{ theme.before }}</span>
+          <span>→</span>
+          <span class="after">{{ theme.count }} 帖</span>
+          <span class="increase">+{{ theme.increase }}</span>
+        </button>
+        <p v-if="!rising.length" role="status">{{ empty }}</p>
       </div>
     </section>
   </div>
@@ -142,10 +175,9 @@ function openTopic(event: MouseEvent, url: string): void {
 header, .row, .reset { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
 header { flex: none; min-height: 26px; }
 h2, .reset { font-size: 15px; letter-spacing: -.01em; font-weight: 610; }
-.scope, .total, time, .topic > span:not(.subject) { font-size: 12px; color: var(--hud-dim); }
-.partial { color: var(--desk-deadline); }
-time { margin-left: auto; }
-.distribution :deep(.pt-pager), .hud-seg-track { margin-left: auto; }
+.scope, time, .trend > span:not(.name), .board { font-size: 12px; color: var(--hud-dim); }
+.stale { color: var(--desk-deadline); }
+.discussions :deep(.pt-pager), .hud-seg-track { margin-left: auto; }
 .reset { min-width: 0; gap: 5px; cursor: pointer; }
 .reset:hover { color: var(--hud-ink-2); }
 .rows {
@@ -167,7 +199,7 @@ time { margin-left: auto; }
 .row:hover, .category[aria-pressed=true] { background-color: var(--hud-pill); }
 .row:focus-visible, .reset:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .clip { overflow: hidden; text-overflow: ellipsis; }
-.category > .clip { width: min(34%, 8em); }
+.category > .clip { width: min(40%, 8em); }
 .track { flex: 1; height: 6px; background: var(--desk-track); border-radius: 4px; }
 .track > span {
   display: block;
@@ -182,30 +214,30 @@ time { margin-left: auto; }
 .category:nth-child(4n+4) { --tone: var(--desk-amber); }
 .count { min-width: 2.5ch; text-align: right; font-weight: 550; }
 .subject { flex: 1; }
-.board { width: min(19%, 8em); }
-.topic > span:not(.clip) { min-width: 6em; text-align: right; }
-.topic > span.metric { color: var(--hud-ink-2); font-weight: 550; }
+.board { width: min(22%, 8em); text-align: right; }
+.topic :deep(svg) { color: var(--hud-dim); }
+.name { width: min(27%, 8em); }
+.before, .after, .increase { text-align: right; }
+.before { min-width: 3ch; }
+.after { min-width: 5.5ch; }
+.trend > span.increase { min-width: 4ch; color: var(--desk-mint); font-weight: 550; }
 .rows p { grid-row: 1 / -1; align-self: center; text-align: center; color: var(--hud-dim); }
-@container (max-width: 620px) {
-  .likes { display: none; }
+@container (max-width: 440px) {
+  time:not(.stale) { display: none; }
+  header, .trend { gap: 6px; }
+  .hud-seg-pill { padding-inline: 6px; }
 }
-@container (max-width: 510px) {
-  .secondary { display: none; }
-  .hud-seg-pill { padding-inline: 7px; }
+@container (max-width: 405px) {
+  .scope .prior { display: none; }
 }
-@container (max-width: 420px) {
-  header { gap: 6px; }
-  .total, time { display: none; }
-  .hud-seg-pill { padding-inline: 5px; }
-}
-@container (max-width: 345px) {
+@container (max-width: 372px) {
+  .distribution header:has(.stale) { flex-wrap: wrap; }
   .discussions header { flex-wrap: wrap; }
 }
-@container (max-width: 285px) {
+@container (max-width: 317px) {
+  .distribution h2 span { display: none; }
   .distribution header { gap: 4px; }
-  .distribution h2 { font-size: 14px; }
-  .scope { font-size: 11px; }
-  .distribution header:has(.partial) h2 span { display: none; }
+  .hud-seg-pill { padding-inline: 4px; }
 }
 @container pulse (max-width: 750px) {
   .desk-panel { padding-inline: 12px; }

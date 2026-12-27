@@ -1,105 +1,144 @@
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { CommunityTopic } from "../src/api/campusStats";
+import type { CommunityTheme, CommunityWindow } from "../src/api/campusStats";
 import CommunityPulse from "../src/components/stats/CommunityPulse.vue";
 
 enableAutoUnmount(afterEach);
 afterEach(() => vi.unstubAllGlobals());
 
-function topic(id: number, category: string, replyCount: number, viewCount: number | null = null): CommunityTopic {
+function theme(name: string, count: number, previousCount: number | null): CommunityTheme {
   return {
-    id: String(id), title: "新帖" + id, category, replyCount, viewCount,
-    likeCount: null, url: "https://f.yourtj.de/p/post/" + id,
+    name, count, previousCount,
+    examples: Array.from({ length: count }, (_, index) => ({
+      title: name + "讨论 " + (index + 1), category: "课程讨论", url: "https://f.yourtj.de/p/post/" + (100 - index),
+    })),
   };
 }
 
-const topics = [
-  topic(7, "校园", 0, 0), topic(6, "学习", 2, 18), topic(5, "学习", 0),
-  topic(4, "学习", 7, 6), topic(3, "校园", 7, 300), topic(2, "求职", 1), topic(1, "校园", 0, 8),
-];
+const week: CommunityWindow = {
+  days: 7, startDate: "2027-01-01", endDate: "2027-01-07", previousStartDate: "2026-12-25",
+  total: 97, previousTotal: 106, partial: false,
+  themes: [theme("选课", 25, 26), theme("考试", 17, 15), theme("校车", 14, null),
+    theme("复习", 7, 1), theme("新年", 4, 0), theme("课表", 3, 3), theme("竞赛", 2, 0)],
+};
+const month: CommunityWindow = {
+  days: 30, startDate: "2026-12-09", endDate: week.endDate, previousStartDate: "2026-11-09",
+  total: 302, previousTotal: 215, partial: false,
+  themes: [theme("选课", 53, 10), theme("校车", 20, 9)],
+};
 
-function render(items: readonly CommunityTopic[] = topics) {
+function render(windows: readonly CommunityWindow[] = [week, month]) {
   const wrapper = mount(CommunityPulse, {
-    props: { topics: items, fetchedAt: "2026-12-27T08:10:00Z", partial: false },
+    props: { windows, fetchedAt: "2027-01-07T08:10:00Z", stale: false },
   });
+  const hot = () => wrapper.findAll("[data-theme-name]").map(row => row.attributes("data-theme-name"));
+  const rising = () => wrapper.findAll("[data-rising-name]").map(row => row.attributes("data-rising-name"));
   const titles = () => wrapper.findAll("a").map(anchor => anchor.attributes("title"));
-  const selectMode = (label: string) =>
-    wrapper.findAll('[role="group"] button').find(button => button.text() === label)!.trigger("click");
-  return { wrapper, titles, selectMode };
+  const click = (label: string) => wrapper.get('[aria-label="' + label + '"]').trigger("click");
+  return { wrapper, hot, rising, titles, click };
 }
 
-describe("YourTJ 新帖", () => {
-  it("counts only this sample and links each category to its ranked posts", async () => {
-    const { wrapper, titles } = render();
-    expect(wrapper.text()).toContain("最近 7 条");
-    expect(wrapper.findAll("button[title]").map(button => button.text())).toEqual(["校园3", "学习3", "求职1"]);
-    expect(titles()).toEqual(["新帖4", "新帖3", "新帖6", "新帖2", "新帖7"]);
-    await wrapper.get('[aria-label="社区新帖下一页"]').trigger("click");
-    expect(titles()).toEqual(["新帖5", "新帖1"]);
-    const learning = wrapper.get('button[title="学习"]');
-    await learning.trigger("click");
-    expect(learning.attributes("aria-pressed")).toBe("true");
-    expect(titles()).toEqual(["新帖4", "新帖6", "新帖5"]);
-    await wrapper.get('[aria-label="查看全部板块"]').trigger("click");
-    expect(learning.attributes("aria-pressed")).toBe("false");
-    expect(titles()[1]).toBe("新帖3");
-    expect(wrapper.get('[aria-label="社区新帖翻页"]').text()).toContain("1 / 2");
+describe("YourTJ 热议与升温话题", () => {
+  it("ranks current counts and increases separately, showing both calendars and actual post totals", () => {
+    const { wrapper, hot, rising } = render();
+    const summary = wrapper.get(".scope");
+    expect(summary.text()).toContain("12/25–12/31 106 帖");
+    expect(summary.text()).toContain("01/01–01/07 97 帖");
+    expect(summary.attributes("title")).toContain("同一帖子可涉及多个话题");
+    expect(hot()).toEqual(["选课", "考试", "校车", "复习", "新年"]);
+    expect(rising()).toEqual(["复习", "新年", "考试", "竞赛"]);
+    const first = wrapper.get("[data-rising-name]");
+    expect(first.text()).toContain("复习讨论 1");
+    expect(first.attributes("aria-label")).toBe("复习，上期 1 帖，本期 7 帖，增加 6 帖");
+    expect(wrapper.get('[data-rising-name="新年"]').attributes("aria-label")).toContain("上期 0 帖");
+    expect(wrapper.text()).not.toMatch(/%|浏览|回复/);
   });
 
-  it("preserves feed order among unanswered posts, including a meaningful empty state", async () => {
-    const { wrapper, titles, selectMode } = render();
-    await wrapper.get('[aria-label="社区新帖下一页"]').trigger("click");
-    await selectMode("待回应");
-    expect(titles()).toEqual(["新帖7", "新帖5", "新帖1"]);
-    expect(wrapper.get('a[title="新帖1"]').text()).toContain("8 浏览");
-    expect(wrapper.get('a[title="新帖5"]').text()).toContain("0 回复");
-    await wrapper.get('button[title="求职"]').trigger("click");
-    expect(wrapper.get('[role="status"]').text()).toContain("都已有回复");
-    await wrapper.get('button[title="求职"]').trigger("click");
-    expect(titles()).toEqual(["新帖7", "新帖5", "新帖1"]);
+  it("excludes themes whose counts only grew with overall traffic", () => {
+    const { rising, hot } = render([{ ...week, total: 200, previousTotal: 100,
+      themes: [theme("选课", 30, 11), theme("期末", 27, 13), theme("图书馆", 20, 10),
+        theme("选修课", 10, 8), theme("失物招领", 3, 0)],
+    }]);
+    expect(rising()).toEqual(["选课", "期末", "失物招领"]);
+    expect(hot()).toContain("选修课");
   });
 
-  it("ranks observed views including zero, without turning missing values into counts", async () => {
-    const { wrapper, titles, selectMode } = render([{ ...topics[0]!, likeCount: 0 }, ...topics.slice(1)]);
-    expect(wrapper.get('a[title="新帖7"]').text()).toContain("0 赞");
-    expect(wrapper.get('a[title="新帖2"]').text()).toContain("— 赞");
-    expect(wrapper.get('a[title="新帖2"]').text()).toContain("— 浏览");
-    await selectMode("浏览最多");
-    expect(titles()).toEqual(["新帖3", "新帖6", "新帖1", "新帖4", "新帖7"]);
-    expect(wrapper.get('a[title="新帖7"]').text()).toContain("0 浏览");
-    await wrapper.get('button[title="求职"]').trigger("click");
-    expect(wrapper.get('[role="status"]').text()).toBe("暂无浏览数据");
-    await wrapper.setProps({ topics: [topic(8, "生活", 2)], fetchedAt: null, partial: true });
-    expect(wrapper.text()).toContain("部分同步");
-    expect(wrapper.text()).not.toContain("浏览最多");
-    expect(wrapper.find("time").exists()).toBe(false);
-    expect(titles()).toEqual(["新帖8"]);
+  it("switches periods without carrying over a selected topic or page, and respects a lone available period", async () => {
+    const { wrapper, hot, rising, click } = render();
+    await click("热议话题下一页");
+    await wrapper.get('[data-theme-name="竞赛"]').trigger("click");
+    await wrapper.get('[data-days="30"]').trigger("click");
+    expect(wrapper.find('[data-testid="topic-examples"]').exists()).toBe(false);
+    expect(rising()).toEqual(["选课", "校车"]);
+    expect(wrapper.get(".scope").text()).toContain("11/09–12/08 215 帖");
+    expect(wrapper.get(".scope").text()).toContain("12/09–01/07 302 帖");
+    await wrapper.get('[data-days="7"]').trigger("click");
+    expect(hot()[0]).toBe("选课");
+    await wrapper.setProps({ windows: [month] });
+    expect(wrapper.get('[data-days="30"]').attributes("aria-pressed")).toBe("true");
+    expect(rising()).toEqual(["选课", "校车"]);
   });
 
-  it("pages all boards independently and allows clearing an off-page selection", async () => {
-    const { wrapper, titles } = render(Array.from({ length: 8 }, (_, i) => topic(i, "分类" + i, i)));
-    await wrapper.get('[aria-label="社区板块下一页"]').trigger("click");
-    await wrapper.get('button[title="分类6"]').trigger("click");
-    expect(titles()).toEqual(["新帖6"]);
-    await wrapper.get('[aria-label="社区板块上一页"]').trigger("click");
-    expect(titles()).toEqual(["新帖6"]);
-    await wrapper.get('[aria-label="查看全部板块"]').trigger("click");
-    expect(titles()[0]).toBe("新帖7");
+  it("opens examples from either ranking and returns to the previously visible page", async () => {
+    const themes = Array.from({ length: 8 }, (_, i) => theme("课程" + i, 13 - i, 0));
+    const { wrapper, hot, rising, titles, click } = render([{ ...week, themes }]);
+    await click("升温话题下一页");
+    await wrapper.get('[data-rising-name="课程6"]').trigger("click");
+    expect(titles()[0]).toBe("课程6讨论 1");
+    await click("相关帖子下一页");
+    expect(titles()).toEqual(["课程6讨论 6", "课程6讨论 7"]);
+    await click("返回升温话题");
+    expect(rising()).toEqual(["课程5", "课程6", "课程7"]);
+    expect(hot()[0]).toBe("课程0");
+    const themeRow = wrapper.get('[data-theme-name="课程2"]');
+    await themeRow.trigger("click");
+    expect(themeRow.attributes("aria-pressed")).toBe("true");
+    expect(titles()[0]).toBe("课程2讨论 1");
+    await themeRow.trigger("click");
+    expect(rising()[0]).toBe("课程5");
   });
 
-  it("opens the public post through the native bridge with a plain browser link fallback", async () => {
+  it("preserves a selected topic across a failed refresh, then drops it when absent from the new ranking", async () => {
+    const { wrapper, titles, rising } = render();
+    await wrapper.get('[data-theme-name="复习"]').trigger("click");
+    await wrapper.setProps({ stale: true });
+    expect(wrapper.get("time").text()).toContain("上次同步");
+    expect(wrapper.get("time").attributes("title")).toContain("16:10");
+    expect(titles()[0]).toBe("复习讨论 1");
+    await wrapper.setProps({ stale: false, windows: [{ ...week, themes: [theme("校车", 22, 8)] }] });
+    expect(rising()).toEqual(["校车"]);
+    expect(titles()).toEqual([]);
+  });
+
+  it("keeps partial periods and missing baselines distinct from a confirmed zero", async () => {
+    const { wrapper, rising, hot } = render([{ ...week, previousTotal: null }]);
+    expect(rising()).toEqual([]);
+    expect(wrapper.get('[role="status"]').text()).toContain("上期数据不全");
+    expect(hot()[0]).toBe("选课");
+    await wrapper.setProps({ windows: [{ ...week, startDate: "2027-01-03", partial: true }] });
+    expect(wrapper.get(".scope").text()).toContain("01/03–01/07");
+    expect(rising()).toEqual([]);
+    expect(wrapper.get('[role="status"]').text()).toContain("本期数据不全");
+    await wrapper.setProps({ windows: [{ ...week, previousTotal: 0, themes: [theme("考试", 3, 0)] }] });
+    expect(rising()).toEqual(["考试"]);
+    await wrapper.setProps({ windows: [{ ...week, themes: [], total: 0 }] });
+    expect(wrapper.text()).toContain("暂无热议话题");
+    expect(wrapper.text()).toContain("暂无升温话题");
+  });
+
+  it("opens the public post through the native bridge with a browser link fallback", async () => {
     const postMessage = vi.fn();
     vi.stubGlobal("webkit", { messageHandlers: { tongjiHud: { postMessage } } });
     const { wrapper } = render();
+    await wrapper.get('[data-theme-name="校车"]').trigger("click");
     const anchor = wrapper.get("a");
-    expect(anchor.attributes("href")).toBe(topics[3]!.url);
+    expect(anchor.attributes("href")).toBe("https://f.yourtj.de/p/post/100");
     expect(anchor.attributes("target")).toBe("_blank");
     expect(anchor.attributes("rel")).toBe("noopener noreferrer");
-    expect(anchor.find("time").exists()).toBe(false);
     const click = new MouseEvent("click", { cancelable: true });
     anchor.element.dispatchEvent(click);
     expect(click.defaultPrevented).toBe(true);
-    expect(postMessage).toHaveBeenCalledWith({ action: "openExternal", url: topics[3]!.url });
+    expect(postMessage).toHaveBeenCalledWith({ action: "openExternal", url: "https://f.yourtj.de/p/post/100" });
   });
 });
