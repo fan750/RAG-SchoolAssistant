@@ -22,6 +22,18 @@ function mountChart() {
 }
 
 describe("StudyOccupancy", () => {
+  it("labels each weekday column in full and lists all twelve sections on the vertical axis", () => {
+    const chart = mountChart();
+    const headings = chart.findAll('[data-testid^="stats-day-"]');
+    expect(headings.map(button => button.text())).toEqual([
+      "周一0节", "周二0节", "周三2节", "周四0节", "周五0节", "周六0节", "周日2节",
+    ]);
+    expect(chart.findAll(".axis [data-section]").map(label => label.text())).toEqual([
+      "第1节", "第2节", "第3节", "第4节", "第5节", "第6节",
+      "第7节", "第8节", "第9节", "第10节", "第11节", "第12节",
+    ]);
+  });
+
   it("maps all 84 periods and previews real classes, conflicts and gaps without changing the selected day", async () => {
     const chart = mountChart();
     expect(chart.findAll('button[data-section]:not([data-section="0"])')).toHaveLength(84);
@@ -64,13 +76,13 @@ describe("StudyOccupancy", () => {
     await sat.trigger("keydown", { key: "End" });
     const last = chart.get('[data-weekday="6"] [data-section="12"]');
     expect(document.activeElement).toBe(last.element);
-    await last.trigger("keydown", { key: "ArrowDown" });
+    await last.trigger("keydown", { key: "ArrowRight" });
     const sun = chart.get('[data-weekday="7"] [data-section="12"]');
     expect(document.activeElement).toBe(sun.element);
     expect(chart.get('[role="tooltip"]').text()).toContain("软件工程实验");
     await sun.trigger("keydown", { key: "Escape" });
     expect(chart.find('[role="tooltip"]').exists()).toBe(false);
-    await sun.trigger("keydown", { key: "ArrowLeft" });
+    await sun.trigger("keydown", { key: "ArrowUp" });
     expect(document.activeElement).toBe(chart.get('[data-weekday="7"] [data-section="11"]').element);
     expect(chart.emitted("select")).toBeUndefined();
   });

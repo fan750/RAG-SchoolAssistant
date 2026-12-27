@@ -330,7 +330,7 @@ export function parseStudentBoard(raw: unknown): ParseResult<StudentBoardData> {
     return {
       id: pickFirstString(r, ["id"]) ?? `course-${idx}`,
       courseName,
-      shortName: pickFirstString(r, ["short_name", "shortName"]) ?? courseName.slice(0, 6),
+      shortName: courseName,
       teacher: pickFirstString(r, ["teacher"]) ?? "",
       room: pickFirstString(r, ["room"]) ?? "",
       campus: pickFirstString(r, ["campus"]) ?? "",

@@ -49,13 +49,13 @@ function buildClientDemoStudentBoard(
   const isThisWeek = week === "this";
   const sectionTime = (from: number, to: number) =>
     `${TONGJI_SECTIONS[from - 1]!.startTime} - ${TONGJI_SECTIONS[to - 1]!.endTime}`;
-  const demoCourses: readonly [string, string, string, string, string, number, number, number, boolean, boolean][] = [
-    ["操作系统原理", "操作系统", "张伟", "博楼 B204", "嘉定", 1, 1, 2, false, !isThisWeek],
-    ["软件工程导论", "软件工程", "刘琴", "安楼 A305", "嘉定", 2, 5, 6, false, false],
-    ["数据结构与算法", "数据结构", "王磊", "济事楼 430", "嘉定", 3, 3, 4, isThisWeek, false],
-    ["计算机网络", "计算机网络", "陈明", "通达馆 103", "嘉定", 3, 7, 8, false, isThisWeek],
-    ["人工智能与大模型实践", "大模型实践", "周航", "南楼 211", "四平", 4, 9, 11, false, false],
-    ["概率论与数理统计", "概率统计", "林芳", "广楼 G108", "嘉定", 5, 1, 2, false, false],
+  const demoCourses: readonly [string, string, string, string, number, number, number, boolean, boolean][] = [
+    ["操作系统原理", "张伟", "博楼 B204", "嘉定", 1, 1, 2, false, !isThisWeek],
+    ["软件工程导论", "刘琴", "安楼 A305", "嘉定", 2, 5, 6, false, false],
+    ["数据结构与算法", "王磊", "济事楼 430", "嘉定", 3, 3, 4, isThisWeek, false],
+    ["计算机网络", "陈明", "通达馆 103", "嘉定", 3, 7, 8, false, isThisWeek],
+    ["人工智能与大模型实践", "周航", "南楼 211", "四平", 4, 9, 11, false, false],
+    ["概率论与数理统计", "林芳", "广楼 G108", "嘉定", 5, 1, 2, false, false],
   ];
   const demoTodos: readonly [string, string, string, TodoUrgency, string][] = [
     ["红黑树与跳表性能对比实验报告", "数据结构与算法", "今天 23:59", "critical", "101/assignments/1"],
@@ -84,8 +84,8 @@ function buildClientDemoStudentBoard(
       weekNumber: isThisWeek ? 8 : 9,
       weekMode: week,
       todayWeekday: 3,
-      courses: demoCourses.map(([courseName, shortName, teacher, room, campus, weekday, startSection, endSection, isCurrent, isNext], idx) => ({
-        id: `demo-${week}-${idx + 1}`, courseName, shortName, teacher, room, campus, weekday, startSection, endSection, isCurrent, isNext,
+      courses: demoCourses.map(([courseName, teacher, room, campus, weekday, startSection, endSection, isCurrent, isNext], idx) => ({
+        id: `demo-${week}-${idx + 1}`, courseName, shortName: courseName, teacher, room, campus, weekday, startSection, endSection, isCurrent, isNext,
         timeRange: sectionTime(startSection, endSection),
       })),
     },
@@ -182,8 +182,7 @@ const dayLabels = ["周一", "周二", "周三", "周四", "周五", "周六", "
 const calendarDays = computed(() => {
   const { days } = weekly.value;
   const today = viewingThisWeek.value ? activeWeek.value.todayWeekday : null;
-  const weekend = days.slice(5).some(day => day.sections || day.weekday === today);
-  return days.slice(0, weekend ? 7 : 5).map(day => ({
+  return days.map(day => ({
     ...day,
     today: day.weekday === today,
     shortDate: day.date.slice(5).split("-").map(Number).join("/"),
@@ -752,10 +751,7 @@ function formatCourseRating(item: CourseExploreItem): string {
                       class="course-cell hud-spring-card"
                       @click="selectCourseSlot(placed.course, $event)"
                     >
-                      <span class="course-title">
-                        <span class="full-name">{{ placed.course.courseName }}</span>
-                        <span class="short-name" aria-hidden="true">{{ placed.course.shortName }}</span>
-                      </span>
+                      <span class="course-title">{{ placed.course.courseName }}</span>
                       <span v-if="placed.course.room" class="course-room">{{ placed.course.room }}</span>
                       <span class="course-extra">
                         <span>{{ formatSectionRange(placed.course) }}</span>
@@ -1157,8 +1153,7 @@ function formatCourseRating(item: CourseExploreItem): string {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.short-name { display: none; }
-.course-title { font-size: 12px; line-height: 1.25; font-weight: 600; }
+.course-title { font-size: 12px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
 .course-room { font-size: 11.5px; line-height: 1.25; color: var(--hud-ink-2); }
 .course-extra {
   display: flex;
@@ -1217,8 +1212,14 @@ function formatCourseRating(item: CourseExploreItem): string {
   .section-time > div { flex-direction: column; gap: 2px; }
   .section-time span { font-size: 12px; }
 }
-@container course (height >= 68px) or ((width < 85px) and (height >= 43px)) {
+@container course (height >= 42px) {
   .course-cell .course-title { text-wrap: balance; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+}
+@container course (height >= 86px) {
+  .course-cell .course-title { -webkit-line-clamp: 3; }
+}
+@container course (height >= 115px) {
+  .course-cell .course-title { -webkit-line-clamp: 5; }
 }
 @container course (width >= 70px) and (height >= 82px) {
   .course-cell .course-title { margin-top: 7px; }
@@ -1236,13 +1237,9 @@ function formatCourseRating(item: CourseExploreItem): string {
 @container course (width < 85px) and (height < 56px) {
   .course-cell .course-title, .course-cell .course-room { line-height: 1.1; }
 }
-@container course (width < 85px) and (height < 76px) { .course-extra { display: none; } }
-@container course (height < 60px) { .course-extra { display: none; } }
+@container course (width < 85px) and (height < 96px) { .course-extra { display: none; } }
+@container course (height < 76px) { .course-extra { display: none; } }
 @container course (height < 39px) { .course-room { display: none; } }
-@container course (width < 80px) {
-  .short-name { display: inline; }
-  .full-name { display: none; }
-}
 @container course (width < 85px) {
   .course-cell > span { margin-inline: 4px; }
   .course-title { font-size: 11.5px; }

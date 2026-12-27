@@ -499,6 +499,11 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
 
     const courseCards = wrapper.findAll("[data-testid='timetable-course-card']");
     expect(courseCards).toHaveLength(4);
+    expect(wrapper.findAll(".day-heading > span").map(label => label.text())).toEqual([
+      "周一", "周二", "周三", "周四", "周五", "周六", "周日",
+    ]);
+    expect(wrapper.get('[data-course-id="c-wed-7"] .course-title').text()).toBe("计算机网络");
+    expect(wrapper.get(".week-matrix").text()).not.toContain("计网");
     const ongoingCard = courseCards.find((c) => c.attributes("data-current") === "true");
     const nextCard = courseCards.find((c) => c.attributes("data-next") === "true");
     expect(ongoingCard?.text()).toContain("数据结构与算法");

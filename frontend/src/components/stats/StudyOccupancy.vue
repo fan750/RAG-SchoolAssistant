@@ -10,7 +10,7 @@ const emit = defineEmits<{ select: [weekday: number] }>();
 const weekdays = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 const chart = ref<HTMLElement>();
 const preview = ref("");
-const rows = computed(() => props.days.map(day => {
+const columns = computed(() => props.days.map(day => {
   const label = weekdays[day.weekday - 1]!;
   const cells = TONGJI_SECTIONS.map(({ section, startTime, endTime }) => {
     const classes = day.courses
@@ -32,10 +32,10 @@ const rows = computed(() => props.days.map(day => {
 
 function moveFocus(event: KeyboardEvent, weekday: number, section: number) {
   switch (event.key) {
-    case "ArrowLeft": section--; break;
-    case "ArrowRight": section++; break;
-    case "ArrowUp": weekday--; break;
-    case "ArrowDown": weekday++; break;
+    case "ArrowLeft": weekday--; break;
+    case "ArrowRight": weekday++; break;
+    case "ArrowUp": section--; break;
+    case "ArrowDown": section++; break;
     case "Home": section = 1; break;
     case "End": section = TONGJI_SECTIONS.length; break;
     default: return;
@@ -47,23 +47,24 @@ function moveFocus(event: KeyboardEvent, weekday: number, section: number) {
 
 <template>
   <div ref="chart" class="occupancy" role="group" aria-label="每周上课时段" @keydown.esc="preview = ''">
-    <div class="line axis" aria-hidden="true">
+    <div class="column axis" aria-hidden="true">
       <span>节次</span>
-      <span v-for="{ section } in TONGJI_SECTIONS" :key="section" :data-section="section">{{ section }}</span>
-      <span>合计</span>
+      <span v-for="{ section } in TONGJI_SECTIONS" :key="section" :data-section="section">第{{ section }}节</span>
     </div>
-    <div v-for="row in rows" :key="row.weekday" class="line day" :data-weekday="row.weekday"
-      :class="{ selected: selected === row.weekday }">
-      <button type="button" class="label" :data-testid="'stats-day-' + row.weekday" data-section="0"
-        :aria-label="row.label + ' ' + row.sections + ' 节'" :aria-pressed="selected === row.weekday"
-        @keydown="moveFocus($event, row.weekday, 0)" @click="emit('select', row.weekday)">{{ row.label }}</button>
-      <button v-for="cell in row.cells" :key="cell.id" type="button" class="slot" tabindex="-1"
+    <div v-for="day in columns" :key="day.weekday" class="column day" :data-weekday="day.weekday"
+      :class="{ selected: selected === day.weekday }">
+      <button type="button" class="label" :data-testid="'stats-day-' + day.weekday" data-section="0"
+        :aria-label="day.label + ' ' + day.sections + ' 节'" :aria-pressed="selected === day.weekday"
+        @keydown="moveFocus($event, day.weekday, 0)" @click="emit('select', day.weekday)">
+        <span>{{ day.label }}</span><span class="count">{{ day.sections }}节</span>
+      </button>
+      <button v-for="cell in day.cells" :key="cell.id" type="button" class="slot" tabindex="-1"
         :data-section="cell.section" :aria-label="cell.description"
         :class="{ busy: cell.classes.length, conflict: cell.classes.length > 1, active: preview === cell.id }"
         @mouseenter="preview = cell.id" @mouseleave="preview = ''"
         @focus="preview = cell.id" @blur="preview = ''"
-        @keydown="moveFocus($event, row.weekday, cell.section)" @click="emit('select', row.weekday)">
-        <span v-if="preview === cell.id" role="tooltip" class="tip">
+        @keydown="moveFocus($event, day.weekday, cell.section)" @click="emit('select', day.weekday)">
+        <span v-if="preview === cell.id" role="tooltip" class="tip" :style="{ '--anchor': (cell.section - 1) * 100 / (TONGJI_SECTIONS.length - 1) + '%' }">
           <span>{{ cell.period }}</span>
           <span v-for="course in cell.classes" :key="course.id">
             <strong>{{ course.name }}</strong>
@@ -72,7 +73,6 @@ function moveFocus(event: KeyboardEvent, weekday: number, section: number) {
           <strong v-if="!cell.classes.length">空档</strong>
         </span>
       </button>
-      <span class="count" aria-hidden="true">{{ row.sections }}</span>
     </div>
   </div>
 </template>
@@ -80,7 +80,7 @@ function moveFocus(event: KeyboardEvent, weekday: number, section: number) {
 <style scoped>
 .occupancy {
   display: grid;
-  grid-template-rows: 14px repeat(7, minmax(0, 1fr));
+  grid-template-columns: 34px repeat(7, minmax(0, 1fr));
   gap: 3px;
   width: 100%;
   height: 100%;
@@ -94,15 +94,23 @@ function moveFocus(event: KeyboardEvent, weekday: number, section: number) {
   text-align: center;
   container-type: inline-size;
 }
-.line {
+.column {
   display: grid;
-  grid-template-columns: 30px repeat(4, minmax(0, 1fr)) 4px repeat(4, minmax(0, 1fr)) 4px repeat(4, minmax(0, 1fr)) 24px;
-  column-gap: 3px;
+  grid-auto-flow: column;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--head, 19px) repeat(4, minmax(0, 1fr)) 2px repeat(4, minmax(0, 1fr)) 2px repeat(4, minmax(0, 1fr));
+  row-gap: 2px;
 }
-[data-section="5"] { grid-column: 7; }
-[data-section="9"] { grid-column: 12; }
-.axis { align-items: center; font-size: 10px; }
-.count { display: grid; align-items: center; }
+[data-section="5"] { grid-row: 7; }
+[data-section="9"] { grid-row: 12; }
+.axis { align-items: center; font-size: 10px; white-space: nowrap; }
+.label { display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
+.count { font-size: 10px; color: var(--hud-dim); }
+@container (max-width: 410px) {
+  .column { --head: 23px; row-gap: 1px; }
+  .label { flex-direction: column; gap: 1px; }
+  .axis, .count { font-size: 9px; }
+}
 button {
   min-width: 0;
   min-height: 0;
@@ -134,11 +142,11 @@ button:focus-visible { z-index: 1; outline: 1.5px solid var(--hud-ink-2); outlin
 .slot:active { transform: scale(.94); }
 .tip {
   position: absolute;
-  top: 50%;
-  left: calc(100% + 7px);
-  transform: translateY(-50%);
+  top: var(--anchor);
+  left: calc(100% + 6px);
+  transform: translateY(calc(-1 * var(--anchor)));
   width: max-content;
-  max-width: min(250px, 43cqi);
+  max-width: min(250px, 45cqi);
   display: grid;
   gap: 4px;
   padding: 8px 10px;
@@ -153,9 +161,11 @@ button:focus-visible { z-index: 1; outline: 1.5px solid var(--hud-ink-2); outlin
   overflow-wrap: anywhere;
 }
 .tip strong { display: block; color: var(--foreground); font-weight: 600; font-size: 12px; }
-.day:nth-child(-n+3) .tip { top: 0; transform: none; }
-.day:nth-child(n+7) .tip { top: auto; bottom: 0; transform: none; }
-.slot:nth-child(n+8) .tip { left: auto; right: calc(100% + 7px); }
+.day:nth-child(n+5) .tip { left: auto; right: calc(100% + 6px); }
+@container (max-width: 410px) {
+  .tip { padding: 6px 7px; gap: 3px; font-size: 10px; }
+  .tip strong { font-size: 11px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .occupancy * { transition: none; }
   .slot:active { transform: none; }

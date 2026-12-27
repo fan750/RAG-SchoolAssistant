@@ -23,7 +23,6 @@ export const HOVER_CLOSE_GRACE_MS = 160;
 export const STALE_BOARD_THRESHOLD_MS = 20_000;
 export const STATE1_PILL_WIDTH = 40;
 export const STATE1_PILL_HEIGHT = 196;
-export const STATE1_VERTICAL_MAX_CHARS = 7;
 export const STATE2_PANEL_WIDTH = 516;
 export const STATE2_PANEL_HEIGHT = 372;
 
@@ -77,10 +76,7 @@ export function formatState1VerticalCourse(banner: StudentClassBanner): string {
   if (banner.state !== "in_progress" && banner.state !== "upcoming") {
     return classLabels[banner.state];
   }
-  const name = banner.courseName.replace(/(?:\s*[（(][^（）()]*[）)])+\s*$/u, "").replace(/\s+/gu, "");
-  const letters = Array.from(name || classLabels[banner.state]);
-  if (letters.length <= STATE1_VERTICAL_MAX_CHARS) return letters.join("");
-  return letters.slice(0, 3).join("") + "…" + letters.slice(-3).join("");
+  return banner.courseName || classLabels[banner.state];
 }
 
 export function formatState1MicroBadge(banner: StudentClassBanner): string {
@@ -113,15 +109,6 @@ function deadlineTime(item: StudentCanvasTodoItem): string {
   if (item.dueLabel.includes("逾期")) return "逾期";
   const date = Date.parse(item.dueAt ?? "");
   return Number.isFinite(date) ? shanghaiClock.format(date) : "待交";
-}
-
-function compactCourseName(course: StudentCourseSlot, width: number): string {
-  const short = course.shortName;
-  if (short.length <= width) return short;
-  // Retain the distinguishing term in related courses such as 计算机网络 and 计算机视觉.
-  const name = course.courseName.replace(/^计算机(?=.{2})/u, "").replace(/(?:原理|概论|基础|导论)$/u, "") || short;
-  if (name.length <= width) return name;
-  return name.slice(0, width - 2) + name.slice(-2);
 }
 
 function parseNativeHoverExpanded(event: Event): boolean | null {
@@ -326,7 +313,7 @@ const state1VerticalCourseText = computed(() => {
   const task = urgentAssignment.value;
   if (!task) return formatState1VerticalCourse(classBanner.value);
   const course = task.courseName.split(/\s+\d{5,}/u)[0] ?? task.courseName;
-  return `${course.slice(0, 5)}作业`;
+  return `${course}作业`;
 });
 
 const state1MicroBadgeText = computed(() => urgentAssignment.value
@@ -386,17 +373,12 @@ const state2WeekHeader = computed<string>(() => {
   return weekNum === null ? weekday : `第 ${weekNum} 周 · ${weekday}`;
 });
 
-const hoveredPeriod = computed(() => {
-  const hovered = hoveredCourse.value;
-  if (hovered === null) {
-    return state2WeekHeader.value;
-  }
-  const secLabel =
-    hovered.startSection === hovered.endSection
-      ? `第${hovered.startSection}节`
-      : `${hovered.startSection}-${hovered.endSection}节`;
-  return [secLabel, hovered.room.trim()].filter(Boolean).join(" · ");
-});
+function courseDetail(course: StudentCourseSlot): string {
+  const sections = course.startSection === course.endSection
+    ? `第${course.startSection}节`
+    : `${course.startSection}-${course.endSection}节`;
+  return [course.courseName, sections, course.room.trim()].filter(Boolean).join(" · ");
+}
 
 const cappedYourtjHot = computed(() => board.value.yourtjHot.items.slice(0, 3));
 
@@ -972,34 +954,33 @@ onUnmounted(() => {
           </header>
 
           <div data-testid="hud-state2-bento-grid" class="peek-sections">
-            <div v-if="!signedOut" data-testid="hud-module-timetable" class="peek-schedule min-h-0 overflow-hidden">
+            <div v-if="!signedOut" data-testid="hud-module-timetable" class="peek-schedule min-h-0">
               <div class="section-heading">
                 <MagpieIcon name="grid" :size="13" />
                 <strong>周课表</strong>
-                <span data-testid="hud-timetable-hover-detail" class="truncate">
+                <span data-testid="hud-timetable-hover-detail">
                   <span v-if="!hoveredCourse" data-testid="hud-state2-week-label">{{ state2WeekHeader }}</span>
-                  <span v-else class="schedule-detail" :title="[hoveredCourse.courseName, hoveredPeriod].join(' · ')">
-                    <span class="truncate">{{ hoveredCourse.courseName }}</span> · {{ hoveredPeriod }}
-                  </span>
+                  <span v-else class="schedule-detail">{{ courseDetail(hoveredCourse) }}</span>
                 </span>
               </div>
-              <div v-if="board.weekTimetable.courses.length" data-testid="hud-timetable-section-grid" class="week-grid">
+              <div data-testid="hud-timetable-section-grid" class="week-grid">
                 <span
-                  v-for="slot in TONGJI_SECTIONS"
-                  :key="slot.section"
-                  class="section-number"
-                  :style="{ gridColumn: slot.section + 1, gridRow: 1 }"
-                >{{ slot.section }}</span>
-                <template v-for="day in 7" :key="day">
-                  <span class="day-name" :data-today="day === board.weekTimetable.todayWeekday" :style="{ gridColumn: 1, gridRow: day + 1 }">
-                    {{ formatWeekdayLabel(day) }}
+                  v-for="day in 7"
+                  :key="day"
+                  class="day-name"
+                  :data-today="day === board.weekTimetable.todayWeekday"
+                  :style="{ gridColumn: day + 1, gridRow: 1 }"
+                >{{ formatWeekdayLabel(day) }}</span>
+                <template v-for="slot in TONGJI_SECTIONS" :key="slot.section">
+                  <span class="section-number" :style="{ gridColumn: 1, gridRow: slot.section + 1 }">
+                    {{ slot.section }}
                   </span>
                   <span
-                    v-for="slot in TONGJI_SECTIONS"
-                    :key="slot.section"
+                    v-for="day in 7"
+                    :key="day"
                     aria-hidden="true"
                     class="empty-slot"
-                    :style="{ gridColumn: slot.section + 1, gridRow: day + 1 }"
+                    :style="{ gridColumn: day + 1, gridRow: slot.section + 1 }"
                   />
                 </template>
                 <button
@@ -1013,20 +994,24 @@ onUnmounted(() => {
                   :data-course-current="course.isCurrent"
                   :data-course-next="course.isNext"
                   :data-band="course.startSection <= 4 ? 'morning' : course.startSection <= 8 ? 'afternoon' : 'evening'"
-                  :aria-label="[course.courseName, course.timeRange, course.room].filter(Boolean).join(' · ')"
+                  :aria-label="[courseDetail(course), course.timeRange].filter(Boolean).join(' · ')"
                   :aria-current="course === featuredCourse ? 'true' : undefined"
-                  class="mini-slot truncate"
-                  :style="{ gridColumn: (course.startSection + 1) + ' / ' + (course.endSection + 2), gridRow: course.weekday + 1 }"
+                  class="mini-slot"
+                  :style="{
+                    gridColumn: course.weekday + 1,
+                    gridRow: (course.startSection + 1) + ' / ' + (course.endSection + 2),
+                    '--lines': course.endSection - course.startSection + 1,
+                  }"
                   @mouseenter="hoveredCourse = course"
                   @mouseleave="hoveredCourse = null"
                   @focus="hoveredCourse = course"
                   @blur="hoveredCourse = null"
                   @click="handleOpenRoute('/workbench?course=' + encodeURIComponent(course.id))"
                 >
-                  {{ compactCourseName(course, course.startSection === course.endSection ? 2 : 5) }}
+                  <span>{{ course.courseName }}</span>
                 </button>
               </div>
-              <div v-else class="peek-empty">
+              <div v-if="!board.weekTimetable.courses.length" class="peek-empty">
                 <button v-if="classBanner.state === 'auth_required'" type="button" data-testid="hud-timetable-auth-cta" @click="handleOpenAuth">登录查看课表</button>
                 <span v-else>{{ classBanner.state === "done_today" ? "本周无课" : classLabels[classBanner.state] }}</span>
               </div>
@@ -1248,16 +1233,17 @@ onUnmounted(() => {
   position: absolute;
   top: 53px;
   bottom: 34px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   writing-mode: vertical-rl;
   text-orientation: upright;
+  text-align: center;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 13px;
   font-weight: 560;
-  line-height: 1;
-  letter-spacing: .14em;
+  line-height: 1.25;
+  letter-spacing: .08em;
 }
 
 .strip-time {
@@ -1290,7 +1276,7 @@ onUnmounted(() => {
   --critical-fill: #ff453a;
   --critical-ink: var(--critical-fill);
   display: grid;
-  grid-template-rows: 48px 1fr 29px;
+  grid-template-rows: 45px 1fr 27px;
   height: 100%;
   padding-inline: 10px;
   background: var(--peek-base);
@@ -1338,6 +1324,7 @@ onUnmounted(() => {
 .peek-lead { position: relative; gap: 8px; }
 .peek-tools { gap: 1px; }
 .peek-lead:has(.lead-time) .peek-tools { align-self: flex-end; }
+.peek-lead:has(.lead-time) .peek-tools button { height: 23px; }
 .peek-tools button {
   display: grid;
   place-items: center;
@@ -1378,23 +1365,49 @@ onUnmounted(() => {
 .peek-schedule .section-heading > svg { color: var(--morning); }
 .task-list .section-heading > svg { color: var(--afternoon); }
 .post-list .section-heading > svg:first-child { color: var(--evening); }
-.schedule-detail { display: flex; align-items: center; white-space: pre; color: var(--peek-ink); }
-.peek-schedule { flex: 0 0 137px; }
-.peek-schedule .section-heading { height: 19px; }
+.peek-schedule { flex: 0 0 177px; position: relative; }
+.peek-schedule .section-heading { height: 18px; position: relative; }
+.schedule-detail {
+  position: absolute;
+  right: 4px;
+  bottom: 1px;
+  left: 74px;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--peek-base);
+  color: var(--peek-ink);
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.schedule-detail::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  right: -4px;
+  bottom: 16px;
+  left: -74px;
+  height: max(0px, calc((100% - 16px) * 1.5));
+  background: var(--peek-base);
+}
+.peek-schedule .peek-empty {
+  position: absolute;
+  inset: 33px 0 0;
+  background: var(--peek-base);
+}
 .week-grid {
   display: grid;
-  grid-template-columns: 29px repeat(12, minmax(0, 1fr));
-  grid-template-rows: 12px repeat(7, 14px);
-  gap: 1px 3px;
+  grid-template-columns: 16px repeat(7, minmax(0, 1fr));
+  grid-template-rows: 13px repeat(12, 12px);
+  column-gap: 3px;
   margin-inline: 4px 33px;
-  font-size: 11px;
-  line-height: 14px;
-  text-align: center;
   color: var(--peek-sub);
+  font-size: 11px;
+  line-height: 12px;
+  text-align: center;
 }
 [data-edge-side="edge-left"] .week-grid { margin-inline: 33px 4px; }
-.section-number { line-height: 12px; }
-.day-name { letter-spacing: .08em; }
+.day-name { letter-spacing: .08em; line-height: 13px; }
+.section-number { font-size: 10px; }
 .day-name[data-today="true"] { color: var(--peek-ink); font-weight: 640; }
 .empty-slot { align-self: center; height: 5px; border-radius: 2px; background: var(--peek-line); }
 .mini-slot {
@@ -1403,9 +1416,18 @@ onUnmounted(() => {
   min-width: 0;
   color: var(--course);
   background: color-mix(in srgb, var(--course) 19%, var(--peek-base));
-  line-height: 14px;
+  min-height: 0;
   font-size: 11px;
+  line-height: 12px;
   font-weight: 550;
+}
+.mini-slot > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  overflow: hidden;
 }
 .peek-content .mini-slot { border-radius: 3px; outline: 0; }
 .mini-slot[data-band="afternoon"] { --course: var(--afternoon); }
@@ -1421,7 +1443,8 @@ onUnmounted(() => {
   color: var(--peek-ink);
 }
 .task-list, .post-list, .peek-schedule { display: flex; flex-direction: column; }
-.task-list, .post-list { flex: 1; padding-block: 1px; }
+.task-list, .post-list { flex: 1; }
+.task-list .section-heading, .post-list .section-heading { height: 17px; }
 .post-list.no-posts { flex: 0 0 27px; }
 .list-row {
   display: grid;
@@ -1431,7 +1454,8 @@ onUnmounted(() => {
   padding: 0 4px;
   text-align: left;
   width: 100%;
-  height: 18px;
+  height: 14px;
+  line-height: 14px;
   flex-shrink: 0;
 }
 .row-dot { width: 6px; height: 6px; margin: auto; }
@@ -1449,13 +1473,14 @@ onUnmounted(() => {
 .auth-button { padding: 5px 10px; background: var(--peek-card); }
 .guest-links { grid-template-columns: repeat(3, 1fr); justify-content: space-between; }
 .guest-links button { padding: 4px; }
-.guest-view .post-list { flex: 1; padding-block: 14px; }
+.guest-view .post-list { flex: 1; padding-block: 17px; }
 /* The native drag target occupies y=90–114 on either edge. */
-.guest-view .section-heading { height: 26px; margin-bottom: 26px; }
+.guest-view .post-list .section-heading { height: 26px; margin-bottom: 26px; }
 .guest-view .peek-post {
   grid-template-columns: 14px minmax(0, 1fr) auto;
   flex: 1;
   font-size: 13px;
+  line-height: 16px;
 }
 .post-byline { display: block; margin-top: 5px; color: var(--peek-sub); font-size: 11px; }
 @media (prefers-reduced-motion: reduce) {

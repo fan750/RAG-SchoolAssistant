@@ -534,12 +534,12 @@ describe("State 1: 40x196 Vertical Screen-Edge Tab, Upright Chinese Title & Clas
     clearWebkitStub();
   });
 
-  it("formats upright vertical course titles cleanly with parenthetical stripping and 7-char cap", () => {
+  it("keeps the original title and semester suffix for upright edge labels", () => {
     expect(
       formatState1VerticalCourse(
         buildBanner({ state: "in_progress", courseName: "大学英语学术写作" }),
       ),
-    ).toBe("大学英…术写作");
+    ).toBe("大学英语学术写作");
 
     expect(
       formatState1VerticalCourse(
@@ -551,13 +551,13 @@ describe("State 1: 40x196 Vertical Screen-Edge Tab, Upright Chinese Title & Clas
       formatState1VerticalCourse(
         buildBanner({ state: "upcoming", courseName: "高等数学（上）" }),
       ),
-    ).toBe("高等数学");
+    ).toBe("高等数学（上）");
 
     expect(
       formatState1VerticalCourse(
         buildBanner({ state: "upcoming", courseName: "软件工程综合实践(实验)" }),
       ),
-    ).toBe("软件工…合实践");
+    ).toBe("软件工程综合实践(实验)");
 
     expect(
       formatState1VerticalCourse(
@@ -661,7 +661,7 @@ describe("State 1: 40x196 Vertical Screen-Edge Tab, Upright Chinese Title & Clas
     expect(inProgressWrapper.get('[data-testid="hud-state1-drag-grip"]').attributes("title")).toBe("拖动浮窗");
     expect(inProgressWrapper.get('[data-testid="hud-state1-symbol"]').attributes("data-state")).toBe("in_progress");
     const courseTitle = inProgressWrapper.get('[data-testid="hud-state1-course-name"]');
-    expect(courseTitle.text()).toBe("大学英…术写作");
+    expect(courseTitle.text()).toBe("大学英语学术写作（一）");
     expect(pill.attributes("aria-label")).toContain("大学英语学术写作");
     expect(courseTitle.classes()).toContain("strip-title");
 
@@ -884,15 +884,19 @@ describe("State 2: 516x372 glance panel, 160ms web hover and native hover sync",
     expect(timetable.findAll(".day-name").map(day => day.text())).toEqual([
       "周一", "周二", "周三", "周四", "周五", "周六", "周日",
     ]);
+    expect(timetable.get(".day-name").attributes("style")).toContain("grid-row: 1");
+    expect(timetable.findAll(".day-name")[6]?.attributes("style")).toContain("grid-column: 8");
     expect(timetable.findAll(".section-number")).toHaveLength(12);
+    expect(timetable.findAll(".section-number")[11]?.attributes("style")).toContain("grid-row: 13");
     expect(timetable.get('[data-today="true"]').text()).toBe("周二");
-    expect(timetable.classes()).toContain("overflow-hidden");
     expect(wrapper.get('[data-testid="hud-timetable-hover-detail"]').text()).toBe(
       "第 15 周 · 周二",
     );
 
     const courseCells = wrapper.findAll('[data-testid="hud-timetable-course-cell"]');
-    expect(courseCells).toHaveLength(3);
+    expect(courseCells.map(cell => cell.text())).toEqual(["操作系统", "计算机网络", "人工智能导论"]);
+    expect(courseCells[1]?.attributes("style")).toContain("grid-column: 3");
+    expect(courseCells[1]?.attributes("style")).toContain("grid-row: 6 / 8");
     expect(courseCells.map(cell => cell.attributes("data-band"))).toEqual([
       "morning", "afternoon", "evening",
     ]);
@@ -915,7 +919,7 @@ describe("State 2: 516x372 glance panel, 160ms web hover and native hover sync",
       "第 15 周 · 周二",
     );
 
-    // Three consecutive periods share one clickable course across columns 2–4, after the weekday label.
+    // Three consecutive periods share one clickable course below the weekday header.
     const baseSpanBoard = buildParsedStudentBoard();
     const spanBoard: StudentBoardData = {
       ...baseSpanBoard,
@@ -951,8 +955,9 @@ describe("State 2: 516x372 glance panel, 160ms web hover and native hover sync",
     expect(spanCells[0]?.attributes("aria-current")).toBe("true");
     expect(spanCells[0]?.attributes("data-start-section")).toBe("1");
     expect(spanCells[0]?.attributes("data-end-section")).toBe("3");
-    expect(spanCells[0]?.attributes("style")).toContain("grid-column: 2 / 5");
-    expect(spanCells[0]?.attributes("style")).toContain("grid-row: 2");
+    expect(spanCells[0]?.text()).toBe("高等数学实验");
+    expect(spanCells[0]?.attributes("style")).toContain("grid-column: 2");
+    expect(spanCells[0]?.attributes("style")).toContain("grid-row: 2 / 5");
     await spanWrapper.get('[data-testid="hud-timetable-course-cell"]').trigger("focus");
     expect(spanWrapper.get('[data-testid="hud-timetable-hover-detail"]').text()).toBe(
       "高等数学实验 · 1-3节 · 博楼201",
@@ -1022,6 +1027,31 @@ describe("State 2: 516x372 glance panel, 160ms web hover and native hover sync",
     expect(wrapper.find('[data-testid="hud-module-chat"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="hud-inline-chat-input"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="hud-inline-prompt-chip"]').exists()).toBe(false);
+  });
+
+  it("keeps the original name in the last Sunday period and exposes full details on keyboard focus", async () => {
+    const board = buildParsedStudentBoard();
+    const [first] = board.weekTimetable.courses;
+    if (!first) throw new Error("Expected a course");
+    const course = {
+      ...first, courseName: "计算机视觉与模式识别（实践）", shortName: "计视", weekday: 7,
+      startSection: 12, endSection: 12, room: "济事楼109", timeRange: "21:00-21:45",
+    };
+    const wrapper = mount(HudNotchIsland, { props: {
+      studentBoard: { ...board, weekTimetable: { ...board.weekTimetable, courses: [course] } },
+      initialExpanded: true,
+    } });
+    const cell = wrapper.get('[data-testid="hud-timetable-course-cell"]');
+    expect(cell.text()).toBe(course.courseName);
+    expect(cell.attributes("style")).toContain("grid-column: 8");
+    expect(cell.attributes("style")).toContain("grid-row: 13 / 14");
+    const detail = "计算机视觉与模式识别（实践） · 第12节 · 济事楼109";
+    expect(cell.attributes("aria-label")).toContain(detail);
+    await cell.trigger("focus");
+    expect(wrapper.get('[data-testid="hud-timetable-hover-detail"]').text()).toBe(detail);
+    await cell.trigger("blur");
+    expect(wrapper.get('[data-testid="hud-state2-week-label"]').text()).toBe("第 15 周 · 周二");
+    wrapper.unmount();
   });
 
   it("keeps the grip in place across both states and links a clicked task to its exact assignment", async () => {
