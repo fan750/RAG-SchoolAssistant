@@ -9,9 +9,9 @@ import weakref
 from dataclasses import dataclass, field
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
-from sqlalchemy import Connection, Engine, or_, select
+from sqlalchemy import Connection, Engine, Select, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
@@ -40,7 +40,8 @@ class PublicEntryCard(BaseModel):
 
 @dataclass(frozen=True, slots=True)
 class _CachedPageSlice:
-    cards: tuple[tuple[dt.datetime | None, PublicEntryCard], ...]
+    total: int
+    cards: tuple[PublicEntryCard, ...]
     computed_at_utc: dt.datetime
     next_expiry_utc: dt.datetime | None
 
@@ -142,11 +143,8 @@ def project_public_entry_card(entry: KnowledgeEntry, version: EntryVersion) -> P
     )
 
 
-def _build_snapshot_projection(
-    db: Session,
-    snapshot: IndexSnapshot,
-) -> _SnapshotPublicProjection:
-    rows = db.execute(
+def _public_rows() -> Select[tuple[KnowledgeEntry, EntryVersion]]:
+    return (
         select(KnowledgeEntry, EntryVersion)
         .join(EntryVersion, EntryVersion.id == KnowledgeEntry.current_version_id)
         .where(
@@ -156,7 +154,15 @@ def _build_snapshot_projection(
             EntryVersion.review_status == "approved",
             EntryVersion.index_status == "indexed",
         )
-    ).all()
+        .order_by(EntryVersion.source_published_at.desc().nulls_last(), KnowledgeEntry.source_url)
+    )
+
+
+def _build_snapshot_projection(
+    db: Session,
+    snapshot: IndexSnapshot,
+) -> _SnapshotPublicProjection:
+    rows = db.execute(_public_rows()).all()
 
     all_cards: list[tuple[dt.datetime | None, PublicEntryCard]] = []
     scene_buckets: dict[str, list[tuple[dt.datetime | None, PublicEntryCard]]] = {}
@@ -203,48 +209,55 @@ def _get_or_build_portal_projection(
         return slot, fresh
 
 
-def _list_entries_direct_db(
-    db: Session,
-    *,
-    scene: str | None,
-    page: int,
-    page_size: int,
-    now: dt.datetime,
-) -> list[PublicEntryCard]:
-    stmt = (
-        select(KnowledgeEntry, EntryVersion)
-        .join(EntryVersion, EntryVersion.id == KnowledgeEntry.current_version_id)
-        .where(
-            KnowledgeEntry.publish_status == "published",
-            KnowledgeEntry.visibility == "public",
-            KnowledgeEntry.current_version_id.is_not(None),
-            EntryVersion.review_status == "approved",
-            EntryVersion.index_status == "indexed",
-            or_(KnowledgeEntry.valid_until.is_(None), KnowledgeEntry.valid_until >= now),
-        )
-    )
-    if scene:
-        stmt = stmt.where(KnowledgeEntry.scene == scene)
-    stmt = stmt.offset((page - 1) * page_size).limit(page_size)
-    rows = db.execute(stmt).all()
-    return [project_public_entry_card(entry, version) for entry, version in rows]
-
-
-@router.get("/api/v1/public/entries", response_model=list[PublicEntryCard])
-def public_list_entries(
+@router.get(
+    "/api/v1/public/entries", response_model=list[PublicEntryCard], name="public_list_entries"
+)
+def get_public_entries(
+    response: Response,
     scene: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
 ) -> list[PublicEntryCard]:
+    return public_list_entries(scene, page, page_size, db, response)
+
+
+def public_list_entries(
+    scene: str | None,
+    page: int,
+    page_size: int,
+    db: Session,
+    response: Response | None = None,
+) -> list[PublicEntryCard]:
+    result = _public_page(db, scene or None, page, page_size)
+    if response is not None:
+        response.headers["X-Total-Count"] = str(result.total)
+    return list(result.cards)
+
+
+def _public_page(db: Session, scene: str | None, page: int, page_size: int) -> _CachedPageSlice:
     now = utcnow()
+    start = (page - 1) * page_size
     resolved = _get_or_build_portal_projection(db)
     if resolved is None:
-        return _list_entries_direct_db(db, scene=scene, page=page, page_size=page_size, now=now)
+        stmt = _public_rows().where(
+            or_(KnowledgeEntry.valid_until.is_(None), KnowledgeEntry.valid_until >= now)
+        )
+        if scene:
+            stmt = stmt.where(KnowledgeEntry.scene == scene)
+        rows = db.execute(stmt).all()
+        return _CachedPageSlice(
+            total=len(rows),
+            cards=tuple(
+                project_public_entry_card(entry, version)
+                for entry, version in rows[start : start + page_size]
+            ),
+            computed_at_utc=now,
+            next_expiry_utc=None,
+        )
 
     slot, proj = resolved
-    normalized_scene = scene or None
-    cache_key = (proj.snapshot_id, normalized_scene, page, page_size)
+    cache_key = (proj.snapshot_id, scene, page, page_size)
 
     with slot.lock:
         cached_slice = proj.page_cache.get(cache_key)
@@ -253,28 +266,26 @@ def public_list_entries(
             and now >= cached_slice.computed_at_utc
             and (cached_slice.next_expiry_utc is None or now <= cached_slice.next_expiry_utc)
         ):
-            return [card for _, card in cached_slice.cards]
+            return cached_slice
 
-    source_cards = (
-        proj.cards_by_scene.get(normalized_scene, ())
-        if normalized_scene is not None
-        else proj.all_cards
-    )
-    active_items: list[tuple[dt.datetime | None, PublicEntryCard]] = []
+    source_cards = proj.cards_by_scene.get(scene, ()) if scene is not None else proj.all_cards
+    total = 0
+    cards: list[PublicEntryCard] = []
     next_expiry_utc: dt.datetime | None = None
     for valid_until_utc, card in source_cards:
         if valid_until_utc is not None and valid_until_utc < now:
             continue
-        active_items.append((valid_until_utc, card))
+        if start <= total < start + page_size:
+            cards.append(card)
+        total += 1
         if valid_until_utc is not None and (
             next_expiry_utc is None or valid_until_utc < next_expiry_utc
         ):
             next_expiry_utc = valid_until_utc
 
-    start = (page - 1) * page_size
-    sliced = tuple(active_items[start : start + page_size])
     page_entry = _CachedPageSlice(
-        cards=sliced,
+        total=total,
+        cards=tuple(cards),
         computed_at_utc=now,
         next_expiry_utc=next_expiry_utc,
     )
@@ -283,7 +294,7 @@ def public_list_entries(
             proj.page_cache.clear()
         proj.page_cache[cache_key] = page_entry
 
-    return [card for _, card in sliced]
+    return page_entry
 
 
 @router.get("/api/v1/public/entries/{entry_id}", response_model=PublicEntryCard)

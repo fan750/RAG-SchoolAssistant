@@ -165,17 +165,20 @@ def campus_services_card(
 @router.get("/api/v1/campus-services/notices", response_model=CampusServiceEnvelope)
 def campus_services_notices(
     keyword: str = Query(..., min_length=1, max_length=100),
+    page: int = Query(default=1, ge=1),
+    source: str = Query(default="all", max_length=32),
 ) -> CampusServiceEnvelope:
-    """Search official Tongji public campus notices."""
-    return search_campus_notices(keyword=keyword)
+    """Search one archive page for each selected campus department."""
+    return search_campus_notices(keyword=keyword, page=page, source=source)
 
 
 @router.get("/api/v1/campus-services/notices/latest", response_model=CampusServiceEnvelope)
 def campus_services_notices_latest(
     source: str = Query(default="all", max_length=32),
+    page: int = Query(default=1, ge=1),
 ) -> CampusServiceEnvelope:
-    """List latest official public notices across campus departments."""
-    return list_latest_campus_notices(source=source)
+    """List one archive page for each selected campus department."""
+    return list_latest_campus_notices(source=source, page=page)
 
 
 @router.get("/api/v1/campus-services/service-guides", response_model=CampusServiceEnvelope)

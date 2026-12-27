@@ -641,20 +641,43 @@ def get_card_balance(*, runner: TongjiCliRunner | None = None) -> CampusServiceE
     )
 
 
+def _notice_source(source: str) -> str:
+    normalized = source.strip().lower() or "all"
+    if normalized not in _VALID_PUBLIC_NOTICE_SOURCES:
+        raise AppError(422, "INVALID_NOTICE_SOURCE", f"不支持的通知来源: {source}")
+    return normalized
+
+
+def _notice_page(
+    result: CliRunResult, source: str, page: int, keyword: str | None = None
+) -> CampusServiceEnvelope:
+    block = _extract_block(result.payload, "notices")
+    data = {
+        "source": source,
+        "page": page,
+        "has_next": block.get("has_next"),
+        "items": _extract_items(result.payload, "notices"),
+    }
+    if keyword is not None:
+        data["keyword"] = keyword
+    return result.to_envelope(OFFICIAL_PORTAL_URLS["notices"], data=data)
+
+
 def search_campus_notices(
     keyword: str,
     *,
+    page: int = 1,
+    source: str = "all",
     runner: TongjiCliRunner | None = None,
 ) -> CampusServiceEnvelope:
-    """Public browserless search across official Tongji notices."""
     cleaned = _require_non_empty_keyword(keyword)
-    cli = runner or get_runner()
-    res = cli.run(["notices", "search", cleaned, "--pages", "1"])
-    items = _extract_items(res.payload, "notices")
-    return res.to_envelope(
-        OFFICIAL_PORTAL_URLS["notices"],
-        data={"keyword": cleaned, "items": items},
-    )
+    normalized = _notice_source(source)
+    cmd = ["notices", "search", cleaned, "--pages", "1"]
+    if page != 1:
+        cmd.extend(["--page", str(page)])
+    if normalized != "all":
+        cmd.extend(["--source", normalized])
+    return _notice_page((runner or get_runner()).run(cmd), normalized, page, cleaned)
 
 
 def _is_cacheable_envelope(env: CampusServiceEnvelope) -> bool:
@@ -664,24 +687,18 @@ def _is_cacheable_envelope(env: CampusServiceEnvelope) -> bool:
 def list_latest_campus_notices(
     source: str = "all",
     *,
+    page: int = 1,
     runner: TongjiCliRunner | None = None,
 ) -> CampusServiceEnvelope:
-    """List latest official public notices from campus departments (page 1)."""
-    normalized = source.strip().lower() or "all"
-    if normalized not in _VALID_PUBLIC_NOTICE_SOURCES:
-        raise AppError(422, "INVALID_NOTICE_SOURCE", f"不支持的通知来源: {source}")
+    normalized = _notice_source(source)
     cli = runner or get_runner()
 
     def _compute() -> CampusServiceEnvelope:
-        res = cli.run(["notices", "list", "--source", normalized, "--page", "1"])
-        items = _extract_items(res.payload, "notices")
-        return res.to_envelope(
-            OFFICIAL_PORTAL_URLS["notices"],
-            data={"source": normalized, "items": items},
-        )
+        res = cli.run(["notices", "list", "--source", normalized, "--page", str(page)])
+        return _notice_page(res, normalized, page)
 
     return _JW_TOOLBOX_SWR_CACHE.get_or_compute(
-        ("public_notices_latest", id(cli), normalized),
+        ("public_notices_latest", id(cli), normalized, page),
         _compute,
         active=should_use_response_swr(cli),
         should_cache=_is_cacheable_envelope,

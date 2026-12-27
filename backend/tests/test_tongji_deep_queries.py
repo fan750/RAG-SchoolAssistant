@@ -514,6 +514,24 @@ def test_explore_courses_merges_yourtj_courses_and_pk_with_community_notice() ->
     assert pk_cmds == [("yourtj", "pk", "search", "--code", "100352", "--term", "120")]
 
 
+@pytest.mark.parametrize("status", ["unavailable", "partial"])
+def test_fetch_shuttle_info_reports_incomplete_metro_line(status: CampusServiceStatus) -> None:
+    def handler(cmd: tuple[str, ...], _timeout: float | None) -> CliRunResult:
+        if cmd[:2] == ("bus", "next"):
+            return _make_result(cmd, {"bus": {"items": [{"from": cmd[3], "to": cmd[5]}]}})
+        if cmd[-1] == "14":
+            return _make_result(cmd, None, status=status)
+        return _make_result(cmd, {"bus": {"items": [{"line": "11号线"}]}})
+
+    env = fetch_shuttle_info(RecordingStubRunner(handler))
+    assert env.status == "partial"
+    assert isinstance(env.data, dict)
+    assert "14 号线" in env.data["degraded_notice"]
+    assert "11 号线" not in env.data["degraded_notice"]
+    assert env.data["shuttle_lines"][0]["line"] == "11号线"
+    assert len(env.data["next_buses"]) == 2
+
+
 def test_fetch_shuttle_info_enforces_6s_timeout_and_graceful_fallback() -> None:
     def degraded_handler(cmd: tuple[str, ...], timeout: float | None) -> CliRunResult:
         if cmd[:2] == ("bus", "shuttle"):

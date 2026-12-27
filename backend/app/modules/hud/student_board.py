@@ -160,7 +160,7 @@ class StudentWeekTimetable(BaseModel):
     """Weekly student timetable container for this/next week."""
 
     semester_label: str
-    week_number: int = Field(ge=1)
+    week_number: int | None = Field(ge=1)
     week_mode: TimetableWeekMode
     today_weekday: int = Field(ge=1, le=7)
     courses: list[StudentCourseSlot]
@@ -870,11 +870,30 @@ def _build_demo_canvas_todos(now_shanghai: dt.datetime) -> StudentCanvasTodos:
     )
 
 
+def _room_for_teaching_week(room: str, teaching_week: int | None) -> str:
+    if teaching_week is None or not re.search(r"[;；]", room):
+        return room
+
+    matches = []
+    for segment in re.split(r"[;；]", room):
+        span = re.fullmatch(r"([1-9]\d?)(?:-([1-9]\d?))?周\s*([^周单双()（）\n]+)", segment.strip())
+        if not span:
+            return room
+        first, last, location = span.groups()
+        start, end = int(first), int(last or first)
+        if start > end:
+            return room
+        if start <= teaching_week <= end:
+            matches.append(location)
+    return matches[0] if len(matches) == 1 else room
+
+
 def _parse_single_jw_course(
     raw: dict[str, Any],
     *,
     weekday: int,
     idx: int,
+    teaching_week: int | None,
     course_date: dt.date | None = None,
 ) -> StudentCourseSlot:
     detail_raw = raw.get("detail")
@@ -909,6 +928,7 @@ def _parse_single_jw_course(
                     teacher = line
                     break
 
+    room = _room_for_teaching_week(room, teaching_week)
     explicit_campus = _first_non_empty_str(raw, ("campus",))
     inferred = infer_campus(
         room,
@@ -950,8 +970,9 @@ def _parse_jw_timetable_courses(
 
     for day_idx, entry in enumerate(raw_entries):
         raw_tw = entry.get("teaching_week")
+        teaching_week = None
         if isinstance(raw_tw, int) and not isinstance(raw_tw, bool) and raw_tw >= 1:
-            observed_week = raw_tw
+            teaching_week = observed_week = raw_tw
 
         course_date = None
         raw_date = entry.get("date")
@@ -976,7 +997,11 @@ def _parse_jw_timetable_courses(
                     if isinstance(item, dict):
                         courses.append(
                             _parse_single_jw_course(
-                                item, weekday=weekday, idx=idx, course_date=course_date
+                                item,
+                                weekday=weekday,
+                                idx=idx,
+                                course_date=course_date,
+                                teaching_week=teaching_week,
                             )
                         )
                 break
@@ -984,7 +1009,11 @@ def _parse_jw_timetable_courses(
             if any(k in entry for k in ("course_name", "name", "title", "detail", "period")):
                 courses.append(
                     _parse_single_jw_course(
-                        entry, weekday=weekday, idx=day_idx, course_date=course_date
+                        entry,
+                        weekday=weekday,
+                        idx=day_idx,
+                        course_date=course_date,
+                        teaching_week=teaching_week,
                     )
                 )
 
@@ -1804,7 +1833,6 @@ def build_student_board(
         and not tongji_connected
     )
 
-    semester_label, week_number = _derive_semester_meta(now_shanghai.date(), week)
     today_weekday = now_shanghai.isoweekday()
 
     sources: dict[str, BoardSource] = {}
@@ -1835,6 +1863,7 @@ def build_student_board(
     is_demo_data = False
     if use_demo:
         is_demo_data = True
+        semester_label, week_number = _derive_semester_meta(now_shanghai.date(), week)
         demo_courses = _build_demo_courses(now_shanghai, "this")
         banner, flagged_courses = compute_current_or_next_class(
             demo_courses,
@@ -1885,7 +1914,9 @@ def build_student_board(
         tt_res, sources["jw"] = _read_board_source(runner, commands["jw"], refresh)
         cv_res, sources["canvas"] = _read_board_source(runner, commands["canvas"], refresh)
         card_res, sources["card"] = _read_board_source(runner, commands["card"], refresh)
-        raw_courses, observed_week = _parse_jw_timetable_courses(tt_res.payload if tt_res else None)
+        timetable_payload = tt_res.payload if tt_res else None
+        raw_courses, observed_week = _parse_jw_timetable_courses(timetable_payload)
+        days = _extract_items(timetable_payload, "jw")
 
         # Browsing next week changes only the grid, never today's class or countdown.
         current_courses, current_result = raw_courses, tt_res
@@ -1908,8 +1939,8 @@ def build_student_board(
         if week == "next":
             flagged_courses = raw_courses
         week_timetable = StudentWeekTimetable(
-            semester_label=semester_label,
-            week_number=observed_week or week_number,
+            semester_label=_first_non_empty_str(days[0], ("semester",)) if days else "",
+            week_number=observed_week,
             week_mode=week,
             today_weekday=today_weekday,
             courses=flagged_courses,
@@ -1923,8 +1954,8 @@ def build_student_board(
             authenticated_or_demo=False,
         )
         week_timetable = StudentWeekTimetable(
-            semester_label=semester_label,
-            week_number=week_number,
+            semester_label="",
+            week_number=None,
             week_mode=week,
             today_weekday=today_weekday,
             courses=flagged_courses,

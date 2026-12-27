@@ -1,15 +1,21 @@
 import json
+import os
 import re
+import sys
+import time
 from datetime import date
+from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen
 
 from playwright.sync_api import Error
 
 from tongji_cli.common import QueryUnavailable
+from tongji_cli.jw.records import TIMETABLE_QUERY, query_data
 
 
 SEMESTERS = "https://api.tongji.edu.cn/v1/rt/teaching_info/semester"
+SEMESTER_CACHE_TTL = 24 * 60 * 60
 
 
 def timetable(page, day):
@@ -64,10 +70,7 @@ def graduate_timetable(page, day):
 
 def timetable_range(page, days):
     path = urlsplit(page.url).path
-    if path != "/GraduateStudentTimeTable" and page.get_by_text("个人课表", exact=True).filter(visible=True).count():
-        page.goto(urljoin(page.url, "/GraduateStudentTimeTable"), wait_until="commit")
-        path = urlsplit(page.url).path
-    if path == "/GraduateStudentTimeTable":
+    if path == "/GraduateStudentTimeTable" or page.get_by_text("个人课表", exact=True).filter(visible=True).count():
         result = graduate_days(page, days)
     else:
         result = dated_days(page, days)
@@ -78,21 +81,29 @@ def timetable_range(page, days):
 
 
 def graduate_days(page, days):
-    header = page.locator("table.el-table__header").filter(has_text="上课时间").first
-    header.wait_for(timeout=12000)
-    table = header.locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' el-table ')][1]")
-    rows = table.locator("table.el-table__body tr")
-    empty = table.locator(".el-table__empty-text:visible")
-    rows.first.or_(empty.first).first.wait_for(timeout=12000)
-    if empty.count() and not rows.count():
-        page.wait_for_load_state("networkidle", timeout=12000)
+    responses = []
+
+    def capture(response):
+        if urlsplit(response.url).path == TIMETABLE_QUERY:
+            responses.append(response)
+
+    page.on("response", capture)
+    try:
+        if urlsplit(page.url).path != "/GraduateStudentTimeTable":
+            page.goto(urljoin(page.url, "/GraduateStudentTimeTable"), wait_until="commit")
+            if urlsplit(page.url).path != "/GraduateStudentTimeTable":
+                return dated_days(page, days)
+        header = page.locator("table.el-table__header").filter(has_text="上课时间").first
+        header.wait_for(timeout=12000)
+        rows, terms = _graduate_rows(page, header, responses)
+    finally:
+        page.remove_listener("response", capture)
     labels = [s.strip() for s in header.locator("th").all_inner_texts()]
     fields = [labels.index(name) for name in ("课程名称", "上课时间", "上课地点")]
     campus_field = labels.index("校区") if "校区" in labels else None
-    terms = page.locator("input:visible").evaluate_all("inputs => inputs.map(input => input.value)")
     calendar = semester_list()
     schedules = []
-    for cells in rows.evaluate_all("rows => rows.map(row => Array.from(row.cells, cell => cell.innerText))"):
+    for cells in rows:
         if len(cells) <= max(*fields, campus_field or 0):
             raise QueryUnavailable("教务课程列表列数与表头不一致")
         title, schedule, locations = (cells[i].strip() for i in fields)
@@ -100,25 +111,83 @@ def graduate_days(page, days):
         schedules.append((title, schedule, locations, campus))
     result = []
     for day in days:
-        _, week = term_and_week(day, calendar, terms)
+        semester, week = term_and_week(day, calendar, terms)
         weekday = "一二三四五六日"[day.weekday()]
         courses = [{"period": period, "detail": title, "locations_as_listed": location, "campus": campus}
                    for title, schedule, location, campus in schedules
                    for period in matching_periods(schedule, weekday, week)]
         courses.sort(key=lambda item: int(item["period"].split("-")[0]))
-        result.append({"date": day.isoformat(), "teaching_week": week, "items": courses})
+        result.append({"date": day.isoformat(), "semester": semester, "teaching_week": week, "items": courses})
     return result
 
 
+def _graduate_rows(page, header, responses):
+    table = header.locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' el-table ')][1]")
+    rows = table.locator("table.el-table__body tr:visible")
+    empty = table.locator(".el-table__empty-text:visible")
+    inputs = page.locator("input:visible")
+    deadline = time.monotonic() + 12
+    confirmed_empty = False
+    while time.monotonic() < deadline:
+        values = rows.evaluate_all("rows => rows.map(row => Array.from(row.cells, cell => cell.innerText))")
+        # Element UI displays its empty placeholder before the request completes.
+        if not values and responses:
+            confirmed_empty = query_data(responses[-1]) == []
+            responses.clear()
+        if values or (confirmed_empty and empty.count()):
+            terms = inputs.evaluate_all("inputs => inputs.map(input => input.value)")
+            if any("学期" in term for term in terms):
+                return values, terms
+        page.wait_for_timeout(100)
+    raise QueryUnavailable("教务课表数据或所选学期尚未加载完成")
+
+
 def semester_list():
+    cache = _semester_cache_path()
+    cached = _cached_semesters(cache)
+    if cached:
+        return cached
     try:
         with urlopen(SEMESTERS, timeout=10) as response:
             result = json.load(response)
-    except OSError:
+    except (OSError, ValueError):
         raise QueryUnavailable("校方学期接口暂不可用") from None
-    if result["code"] != "A00000" or not isinstance(result["data"], list):
+    if (not isinstance(result, dict) or result.get("code") != "A00000"
+            or not _is_semester_list(result.get("data"))):
         raise QueryUnavailable("校方学期接口未返回学期列表")
-    return result["data"]
+    rows = result["data"]
+    if rows:
+        try:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+    return rows
+
+
+def _semester_cache_path():
+    if sys.platform == "win32":
+        root = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    else:
+        root = Path.home() / "Library" / "Application Support"
+    return root / "TongjiHUD" / "public_semesters.json"
+
+
+def _cached_semesters(cache):
+    try:
+        if time.time() - cache.stat().st_mtime >= SEMESTER_CACHE_TTL:
+            return None
+        rows = json.loads(cache.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return rows if _is_semester_list(rows) else None
+
+
+def _is_semester_list(rows):
+    required = {"semesterName", "ID", "year", "beginDay", "endDay"}
+    return isinstance(rows, list) and all(
+        isinstance(row, dict) and required <= row.keys() for row in rows
+    )
 
 
 def term_and_week(day, calendar, selected_terms=None):

@@ -70,3 +70,27 @@ def test_ambiguous_computing_courses_have_distinct_short_names() -> None:
         {"jw": {"items": [{"date": "2026-12-21", "items": items}]}}
     )
     assert [c.short_name for c in courses] == ["计网", "计视", "计组"]
+
+
+@pytest.mark.parametrize(
+    ("listed", "expected"),
+    [
+        ("1-2周济事楼430;3-16周济事楼109", "济事楼109"),
+        ("15周济事楼430；16周济事楼109", "济事楼430"),
+        ("1-15周济事楼430;15-16周济事楼109", "1-15周济事楼430;15-16周济事楼109"),
+        ("1-2周济事楼430;3-14周济事楼109", "1-2周济事楼430;3-14周济事楼109"),
+        ("济事楼430;3-16周济事楼109", "济事楼430;3-16周济事楼109"),
+    ],
+)
+def test_room_uses_only_the_teaching_week_of_its_own_day(listed: str, expected: str) -> None:
+    course = {"period": "1-2", "detail": "编译原理", "locations_as_listed": listed}
+    days = [
+        {"date": "2026-12-21", "teaching_week": 15, "items": [course]},
+        {"date": "2026-12-22", "items": [course]},
+    ]
+    courses, _ = _parse_jw_timetable_courses({"jw": {"items": days}})
+    assert [slot.room for slot in courses] == [expected, listed]
+    banner, _ = compute_current_or_next_class(
+        courses, dt.datetime(2026, 12, 21, 8, 30, tzinfo=SHANGHAI_TZ), authenticated_or_demo=True
+    )
+    assert banner.room == expected
