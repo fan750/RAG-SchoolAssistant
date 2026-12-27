@@ -118,6 +118,16 @@ def check_views(base: str) -> None:
         assert bounds and bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= 561, (
             bounds
         )
+        # The isolated browser uses the installed backend's demo records, without a campus login.
+        page.set_viewport_size({"width": 1360, "height": 860})
+        page.goto(base + "/settings")
+        page.get_by_test_id("demo-mode-switch").click()
+        page.goto(base + "/stats")
+        chart = page.get_by_test_id("workload-chart")
+        chart.wait_for()
+        assert chart.locator("[data-workload-week]").count() >= 16
+        page.locator('[data-metric="sections"]').click()
+        assert "节" in page.get_by_test_id("workload-peak").inner_text()
         browser.close()
 
 
