@@ -178,7 +178,7 @@ describe("useCommandPalette & CommandPalette Spotlight", () => {
     expect(wrapper.text()).toContain("校园百宝箱");
     expect(wrapper.text()).not.toMatch(/快捷提问|问答|私人提问|新提问|AI/);
     expect(wrapper.get("[role=option][aria-selected=true]").text()).toContain("今日与课表");
-    expect(wrapper.get("[data-testid='palette-item-nav-stats']").text()).toContain("学习统计");
+    expect(wrapper.get("[data-testid='palette-item-nav-stats']").text()).toContain("校园统计");
     expect(wrapper.find("[data-testid='palette-item-nav-admin']").exists()).toBe(false);
     expect(wrapper.find("[data-testid='palette-item-nav-organizer']").exists()).toBe(false);
     expect(wrapper.find("[data-testid='palette-item-nav-chat']").exists()).toBe(false);

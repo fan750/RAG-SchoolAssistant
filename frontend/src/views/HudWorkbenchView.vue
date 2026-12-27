@@ -370,9 +370,9 @@ watch(() => route.query, ({ week, course, assignment, canvas, q }) => {
     assignmentTrigger = null;
     selectedAssignmentId.value = assignment;
     selectedCourseId.value = null;
-  } else if (canvas === "pending") {
+  } else if (canvas === "pending" || canvas === "overdue" || canvas === "unknown") {
     closeDetail();
-    canvasFilter.value = "upcoming";
+    canvasFilter.value = canvas === "pending" ? "upcoming" : canvas;
   } else {
     return;
   }

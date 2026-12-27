@@ -767,6 +767,9 @@ describe("HudWorkbenchView — State 3 Student-First Full Window Workspace", () 
     expect(wrapper.get('[data-testid="context-insight"]').text()).toContain("PDF");
     expect(requests.filter((url) => url.includes("/insights/"))).toEqual(["/api/v1/insights/canvas/45/todo-2"]);
     expect(wrapper.get('[data-testid="yourtj-hot-item"]').text()).toContain("数据结构");
+    await router.push("/workbench?canvas=overdue");
+    await flushPromises();
+    expect(wrapper.get('[data-testid="canvas-filter-overdue"]').attributes("aria-pressed")).toBe("true");
     await router.push("/workbench?canvas=pending");
     await flushPromises();
     expect(wrapper.find('[data-testid="context-insight"]').exists()).toBe(false);

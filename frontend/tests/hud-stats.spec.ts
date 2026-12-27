@@ -39,7 +39,21 @@ afterEach(() => {
   useAuthStore().resetForTests();
 });
 
-async function openStats(authenticated = true) {
+const term = {
+  status: "ok", semester: "2025-2026 学年第二学期", start_date: "2026-02-23", end_date: "2026-08-30",
+  teaching_week_start: 1, teaching_week_end: 16, exam_week_start: 17, exam_week_end: 18,
+  exam_start_date: "2026-06-15", exam_end_date: "2026-06-28",
+  source: "https://api.tongji.edu.cn/v1/rt/teaching_info/semester", fetched_at: now,
+};
+const sample = {
+  status: "ok", fetched_at: now, official_portal_url: "https://f.yourtj.de/",
+  data: { pages_fetched: 1, topics: [
+    { id: "15", category: "校园", title: "嘉定班车延时", reply_count: 3, view_count: 131, url: "https://f.yourtj.de/p/post/15" },
+    { id: "16", category: "选课", title: "如何选择体育课", reply_count: 0, view_count: 8, url: "https://f.yourtj.de/p/post/16" },
+  ] },
+};
+
+async function openStats(authenticated = true, community?: () => Promise<Response>) {
   const site = authenticated ? "authenticated" : "login_required";
   useAuthStore().authStatus.value = {
     appAuthenticated: authenticated, user: null, cliInstalled: true, checkedAt: now,
@@ -49,6 +63,8 @@ async function openStats(authenticated = true) {
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const url = new URL(input instanceof Request ? input.url : String(input), "https://test.local");
     requests.push(url);
+    if (url.pathname === "/api/v1/public/term-milestones") return Response.json(term);
+    if (url.pathname === "/api/v1/public/community-topics") return community ? community() : Response.json(sample);
     if (url.pathname !== "/api/v1/hud/student-board") return Response.json({}, { status: 404 });
     const week = url.searchParams.get("week") === "next" ? "next" : "this";
     return Response.json({
@@ -71,18 +87,21 @@ async function openStats(authenticated = true) {
     history: createMemoryHistory(),
     routes: [
       { path: "/stats", name: "stats", component: HudStatsView },
+      { path: "/portal", component: { template: "<div />" } },
       { path: "/workbench", name: "workbench", component: { template: "<div />" } },
     ],
   });
   await router.push("/stats");
   const view = mount(HudStatsView, { global: { plugins: [router] } });
   await flushPromises();
-  return { view, requests };
+  const select = (label: string) => view.findAll("button").find(button => button.text() === label)!.trigger("click");
+  return { view, requests, select };
 }
 
-describe("学生学习统计", () => {
+describe("校园统计", () => {
   it("counts individual sections and opens the selected day's classes in the workbench", async () => {
-    const { view, requests } = await openStats();
+    const { view, requests, select } = await openStats();
+    await select("课表变化");
     const stats = view.get('[data-testid="study-stats"]');
     expect(stats.get('[data-testid="stats-week-total"]').text()).toMatch(/^12\s*节$/);
     for (let day = 1; day <= 7; day++) {
@@ -103,7 +122,8 @@ describe("学生学习统计", () => {
   });
 
   it("switches both the timetable and course destination when changing weeks", async () => {
-    const { view, requests } = await openStats();
+    const { view, requests, select } = await openStats();
+    await select("课表变化");
     const week = (label: string) => view.findAll("button").find(button => button.text() === label)!;
     expect(week("本周").attributes("aria-pressed")).toBe("true");
     expect(week("下周").attributes("aria-pressed")).toBe("false");
@@ -125,23 +145,77 @@ describe("学生学习统计", () => {
   it("separates unconfirmed Canvas submissions from the seven-day pending list", async () => {
     const { view } = await openStats();
     const canvas = view.get('[data-testid="stats-canvas"]');
-    expect(canvas.get('a[href="/workbench?assignment=today"]').text()).toContain("虚拟内存实验");
-    expect(canvas.get('a[href="/workbench?assignment=later"]').text()).toContain("路由协议报告");
+    expect(canvas.get('a[href="/workbench?assignment=today"]').attributes("aria-label")).toContain("虚拟内存实验");
+    expect(canvas.get('a[href="/workbench?assignment=later"]').attributes("aria-label")).toContain("路由协议报告");
     expect(canvas.findAll("a").map(link => link.attributes("href"))).toEqual([
       "/workbench?canvas=pending", "/workbench?assignment=today", "/workbench?assignment=later",
-      "/workbench?assignment=unknown",
+      "/workbench?canvas=unknown",
     ]);
-    expect(canvas.text()).toContain("提交状态待确认");
-    expect(canvas.get('a[href="/workbench?assignment=unknown"]').text()).toContain("提交状态未知的报告");
+    expect(canvas.text()).toContain("1 项待确认");
+    expect(canvas.get('a[href="/workbench?canvas=unknown"]').attributes("title")).toContain("提交状态未知的报告");
+    expect(canvas.findAll('[data-testid="stats-plan-task"]')).toHaveLength(2);
     expect(canvas.text()).not.toMatch(/进程调度作业|已过期的晨间测验|期末综合设计/);
   });
 
   it("offers sign-in without displaying zero classes or assignments when signed out", async () => {
     const { view, requests } = await openStats(false);
     expect(view.get('button[data-testid="stats-login"]').isVisible()).toBe(true);
+    expect(view.get('[data-testid="term-timeline"]').text()).toContain("第 7 教学周");
+    expect(view.get('[data-testid="community-pulse"]').text()).toContain("嘉定班车延时");
+    expect(requests.some(url => url.searchParams.get("week") === "next")).toBe(false);
     expect(view.find('[data-testid="stats-week-total"]').exists()).toBe(false);
     expect(view.find('[data-testid="stats-canvas"]').exists()).toBe(false);
     expect(view.text()).not.toMatch(/0\s*(节|门|项|份)/);
     expect(requests.some(url => url.pathname.includes("/hud/statistics"))).toBe(false);
+  });
+
+  it("filters real gaps by the chosen assignment and minimum duration, then restores the full week", async () => {
+    const { view, select } = await openStats();
+    const gaps = view.get('[data-testid="stats-gaps"]');
+    const rows = view.findAll('[data-testid="stats-plan-task"]');
+    const count = () => gaps.findAll(".band button").length;
+    const all = count();
+    await rows[0]!.trigger("click");
+    expect(gaps.text()).toContain("虚拟内存实验");
+    expect(count()).toBe(2);
+    await select("45 分钟");
+    expect(count()).toBe(3);
+    await select("2 小时");
+    expect(count()).toBe(2);
+    expect(gaps.get(".selected-gap").text()).toContain("13:30–15:30");
+    await gaps.get('[aria-label="今天 18:30 至 21:45"]').trigger("click");
+    expect(gaps.get(".selected-gap").text()).toContain("18:30–21:45");
+    await rows[1]!.trigger("click");
+    expect(gaps.text()).toContain("路由协议报告");
+    expect(count()).toBeGreaterThan(1);
+    await select("90 分钟");
+    await gaps.get(".clear").trigger("click");
+    expect(count()).toBe(all);
+    expect(view.find('a[href="/portal?tab=library"]').exists()).toBe(true);
+  });
+
+  it("does not block the student's calendar on a stalled public feed", async () => {
+    let resolve!: (response: Response) => void;
+    const pending = new Promise<Response>(finish => { resolve = finish; });
+    const { view } = await openStats(true, () => pending);
+    expect(view.get('[data-testid="stats-canvas"]').text()).toContain("虚拟内存实验");
+    expect(view.get('[data-testid="term-timeline"]').text()).toContain("距考试周");
+    resolve(Response.json({}, { status: 503 }));
+    await flushPromises();
+    expect(view.text()).toContain("暂时无法获取社区新帖");
+    expect(view.findAll('[data-testid="stats-plan-task"]')).toHaveLength(2);
+  });
+
+  it("refreshes both public and personal sources without resetting filters or leaking calendar data", async () => {
+    const { view, requests, select } = await openStats();
+    await select("2 小时");
+    await view.get('[aria-label="刷新统计"]').trigger("click");
+    await flushPromises();
+    const rereads = requests.filter(url => url.searchParams.has("refresh"));
+    expect(rereads.find(url => url.pathname.endsWith("community-topics"))?.search).toBe("?refresh=true");
+    expect(rereads.find(url => url.searchParams.get("week") === "this")?.searchParams.get("refresh")).toBe("all");
+    expect(rereads.find(url => url.searchParams.get("week") === "next")?.searchParams.get("refresh")).toBe("jw");
+    expect(view.get('[aria-label="最短空档"] button[aria-pressed="true"]').text()).toBe("2 小时");
+    expect(requests.every(url => !url.href.includes("assignment="))).toBe(true);
   });
 });
