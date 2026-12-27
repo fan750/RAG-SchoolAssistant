@@ -16,6 +16,7 @@ from tongji_cli.jw.records import TIMETABLE_QUERY, query_data, term_input
 
 SEMESTERS = "https://api.tongji.edu.cn/v1/rt/teaching_info/semester"
 SEMESTER_CACHE_TTL = 24 * 60 * 60
+TABLE_WAIT_SECONDS = 12
 
 
 def timetable(page, day):
@@ -110,8 +111,9 @@ def graduate_schedule(page, days):
             if urlsplit(page.url).path != "/GraduateStudentTimeTable":
                 return {"items": dated_days(page, days)}
         header = page.locator("table.el-table__header").filter(has_text="上课时间").first
-        header.wait_for(timeout=12000)
-        rows, terms = _graduate_rows(page, header, responses, pending)
+        page_deadline = time.monotonic() + 2 * TABLE_WAIT_SECONDS
+        header.wait_for(timeout=TABLE_WAIT_SECONDS * 1000)
+        rows, terms = _graduate_rows(page, header, responses, pending, page_deadline)
     finally:
         page.remove_listener("request", started)
         page.remove_listener("requestfailed", failed)
@@ -143,13 +145,14 @@ def graduate_schedule(page, days):
             "semester_slots": [slot for slot, _, _ in schedules]}
 
 
-def _graduate_rows(page, header, responses, pending):
+def _graduate_rows(page, header, responses, pending, page_deadline):
     table = header.locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' el-table ')][1]")
     rows = table.locator("table.el-table__body tr:visible")
     empty = table.locator(".el-table__empty-text:visible")
     inputs = page.locator("input:visible")
+    loading = page.locator(".el-loading-mask:visible")
     start = time.monotonic()
-    deadline = start + 12
+    deadline = min(start + TABLE_WAIT_SECONDS, page_deadline)
     confirmed_empty = None
     retried = False
     while (now := time.monotonic()) < deadline:
@@ -166,10 +169,15 @@ def _graduate_rows(page, header, responses, pending):
                 return values, terms
         # A selected semester can appear without the initial query ever starting.
         elif confirmed_empty is None and not retried and not pending and now - start >= 2:
-            button = _selected_term_filter(page)
-            if button and not pending and not responses:
-                retried = True
-                button.click(timeout=min(1000, (deadline - now) * 1000))
+            # A visible header can precede semester selection and the first query by over 12s.
+            # Only a still-loading page may use the unused portion of the header wait.
+            if loading.count():
+                deadline = page_deadline
+            else:
+                button = _selected_term_filter(page)
+                if button and not pending and not responses:
+                    retried = True
+                    button.click(timeout=min(1000, (deadline - now) * 1000))
         page.wait_for_timeout(100)
     raise QueryUnavailable("教务课表数据或所选学期尚未加载完成")
 

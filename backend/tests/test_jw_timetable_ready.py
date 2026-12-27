@@ -36,6 +36,11 @@ def schedule(monkeypatch: pytest.MonkeyPatch) -> Any:
     button = page.get_by_role.return_value
     button.count.return_value = 1
     button.is_enabled.return_value = True
+    mask = Mock()
+    mask.count.return_value = 0
+    page.locator.side_effect = lambda selector: (
+        mask if selector == ".el-loading-mask:visible" else page.locator.return_value
+    )
     page.wait_for_load_state.side_effect = AssertionError("background traffic never stops")
     clock = SimpleNamespace(ms=0)
 
@@ -61,6 +66,7 @@ def schedule(monkeypatch: pytest.MonkeyPatch) -> Any:
     return SimpleNamespace(
         page=page,
         rows=rows,
+        mask=mask,
         term=term,
         button=button,
         clock=clock,
@@ -200,3 +206,37 @@ def test_term_week_patterns_and_visible_day_come_from_the_same_snapshot(schedule
     ]
     assert [item["period"] for item in data["items"][0]["items"]] == ["7-8"]
     schedule.page.goto.assert_called_once()
+
+
+def test_school_loading_mask_delays_the_query_until_after_the_header_budget(schedule: Any) -> None:
+    schedule.events.clear()
+    schedule.mask.count.side_effect = lambda: int(schedule.clock.ms < 13_100)
+    schedule.term.evaluate_all.side_effect = lambda *_: (
+        [""] if schedule.clock.ms < 13_100 else ["2026-2027学年第1学期"]
+    )
+
+    def advance(ms: int) -> None:
+        schedule.clock.ms += ms
+        if schedule.clock.ms == 13_100:
+            schedule.listeners["request"](schedule.request)
+        if schedule.clock.ms == 14_200:
+            schedule.listeners["response"](schedule.response)
+            schedule.rows.evaluate_all.return_value = [
+                ["计算机网络", "星期一 1-2节 [1-18]", "教室"],
+            ]
+
+    schedule.page.wait_for_timeout.side_effect = advance
+    assert schedule.read()[0]["detail"] == "计算机网络"
+    assert schedule.clock.ms == 14_200
+    schedule.button.click.assert_not_called()
+
+
+def test_loading_mask_never_extends_the_combined_header_and_data_deadline(schedule: Any) -> None:
+    schedule.events.clear()
+    schedule.mask.count.return_value = 1
+    header = schedule.page.locator.return_value.filter.return_value.first
+    header.wait_for.side_effect = lambda **kw: setattr(schedule.clock, "ms", 9_000)
+    with pytest.raises(schedule.jw.QueryUnavailable):
+        schedule.read()
+    assert schedule.clock.ms == 24_000
+    schedule.button.click.assert_not_called()
