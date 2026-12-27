@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.modules.auth.guard import AuthenticatedActor, require_authenticated_actor
 from app.modules.campus_adapter.community_stats import fetch_community_stats
+from app.modules.campus_adapter.community_trends import fetch_community_trends
 from app.modules.campus_adapter.schemas import CalendarDayItem, CampusServiceEnvelope
 from app.modules.campus_adapter.service import (
     get_academics,
@@ -56,6 +57,12 @@ def public_term_milestones() -> TermMilestones:
 def public_community_topics(refresh: bool = False) -> CampusServiceEnvelope:
     """A bounded sample of new public YourTJ topics, without authors or post bodies."""
     return fetch_community_stats(refresh=refresh)
+
+
+@router.get("/api/v1/public/community-trends", response_model=CampusServiceEnvelope)
+def public_community_trends(refresh: bool = False) -> CampusServiceEnvelope:
+    """Compare weekly and monthly themes by public thread creation dates."""
+    return fetch_community_trends(refresh=refresh)
 
 
 @router.get("/api/v1/campus-services/overview", response_model=CampusServiceEnvelope)
