@@ -24,7 +24,7 @@ import {
 } from "../composables/useHudTheme";
 import { vSlidingPill } from "../composables/useSlidingIndicator";
 import { ROLE_LABELS } from "../types/domain";
-import { siteStateBadgeColor, siteStateLabel } from "../utils/campusFormat";
+import { siteStateLabel } from "../utils/campusFormat";
 
 const auth = useAuthStore();
 const hudTheme = useHudTheme();
@@ -143,39 +143,12 @@ const connectedServices = computed<readonly ServiceRowItem[]>(() => {
   ];
 });
 
-interface MoreLinkItem {
-  readonly to: string;
-  readonly title: string;
-  readonly subtitle: string;
-  readonly icon: "portal" | "stats" | "organizer" | "admin";
-}
-
-const moreLinks: readonly MoreLinkItem[] = [
-  {
-    to: "/portal",
-    title: "校园百宝箱",
-    subtitle: "",
-    icon: "portal",
-  },
-  {
-    to: "/stats",
-    title: "统计",
-    subtitle: "",
-    icon: "stats",
-  },
-  {
-    to: "/organizer",
-    title: "活动与讲座",
-    subtitle: "",
-    icon: "organizer",
-  },
-  {
-    to: "/admin",
-    title: "知识库与评测治理",
-    subtitle: "",
-    icon: "admin",
-  },
-];
+const moreLinks = [
+  { to: "/portal", title: "校园百宝箱", icon: "library", key: "portal" },
+  { to: "/stats", title: "统计", icon: "usage", key: "stats" },
+  { to: "/organizer", title: "活动与讲座", icon: "doc", key: "organizer" },
+  { to: "/admin", title: "知识库与评测治理", icon: "shield", key: "admin" },
+] as const;
 
 const hasCoreSiteAuthenticated = computed<boolean>(() => {
   const sites = auth.authStatus.value?.sites;
@@ -462,9 +435,9 @@ onUnmounted(() => {
     <section aria-labelledby="settings-auth-heading" class="space-y-2">
       <h2
         id="settings-auth-heading"
-        class="flex items-center gap-1.5 px-1 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
+        class="flex items-center gap-1.5 px-1 text-[13px] font-semibold text-[var(--hud-ink-2)]"
       >
-        <MagpieIcon name="shield-check" :size="13" class="text-accent" />
+        <MagpieIcon name="shield-check" :size="13" />
         <span>同济统一身份认证</span>
       </h2>
 
@@ -479,18 +452,11 @@ onUnmounted(() => {
                     : "未登录"
                 }}
               </span>
-              <HBadge
-                :color="auth.isAuthenticated.value ? 'success' : 'warning'"
-                size="sm"
-                dot
-              >
-                {{ auth.isAuthenticated.value ? "已认证" : "待认证" }}
-              </HBadge>
               <template v-if="auth.currentUser.value">
+                <HBadge size="sm">{{ auth.isAuthenticated.value ? "已认证" : "待认证" }}</HBadge>
                 <HBadge
                   v-for="role in auth.currentUser.value.roles"
                   :key="role"
-                  color="primary"
                   size="sm"
                 >
                   {{ ROLE_LABELS[role] }}
@@ -552,36 +518,20 @@ onUnmounted(() => {
         </Transition>
 
         <div class="hud-settings-row flex-wrap">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-[12.5px] text-muted">已接入校内服务</span>
-            <span
-              v-if="hasBuiltInCliEngine"
-              data-testid="settings-cli-builtin-badge"
-              class="chip chip--success chip--soft chip--sm !px-2.5 !py-0.5 gap-1.5"
-            >
-              <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-success" aria-hidden="true" />
-              <span>本机查询已就绪</span>
-            </span>
-            <span
-              v-else
-              data-testid="settings-cli-builtin-badge"
-              class="chip chip--default chip--soft chip--sm !px-2.5 !py-0.5 gap-1.5"
-            >
-              <MagpieIcon name="cmd" :size="11" />
-              <span>本机查询暂不可用</span>
-            </span>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
+          <span data-testid="settings-cli-builtin-badge" class="text-xs text-[var(--hud-ink-2)]">
+            {{ hasBuiltInCliEngine ? "本机查询已就绪" : "本机查询暂不可用" }}
+          </span>
+          <div class="grid grid-cols-2 gap-x-5 gap-y-2 md:grid-cols-4">
             <div
               v-for="svc in connectedServices"
               :key="svc.key"
               :data-testid="`settings-service-${svc.key}`"
-              class="inline-flex items-center gap-1.5 rounded-full bg-surface-secondary px-3 py-1 text-[12px]"
+              class="inline-flex items-center gap-1.5 whitespace-nowrap text-xs"
             >
               <span class="font-medium text-foreground">{{ svc.label }}</span>
-              <HBadge :color="siteStateBadgeColor(svc.state)" size="sm" dot>
+              <span class="text-muted">
                 {{ siteStateLabel(svc.state, { key: svc.key, coreAuthenticated: hasCoreSiteAuthenticated }) }}
-              </HBadge>
+              </span>
             </div>
           </div>
         </div>
@@ -597,7 +547,7 @@ onUnmounted(() => {
           >
             {{ auth.authError.value }}
           </p>
-          <p v-else class="text-[12px] text-[var(--hud-blue-text)]">
+          <p v-else class="text-[12px] text-[var(--hud-ink-2)]">
             {{ authNotice }}
           </p>
         </div>
@@ -609,9 +559,9 @@ onUnmounted(() => {
       <div class="flex items-center justify-between px-1">
         <h2
           id="settings-dorm-heading"
-          class="flex items-center gap-1.5 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
+          class="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--hud-ink-2)]"
         >
-          <MagpieIcon name="bolt" :size="13" class="text-[var(--hud-cyan-text)]" />
+          <MagpieIcon name="bolt" :size="13" />
           <span>宿舍水电</span>
         </h2>
 
@@ -906,9 +856,7 @@ onUnmounted(() => {
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-3 hud-tabular">
-              <div
-                class="inline-flex items-center gap-1.5 rounded-full bg-surface-secondary px-3.5 py-1.5"
-              >
+              <div class="inline-flex items-center gap-1.5">
                 <span class="text-[11.5px] text-muted">剩余电量</span>
                 <span
                   data-testid="dorm-electricity-value"
@@ -917,9 +865,7 @@ onUnmounted(() => {
                   {{ dormBalance.electricityText }}
                 </span>
               </div>
-              <div
-                class="inline-flex items-center gap-1.5 rounded-full bg-surface-secondary px-3.5 py-1.5"
-              >
+              <div class="inline-flex items-center gap-1.5">
                 <span class="text-[11.5px] text-muted">剩余水量</span>
                 <span
                   data-testid="dorm-water-value"
@@ -941,9 +887,9 @@ onUnmounted(() => {
     <section aria-labelledby="settings-edge-heading" class="space-y-2">
       <h2
         id="settings-edge-heading"
-        class="flex items-center gap-1.5 px-1 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
+        class="flex items-center gap-1.5 px-1 text-[13px] font-semibold text-[var(--hud-ink-2)]"
       >
-        <MagpieIcon name="sliders" :size="13" class="text-[var(--hud-purple-text)]" />
+        <MagpieIcon name="sliders" :size="13" />
         <span>悬浮小组件与外观</span>
       </h2>
 
@@ -954,15 +900,15 @@ onUnmounted(() => {
             <MagpieIcon name="pin" :size="14" class="text-muted" />
             <span>边栏悬浮小组件</span>
           </div>
-          <HButton
+          <button
+            type="button"
+            role="switch"
+            class="settings-switch"
             data-testid="settings-toggle-hud"
-            variant="bordered"
-            :color="hudTheme.floatingHudVisible.value ? 'success' : 'default'"
-            size="sm"
+            aria-label="边栏悬浮小组件"
+            :aria-checked="hudTheme.floatingHudVisible.value"
             @click="hudTheme.toggleFloatingHud()"
-          >
-            {{ hudTheme.floatingHudVisible.value ? "隐藏浮窗" : "显示浮窗" }}
-          </HButton>
+          />
         </div>
 
         <!-- Row 2: Dock Side Segmented Control -->
@@ -1055,15 +1001,15 @@ onUnmounted(() => {
             <MagpieIcon name="pulse" :size="14" class="text-muted" />
             <span>边缘光效</span>
           </div>
-          <HButton
+          <button
+            type="button"
+            role="switch"
+            class="settings-switch"
             data-testid="settings-toggle-glow"
-            variant="bordered"
-            :color="activeGlowEnabled ? 'success' : 'default'"
-            size="sm"
+            aria-label="边缘光效"
+            :aria-checked="activeGlowEnabled"
             @click="handleToggleGlowEnabled"
-          >
-            {{ activeGlowEnabled ? "已开启" : "已关闭" }}
-          </HButton>
+          />
         </div>
 
         <div v-if="activeGlowEnabled" class="hud-settings-row flex-wrap">
@@ -1128,24 +1074,12 @@ onUnmounted(() => {
           <button
             type="button"
             role="switch"
+            class="settings-switch"
             data-testid="demo-mode-switch"
-            aria-label="演示数据预览开关"
+            aria-label="演示数据预览"
             :aria-checked="studentPrefs.prefs.value.demoMode"
-            :class="[
-              'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-              studentPrefs.prefs.value.demoMode
-                ? 'bg-accent'
-                : 'bg-default',
-            ]"
             @click="handleToggleDemoMode"
-          >
-            <span
-              :class="[
-                'inline-block h-[18px] w-[18px] rounded-full bg-white transition-transform duration-150',
-                studentPrefs.prefs.value.demoMode ? 'translate-x-[22px]' : 'translate-x-[3px]',
-              ]"
-            />
-          </button>
+          />
         </div>
       </div>
     </section>
@@ -1154,7 +1088,7 @@ onUnmounted(() => {
     <section aria-labelledby="settings-more-heading" class="space-y-2">
       <h2
         id="settings-more-heading"
-        class="flex items-center gap-1.5 px-1 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
+        class="flex items-center gap-1.5 px-1 text-[13px] font-semibold text-[var(--hud-ink-2)]"
       >
         <MagpieIcon name="cube" :size="13" />
         <span>更多</span>
@@ -1165,28 +1099,11 @@ onUnmounted(() => {
           v-for="item in moreLinks"
           :key="item.to"
           :to="item.to"
-          :data-testid="`settings-link-${item.icon}`"
+          :data-testid="`settings-link-${item.key}`"
           class="hud-settings-row hover:bg-[var(--hud-card-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--hud-blue)]"
         >
           <div class="flex items-center gap-3 min-w-0">
-            <span
-              :class="[
-                'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg',
-                item.icon === 'portal'
-                  ? 'bg-[var(--hud-teal-tint)] text-[var(--hud-teal-text)]'
-                  : item.icon === 'stats'
-                    ? 'bg-[var(--hud-amber-tint)] text-[var(--hud-amber-text)]'
-                    : item.icon === 'organizer'
-                      ? 'bg-[var(--hud-rose-tint)] text-[var(--hud-rose-text)]'
-                      : 'bg-accent-soft text-accent',
-              ]"
-              aria-hidden="true"
-            >
-              <MagpieIcon v-if="item.icon === 'portal'" name="library" :size="13" />
-              <MagpieIcon v-else-if="item.icon === 'stats'" name="usage" :size="13" />
-              <MagpieIcon v-else-if="item.icon === 'organizer'" name="doc" :size="13" />
-              <MagpieIcon v-else name="shield" :size="13" />
-            </span>
+            <MagpieIcon :name="item.icon" :size="14" class="text-[var(--hud-ink-2)]" />
             <p class="text-[13px] font-medium text-[var(--hud-ink)] truncate">
               {{ item.title }}
             </p>
@@ -1197,3 +1114,44 @@ onUnmounted(() => {
     </section>
   </div>
 </template>
+
+<style scoped>
+.settings-switch {
+  width: 42px;
+  height: 24px;
+  flex: none;
+  padding: 3px;
+  border-radius: 999px;
+  cursor: pointer;
+  background: var(--hud-pill);
+  transition: background-color 150ms;
+}
+
+.settings-switch::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--hud-ink-2);
+  transition: transform 150ms, background-color 150ms;
+}
+
+.settings-switch[aria-checked="true"] {
+  background: var(--hud-ink);
+}
+
+.settings-switch[aria-checked="true"]::before {
+  transform: translateX(18px);
+  background: var(--hud-card);
+}
+
+.settings-switch:focus-visible {
+  outline: 2px solid var(--hud-ink-2);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-switch, .settings-switch::before { transition: none; }
+}
+</style>

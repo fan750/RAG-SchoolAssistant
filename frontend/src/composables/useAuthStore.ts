@@ -13,6 +13,7 @@ import {
   startTongjiLoginSession,
   toTongjiSiteStatuses,
 } from "../api/auth";
+import type { StudentWeekTimetable } from "../api/studentBoard";
 import { postNativeHudMessage } from "./useHudTheme";
 import type {
   TongjiAuthStatus as DomainTongjiAuthStatus,
@@ -409,6 +410,7 @@ export function useAuthStore() {
     authError.value = null;
     try {
       await logoutSession();
+      semesterWeekPill.value = "同济校历";
       await refreshStatus(false, undefined, false);
       authVersion.value += 1;
     } finally {
@@ -454,6 +456,13 @@ export function useAuthStore() {
       ...authStatus.value,
       sites: merged,
     };
+  }
+
+  function setTimetableWeek({ weekMode, weekNumber, semesterLabel }: StudentWeekTimetable): void {
+    if (weekMode !== "this") return;
+    semesterWeekPill.value = weekNumber === null
+      ? "同济校历"
+      : [semesterLabel, `第 ${weekNumber} 教学周`].filter(Boolean).join(" · ");
   }
 
   function setSemesterWeekPill(label: string): void {
@@ -506,6 +515,7 @@ export function useAuthStore() {
     openAuthModal,
     closeAuthModal,
     syncSitesFromBoard,
+    setTimetableWeek,
     setSemesterWeekPill,
     resetForTests,
   };

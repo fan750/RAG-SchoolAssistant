@@ -55,6 +55,7 @@ export interface StudentCourseSlot {
   readonly teacher: string;
   readonly room: string;
   readonly campus: string;
+  readonly date?: string | null;
   readonly weekday: number;
   readonly startSection: number;
   readonly endSection: number;
@@ -65,7 +66,7 @@ export interface StudentCourseSlot {
 
 export interface StudentWeekTimetable {
   readonly semesterLabel: string;
-  readonly weekNumber: number;
+  readonly weekNumber: number | null;
   readonly weekMode: TimetableWeekMode;
   readonly todayWeekday: number;
   readonly courses: readonly StudentCourseSlot[];
@@ -195,7 +196,7 @@ function readStoredPrefs(): StudentPrefsState {
       dormRoom: typeof parsed["dormRoom"] === "string" ? parsed["dormRoom"] : "",
       edgeSide: rawEdge === "edge-left" || rawEdge === "edge-right" ? rawEdge : "edge-right",
       demoMode: typeof parsed["demoMode"] === "boolean" ? parsed["demoMode"] : false,
-      glowEnabled: typeof parsed["glowEnabled"] === "boolean" ? parsed["glowEnabled"] : true,
+      glowEnabled: typeof parsed["glowEnabled"] === "boolean" ? parsed["glowEnabled"] : DEFAULT_PREFS.glowEnabled,
       glowStyle: isGlowStyle(parsed["glowStyle"]) ? parsed["glowStyle"] : AGENT_HUD_GLOW_DEFAULTS.style,
       glowEffect: isGlowEffect(parsed["glowEffect"]) ? parsed["glowEffect"] : AGENT_HUD_GLOW_DEFAULTS.effect,
     };
@@ -270,8 +271,8 @@ export function createFallbackStudentBoard(): StudentBoardData {
       progressPercent: 0,
     },
     weekTimetable: {
-      semesterLabel: "同济大学",
-      weekNumber: 1,
+      semesterLabel: "",
+      weekNumber: null,
       weekMode: "this",
       todayWeekday: new Date().getDay() === 0 ? 7 : new Date().getDay(),
       courses: [],
@@ -285,6 +286,13 @@ export function createFallbackStudentBoard(): StudentBoardData {
 
 function rec(value: unknown): Record<string, unknown> {
   return isRecord(value) ? value : {};
+}
+
+function isoDate(value: string | null): string | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(value);
+  // Date 会把不存在的日期（如 2 月 30 日）自动进位到下个月。
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : null;
 }
 
 export function parseStudentBoard(raw: unknown): ParseResult<StudentBoardData> {
@@ -326,6 +334,7 @@ export function parseStudentBoard(raw: unknown): ParseResult<StudentBoardData> {
       teacher: pickFirstString(r, ["teacher"]) ?? "",
       room: pickFirstString(r, ["room"]) ?? "",
       campus: pickFirstString(r, ["campus"]) ?? "",
+      date: isoDate(pickFirstString(r, ["date"])),
       weekday: clampInt(pickFirstNumber(r, ["weekday"]) ?? 1, 1, 7),
       startSection: clampInt(start, 1, 12),
       endSection: clampInt(end, 1, 12),
@@ -376,8 +385,11 @@ export function parseStudentBoard(raw: unknown): ParseResult<StudentBoardData> {
     bannerState === "syncing" ? "正在同步课表" :
     bannerState === "auth_required" ? "请登录同济认证" : "课表暂不可用";
   const wMode = pickFirstString(rawWeek, ["week_mode", "weekMode"]);
+  const weekNumber = pickFirstNumber(rawWeek, ["week_number", "weekNumber"]);
+  const generatedAt = pickFirstString(raw, ["generated_at", "generatedAt"]);
   return ok({
-    generatedAt: pickFirstString(raw, ["generated_at", "generatedAt"]) ?? new Date().toISOString(),
+    generatedAt: generatedAt && isoDate(generatedAt.slice(0, 10)) && Number.isFinite(Date.parse(generatedAt))
+      ? generatedAt : new Date().toISOString(),
     sources,
     isDemoData: pickFirstBoolean(raw, ["is_demo_data", "isDemoData"]) ?? false,
     authState: {
@@ -397,8 +409,8 @@ export function parseStudentBoard(raw: unknown): ParseResult<StudentBoardData> {
       progressPercent: clampInt(pickFirstNumber(rawBanner, ["progress_percent"]) ?? 0, 0, 100),
     },
     weekTimetable: {
-      semesterLabel: pickFirstString(rawWeek, ["semester_label", "semesterLabel"]) ?? "同济大学",
-      weekNumber: Math.max(1, Math.round(pickFirstNumber(rawWeek, ["week_number"]) ?? 1)),
+      semesterLabel: pickFirstString(rawWeek, ["semester_label", "semesterLabel"]) ?? "",
+      weekNumber: weekNumber !== null && Number.isInteger(weekNumber) && weekNumber > 0 ? weekNumber : null,
       weekMode: wMode === "next" ? "next" : "this",
       todayWeekday: clampInt(pickFirstNumber(rawWeek, ["today_weekday"]) ?? 1, 1, 7),
       courses,

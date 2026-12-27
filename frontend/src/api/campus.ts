@@ -74,12 +74,20 @@ function parseCalendarWeek(raw: unknown): CalendarWeekSummary {
   return { semester, week, label, dateRange };
 }
 
+function libraryHours(raw: unknown): string {
+  const rows = Array.isArray(raw) ? raw : [raw];
+  const hours = rows.flatMap((row) => isRecord(row)
+    ? row["hours"] ?? row["open_hours"] ?? row["schedule"] ?? row["summary"] : row);
+  const values = hours.map((time) => summarizeUnknownText(time, "")).filter(Boolean);
+  return Array.from(new Set(values)).join(" · ") || "开放时间待核实";
+}
+
 export function parseCampusOverviewData(raw: unknown): CampusOverviewData | null {
   if (!isRecord(raw)) return null;
   return {
     calendarWeek: parseCalendarWeek(raw["calendar_week"]),
-    libraryHoursSiping: summarizeUnknownText(raw["library_hours_siping"], "四平路校区图书馆 08:00 - 22:00"),
-    libraryHoursJiading: summarizeUnknownText(raw["library_hours_jiading"], "嘉定校区图书馆 08:00 - 22:00"),
+    libraryHoursSiping: libraryHours(raw["library_hours_siping"]),
+    libraryHoursJiading: libraryHours(raw["library_hours_jiading"]),
     clinicGuide: summarizeUnknownText(raw["clinic_guide"], "校医院门诊及急诊指南"),
     shuttleHint: summarizeUnknownText(raw["shuttle_hint"], "四平 ↔ 嘉定班车与地铁短驳"),
   };
@@ -91,37 +99,37 @@ export function parseAcademicsData(raw: unknown): AcademicsData | null {
   const creditsRaw = raw["credits"];
   const creditSrc = isRecord(creditsRaw) ? creditsRaw : raw;
   const grades: readonly GradeItem[] = lenientList(gradesRaw, ["items", "grades", "courses", "list", "data"], (r) => {
-    const courseName = pickFirstString(r, ["course_name", "courseName", "name", "title", "course"]);
+    const courseName = pickFirstString(r, ["课程名称", "course_name", "courseName", "name", "title", "course"]);
     return courseName === null
       ? null
       : {
           courseName,
-          courseCode: pickFirstString(r, ["course_code", "code", "id"]),
-          semester: pickFirstString(r, ["semester", "term", "term_name"]),
-          credit: pickFirstString(r, ["credit", "credits"]),
-          score: pickFirstString(r, ["score", "grade", "final_score", "mark"]) ?? "已出分",
-          gradePoint: pickFirstString(r, ["grade_point", "gpa", "point"]),
+          courseCode: pickFirstString(r, ["课程代码", "课程编码", "课程序号", "course_code", "code", "id"]),
+          semester: pickFirstString(r, ["学期", "学年学期", "semester", "term", "term_name"]),
+          credit: pickFirstString(r, ["学分", "credit", "credits"]),
+          score: pickFirstString(r, ["成绩", "总评成绩", "总成绩", "score", "grade", "final_score", "mark"]) ?? "—",
+          gradePoint: pickFirstString(r, ["绩点", "成绩绩点", "grade_point", "gpa", "point"]),
         };
   });
   const creditMetrics: readonly CreditMetricItem[] = lenientList(
     creditsRaw,
     ["items", "categories", "groups", "list", "data"],
     (cat) => {
-      const label = pickFirstString(cat, ["category", "name", "label", "module", "type"]);
+      const label = pickFirstString(cat, ["课程类别", "category", "name", "label", "module", "type"]);
       if (label === null) return null;
-      const earned = pickFirstString(cat, ["earned", "completed", "actual", "value"]);
-      const required = pickFirstString(cat, ["required", "target", "total"]);
+      const earned = pickFirstString(cat, ["已完成学分", "earned", "completed", "actual", "value"]);
+      const required = pickFirstString(cat, ["培养方案要求学分", "required", "target", "total"]);
       return {
         label,
-        value: earned !== null && required !== null ? `${earned} / ${required}` : earned ?? required ?? "-",
+        value: required === null ? earned ?? "—" : `${earned ?? "—"} / ${required}`,
       };
     },
   );
   return {
     gpa:
-      pickFirstString(creditSrc, ["gpa", "average_gpa", "total_gpa"]) ??
-      (isRecord(gradesRaw) ? pickFirstString(gradesRaw, ["gpa", "average_gpa"]) : null),
-    earnedCredits: pickFirstString(creditSrc, ["earned_credits", "total_credits", "completed_credits", "credits_earned"]),
+      pickFirstString(creditSrc, ["平均绩点", "gpa", "average_gpa", "total_gpa"]) ??
+      (isRecord(gradesRaw) ? pickFirstString(gradesRaw, ["平均绩点", "gpa", "average_gpa"]) : null),
+    earnedCredits: pickFirstString(creditSrc, ["已完成学分", "earned_credits", "total_credits", "completed_credits", "credits_earned"]),
     creditMetrics,
     grades,
   };
@@ -204,15 +212,29 @@ function parseCampusNoticesData(raw: unknown): readonly CampusNoticeItem[] {
 function parseServiceGuidesData(raw: unknown): readonly ServiceGuideItem[] {
   return lenientList(raw, ["items", "services", "guides", ...DEFAULT_KEYS], (r) => {
     const title = pickFirstString(r, ["title", "name", "service_name"]);
-    return title === null
-      ? null
-      : {
-          title,
-          category: pickFirstString(r, ["category", "type", "tag"]),
-          department: pickFirstString(r, ["department", "unit", "office"]),
-          summary: pickFirstString(r, ["summary", "description", "guide", "snippet"]),
-          url: pickFirstString(r, ["url", "link", "portal_url"]),
-        };
+    if (title === null) return null;
+    const sections: { label: string; text: string }[] = [];
+    const add = (label: string, text: unknown) => {
+      if (typeof text === "string" && text.trim()) sections.push({ label, text: text.trim() });
+    };
+    add("办理方式", r["method"]);
+    add("办理时限", r["processing_time"]);
+    add("所需材料", r["materials"]);
+    add("办理步骤", r["steps"]);
+    if (isRecord(r["guide"])) {
+      for (const [label, text] of Object.entries(r["guide"])) add(label, text);
+    }
+    if (Array.isArray(r["notes"])) {
+      for (const note of r["notes"]) add("注意事项", note);
+    }
+    return {
+      title, sections,
+      audience: pickFirstString(r, ["audience"]),
+      category: pickFirstString(r, ["category", "type", "tag"]),
+      department: pickFirstString(r, ["department", "unit", "office"]),
+      summary: pickFirstString(r, ["summary", "description", "guide", "snippet"]),
+      url: pickFirstString(r, ["url", "link", "portal_url", "source"]),
+    };
   });
 }
 
@@ -368,11 +390,28 @@ export function fetchLibrarySeats(
 export const searchLibraryBooks = (keyword: string, options: FetchOptions = {}) =>
   fetchEnvelope(`/api/v1/campus-services/library/books?keyword=${encodeURIComponent(keyword)}`, parseLibraryBooksData, options);
 
-export const searchCampusNotices = (keyword: string, options: FetchOptions = {}) =>
-  fetchEnvelope(`/api/v1/campus-services/notices?keyword=${encodeURIComponent(keyword)}`, parseCampusNoticesData, options);
+async function fetchDepartmentPage(path: string, options: FetchOptions) {
+  const result = await fetchEnvelope(path, (raw) => ({
+    items: parseCampusNoticesData(raw),
+    hasNext: isRecord(raw) && typeof raw["has_next"] === "boolean" ? raw["has_next"] : null,
+  }), options);
+  if (!result.ok) return result;
+  const { data } = result.value;
+  return ok({ ...result.value, data: data?.items ?? null, hasNext: data?.hasNext ?? null });
+}
 
-export const fetchLatestCampusNotices = (source = "all", options: FetchOptions = {}) =>
-  fetchEnvelope(`/api/v1/campus-services/notices/latest?source=${encodeURIComponent(source)}`, parseCampusNoticesData, options);
+export function searchCampusNotices(keyword: string, options: FetchOptions = {}, page = 1, source = "all") {
+  const query = new URLSearchParams({ keyword });
+  if (page !== 1) query.set("page", String(page));
+  if (source !== "all") query.set("source", source);
+  return fetchDepartmentPage(`/api/v1/campus-services/notices?${query}`, options);
+}
+
+export function fetchLatestCampusNotices(source = "all", options: FetchOptions = {}, page = 1) {
+  const query = new URLSearchParams({ source });
+  if (page !== 1) query.set("page", String(page));
+  return fetchDepartmentPage(`/api/v1/campus-services/notices/latest?${query}`, options);
+}
 
 export const fetchJwNotices = (search?: string, options: FetchOptions = {}) => {
   const qs = search !== undefined && search.trim().length > 0 ? `?search=${encodeURIComponent(search.trim())}` : "";

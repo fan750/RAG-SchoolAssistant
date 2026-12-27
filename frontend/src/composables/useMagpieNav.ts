@@ -3,7 +3,6 @@ import { safeReadStorage, safeRemoveStorage, safeWriteStorage } from "../utils/s
 
 export type MagpieNavLayout = "side" | "top";
 
-export const MAGPIE_SIDE_AT = 1024;
 export const MAGPIE_SIDE_MIN = 176;
 export const MAGPIE_SIDE_DEFAULT = 212;
 export const MAGPIE_SIDE_MAX = 280;
@@ -32,10 +31,18 @@ export interface SpringPlan {
   readonly durationMs: number;
 }
 
-export interface SegmentedThumbRect {
-  readonly left: number;
-  readonly width: number;
-  readonly visible: boolean;
+export function moveTopNavThumb(thumb: HTMLElement, item: HTMLElement, animate: boolean): void {
+  const to = { transform: `translateX(${item.offsetLeft}px)`, width: `${item.offsetWidth}px` };
+  if (thumb.style.transform === to.transform && thumb.style.width === to.width) return;
+
+  // Read the rendered position before cancelling a glide that may be mid-flight.
+  const style = getComputedStyle(thumb);
+  const from = thumb.style.width ? { transform: style.transform, width: style.width } : null;
+  thumb.getAnimations?.().forEach(animation => animation.cancel());
+  Object.assign(thumb.style, to);
+  if (animate && from && !prefersReducedMotion() && typeof thumb.animate === "function") {
+    thumb.animate([from, to], { duration: 280, easing: "cubic-bezier(.2,.8,.2,1)", id: "thumb" });
+  }
 }
 
 /** Pre-compute 60fps spring frames (4 substeps/frame) matching magpie navglide.js. */
@@ -121,11 +128,6 @@ export function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function readStoredLayoutPick(): MagpieNavLayout | null {
-  const raw = safeReadStorage(LAYOUT_STORAGE_KEY);
-  return raw === "side" || raw === "top" ? raw : null;
-}
-
 function readStoredSidebarWidth(): number {
   const raw = safeReadStorage(WIDTH_STORAGE_KEY);
   if (raw === null) return MAGPIE_SIDE_DEFAULT;
@@ -135,27 +137,9 @@ function readStoredSidebarWidth(): number {
   return clampSidebarWidth(parsed, vw);
 }
 
-function resolveDefaultLayout(): MagpieNavLayout {
-  if (typeof window === "undefined") {
-    return "top";
-  }
-  return window.innerWidth >= MAGPIE_SIDE_AT ? "side" : "top";
-}
-
-const storedPick = ref<MagpieNavLayout | null>(readStoredLayoutPick());
-const viewportWide = ref<boolean>(
-  typeof window !== "undefined" ? window.innerWidth >= MAGPIE_SIDE_AT : false,
-);
+const navLayout = ref<MagpieNavLayout>(safeReadStorage(LAYOUT_STORAGE_KEY) === "side" ? "side" : "top");
 const sidebarWidth = ref<number>(readStoredSidebarWidth());
 const isDraggingSidebar = ref<boolean>(false);
-
-const navLayout = computed<MagpieNavLayout>(() => {
-  if (storedPick.value !== null) {
-    return storedPick.value;
-  }
-  return viewportWide.value ? "side" : "top";
-});
-
 const isSidebarMode = computed<boolean>(() => navLayout.value === "side");
 
 interface DocumentWithViewTransition {
@@ -198,174 +182,15 @@ export function runMagpieNavMorph(change: () => void | Promise<void>): void {
   }
 }
 
-/** Torch-light radial heat falloff matching yetone/magpie navlamp.js. */
-function torchHeat(normalizedDistance: number): number {
-  if (normalizedDistance <= 0.12) return 1;
-  if (normalizedDistance <= 0.45) {
-    return 1 - ((normalizedDistance - 0.12) / 0.33) * 0.55;
-  }
-  return Math.max(0, 0.45 * (1 - (normalizedDistance - 0.45) / 0.55));
-}
-
-/** Attach Magpie's horizontal pointer torch-light glow onto a sidebar container. */
-export function attachSidebarTorch(container: HTMLElement): () => void {
-  if (typeof window === "undefined") {
-    return () => {};
-  }
-
-  const lit = new Map<HTMLElement, number>();
-  let activeWord: HTMLElement | null = null;
-  let targetX = 0;
-  let currentX = 0;
-  let rafId = 0;
-
-  const findIcon = (wordEl: HTMLElement): HTMLElement | null => {
-    const parent = wordEl.parentElement;
-    if (parent === null) return null;
-    return parent.querySelector<HTMLElement>("[data-nav-icon]");
-  };
-
-  const clearWord = (wordEl: HTMLElement): void => {
-    lit.delete(wordEl);
-    const iconEl = findIcon(wordEl);
-    for (const el of [wordEl, iconEl]) {
-      if (el === null) continue;
-      el.classList.remove("magpie-lit");
-      el.style.removeProperty("--si");
-      el.style.removeProperty("--lx");
-      el.style.removeProperty("--iw");
-    }
-  };
-
-  const step = (): void => {
-    rafId = 0;
-    const still = prefersReducedMotion();
-    const row =
-      activeWord !== null &&
-      activeWord.isConnected &&
-      activeWord.parentElement?.getAttribute("data-nav-active") !== "true"
-        ? activeWord
-        : null;
-
-    if (row !== null && !lit.has(row)) {
-      lit.set(row, 0);
-    }
-
-    currentX = still ? targetX : currentX + (targetX - currentX) * 0.22;
-    let keepRunning = Math.abs(targetX - currentX) > 0.3;
-
-    for (const [wordEl, prevIntensity] of lit) {
-      if (
-        !wordEl.isConnected ||
-        wordEl.parentElement?.getAttribute("data-nav-active") === "true"
-      ) {
-        clearWord(wordEl);
-        continue;
-      }
-      const goal = wordEl === row ? 1 : 0;
-      const nextIntensity = still
-        ? goal
-        : prevIntensity + (goal - prevIntensity) * (goal > prevIntensity ? 0.22 : 0.1);
-
-      if (goal === 0 && nextIntensity < 0.01) {
-        clearWord(wordEl);
-        continue;
-      }
-      if (Math.abs(goal - nextIntensity) > 0.002) {
-        keepRunning = true;
-      }
-
-      lit.set(wordEl, nextIntensity);
-      wordEl.classList.add("magpie-lit");
-      wordEl.style.setProperty("--si", nextIntensity.toFixed(3));
-      const wordRect = wordEl.getBoundingClientRect();
-      wordEl.style.setProperty("--lx", `${(currentX - wordRect.left).toFixed(1)}px`);
-
-      const iconEl = findIcon(wordEl);
-      if (iconEl !== null) {
-        const iconRect = iconEl.getBoundingClientRect();
-        const dist = Math.abs(currentX - (iconRect.left + iconRect.width / 2)) / 36;
-        iconEl.classList.add("magpie-lit");
-        iconEl.style.setProperty("--si", nextIntensity.toFixed(3));
-        iconEl.style.setProperty("--iw", torchHeat(dist).toFixed(3));
-      }
-    }
-
-    if (keepRunning) {
-      rafId = requestAnimationFrame(step);
-    }
-  };
-
-  const kick = (): void => {
-    if (rafId === 0) {
-      rafId = requestAnimationFrame(step);
-    }
-  };
-
-  const onPointerMove = (event: PointerEvent): void => {
-    if (event.pointerType === "touch" || !(event.target instanceof Element)) {
-      return;
-    }
-    const rowEl = event.target.closest("[data-nav-torch-row]");
-    const wordEl = rowEl?.querySelector<HTMLElement>("[data-nav-label]") ?? null;
-    if (wordEl !== null && activeWord === null) {
-      currentX = event.clientX;
-    }
-    targetX = event.clientX;
-    if (wordEl !== activeWord) {
-      activeWord = wordEl;
-    }
-    if (activeWord !== null || lit.size > 0) {
-      kick();
-    }
-  };
-
-  const onPointerLeave = (): void => {
-    activeWord = null;
-    if (lit.size > 0) {
-      kick();
-    }
-  };
-
-  const onClick = (): void => {
-    for (const wordEl of [...lit.keys()]) {
-      if (
-        !wordEl.isConnected ||
-        wordEl.parentElement?.getAttribute("data-nav-active") === "true"
-      ) {
-        clearWord(wordEl);
-      }
-    }
-  };
-
-  container.addEventListener("pointermove", onPointerMove, { passive: true });
-  container.addEventListener("pointerleave", onPointerLeave, { passive: true });
-  container.addEventListener("click", onClick, { passive: true });
-
-  return () => {
-    if (rafId !== 0) {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-    }
-    container.removeEventListener("pointermove", onPointerMove);
-    container.removeEventListener("pointerleave", onPointerLeave);
-    container.removeEventListener("click", onClick);
-    for (const wordEl of [...lit.keys()]) {
-      clearWord(wordEl);
-    }
-  };
-}
-
 export function useMagpieNav() {
   function syncViewportWidth(): void {
     if (typeof window === "undefined") return;
-    viewportWide.value = window.innerWidth >= MAGPIE_SIDE_AT;
     sidebarWidth.value = clampSidebarWidth(sidebarWidth.value, window.innerWidth);
   }
 
   function setNavLayout(next: MagpieNavLayout, animate = true): void {
     const apply = (): void => {
-      storedPick.value = next;
+      navLayout.value = next;
       safeWriteStorage(LAYOUT_STORAGE_KEY, next);
     };
     if (animate) {
@@ -410,8 +235,10 @@ export function useMagpieNav() {
       if (want < MAGPIE_SIDE_COLLAPSE_THRESHOLD) {
         committedWidth = 0;
         cleanup();
-        sidebarWidth.value = widthBeforeDrag;
-        toggleNavLayout(true);
+        runMagpieNavMorph(() => {
+          setNavLayout("top", false);
+          sidebarWidth.value = widthBeforeDrag;
+        });
         return;
       }
       committedWidth = clampSidebarWidth(
@@ -471,14 +298,13 @@ export function useMagpieNav() {
   function resetForTests(): void {
     safeRemoveStorage(LAYOUT_STORAGE_KEY);
     safeRemoveStorage(WIDTH_STORAGE_KEY);
-    storedPick.value = null;
-    viewportWide.value = resolveDefaultLayout() === "side";
+    navLayout.value = "top";
     sidebarWidth.value = MAGPIE_SIDE_DEFAULT;
     isDraggingSidebar.value = false;
   }
 
   return {
-    navLayout,
+    navLayout: readonly(navLayout),
     isSidebarMode,
     sidebarWidth: readonly(sidebarWidth),
     isDraggingSidebar: readonly(isDraggingSidebar),

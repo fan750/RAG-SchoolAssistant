@@ -29,8 +29,8 @@ afterEach(() => {
   useAuthStore().resetForTests();
 });
 
-describe("contextual assignment and notice insights", () => {
-  it("fetches the precise assignment when opened and keeps follow-ups local through a board refresh", async () => {
+describe("Canvas assignment requirements", () => {
+  it("loads requirements on demand and preserves the original text through a board refresh", async () => {
     const fetcher = vi.fn(async () => Response.json(detail));
     vi.stubGlobal("fetch", fetcher);
     const panel = mount(ContextInsight, { props: { todo } });
@@ -42,39 +42,31 @@ describe("contextual assignment and notice insights", () => {
     expect(panel.text()).toContain("上传文件");
     expect(panel.get("details").text()).toContain("三次握手");
     expect(panel.get("a").attributes("href")).toBe(url);
-    await panel.get("section button").trigger("click");
-    const field = panel.get("input");
-    await field.setValue("报告最多几页？");
-    expect(panel.get('[role="status"]').text()).toContain("仅限 PDF，最多五页");
-    await field.setValue("三次握手");
-    expect(panel.get('[role="status"]').text()).toBe("记录三次握手。");
+    expect(panel.text()).toContain("未交");
+    const original = panel.get<HTMLDetailsElement>("details").element;
+    original.open = true;
     await panel.setProps({ todo: { ...todo, submitted: true } });
-    expect(panel.get<HTMLInputElement>("input").element.value).toBe("三次握手");
+    expect(panel.text()).toContain("已交");
+    expect(panel.get("details").element).toBe(original);
+    expect(original.open).toBe(true);
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it("sends a notice only on demand and shows eligibility without guessing the student's identity", async () => {
-    const notice = { title: "补选", text: "限毕业班。需提交申请。", attachments: ["申请表.pdf"] };
-    const fetcher = vi.fn(async (_url: string, _options: RequestInit) => Response.json({
-      title: notice.title, status: "ok", source_url: null, original: notice.text,
-      facts: [{ label: "适用对象", text: "限毕业班。" }],
-    }));
+  it("shows assignment metadata and source without a follow-up or model action", async () => {
+    const fetcher = vi.fn(async () => Response.json({ ...detail, model_name: "campus-model" }));
     vi.stubGlobal("fetch", fetcher);
-    const panel = mount(ContextInsight, {
-      props: { notice },
-      slots: { default: '<p class="notice-copy">公告内容</p>' },
-    });
-    expect(panel.get("button").text()).toBe("和我有关吗");
-    expect(panel.find(".notice-copy").exists()).toBe(true);
-    await panel.get("button").trigger("click");
+    const panel = mount(ContextInsight, { props: { todo: { ...todo, submissionKnown: false }, expanded: true } });
     await flushPromises();
-    expect(fetcher).toHaveBeenCalledWith("/api/v1/insights/notice", expect.objectContaining({
-      method: "POST", body: JSON.stringify({ title: notice.title, text: notice.text, url: null }),
-    }));
-    expect(panel.find(".notice-copy").exists()).toBe(false);
-    expect(panel.get("dl").text()).toContain("限毕业班");
-    expect(panel.text()).toContain("申请表.pdf");
-    expect(panel.find("a").exists()).toBe(false);
+    expect(panel.get("header").text()).toContain(todo.courseName);
+    expect(panel.get("h3").text()).toBe(todo.title);
+    expect(panel.get("dl").text()).toContain("提交待确认");
+    expect(panel.get("dl").text()).toContain("仅限 PDF，最多五页");
+    expect(panel.find("input").exists()).toBe(false);
+    expect(panel.findAll("button").map(button => button.attributes("aria-label"))).toEqual(["关闭详情"]);
+    expect(panel.text()).not.toContain("campus-model");
+    await panel.get("summary").trigger("keydown", { key: "Escape" });
+    expect(panel.emitted("close")).toHaveLength(1);
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it("leaves an explicit route back to the assignment if its text is unavailable", async () => {
@@ -114,20 +106,13 @@ describe("contextual assignment and notice insights", () => {
     expect(panel.get("a").attributes("href")).toBe(url);
   });
 
-  it("answers a format question from a sentence already used in the submission summary", async () => {
-    const source = {
-      ...detail,
-      original: "请提交 PDF 报告。",
-      facts: [{ label: "提交要求", text: "请提交 PDF 报告。" }],
-    };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(source)));
+  it("expands the original instructions when there are no separate submission details", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ ...detail, facts: [] }));
     const panel = mount(ContextInsight, { props: { todo, expanded: true } });
     await flushPromises();
-    await panel.get("section div button[aria-expanded]").trigger("click");
-    await panel.get("input").setValue("什么格式？");
-    expect(panel.get('[role="status"]').text()).toBe(source.original);
-    await panel.get("input").setValue("课程需要先修什么？");
-    expect(panel.get('[role="status"]').text()).toBe("原文中未找到对应内容");
+    expect(panel.get("details").attributes("open")).toBeDefined();
+    expect(panel.get("details p").text()).toBe(detail.original);
+    expect(panel.get("a").attributes("href")).toBe(url);
   });
 
   it("aborts stale reads and offers retry when the replacement request fails", async () => {
@@ -146,19 +131,4 @@ describe("contextual assignment and notice insights", () => {
     await flushPromises();
     expect(panel.text()).toContain("新要求");
   });
-});
-
-it("only sends the matching excerpt to a configured model after an explicit click", async () => {
-  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ ...detail, model_name: "campus-model" }))
-    .mockResolvedValueOnce(Response.json({ answer: "五页以内。" }));
-  vi.stubGlobal("fetch", fetcher);
-  const panel = mount(ContextInsight, { props: { todo, expanded: true } });
-  await flushPromises();
-  await panel.get("button[aria-expanded]").trigger("click");
-  await panel.get("input").setValue("格式");
-  expect(fetcher).toHaveBeenCalledTimes(1);
-  await panel.get('[data-testid="ask-source-model"]').trigger("click");
-  await flushPromises();
-  expect(JSON.parse(fetcher.mock.calls[1]?.[1].body)).toEqual({ question: "格式", excerpt: "仅限 PDF，最多五页。" });
-  expect(panel.text()).toContain("五页以内。");
 });

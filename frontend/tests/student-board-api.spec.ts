@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { fetchStudentBoard, parseStudentBoard } from "../src/api/studentBoard";
+import { createFallbackStudentBoard, fetchStudentBoard, parseStudentBoard } from "../src/api/studentBoard";
 
 describe("Student board transport", () => {
+  it("does not invent a teaching week before the timetable is available", () => {
+    expect(createFallbackStudentBoard().weekTimetable.weekNumber).toBeNull();
+    for (const week_number of [null, undefined, 0, -1, 2.5]) {
+      expect(parseStudentBoard({ week_timetable: { week_number } })).toMatchObject({
+        ok: true, value: { weekTimetable: { weekNumber: null, semesterLabel: "" } },
+      });
+    }
+  });
+
   it.each(["syncing", "unavailable"])("keeps %s separate from an empty timetable", (state) => {
     const result = parseStudentBoard({
       generated_at: "2026-12-26T19:00:00Z",

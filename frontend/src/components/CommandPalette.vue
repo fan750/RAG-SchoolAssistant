@@ -8,35 +8,13 @@ import { commandShortcutLabel } from "../composables/useHudTheme";
 import { useAuthStore } from "../composables/useAuthStore";
 import MagpieIcon, { type MagpieIconName } from "./ui/MagpieIcon.vue";
 
-type CommandGroupId = "quick_ai" | "navigation" | "campus_queries";
-
-type CommandAction =
-  | {
-      readonly kind: "navigate";
-      readonly path: string;
-    }
-  | {
-      readonly kind: "quick_ask";
-      readonly question: string;
-      readonly contextLabel: string;
-      readonly recordInHistory: boolean;
-    };
-
 interface PaletteCommandItem {
   readonly id: string;
-  readonly group: CommandGroupId;
   readonly title: string;
   readonly subtitle: string;
-  readonly badge: string;
+  readonly path: string;
   readonly icon: MagpieIconName;
   readonly keywords: readonly string[];
-  readonly action: CommandAction;
-}
-
-interface PaletteCommandGroup {
-  readonly id: CommandGroupId;
-  readonly label: string;
-  readonly items: readonly (PaletteCommandItem & { readonly flatIndex: number })[];
 }
 
 const props = defineProps<{
@@ -53,279 +31,90 @@ const searchInputRef = ref<HTMLInputElement | null>(null);
 let teardownShortcut: (() => void) | null = null;
 let previousFocusedEl: HTMLElement | null = null;
 
-const GROUP_LABELS: Readonly<Record<CommandGroupId, string>> = {
-  navigation: "页面",
-  campus_queries: "常用查询",
-  quick_ai: "快捷提问",
-};
+const pages: readonly PaletteCommandItem[] = [
+  {
+    id: "nav-workbench", path: "/workbench", icon: "grid",
+    title: "今日与课表", subtitle: "本周课程与 Canvas 作业",
+    keywords: ["首页", "主页", "今天", "周课表", "待办", "截止", "ddl"],
+  },
+  {
+    id: "nav-stats", path: "/stats", icon: "usage",
+    title: "学习统计", subtitle: "课时、空档与作业截止时间",
+    keywords: ["学业统计", "学习情况", "课程统计", "作业统计"],
+  },
+  {
+    id: "nav-settings", path: "/settings", icon: "settings",
+    title: "设置", subtitle: "账号、外观与浮窗",
+    keywords: ["登录", "认证", "绑定", "主题", "边栏"],
+  },
+  {
+    id: "nav-organizer", path: "/organizer", icon: "doc",
+    title: "活动发布", subtitle: "讲座、竞赛与社团活动",
+    keywords: ["组织者", "发布活动"],
+  },
+  {
+    id: "nav-admin", path: "/admin", icon: "shield",
+    title: "知识库治理", subtitle: "公告审核与内容维护",
+    keywords: ["管理", "运营", "评测"],
+  },
+  {
+    id: "nav-chat", path: "/chat", icon: "sessions",
+    title: "问答与历史", subtitle: "",
+    keywords: ["问答", "聊天", "助手", "提问", "对话", "历史", "聊天记录", "历史记录", "问答历史", "快捷提问", "ai 助手", "ai助手", "ai", "chat", "rag"],
+  },
+];
 
-const NAVIGATION_COMMANDS: readonly PaletteCommandItem[] = [
+const campus: readonly PaletteCommandItem[] = [
   {
-    id: "nav-workbench",
-    group: "navigation",
-    title: "今日与课表",
-    subtitle: "课表、Canvas 作业、YourTJ 热门",
-    badge: "/workbench",
-    icon: "grid",
-    keywords: ["workbench", "首页", "主页", "课表", "作业", "座位", "空教室"],
-    action: { kind: "navigate", path: "/workbench" },
+    id: "nav-portal", path: "/portal", icon: "doc",
+    title: "通知与社区", subtitle: "教务公告、讲座与部门通知",
+    keywords: ["校园百宝箱", "1系统", "教务通知", "校内活动"],
   },
   {
-    id: "nav-chat",
-    group: "navigation",
-    title: "问答与历史",
-    subtitle: "继续上次的提问",
-    badge: "/chat",
-    icon: "sessions",
-    keywords: ["chat", "ai", "助手", "问答", "对话", "历史", "rag"],
-    action: { kind: "navigate", path: "/chat" },
+    id: "nav-curriculum", path: "/portal?tab=curriculum", icon: "clock",
+    title: "考试与学业", subtitle: "考试安排、成绩与培养方案",
+    keywords: ["考场", "学分", "绩点", "gpa"],
   },
   {
-    id: "nav-portal",
-    group: "navigation",
-    title: "校园百宝箱",
-    subtitle: "教务通知、一卡通、宿舍水电与办事",
-    badge: "/portal",
-    icon: "library",
-    keywords: ["portal", "百宝箱", "公告", "培养方案", "成绩", "馆藏", "办事"],
-    action: { kind: "navigate", path: "/portal" },
+    id: "nav-courses", path: "/portal?tab=courses", icon: "rules",
+    title: "选课", subtitle: "YourTJ 评课与排课",
+    keywords: ["课程口碑", "教学班", "课号", "教师", "通识", "给分"],
   },
   {
-    id: "nav-stats",
-    group: "navigation",
-    title: "统计",
-    subtitle: "校园活动与问答",
-    badge: "/stats",
-    icon: "usage",
-    keywords: ["stats", "统计", "热力图", "评测"],
-    action: { kind: "navigate", path: "/stats" },
+    id: "nav-guides", path: "/portal?tab=guides", icon: "context",
+    title: "办事指南", subtitle: "证明、一卡通与宿舍水电",
+    keywords: ["校园卡", "在读证明", "成绩单", "校医院", "门诊", "校园百科"],
   },
   {
-    id: "nav-settings",
-    group: "navigation",
-    title: "设置",
-    subtitle: "统一身份认证、宿舍水电绑定、边栏浮窗与外观",
-    badge: "/settings",
-    icon: "settings",
-    keywords: ["settings", "设置", "登录", "宿舍", "水电", "主题", "光效"],
-    action: { kind: "navigate", path: "/settings" },
+    id: "nav-library", path: "/portal?tab=library", icon: "library",
+    title: "图书馆", subtitle: "余座、馆藏与借阅",
+    keywords: ["图书", "座位", "自习", "开放时间", "还书"],
   },
   {
-    id: "nav-organizer",
-    group: "navigation",
-    title: "活动与讲座",
-    subtitle: "发布校内讲座、竞赛与社团活动",
-    badge: "/organizer",
-    icon: "doc",
-    keywords: ["organizer", "活动发布", "活动", "发布", "讲座", "社团", "组织者"],
-    action: { kind: "navigate", path: "/organizer" },
+    id: "nav-life", path: "/portal?tab=life", icon: "discover",
+    title: "出行与场馆", subtitle: "校车、空教室与体育场馆",
+    keywords: ["班车", "嘉定", "四平", "短驳", "交通", "shuttle", "教室查询"],
   },
-  {
-    id: "nav-admin",
-    group: "navigation",
-    title: "知识库治理",
-    subtitle: "公告审核与问答质量",
-    badge: "/admin",
-    icon: "shield",
-    keywords: ["admin", "管理", "运营", "审核", "知识库", "评测"],
-    action: { kind: "navigate", path: "/admin" },
-  },
-] as const;
+];
 
-const CAMPUS_QUERY_COMMANDS: readonly PaletteCommandItem[] = [
-  {
-    id: "query-today-agenda",
-    group: "campus_queries",
-    title: "今天有什么课和截止作业？",
-    subtitle: "联动 1系统课表与 Canvas 待办",
-    badge: "日程 · 作业",
-    icon: "clock",
-    keywords: ["课表", "课程", "作业", "canvas", "ddl", "今天", "截止"],
-    action: {
-      kind: "quick_ask",
-      question: "今天有什么课和截止作业？",
-      contextLabel: "今日课表与作业",
-      recordInHistory: true,
-    },
-  },
-  {
-    id: "query-course-recommend",
-    group: "campus_queries",
-    title: "YourTJ 上有哪些高分通识课？",
-    subtitle: "检索 YourTJ 课程口碑与选课参考",
-    badge: "选课 · 评课",
-    icon: "rules",
-    keywords: ["选课", "通识", "评课", "推荐", "yourtj", "高分", "给分"],
-    action: {
-      kind: "quick_ask",
-      question: "YourTJ 上有哪些高分通识课？",
-      contextLabel: "选课与评课",
-      recordInHistory: true,
-    },
-  },
-  {
-    id: "query-study-space",
-    group: "campus_queries",
-    title: "现在图书馆余座和空教室有哪些？",
-    subtitle: "查询四平与嘉定图书馆余座及空闲自习教室",
-    badge: "座位 · 空教室",
-    icon: "rules",
-    keywords: ["图书馆", "余座", "座位", "空教室", "自习", "博楼", "南楼"],
-    action: {
-      kind: "quick_ask",
-      question: "帮我查询同济四平与嘉定图书馆今日余座以及当前空闲自习教室",
-      contextLabel: "图书馆余座与空教室",
-      recordInHistory: true,
-    },
-  },
-  {
-    id: "query-campus-shuttle",
-    group: "campus_queries",
-    title: "嘉定到四平下一班校车几点？",
-    subtitle: "查询跨校区班车时刻与短驳提醒",
-    badge: "跨校区校车",
-    icon: "discover",
-    keywords: ["校车", "班车", "嘉定", "四平", "短驳", "交通", "shuttle"],
-    action: {
-      kind: "quick_ask",
-      question: "嘉定到四平下一班校车几点？",
-      contextLabel: "跨校区校车",
-      recordInHistory: true,
-    },
-  },
-  {
-    id: "query-library-clinic",
-    group: "campus_queries",
-    title: "现在图书馆和校医院开放时间？",
-    subtitle: "核对馆舍开放时段与校医院门诊指南",
-    badge: "馆舍 · 医疗",
-    icon: "library",
-    keywords: ["图书馆", "校医院", "开放时间", "关门", "门诊", "四平", "嘉定"],
-    action: {
-      kind: "quick_ask",
-      question: "现在图书馆和校医院开放时间？",
-      contextLabel: "馆舍与医疗",
-      recordInHistory: true,
-    },
-  },
-] as const;
-
-function matchesQuery(item: PaletteCommandItem, normalizedQuery: string): boolean {
-  if (normalizedQuery.length === 0) {
-    return true;
-  }
-  if (item.title.toLowerCase().includes(normalizedQuery)) {
-    return true;
-  }
-  if (item.subtitle.toLowerCase().includes(normalizedQuery)) {
-    return true;
-  }
-  if (item.badge.toLowerCase().includes(normalizedQuery)) {
-    return true;
-  }
-  return item.keywords.some((kw) => kw.toLowerCase().includes(normalizedQuery));
-}
-
-const groupedCommands = computed<readonly PaletteCommandGroup[]>(() => {
-  const trimmed = searchQuery.value.trim();
-  const normalized = trimmed.toLowerCase();
-
-  const quickAiItems: PaletteCommandItem[] = [];
-  if (trimmed.length > 0) {
-    quickAiItems.push({
-      id: "free-text-ask-ai",
-      group: "quick_ai",
-      title: `问「${trimmed}」`,
-      subtitle: "",
-      badge: "快捷提问",
-      icon: "sessions",
-      keywords: [],
-      action: {
-        kind: "quick_ask",
-        question: trimmed,
-        contextLabel: "校园速查",
-        recordInHistory: true,
-      },
-    });
-  } else {
-    for (const [idx, recent] of palette.recentQueries.value.entries()) {
-      quickAiItems.push({
-        id: `recent-query-${idx}`,
-        group: "quick_ai",
-        title: recent,
-        subtitle: "",
-        badge: "最近查询",
-        icon: "clock",
-        keywords: [],
-        action: {
-          kind: "quick_ask",
-          question: recent,
-          contextLabel: "最近提问",
-          recordInHistory: true,
-        },
-      });
-    }
-    quickAiItems.push({
-      id: "quick-ai-open-drawer",
-      group: "quick_ai",
-      title: "新提问",
-      subtitle: "",
-      badge: "随时发问",
-      icon: "sessions",
-      keywords: ["ai", "抽屉", "快捷提问", "助手"],
-      action: {
-        kind: "quick_ask",
-        question: "",
-        contextLabel: "校园速查",
-        recordInHistory: false,
-      },
-    });
-  }
-
+const groupedCommands = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase();
   const roles = auth.currentUser.value?.roles ?? [];
-  const matchedNav = NAVIGATION_COMMANDS.filter((item) => {
+  function matches(item: PaletteCommandItem): boolean {
     if (item.id === "nav-organizer" && !roles.includes("organizer")) return false;
     if (item.id === "nav-admin" && !roles.includes("kb_admin")) return false;
-    return matchesQuery(item, normalized);
-  });
-  const matchedQueries = CAMPUS_QUERY_COMMANDS.filter((item) => matchesQuery(item, normalized));
-
-  const orderedSections: readonly {
-    readonly id: CommandGroupId;
-    readonly items: readonly PaletteCommandItem[];
-  }[] =
-    trimmed.length > 0
-      ? [
-          { id: "quick_ai", items: quickAiItems },
-          { id: "navigation", items: matchedNav },
-          { id: "campus_queries", items: matchedQueries },
-        ]
-      : [
-          { id: "navigation", items: matchedNav },
-          { id: "campus_queries", items: matchedQueries },
-          { id: "quick_ai", items: quickAiItems },
-        ];
-
-  const groups: PaletteCommandGroup[] = [];
-  let cursor = 0;
-
-  for (const section of orderedSections) {
-    if (section.items.length === 0) {
-      continue;
-    }
-    const indexedItems = section.items.map((item) => {
-      const flatIndex = cursor;
-      cursor += 1;
-      return { ...item, flatIndex };
-    });
-    groups.push({
-      id: section.id,
-      label: GROUP_LABELS[section.id],
-      items: indexedItems,
-    });
+    if (item.id === "nav-chat") return [item.title, item.path, ...item.keywords].includes(query);
+    return [item.title, item.subtitle, item.path, ...item.keywords].some(text => text.toLowerCase().includes(query));
   }
 
-  return groups;
+  let flatIndex = 0;
+  return [
+    { label: "页面", items: pages },
+    { label: "校园百宝箱", items: campus },
+  ].map(group => ({
+    label: group.label,
+    items: group.items.filter(matches).map(item => ({ ...item, flatIndex: flatIndex++ })),
+  })).filter(group => group.items.length > 0);
 });
 
 const flatCommands = computed<readonly PaletteCommandItem[]>(() =>
@@ -375,24 +164,6 @@ function navigateTo(path: string): void {
   }
 }
 
-function executeCommand(item: PaletteCommandItem): void {
-  switch (item.action.kind) {
-    case "navigate":
-      navigateTo(item.action.path);
-      return;
-    case "quick_ask":
-      if (item.action.recordInHistory && item.action.question.trim().length > 0) {
-        palette.recordQuery(item.action.question);
-      }
-      palette.openQuickAsk(item.action.question, item.action.contextLabel);
-      return;
-    default: {
-      const _exhaustive: never = item.action;
-      return _exhaustive;
-    }
-  }
-}
-
 function handlePaletteKeydown(event: KeyboardEvent): void {
   if (event.isComposing || event.keyCode === 229) return;
   const total = flatCommands.value.length;
@@ -411,9 +182,15 @@ function handlePaletteKeydown(event: KeyboardEvent): void {
       return;
     case "Enter": {
       event.preventDefault();
+      if (event.metaKey || event.ctrlKey) {
+        const query = searchQuery.value.trim();
+        if (query) palette.openQuickAsk(query, "快捷提问");
+        else navigateTo("/chat");
+        return;
+      }
       const target = flatCommands.value[activeIndex.value];
       if (target !== undefined) {
-        executeCommand(target);
+        navigateTo(target.path);
       }
       return;
     }
@@ -480,9 +257,9 @@ onUnmounted(() => {
             aria-autocomplete="list"
             aria-controls="command-palette-listbox"
             :aria-activedescendant="activeOptionId"
-            aria-label="搜索校园页面、高频查询或直接向 AI 助手提问"
+            aria-label="搜索页面与校园服务"
             data-testid="command-palette-input"
-            placeholder="查找功能，或直接提问…"
+            placeholder="搜索页面与校园服务…"
             class="w-full bg-transparent text-[15px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none"
           />
           <button
@@ -501,7 +278,7 @@ onUnmounted(() => {
           </kbd>
         </div>
 
-        <!-- Grouped Results -->
+        <p v-if="!groupedCommands.length" role="status" class="px-5 py-4 text-sm text-muted">未找到匹配的功能</p>
         <div
           id="command-palette-listbox"
           role="listbox"
@@ -510,7 +287,7 @@ onUnmounted(() => {
         >
           <div
             v-for="group in groupedCommands"
-            :key="group.id"
+            :key="group.label"
             role="group"
             :aria-label="group.label"
             class="space-y-0.5"
@@ -534,13 +311,13 @@ onUnmounted(() => {
                   :'bg-transparent hover:bg-[var(--hud-card-hover)]',
               ]"
               @mouseenter="activeIndex = item.flatIndex"
-              @click="executeCommand(item)"
+              @click="navigateTo(item.path)"
             >
               <MagpieIcon :name="item.icon" :size="14" class="shrink-0 text-muted" />
               <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
                 {{ item.title }}
               </span>
-              <span v-if="item.group === 'navigation'" class="hidden shrink-0 text-xs text-muted sm:block">
+              <span v-if="item.subtitle" class="hidden shrink-0 text-xs text-muted sm:block">
                 {{ item.subtitle }}
               </span>
               <MagpieIcon v-if="activeIndex === item.flatIndex" name="chev-right" :size="12" class="text-accent" />

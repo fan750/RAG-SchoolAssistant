@@ -751,6 +751,9 @@ describe("SettingsView (/settings) Instant Auth, Dorm Binding, Edge-Only Control
     await flushPromises();
     expect(startCalledFromSettings).toBe(true);
     expect(useAuthStore().currentUser.value?.displayName).toBe("设置页一键认证同学");
+    for (const service of ["jw", "canvas", "card", "space"]) {
+      expect(wrapper.get(`[data-testid="settings-service-${service}"]`).text()).toContain("已连接");
+    }
 
     // 4-level cascading dropdown selection: 校区 -> 楼栋 -> 楼层 -> 房号
     await wrapper.get('[data-testid="dorm-campus-select"]').setValue("嘉定校区");
@@ -797,6 +800,23 @@ describe("SettingsView (/settings) Instant Auth, Dorm Binding, Edge-Only Control
 
     await wrapper.get('[data-testid="theme-light-btn"]').trigger("click");
     expect(hudTheme.theme.value).toBe("light");
+    await wrapper.get('[data-testid="theme-dark-btn"]').trigger("click");
+    expect(hudTheme.theme.value).toBe("dark");
+
+    const glow = wrapper.get('[data-testid="settings-toggle-glow"]');
+    expect(glow.attributes("aria-checked")).toBe("true");
+    await wrapper.get('[data-testid="glow-style-dots"]').trigger("click");
+    await wrapper.get('[data-testid="glow-effect-flow"]').trigger("click");
+    expect(studentPrefs.prefs.value).toMatchObject({ glowStyle: "dots", glowEffect: "flow" });
+    await glow.trigger("click");
+    expect(studentPrefs.prefs.value.glowEnabled).toBe(false);
+    expect(glow.attributes("aria-checked")).toBe("false");
+    expect(wrapper.find('[aria-label="光效样式"]').exists()).toBe(false);
+    expect(wrapper.find('[aria-label="光效动效"]').exists()).toBe(false);
+    await glow.trigger("click");
+    expect(glow.attributes("aria-checked")).toBe("true");
+    expect(wrapper.get('[data-testid="glow-style-dots"]').attributes("aria-checked")).toBe("true");
+    expect(wrapper.get('[data-testid="glow-effect-flow"]').attributes("aria-checked")).toBe("true");
 
     await wrapper.get('[data-testid="demo-mode-switch"]').trigger("click");
     expect(studentPrefs.prefs.value.demoMode).toBe(true);
@@ -822,7 +842,7 @@ describe("State 3 Workbench AgentHUD Tactile Physics & Instant Auth Auto-Refresh
     resetAllStores();
   });
 
-  it("applies AgentHUD spring/glow/streaming classes and auto-refreshes live studentBoard (turning off demo banner) on tongji-hud:auth-succeeded", async () => {
+  it("updates current and next course markers and exits the demo on tongji-hud:auth-succeeded", async () => {
     const studentPrefs = useStudentPrefs();
     studentPrefs.setDemoMode(true);
 
@@ -915,21 +935,16 @@ describe("State 3 Workbench AgentHUD Tactile Physics & Instant Auth Auto-Refresh
     });
     await flushPromises();
 
-    // Demo banner initially active with ongoing class emerald glow + spring tactile classes
     expect(wrapper.find('[data-testid="demo-active-strip"]').exists()).toBe(true);
     expect(wrapper.get('[data-testid="hero-card-class"]').classes()).toContain("hud-spring-card");
-    expect(wrapper.get('[data-testid="hero-card-class"]').classes()).toContain(
-      "hud-glow-card-active",
-    );
+    expect(wrapper.get('[data-testid="hero-card-class"]').attributes("data-class-state")).toBe("in_progress");
     expect(wrapper.get('[data-testid="hero-card-canvas"]').classes()).toContain("hud-spring-card");
     expect(wrapper.get('[data-testid="hero-card-balance"]').classes()).toContain("hud-spring-card");
     expect(wrapper.get('[data-testid="hero-card-dorm"]').classes()).toContain("hud-spring-card");
     expect(wrapper.get('[data-testid="timetable-course-card"]').classes()).toContain(
       "hud-spring-card",
     );
-    expect(wrapper.get('[data-testid="timetable-course-card"]').classes()).toContain(
-      "hud-glow-card-active",
-    );
+    expect(wrapper.get('[data-testid="timetable-course-card"]').attributes("data-current")).toBe("true");
     expect(wrapper.get('[data-testid="canvas-todo-item"]').classes()).toContain("hud-spring-card");
     expect(wrapper.get('[data-testid="yourtj-hot-item"]').classes()).toContain("hud-spring-card");
 
@@ -940,12 +955,8 @@ describe("State 3 Workbench AgentHUD Tactile Physics & Instant Auth Auto-Refresh
     expect(studentPrefs.prefs.value.demoMode).toBe(false);
     expect(wrapper.find('[data-testid="demo-active-strip"]').exists()).toBe(false);
     expect(wrapper.get('[data-testid="hero-class-name"]').text()).toBe("编译原理");
-    expect(wrapper.get('[data-testid="hero-card-class"]').classes()).toContain(
-      "hud-glow-card-upcoming",
-    );
-    expect(wrapper.get('[data-testid="timetable-course-card"]').classes()).toContain(
-      "hud-glow-card-upcoming",
-    );
+    expect(wrapper.get('[data-testid="hero-card-class"]').attributes("data-class-state")).toBe("upcoming");
+    expect(wrapper.get('[data-testid="timetable-course-card"]').attributes("data-next")).toBe("true");
     expect(wrapper.find('[data-testid="docked-ai-pane"]').exists()).toBe(false);
 
     wrapper.unmount();

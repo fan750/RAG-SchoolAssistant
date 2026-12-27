@@ -385,6 +385,8 @@ export interface JwExamItem {
 }
 
 export interface ServiceGuideItem {
+  readonly audience: string | null;
+  readonly sections: readonly { label: string; text: string }[];
   readonly title: string;
   readonly category: string | null;
   readonly department: string | null;

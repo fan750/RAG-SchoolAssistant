@@ -22,10 +22,6 @@ const props = defineProps<{
   readonly preferredCampus?: string | undefined;
 }>();
 
-const emit = defineEmits<{
-  "ask-assistant": [prompt: string];
-}>();
-
 const SPACE_PORTAL_URL = "https://space.tongji.edu.cn/";
 const ROOMS_PORTAL_URL = "http://classroom.tongji.edu.cn:10010/classroom-info-release/";
 
@@ -222,15 +218,6 @@ async function checkRoom(name: string): Promise<void> {
   }
 }
 
-function askAboutStudySpace(): void {
-  open.value = false;
-  const campus = seatCampusFilter.value === "all" ? "四平与嘉定" : seatCampusFilter.value;
-  const question = section.value === "seats"
-    ? `查看同济${campus}图书馆今天的余座与开放时段`
-    : `查看同济${searched.value || "各教学楼"}的自习教室，标明哪些已核实空闲`;
-  emit("ask-assistant", question);
-}
-
 watch(
   [() => props.isAuthenticated, () => props.isDemo, auth.authVersion],
   ([authenticated, demo]) => {
@@ -254,7 +241,7 @@ onUnmounted(() => {
   <section
     data-testid="study-space-section"
     aria-label="自习空间"
-    class="grid min-w-0 grid-cols-2 gap-2"
+    class="space-links grid min-w-0 grid-cols-2 gap-2"
   >
     <article data-testid="home-library-seats-card" class="min-w-0">
       <button
@@ -264,7 +251,7 @@ onUnmounted(() => {
         class="space-link"
         @click="openSeats"
       >
-        <MagpieIcon name="library" :size="15" class="shrink-0 text-[var(--hud-teal-text)]" />
+        <MagpieIcon name="library" :size="15" class="shrink-0 text-muted" />
         <span class="shrink-0 font-medium">图书馆座位</span>
         <span data-testid="home-library-seats-total" class="hud-tabular ml-auto truncate text-muted">
           {{ seatSummary }}
@@ -280,7 +267,7 @@ onUnmounted(() => {
         class="space-link"
         @click="openRooms"
       >
-        <MagpieIcon name="cube" :size="15" class="shrink-0 text-[var(--hud-cyan-text)]" />
+        <MagpieIcon name="cube" :size="15" class="shrink-0 text-muted" />
         <span class="shrink-0 font-medium">查空教室</span>
         <span data-testid="home-free-rooms-count" class="hud-tabular ml-auto truncate text-muted">
           {{ roomSummary }}
@@ -336,7 +323,7 @@ onUnmounted(() => {
             </button>
           </div>
 
-          <p v-if="seatsError" class="text-[12px] text-warning-soft-foreground" role="status">{{ seatsError }}</p>
+          <p v-if="seatsError" class="text-[12px] font-medium" role="status">{{ seatsError }}</p>
           <ul v-if="filteredSeatAreas.length" data-testid="home-library-seats-list" class="space-y-1">
             <li
               v-for="area in filteredSeatAreas"
@@ -345,7 +332,7 @@ onUnmounted(() => {
               class="flex items-center gap-3 rounded-xl bg-surface-secondary/65 px-3 py-2.5 text-[13px]"
             >
               <span class="min-w-0 flex-1">{{ area.name }}</span>
-              <span class="hud-tabular shrink-0" :class="area.available === 0 ? 'text-warning-soft-foreground' : 'text-foreground'">
+              <span class="hud-tabular shrink-0" :class="area.available === 0 ? 'text-muted' : 'font-medium'">
                 <template v-if="area.available !== null">
                   余 {{ area.available }}<span v-if="area.total !== null" class="text-muted"> / {{ area.total }}</span>
                 </template>
@@ -386,7 +373,7 @@ onUnmounted(() => {
             @click="searchRooms(building)"
           >{{ building }}</button>
         </div>
-        <p v-if="roomsError" class="text-[12px] text-warning-soft-foreground" role="status">{{ roomsError }}</p>
+        <p v-if="roomsError" class="text-[12px] font-medium" role="status">{{ roomsError }}</p>
         <p v-if="roomsLoading" class="py-5 text-center text-[13px] text-muted" aria-busy="true">正在查找教室…</p>
         <template v-else-if="displayedRooms.length">
           <div class="flex justify-between gap-2 text-[12px] text-muted" aria-live="polite">
@@ -409,7 +396,7 @@ onUnmounted(() => {
               </div>
               <span
                 v-if="room.isFree !== null || room.status"
-                :class="room.isFree === true ? 'text-success-soft-foreground' : 'text-muted'"
+                :class="room.isFree === true ? 'font-medium' : 'text-muted'"
               >{{ room.status ?? (room.isFree ? "空闲" : "不可用") }}</span>
               <button
                 v-if="!isDemo"
@@ -426,21 +413,16 @@ onUnmounted(() => {
         <p v-else-if="!roomsError" data-testid="home-free-rooms-empty" class="py-4 text-center text-[13px] text-muted">未找到匹配的教室</p>
       </div>
       <template #footer>
-        <div class="flex w-full items-center justify-between text-[12px]">
-          <button type="button" class="cursor-pointer text-muted hover:text-foreground" @click="askAboutStudySpace">
-            {{ section === "seats" ? "查开放时段" : "问自习安排" }}
-          </button>
-          <a
-            :href="section === 'seats' ? SPACE_PORTAL_URL : ROOMS_PORTAL_URL"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="inline-flex items-center gap-1 text-muted hover:text-foreground"
-            @click="handleExternalClick($event, section === 'seats' ? SPACE_PORTAL_URL : ROOMS_PORTAL_URL)"
-          >
-            {{ section === "seats" ? "空间预约" : "教室系统" }}
-            <MagpieIcon name="open" :size="12" />
-          </a>
-        </div>
+        <a
+          :href="section === 'seats' ? SPACE_PORTAL_URL : ROOMS_PORTAL_URL"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1 text-xs text-muted hover:text-foreground"
+          @click="handleExternalClick($event, section === 'seats' ? SPACE_PORTAL_URL : ROOMS_PORTAL_URL)"
+        >
+          {{ section === "seats" ? "空间预约" : "教室系统" }}
+          <MagpieIcon name="open" :size="12" />
+        </a>
       </template>
     </HModal>
   </section>
@@ -451,18 +433,22 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 48px;
+  height: 42px;
   width: 100%;
   padding: 0 14px;
   background: var(--surface);
   color: var(--foreground);
   font-size: 13px;
-  border-radius: 14px;
+  border-radius: 10px;
   cursor: pointer;
   transition: background-color 150ms;
 }
 
 .space-link:hover {
   background: var(--surface-hover);
+}
+
+@container dashboard (width < 480px) {
+  .space-links { grid-template-columns: 1fr; }
 }
 </style>

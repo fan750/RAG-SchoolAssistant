@@ -1,5 +1,6 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextTick } from "vue";
 
 import App from "../src/App.vue";
 import { useAuthStore } from "../src/composables/useAuthStore";
@@ -30,9 +31,28 @@ describe("Magpie Navigation Physics, Sidebar/Topbar Morph & Auth Store Resilienc
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     window.localStorage.clear();
     useMagpieNav().resetForTests();
     useAuthStore().resetForTests();
+  });
+
+  it.each([
+    [null, "top"],
+    ["auto", "top"],
+    ["top", "top"],
+    ["side", "side"],
+  ] as const)("loads the saved layout %s without switching when the window resizes", async (saved, expected) => {
+    vi.stubGlobal("innerWidth", 1440);
+    if (saved) window.localStorage.setItem("tongji_hud.navLayout", saved);
+    vi.resetModules();
+    const { useMagpieNav: loadNav } = await import("../src/composables/useMagpieNav");
+    const nav = loadNav();
+    expect(nav.navLayout.value).toBe(expected);
+    vi.stubGlobal("innerWidth", 960);
+    nav.syncViewportWidth();
+    expect(nav.navLayout.value).toBe(expected);
+    expect(window.localStorage.getItem("tongji_hud.navLayout")).toBe(saved);
   });
 
   it("integrates SwiftUI-calibrated damped spring keyframes and supports mid-flight sampling", () => {
@@ -52,6 +72,28 @@ describe("Magpie Navigation Physics, Sidebar/Topbar Morph & Auth Store Resilienc
     expect(clampSidebarWidth(100)).toBe(MAGPIE_SIDE_MIN);
     expect(clampSidebarWidth(500, 1280)).toBe(MAGPIE_SIDE_MAX);
     expect(clampSidebarWidth(MAGPIE_SIDE_DEFAULT, 1280)).toBe(MAGPIE_SIDE_DEFAULT);
+  });
+
+  it.each(["top", "side"] as const)("shows the selected page without waiting for the previous page to leave in %s mode", async layout => {
+    vi.stubGlobal("fetch", async () => jsonResponse({ app_authenticated: false, user: null, sites: {} }));
+    useMagpieNav().setNavLayout(layout, false);
+    const router = buildRouter(true);
+    await router.push("/settings");
+    const wrapper = mount(App, {
+      global: { plugins: [router], stubs: { Teleport: true, Transition: false } },
+    });
+    for (const [path, panel] of [
+      ["/portal", "portal-toolbox-view"],
+      ["/stats", "study-stats"],
+      ["/portal", "portal-toolbox-view"],
+      ["/settings", "settings-view"],
+    ] as const) {
+      await router.push(path);
+      await nextTick();
+      expect(wrapper.get('nav[aria-label="主导航"] a[aria-current="page"]').attributes("href")).toBe(path);
+      expect(wrapper.get('main[data-vt-name="page"]').find(`[data-testid="${panel}"]`).exists()).toBe(true);
+    }
+    wrapper.unmount();
   });
 
   it("toggles smoothly between sidebar and topbar layouts with view transitions and keyboard shortcut", async () => {
@@ -90,8 +132,6 @@ describe("Magpie Navigation Physics, Sidebar/Topbar Morph & Auth Store Resilienc
     await router.push("/settings");
     await router.isReady();
 
-    useMagpieNav().setNavLayout("top", false);
-
     const wrapper = mount(App, {
       global: {
         plugins: [router],
@@ -107,6 +147,14 @@ describe("Magpie Navigation Physics, Sidebar/Topbar Morph & Auth Store Resilienc
     expect(wrapper.find('[data-testid="magpie-sidebar"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="magpie-topbar-nav"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="magpie-top-thumb"]').exists()).toBe(true);
+
+    for (const tool of ["toggle-floating-hud", "open-command-palette", "toggle-hud-theme", "open-tongji-auth"]) {
+      const button = wrapper.get(`[data-testid="${tool}"]`);
+      expect(button.attributes("title")).toBeTruthy();
+      expect(button.attributes("aria-label")).toBeTruthy();
+      expect(button.find("svg").exists()).toBe(true);
+    }
+    expect(wrapper.get('[data-testid="open-tongji-auth"]').attributes("title")).toContain("同济统一认证用户");
 
     // Click sidebar toggle button -> morphs into sidebar mode with View Transition
     await wrapper.get('[data-testid="toggle-nav-layout"]').trigger("click");
@@ -134,7 +182,21 @@ describe("Magpie Navigation Physics, Sidebar/Topbar Morph & Auth Store Resilienc
     expect(wrapper.find('[data-testid="magpie-topbar-nav"]').exists()).toBe(true);
     expect(window.localStorage.getItem("tongji_hud.navLayout")).toBe("top");
 
+    wrapper.unmount();
     Reflect.deleteProperty(document, "startViewTransition");
+  });
+
+  it("keeps a named login action visible for signed-out visitors", async () => {
+    vi.stubGlobal("fetch", async () => jsonResponse({ app_authenticated: false, user: null, sites: {} }));
+    const router = buildRouter(true);
+    await router.push("/settings");
+    await router.isReady();
+    const wrapper = mount(App, { global: { plugins: [router], stubs: { Teleport: true } } });
+    await flushPromises();
+    const button = wrapper.get('[data-testid="open-tongji-auth"]');
+    expect(button.text()).toBe("登录同济");
+    expect(button.attributes("aria-label")).toBe("登录同济");
+    wrapper.unmount();
   });
 
   it("deduplicates concurrent probe refreshes and preserves authenticated site states on transient errors", async () => {

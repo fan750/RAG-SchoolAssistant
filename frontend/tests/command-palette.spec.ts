@@ -166,98 +166,93 @@ describe("useCommandPalette & CommandPalette Spotlight", () => {
     expect(palette.isPaletteOpen.value).toBe(false);
   });
 
-  it("filters grouped commands, navigates via keyboard, and launches QuickAskDrawer from preset queries and free-text fallback", async () => {
+  it("opens campus pages directly and only lists commands available to the current role", async () => {
     const palette = useCommandPalette();
-    const navigatedPaths: string[] = [];
-    const Host = createPaletteHost((path) => {
-      navigatedPaths.push(path);
-    });
-    const wrapper = mount(Host, {
-      global: { stubs: { Teleport: true } },
-    });
-
-    // Open via Cmd+K
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, cancelable: true }));
-    await flushPromises();
-
-    // All three groups exist by default
-    expect(wrapper.text()).toContain("页面");
-    expect(wrapper.text()).toContain("常用查询");
-    expect(wrapper.text()).toContain("快捷提问");
-
-    // Clicking a preset campus query launches QuickAskDrawer with exact prefilled question
-    await wrapper.find("[data-testid='palette-item-query-campus-shuttle']").trigger("click");
-    await flushPromises();
-    expect(palette.isPaletteOpen.value).toBe(false);
-    expect(palette.isQuickAskOpen.value).toBe(true);
-    expect(palette.quickAskDraft.value).toBe("嘉定到四平下一班校车几点？");
-    expect(wrapper.find("[data-testid='quick-ask-context-banner']").text()).toContain("跨校区校车");
-
-    // Close drawer via backdrop and open palette again
-    await wrapper.find("[data-testid='quick-ask-backdrop']").trigger("click");
-    await flushPromises();
-    expect(palette.isQuickAskOpen.value).toBe(false);
-
-    palette.openPalette();
+    const navigate = vi.fn();
+    palette.recordQuery("之前的私人提问");
+    const wrapper = mount(createPaletteHost(navigate), { global: { stubs: { Teleport: true } } });
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true }));
     await flushPromises();
 
     expect(wrapper.text()).toContain(commandShortcutLabel);
-    expect(wrapper.find("[data-testid='palette-item-nav-chat']").exists()).toBe(true);
+    expect(wrapper.text()).toContain("校园百宝箱");
+    expect(wrapper.text()).not.toMatch(/快捷提问|问答|私人提问|新提问|AI/);
+    expect(wrapper.get("[role=option][aria-selected=true]").text()).toContain("今日与课表");
+    expect(wrapper.get("[data-testid='palette-item-nav-stats']").text()).toContain("学习统计");
     expect(wrapper.find("[data-testid='palette-item-nav-admin']").exists()).toBe(false);
     expect(wrapper.find("[data-testid='palette-item-nav-organizer']").exists()).toBe(false);
+    expect(wrapper.find("[data-testid='palette-item-nav-chat']").exists()).toBe(false);
+    const input = wrapper.get("[data-testid='command-palette-input']");
+    await input.trigger("keydown", { key: "ArrowDown" });
+    await input.trigger("keydown", { key: "Enter" });
+    expect(navigate).toHaveBeenLastCalledWith("/stats");
+
+    for (const [query, destination] of [
+      ["作业", "/workbench"],
+      ["讲座", "/portal"],
+      ["成绩", "/portal?tab=curriculum"],
+      ["选课", "/portal?tab=courses"],
+      ["校医院", "/portal?tab=guides"],
+      ["余座", "/portal?tab=library"],
+      ["校车", "/portal?tab=life"],
+    ] as const) {
+      palette.openPalette();
+      await flushPromises();
+      const search = wrapper.get("[data-testid='command-palette-input']");
+      await search.setValue(query);
+      await search.trigger("keydown", { key: "Enter" });
+      expect(navigate).toHaveBeenLastCalledWith(destination);
+      expect(palette.isPaletteOpen.value).toBe(false);
+      expect(palette.isQuickAskOpen.value).toBe(false);
+    }
+
     seedAuthenticatedUser();
-    const user = useAuthStore().authStatus.value?.user;
-    if (!user) throw new Error("expected signed in user");
     const authStatus = useAuthStore().authStatus;
-    if (!authStatus.value) throw new Error("expected authentication state");
-    authStatus.value = { ...authStatus.value, user: { ...user, roles: ["organizer"] } };
-    const searchInput = wrapper.find("[data-testid='command-palette-input']");
-    await searchInput.setValue("活动发布");
-    await flushPromises();
-
-    // Free-text fallback sits at index 0, matched navigation item at index 1
-    expect(wrapper.text()).toContain("问「活动发布」");
-    expect(wrapper.find("[data-testid='palette-item-nav-organizer']").exists()).toBe(true);
-    expect(wrapper.find("[data-testid='palette-item-nav-portal']").exists()).toBe(false);
-
-    await searchInput.trigger("keydown", { key: "ArrowDown" });
-    await searchInput.trigger("keydown", { key: "Enter" });
-    await flushPromises();
-
-    expect(navigatedPaths).toEqual(["/organizer"]);
-    expect(palette.isPaletteOpen.value).toBe(false);
-
-    // Re-open and run custom free-text query with Enter -> launches QuickAskDrawer prefilled
+    if (!authStatus.value?.user) throw new Error("expected signed in user");
+    authStatus.value = { ...authStatus.value, user: { ...authStatus.value.user, roles: ["organizer"] } };
     palette.openPalette();
     await flushPromises();
+    await wrapper.get("[data-testid='command-palette-input']").setValue("活动发布");
+    await wrapper.get("[data-testid='palette-item-nav-organizer']").trigger("click");
+    expect(navigate).toHaveBeenLastCalledWith("/organizer");
+    expect(palette.recentQueries.value).toEqual(["之前的私人提问"]);
+    wrapper.unmount();
+  });
 
-    const searchInput2 = wrapper.find("[data-testid='command-palette-input']");
-    const customQuestion = "四平校区校医院周末几点开诊？";
-    await searchInput2.setValue(customQuestion);
+  it("only offers chat on an explicit search or shortcut and leaves unmatched Enter alone", async () => {
+    const navigate = vi.fn();
+    const palette = useCommandPalette();
+    const wrapper = mount(createPaletteHost(navigate), { global: { stubs: { Teleport: true } } });
+    palette.openPalette();
     await flushPromises();
+    const input = wrapper.get("[data-testid='command-palette-input']");
+    for (const query of ["问答", "聊天", "助手", "历史", "/chat", "Chat"]) {
+      await input.setValue(query);
+      expect(wrapper.get("[role=option][aria-selected=true]").text()).toContain("问答与历史");
+    }
+    await input.trigger("keydown", { key: "Enter" });
+    expect(navigate).toHaveBeenLastCalledWith("/chat");
 
-    const freeTextOption = wrapper.find("[data-testid='palette-item-free-text-ask-ai']");
-    expect(freeTextOption.exists()).toBe(true);
-    expect(freeTextOption.text()).toContain(`问「${customQuestion}」`);
-
-    await searchInput2.trigger("keydown", { key: "Enter" });
+    palette.openPalette();
     await flushPromises();
+    await wrapper.get("[data-testid='command-palette-input']").trigger("keydown", { key: "Enter", ctrlKey: true });
+    expect(navigate).toHaveBeenCalledTimes(2);
+    expect(navigate).toHaveBeenLastCalledWith("/chat");
 
+    palette.openPalette();
+    await flushPromises();
+    const search = wrapper.get("[data-testid='command-palette-input']");
+    const question = "四平校区校医院周末几点开诊？";
+    await search.setValue(question);
+    await search.trigger("keydown", { key: "Enter" });
+    expect(wrapper.get("[role=status]").text()).toContain("未找到匹配的功能");
+    expect(palette.isPaletteOpen.value).toBe(true);
+    expect(palette.isQuickAskOpen.value).toBe(false);
+    expect(navigate).toHaveBeenCalledTimes(2);
+
+    await search.trigger("keydown", { key: "Enter", metaKey: true });
     expect(palette.isPaletteOpen.value).toBe(false);
-    expect(palette.isQuickAskOpen.value).toBe(true);
-    expect(palette.quickAskDraft.value).toBe(customQuestion);
-    expect(palette.recentQueries.value[0]).toBe(customQuestion);
-
-    const drawer = wrapper.find("[data-testid='quick-ask-drawer']");
-    expect(drawer.exists()).toBe(true);
-    expect(wrapper.find("[data-testid='quick-ask-context-banner']").text()).toContain(
-      "校园速查",
-    );
-    const drawerInputEl = wrapper.find("[data-testid='quick-ask-input']").element;
-    expect(drawerInputEl instanceof HTMLTextAreaElement ? drawerInputEl.value : "").toBe(
-      customQuestion,
-    );
-
+    expect(wrapper.get("[data-testid='quick-ask-input']").element).toHaveProperty("value", question);
     wrapper.unmount();
   });
 });

@@ -19,6 +19,7 @@ import {
   isHudAppearance,
   postNativeHudMessage,
   resolveNativeHudPoster,
+  useHudTheme,
 } from "../composables/useHudTheme";
 import {
   DEFAULT_STUDENT_BOARD_POLL_MS,
@@ -70,6 +71,7 @@ const router = inject(routerKey, null);
 const auth = useAuthStore();
 const palette = useCommandPalette();
 const studentPrefs = useStudentPrefs();
+const { theme } = useHudTheme();
 
 const studentBoard = ref<StudentBoardData>(createFallbackStudentBoard());
 const boardLoadedFromServer = ref<boolean>(false);
@@ -122,7 +124,7 @@ function resolveInitialTheme(): HudAppearance {
       // Ignore malformed location search.
     }
   }
-  return "dark";
+  return theme.value;
 }
 
 const containerAlignmentClass = computed<string>(() => {
@@ -303,6 +305,10 @@ function handleNativeHover(event: Event): void {
     refreshStudentBoardIfStale();
   }
 }
+
+watch(theme, (next) => {
+  appearance.value = next;
+});
 
 watch(
   () => studentPrefs.prefs.value.edgeSide,

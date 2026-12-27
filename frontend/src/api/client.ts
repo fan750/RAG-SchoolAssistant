@@ -12,10 +12,12 @@ import {
   type FetchOptions,
   type ParseResult,
   type Parser,
+  buildRequestInit,
   fail,
   ok,
   p,
   parseList,
+  readHttpErrorMessage,
   requestJson,
 } from "./guards";
 
@@ -93,4 +95,23 @@ export function fetchPublicEntries(
     (raw) => parseList(raw, parsePublicEntryCard, "/api/v1/public/entries"),
     options,
   );
+}
+
+export async function fetchPublicEntriesPage(
+  options: FetchOptions & { readonly scene?: SceneCode | undefined; readonly page: number; readonly pageSize: number },
+): Promise<ParseResult<{ items: readonly PublicEntryView[]; total: number }>> {
+  const { scene, page, pageSize, signal, fetcher = fetch } = options;
+  const query = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+  if (scene) query.set("scene", scene);
+  const response = await fetcher(`/api/v1/public/entries?${query}`, buildRequestInit({ signal }));
+  if (!response.ok) return fail(await readHttpErrorMessage(response));
+  const raw: unknown = await response.json().catch(() => null);
+  const parsed = parseList(raw, parsePublicEntryCard, "/api/v1/public/entries");
+  if (!parsed.ok) return parsed;
+  const items = parsed.value;
+  const count = response.headers.get("X-Total-Count");
+  // Older servers return a bare list. Its last visible row is the known lower bound.
+  const total = count === null ? (page - 1) * pageSize + items.length : Number(count);
+  if (!Number.isSafeInteger(total) || total < 0) return fail("公告总数无效");
+  return ok({ items, total });
 }

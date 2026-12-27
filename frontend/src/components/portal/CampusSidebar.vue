@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from "vue";
+import { computed, onActivated, onDeactivated, onUnmounted, ref, watch } from "vue";
 
 import {
   createFallbackStudentBoard,
@@ -10,11 +10,12 @@ import {
 import { useAuthStore } from "../../composables/useAuthStore";
 import { postNativeHudMessage } from "../../composables/useHudTheme";
 import { useStudentBoardRefresh } from "../../composables/useStudentBoardRefresh";
-import HCard from "../ui/HCard.vue";
+import FeedPager from "../ui/FeedPager.vue";
+import { useListPages } from "../../composables/useListPages";
 import HSkeleton from "../ui/HSkeleton.vue";
 import MagpieIcon from "../ui/MagpieIcon.vue";
 
-const emit = defineEmits<{ select: [tab: "guides" | "library" | "life"] }>();
+const emit = defineEmits<{ select: [tab: "guides" | "courses"] }>();
 const auth = useAuthStore();
 const { prefs } = useStudentPrefs();
 const controller = new AbortController();
@@ -24,7 +25,12 @@ const offline = ref(false);
 const card = computed(() => board.value.cardBalance);
 const dorm = computed(() => board.value.dormBalance);
 const forum = computed(() => board.value.yourtjHot);
-const { refresh, invalidate } = useStudentBoardRefresh({ board, load: loadBoard });
+const enabled = ref(true);
+onDeactivated(() => { enabled.value = false; });
+onActivated(() => { enabled.value = true; });
+const { refresh, invalidate } = useStudentBoardRefresh({ board, load: loadBoard, enabled });
+const { list, page, start, size, direction } = useListPages(computed(() => forum.value.items.length), 39, 5);
+const posts = computed(() => forum.value.items.slice(start.value, start.value + size.value));
 
 async function loadBoard(source?: StudentBoardRefresh): Promise<void> {
   const { demoMode, dormCampus, dormBuilding, dormFloor, dormRoom } = prefs.value;
@@ -32,7 +38,10 @@ async function loadBoard(source?: StudentBoardRefresh): Promise<void> {
     demo: demoMode, dormCampus, dormBuilding, dormFloor, dormRoom,
     ...(source ? { refresh: source } : {}),
   }, { signal: controller.signal });
-  if (result.ok) board.value = result.value;
+  if (result.ok) {
+    board.value = result.value;
+    auth.setTimetableWeek(result.value.weekTimetable);
+  }
   offline.value = !result.ok;
   loaded.value = true;
 }
@@ -51,12 +60,44 @@ function openExternal(event: MouseEvent, url: string): void {
 </script>
 
 <template>
-  <aside class="min-w-0 space-y-3" aria-label="校园生活与社区">
-    <HCard data-testid="portal-balances">
-      <div v-if="!loaded" class="py-2"><HSkeleton :lines="2" /></div>
-      <div v-else class="space-y-3.5">
-        <p v-if="board.isDemoData" class="text-xs text-muted">演示数据</p>
-        <p v-if="offline" class="text-xs text-warning-soft-foreground">未能更新校园数据</p>
+  <aside class="campus-side" aria-label="校园生活与社区">
+    <div class="pt-panel community" id="community" data-testid="portal-community">
+      <header class="pt-head">
+        <h2>YourTJ 热门</h2>
+        <a :href="forum.officialUrl" class="pt-muted ml-auto inline-flex items-center gap-1 hover:text-foreground"
+          target="_blank" rel="noopener noreferrer" @click="openExternal($event,forum.officialUrl)">
+          学生社区 <MagpieIcon name="open" :size="11" />
+        </a>
+      </header>
+      <div ref="list" class="feed-window">
+        <HSkeleton v-if="!loaded || (forum.status === 'syncing' && !posts.length)" :lines="size"/>
+        <Transition v-else-if="posts.length" :name="direction">
+          <ol class="feed-rows" :key="page" :style="{'--rows':size}">
+            <li v-for="(post,i) in posts" :key="post.id">
+              <a :href="post.url" class="feed-item" target="_blank" rel="noopener noreferrer"
+                :title="post.title" @click="openExternal($event,post.url)">
+                <span class="rank">{{ String(start + i + 1).padStart(2, "0") }}</span>
+                <span class="min-w-0 flex-1 truncate">{{ post.title }}</span>
+                <span class="reply-count">{{ post.replyCount }} 评</span>
+              </a>
+            </li>
+          </ol>
+        </Transition>
+        <div v-else class="pt-empty">
+          {{ forum.status === 'ok' ? '暂无热帖' : '热帖暂不可用' }}
+          <button type="button" class="pt-action" @click="refresh('yourtj')">重试</button>
+        </div>
+      </div>
+      <FeedPager v-model="page" label="YourTJ 热门" :size="size" :total="forum.items.length">
+        <button class="pt-action" type="button" @click="emit('select','courses')">查评课</button>
+        <button class="pt-action ml-1" type="button" @click="emit('select','guides')">校园百科</button>
+      </FeedPager>
+    </div>
+    <div class="portal-balances" data-testid="portal-balances">
+      <span v-if="!loaded" class="pt-muted">余额同步中</span>
+      <template v-else>
+        <span v-if="board.isDemoData" class="pt-muted">演示数据</span>
+        <span v-if="offline" class="pt-muted">未能更新校园数据</span>
         <div class="flex items-center justify-between gap-2">
           <a
             :href="card.officialUrl"
@@ -113,48 +154,19 @@ function openExternal(event: MouseEvent, url: string): void {
             </button>
           </div>
         </div>
-      </div>
-    </HCard>
-    <HCard id="community" data-testid="portal-community">
-      <template #header>
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="text-[14px] font-semibold">YourTJ 热门</h2>
-          <a
-            :href="forum.officialUrl" target="_blank" rel="noopener noreferrer"
-            class="inline-flex items-center gap-1 text-xs text-muted hover:text-foreground"
-            @click="openExternal($event, forum.officialUrl)"
-          >
-            学生社区 <MagpieIcon name="open" :size="11" />
-          </a>
-        </div>
+
       </template>
-      <HSkeleton v-if="!loaded || (forum.status === 'syncing' && !forum.items.length)" :lines="4" />
-      <TransitionGroup v-else-if="forum.items.length" tag="ol" name="hud-list" class="relative -mx-1.5">
-        <li v-for="post in forum.items.slice(0, 5)" :key="post.id">
-          <a
-            :href="post.url" target="_blank" rel="noopener noreferrer"
-            class="flex items-baseline justify-between gap-3 rounded-lg px-1.5 py-2 hover:bg-surface-secondary"
-            @click="openExternal($event, post.url)"
-          >
-            <span class="line-clamp-2 text-[13px] leading-5">{{ post.title }}</span>
-            <span class="hud-tabular shrink-0 text-[11px] text-muted">{{ post.replyCount }} 评</span>
-          </a>
-        </li>
-      </TransitionGroup>
-      <div v-else class="flex items-center justify-between gap-2 py-2 text-xs text-muted">
-        {{ forum.status === "ok" ? "暂无热帖" : "热帖暂不可用" }}
-        <button type="button" class="cursor-pointer text-accent-soft-foreground hover:underline" @click="refresh('yourtj')">刷新</button>
-      </div>
-      <button
-        type="button" class="mt-2 inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-accent-soft-foreground hover:underline"
-        @click="emit('select', 'guides')"
-      >
-        查评课与校园百科 <MagpieIcon name="chev-right" :size="12" />
-      </button>
-    </HCard>
-    <nav aria-label="常用服务" class="flex flex-wrap items-center gap-x-5 gap-y-1 px-2 text-xs text-muted">
-      <button type="button" class="cursor-pointer py-1.5 hover:text-foreground" @click="emit('select', 'library')">图书馆余座</button>
-      <button type="button" class="cursor-pointer py-1.5 hover:text-foreground" @click="emit('select', 'life')">空教室与班车</button>
-    </nav>
+    </div>
   </aside>
 </template>
+
+<style scoped>
+.campus-side {display:contents}
+.community {grid-area:hot}
+.rank,.reply-count {font-variant-numeric:tabular-nums;font-size:11.5px;color:var(--muted);flex:none}
+.rank {font-weight:600;letter-spacing:.03em}
+.portal-balances {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 6px;min-height:28px;grid-area: balances}
+@container portal (max-width:679px) {
+  .portal-balances {flex-wrap:wrap;padding:4px 6px}
+}
+</style>

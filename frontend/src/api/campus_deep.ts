@@ -77,6 +77,8 @@ export interface CourseExploreItem {
   readonly ratingLabel: string | null;
   readonly reviewCount: number | null;
   readonly campus: TongjiCampus | null;
+  readonly campuses?: readonly TongjiCampus[];
+  readonly recentTerms?: readonly string[];
   readonly summary: string | null;
   readonly tags: readonly string[];
   readonly url: string | null;
@@ -87,6 +89,7 @@ export interface CoursePkSection {
   readonly courseName: string;
   readonly teacher: string | null;
   readonly campus: TongjiCampus;
+  readonly campuses?: readonly TongjiCampus[];
   readonly schedule: string | null;
   readonly location: string | null;
   readonly credits: string | null;
@@ -167,6 +170,7 @@ export interface CampusSportsData {
 }
 
 export interface ExploreCoursesOptions extends FetchOptions {
+  readonly sections?: boolean;
   readonly semester?: string | undefined;
 }
 
@@ -396,6 +400,15 @@ export function parseWeekDigestData(raw: unknown): ParseResult<WeekDigestData> {
   });
 }
 
+function courseCampuses(value: unknown, location: string | null): TongjiCampus[] {
+  const names = (Array.isArray(value) ? value : [value])
+    .map(campus => normalizeCampus(typeof campus === "string" ? campus : null))
+    .filter(campus => campus !== "未知");
+  if (names.length) return [...new Set(names)];
+  const inferred = normalizeCampus(null, location);
+  return inferred === "未知" ? [] : [inferred];
+}
+
 function parseCourseExploreItem(raw: unknown, index: number): ParseResult<CourseExploreItem> {
   if (!isRecord(raw)) return fail(`Course item at index ${index} must be an object`);
   const title = pickFirstString(raw, ["title", "name", "course_name"]);
@@ -410,21 +423,23 @@ function parseCourseExploreItem(raw: unknown, index: number): ParseResult<Course
   } else {
     reviewCount = pickFirstNumber(raw, ["reviews_count", "comment_count", "count"]);
   }
-  const rating = pickFirstNumber(raw, ["rating", "score", "avg_rating", "stars"]);
-  const rawCampus = pickFirstString(raw, ["campus", "location"]);
+  const rating = pickFirstNumber(raw, ["rating", "rating_avg", "score", "avg_rating", "stars", "rating_label"]);
+  const campuses = courseCampuses(raw["campus"], pickFirstString(raw, ["location"]));
   return ok({
     id: pickFirstString(raw, ["id", "course_id", "code", "course_code"]) ?? `course-${index}`,
     title,
     code: pickFirstString(raw, ["code", "course_code"]),
-    teacher: pickFirstString(raw, ["teacher", "teachers", "instructor"]),
+    teacher: pickFirstString(raw, ["teacher", "teachers", "instructor"]) ?? joinStringArray(raw["teachers"] ?? raw["instructors"], "、"),
     department: pickFirstString(raw, ["department", "college", "faculty"]),
     credits: pickFirstNumber(raw, ["credits", "credit"]),
     rating,
-    ratingLabel: rating !== null ? rating.toFixed(1) : pickFirstString(raw, ["rating", "score", "avg_rating", "stars"]),
+    ratingLabel: rating !== null ? rating.toFixed(1) : pickFirstString(raw, ["rating", "rating_avg", "score", "avg_rating", "stars", "rating_label"]),
     reviewCount,
-    campus: rawCampus !== null ? normalizeCampus(rawCampus) : null,
+    campus: campuses[0] ?? null,
+    campuses,
+    recentTerms: Array.isArray(raw["recent_terms"]) ? raw["recent_terms"].filter((term): term is string => typeof term === "string" && term !== "其他") : [],
     summary: pickFirstString(raw, ["summary", "snippet", "description", "latest_review", "excerpt"]),
-    tags: tagsRes.value,
+    tags: tagsRes.value.length ? tagsRes.value : (Array.isArray(raw["course_nature"]) ? raw["course_nature"].filter((n): n is string => typeof n === "string") : []),
     url: pickFirstString(raw, ["url", "link"]),
   });
 }
@@ -434,6 +449,7 @@ function parseCoursePkSection(raw: unknown, index: number): ParseResult<CoursePk
   const courseName = pickFirstString(raw, ["course_name", "name", "title", "course"]);
   if (courseName === null) return fail(`PK section at index ${index} is missing course name`);
   const location = pickFirstString(raw, ["location", "room", "classroom", "place"]);
+  const campuses = courseCampuses(raw["campus"], location);
   const [enrolled, limit] = [
     pickFirstNumber(raw, ["enrolled", "selected", "current"]),
     pickFirstNumber(raw, ["capacity", "limit", "max_capacity", "quota"]),
@@ -441,11 +457,12 @@ function parseCoursePkSection(raw: unknown, index: number): ParseResult<CoursePk
   return ok({
     courseCode: pickFirstString(raw, ["course_code", "code", "class_code", "id"]),
     courseName,
-    teacher: pickFirstString(raw, ["teacher", "teachers", "instructor"]),
-    campus: normalizeCampus(pickFirstString(raw, ["campus"]), location),
+    teacher: pickFirstString(raw, ["teacher", "teachers", "instructor"]) ?? joinStringArray(raw["teachers"] ?? raw["instructors"], "、"),
+    campus: campuses[0] ?? "未知",
+    campuses,
     schedule:
       pickFirstString(raw, ["schedule", "time", "time_slot", "time_text", "arrange", "teaching_time", "slot", "sections", "section"]) ??
-      joinStringArray(raw["time_slots"], " · "),
+      joinStringArray(raw["time_slots"] ?? raw["arrangements"], " · "),
     location,
     credits: pickFirstString(raw, ["credits", "credit"]),
     capacity:
@@ -489,7 +506,10 @@ function parseShuttleNextBus(raw: unknown, index: number): ParseResult<ShuttleNe
     departureTime: pickFirstString(raw, ["departure_time", "departure", "time", "next_time"]),
     fromCampus,
     toCampus,
-    status: pickFirstString(raw, ["status", "note", "remark", "remaining"]) ?? (minutesLeft !== null ? `约 ${minutesLeft} 分钟后发车` : null),
+    status: [
+      pickFirstString(raw, ["stop", "boarding_point"]),
+      pickFirstString(raw, ["status", "note", "remark", "remaining"]) ?? (minutesLeft !== null ? `约 ${minutesLeft} 分钟后发车` : null),
+    ].filter(Boolean).join(" · ") || null,
     seatsLeft: seatsLeftRes.value ?? pickFirstNumber(raw, ["remaining_seats", "available_seats"]),
   });
 }
@@ -502,18 +522,23 @@ function parseShuttleLine(raw: unknown, index: number): ParseResult<ShuttleLine>
   const name = pickFirstString(raw, ["name", "line", "route", "title"]);
   if (name === null) return fail(`shuttle_lines[${index}] is missing name`);
   const [firstBus, lastBus] = [pickFirstString(raw, ["first_bus", "start_time"]), pickFirstString(raw, ["last_bus", "end_time"])];
+  const departures = joinStringArray(raw["departures"] ?? raw["times"] ?? raw["departure_times"], " / ");
+  const label = pickFirstString(raw, ["schedule"]);
   const schedule =
-    pickFirstString(raw, ["schedule", "times", "departure_times", "hours", "frequency", "interval"]) ??
-    joinStringArray(raw["times"] ?? raw["departure_times"] ?? raw["departures"], " / ") ??
+    departures ?? label ??
+    pickFirstString(raw, ["times", "departure_times", "hours", "frequency", "interval"]) ??
     (firstBus !== null && lastBus !== null ? `${firstBus} - ${lastBus}` : null);
   const rawCampus = pickFirstString(raw, ["campus", "from_campus"]);
+  const from = pickFirstString(raw, ["from", "origin"]);
+  const to = pickFirstString(raw, ["to", "destination"]);
   return ok({
     name,
-    direction: pickFirstString(raw, ["direction", "from_to", "route_desc"]),
+    direction: pickFirstString(raw, ["direction", "from_to", "route_desc"]) ?? (from && to ? `${from} → ${to}` : null),
     schedule,
     boardingPoint: pickFirstString(raw, ["boarding_point", "stop", "station", "location"]),
     campus: rawCampus !== null ? normalizeCampus(rawCampus, name) : null,
-    note: pickFirstString(raw, ["note", "remark", "summary", "weekday_type"]),
+    note: [departures && label, pickFirstString(raw, ["note", "notes", "remark", "summary", "weekday_type"])]
+      .filter(Boolean).join(" · ") || null,
   });
 }
 
@@ -655,6 +680,7 @@ export function exploreCampusCourses(
 ): Promise<ParseResult<CampusServiceEnvelope<CourseExploreData>>> {
   const params = new URLSearchParams({ q: query.trim() });
   if (options.semester?.trim()) params.set("semester", options.semester.trim());
+  if (options.sections) params.set("sections", "true");
   return fetchCampusEnvelope(`/api/v1/campus-services/courses/explore?${params.toString()}`, parseCourseExploreData, {
     ...options,
     defaultPortalUrl: "https://f.yourtj.de",

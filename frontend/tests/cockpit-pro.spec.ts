@@ -270,7 +270,7 @@ describe("CourseDecisionExplorer", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders YourTJ community notice, explores courses & PK sections, and emits ask-assistant", async () => {
+  it("renders the YourTJ community notice, course review and PK schedule", async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
       jsonResponse({
         status: "ok",
@@ -283,6 +283,7 @@ describe("CourseDecisionExplorer", () => {
           courses: [
             {
               id: "ytj-1",
+              url: "https://f.yourtj.de/courses/ytj-1",
               title: "数据结构",
               code: "100234",
               teacher: "刘教授",
@@ -311,7 +312,7 @@ describe("CourseDecisionExplorer", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const wrapper = mount(CourseDecisionExplorer);
+    const wrapper = mount(CourseDecisionExplorer, { global: { stubs: { RouterLink: true } } });
     expect(wrapper.find("[data-testid='yourtj-community-notice']").text()).toContain(
       "YourTJ",
     );
@@ -332,11 +333,9 @@ describe("CourseDecisionExplorer", () => {
     expect(wrapper.text()).toContain("64 评");
     expect(wrapper.findAll("[data-testid='pk-section-chip']").length).toBe(1);
 
-    await wrapper.find("[data-testid='ask-course-advice-btn']").trigger("click");
-    const emitted = wrapper.emitted("ask-assistant");
-    expect(emitted).toBeDefined();
-    expect(String(emitted?.[0]?.[0])).toContain("数据结构");
-    expect(emitted?.[0]?.[1]).toBe("数据结构");
+    expect(wrapper.get(".course-detail a").attributes("href")).toBe("https://f.yourtj.de/courses/ytj-1");
+    expect(wrapper.get("[data-testid='pk-section-chip']").text()).toContain("周三 3-4 节");
+    expect(wrapper.text()).not.toContain("核对冲突");
 
     wrapper.unmount();
   });
@@ -344,10 +343,61 @@ describe("CourseDecisionExplorer", () => {
 
 describe("CampusLifeQuickCards", () => {
   afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
-  it("renders shuttle with degraded notice, rooms with inline search, sports venues, and emits ask-assistant", async () => {
+  it("expires departures independently and labels old schedules after a failed refresh", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date("2026-04-06T09:00:00+08:00"));
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        status: "ok",
+        data: {
+          next_buses: [
+            { route: "过期班车", departure: "2026-04-06T08:59:00+08:00" },
+            { route: "四平 → 嘉定", departure: "2026-04-06T09:01:00+08:00" },
+            { route: "嘉定 → 四平", departure: "2026-04-06T09:30:00+08:00" },
+          ],
+          shuttle_lines: ["11号线"],
+        },
+      }))
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(jsonResponse({
+        status: "partial",
+        data: {
+          next_buses: [{ route: "嘉定 → 四平", departure: "2026-04-06T09:30:00+08:00" }],
+          shuttle_lines: ["11号线"],
+          degraded_notice: "14 号线短驳车时刻暂不可用",
+        },
+      })));
+    const wrapper = mount(CampusLifeQuickCards, { props: { autoLoad: false } });
+    const card = wrapper.get("[data-testid='life-card-shuttle']");
+    const refresh = card.get("[aria-label='刷新校车']");
+    await refresh.trigger("click");
+    await flushPromises();
+    expect(card.text()).not.toContain("过期班车");
+    expect(card.text()).toContain("四平 → 嘉定");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(card.text()).not.toContain("四平 → 嘉定");
+    expect(card.text()).toContain("嘉定 → 四平");
+    expect(card.text()).toContain("已发车");
+    await refresh.trigger("click");
+    await flushPromises();
+    expect(card.text()).not.toContain("即将发车");
+    expect(card.get("[role='alert']").text()).toContain("上次");
+    expect(card.text()).toContain("11号线");
+    await refresh.trigger("click");
+    await flushPromises();
+    expect(card.find("[role='alert']").exists()).toBe(false);
+    expect(card.text()).toContain("即将发车");
+    expect(card.text()).not.toContain("已发车");
+    expect(card.get("[data-testid='shuttle-degraded-notice']").text()).toContain("14 号线");
+    wrapper.unmount();
+  });
+
+  it("shows fallback schedules, searches rooms and links to shuttle and sports services", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/life/shuttle")) {
@@ -430,6 +480,9 @@ describe("CampusLifeQuickCards", () => {
     await wrapper.find("[data-testid='rooms-search-input']").setValue("济事");
     await wrapper.find("[data-testid='rooms-search-submit']").trigger("submit");
     await flushPromises();
+    expect(fetchMock.mock.lastCall?.[0]).toBe(
+      `/api/v1/campus-services/life/rooms?q=${encodeURIComponent("济事")}`,
+    );
     expect(wrapper.find("[data-testid='life-card-rooms']").text()).toContain("济事楼 417");
 
     // Sports card
@@ -438,16 +491,13 @@ describe("CampusLifeQuickCards", () => {
       "嘉定体育中心羽毛球馆",
     );
 
-    // Ask assistant emits from all 3 cards
-    await wrapper.find("[data-testid='ask-shuttle-btn']").trigger("click");
-    await wrapper.find("[data-testid='ask-rooms-btn']").trigger("click");
-    await wrapper.find("[data-testid='ask-sports-btn']").trigger("click");
-
-    const emits = wrapper.emitted("ask-assistant");
-    expect(emits).toHaveLength(3);
-    expect(emits?.[0]?.[1]).toBe("校车与地铁短驳");
-    expect(emits?.[1]?.[1]).toBe("教学楼与空闲教室");
-    expect(emits?.[2]?.[1]).toBe("体育场馆开放时段");
+    expect(wrapper.get("[data-testid='sports-venue-row'] time").text()).toBe("09:00 - 21:30");
+    const shuttle = wrapper.get("[data-testid='life-card-shuttle'] a");
+    expect(shuttle.text()).toContain("校车平台");
+    expect(shuttle.attributes("href")).toBe("https://1.tongji.edu.cn/workbench");
+    const booking = wrapper.get("[data-testid='life-card-sports'] a");
+    expect(booking.text()).toContain("场馆预约");
+    expect(booking.attributes("href")).toBe("https://stadium.tongji.edu.cn/");
 
     // Manual refresh reloads all 3 endpoints
     const callsBeforeRefresh = fetchMock.mock.calls.length;

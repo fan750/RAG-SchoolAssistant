@@ -42,7 +42,8 @@ export function normalizeHudSurfaceMode(value: unknown): HudEdgeMode {
   return value === "edge-left" ? "edge-left" : "edge-right";
 }
 
-function applyThemeToDocument(next: HudTheme): void {
+function applyTheme(next: HudTheme): void {
+  theme.value = next;
   if (typeof document !== "undefined" && document.documentElement !== null) {
     document.documentElement.dataset.theme = next;
     document.documentElement.classList.toggle("dark", next === "dark");
@@ -80,11 +81,18 @@ const hudSurfaceMode = ref<HudEdgeMode>(resolveInitialSurfaceMode());
 const floatingHudVisible = ref<boolean>(false);
 const isDesktopApp = ref<boolean>(detectDesktopApp());
 
-applyThemeToDocument(theme.value);
+applyTheme(theme.value);
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key === THEME_STORAGE_KEY && isHudAppearance(event.newValue)) {
+      applyTheme(event.newValue);
+    }
+  });
+}
 
 function setTheme(next: HudTheme): void {
-  theme.value = next;
-  applyThemeToDocument(next);
+  applyTheme(next);
   safeWriteStorage(THEME_STORAGE_KEY, next);
 }
 
@@ -201,11 +209,10 @@ export function installDesktopBridge(router: Router): () => void {
 function resetForTests(): void {
   safeRemoveStorage(THEME_STORAGE_KEY);
   safeRemoveStorage(SURFACE_MODE_STORAGE_KEY);
-  theme.value = "dark";
+  applyTheme("dark");
   hudSurfaceMode.value = "edge-right";
   floatingHudVisible.value = false;
   isDesktopApp.value = detectDesktopApp();
-  applyThemeToDocument("dark");
 }
 
 export function useHudTheme() {
