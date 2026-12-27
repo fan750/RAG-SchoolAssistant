@@ -11,7 +11,7 @@ from urllib.request import urlopen
 from playwright.sync_api import Error
 
 from tongji_cli.common import QueryUnavailable
-from tongji_cli.jw.records import TIMETABLE_QUERY, query_data
+from tongji_cli.jw.records import TIMETABLE_QUERY, query_data, term_input
 
 
 SEMESTERS = "https://api.tongji.edu.cn/v1/rt/teaching_info/semester"
@@ -81,12 +81,24 @@ def timetable_range(page, days):
 
 
 def graduate_days(page, days):
+    pending = set()
     responses = []
 
+    def started(request):
+        if request.method != "OPTIONS" and urlsplit(request.url).path == TIMETABLE_QUERY:
+            pending.add(request)
+
+    def failed(request):
+        if request.failure in ("net::ERR_CONNECTION_RESET", "net::ERR_TIMED_OUT", "net::ERR_NETWORK_CHANGED"):
+            pending.discard(request)
+
     def capture(response):
-        if urlsplit(response.url).path == TIMETABLE_QUERY:
+        if response.request.method != "OPTIONS" and urlsplit(response.url).path == TIMETABLE_QUERY:
+            pending.discard(response.request)
             responses.append(response)
 
+    page.on("request", started)
+    page.on("requestfailed", failed)
     page.on("response", capture)
     try:
         if urlsplit(page.url).path != "/GraduateStudentTimeTable":
@@ -95,8 +107,10 @@ def graduate_days(page, days):
                 return dated_days(page, days)
         header = page.locator("table.el-table__header").filter(has_text="上课时间").first
         header.wait_for(timeout=12000)
-        rows, terms = _graduate_rows(page, header, responses)
+        rows, terms = _graduate_rows(page, header, responses, pending)
     finally:
+        page.remove_listener("request", started)
+        page.remove_listener("requestfailed", failed)
         page.remove_listener("response", capture)
     labels = [s.strip() for s in header.locator("th").all_inner_texts()]
     fields = [labels.index(name) for name in ("课程名称", "上课时间", "上课地点")]
@@ -121,25 +135,43 @@ def graduate_days(page, days):
     return result
 
 
-def _graduate_rows(page, header, responses):
+def _graduate_rows(page, header, responses, pending):
     table = header.locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' el-table ')][1]")
     rows = table.locator("table.el-table__body tr:visible")
     empty = table.locator(".el-table__empty-text:visible")
     inputs = page.locator("input:visible")
-    deadline = time.monotonic() + 12
-    confirmed_empty = False
-    while time.monotonic() < deadline:
+    start = time.monotonic()
+    deadline = start + 12
+    confirmed_empty = None
+    retried = False
+    while (now := time.monotonic()) < deadline:
         values = rows.evaluate_all("rows => rows.map(row => Array.from(row.cells, cell => cell.innerText))")
         # Element UI displays its empty placeholder before the request completes.
         if not values and responses:
-            confirmed_empty = query_data(responses[-1]) == []
+            response = responses[-1]
             responses.clear()
+            if retried or response.status not in (500, 502, 503, 504):
+                confirmed_empty = query_data(response) == []
         if values or (confirmed_empty and empty.count()):
             terms = inputs.evaluate_all("inputs => inputs.map(input => input.value)")
             if any("学期" in term for term in terms):
                 return values, terms
+        # A selected semester can appear without the initial query ever starting.
+        elif confirmed_empty is None and not retried and not pending and now - start >= 2:
+            button = _selected_term_filter(page)
+            if button and not pending and not responses:
+                retried = True
+                button.click(timeout=min(1000, (deadline - now) * 1000))
         page.wait_for_timeout(100)
     raise QueryUnavailable("教务课表数据或所选学期尚未加载完成")
+
+
+def _selected_term_filter(page):
+    terms = term_input(page).evaluate_all("inputs => inputs.map(input => input.value.trim())")
+    if len(terms) != 1 or not re.fullmatch(r"\d{4}-\d{4}学年第[一二三四\d]+学期", terms[0]):
+        return None
+    button = page.get_by_role("button", name="筛选", exact=True)
+    return button if button.count() == 1 and button.is_enabled() else None
 
 
 def semester_list():
