@@ -420,7 +420,8 @@ onUnmounted(() => {
           style="-webkit-app-region: no-drag"
           class="whitespace-nowrap rounded-md px-0.5 py-0.5 text-[12.5px] font-semibold tracking-tight text-[var(--hud-ink)] transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
         >
-          同济校园<span class="brand-suffix"> HUD</span>
+          <img src="./assets/tongji-hud.png" alt="" width="20" height="20" draggable="false" />
+          <span class="brand-name">同济校园<span class="brand-suffix"> HUD</span></span>
         </RouterLink>
       </div>
 
@@ -556,7 +557,10 @@ onUnmounted(() => {
               data-vt-name="brand"
               data-no-drag
               class="truncate rounded-md px-1 py-0.5 text-[12.5px] font-semibold tracking-tight text-[var(--hud-ink)] transition-opacity hover:opacity-80"
-            >同济校园 HUD</RouterLink>
+            >
+              <img src="./assets/tongji-hud.png" alt="" width="20" height="20" draggable="false" />
+              <span class="truncate">同济校园 HUD</span>
+            </RouterLink>
             <span class="hidden xl:inline-block truncate text-[11px] text-muted hud-tabular" :title="auth.semesterWeekPill.value">
               {{ compactSemesterWeekPill }}
             </span>
@@ -686,7 +690,12 @@ onUnmounted(() => {
 
 <style scoped>
 [data-window-drag-side] { container-type: inline-size; }
-@container (width < 122px) {
+[data-vt-name="brand"] { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+[data-vt-name="brand"] img { flex: none; }
+@container (width < 112px) {
+  .brand-name { display: none; }
+}
+@container (width < 143px) {
   .brand-suffix { display: none; }
 }
 

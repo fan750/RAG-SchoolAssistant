@@ -1695,12 +1695,9 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
             button.title = AppConstants.statusBarTitle
-            if let symbol = NSImage(
-                systemSymbolName: "graduationcap.fill",
-                accessibilityDescription: AppConstants.appDisplayName
-            ) {
-                symbol.isTemplate = true
-                button.image = symbol
+            if let icon = NSApp.applicationIconImage.copy() as? NSImage {
+                icon.size = NSSize(width: 18, height: 18)
+                button.image = icon
                 button.imagePosition = .imageLeading
             }
         }
