@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.modules.auth.router import UserProfile
 from app.modules.campus_adapter.parsing import (
     LOCATION_HINT_RE as _LOCATION_HINT_RE,
 )
@@ -79,6 +80,7 @@ from app.modules.campus_adapter.schemas import (
     CampusServiceStatus,
     utc_iso_now,
 )
+from app.modules.campus_adapter.service import get_jw_exams
 from app.modules.hud.service import resolve_optional_user
 from app.persistence.database import release_read_session_if_clean
 
@@ -319,6 +321,7 @@ _DORM_LOCATIONS_CACHE: dict[
 _PERSONAL_CACHE_EPOCH: int = 0
 _PERSONAL_CACHE_VERSION = 1
 _HOT = ("yourtj", "topics", "--sort", "hot")
+_EXAMS = ("jw", "exams")
 
 
 def _notify_board_change() -> None:
@@ -439,7 +442,16 @@ def _execute_personal_cmd_and_store(
     bypass_cache: bool = False,
 ) -> CliRunResult:
     try:
-        res = runner.run(list(cmd_tuple), use_cache=not bypass_cache)
+        if cmd_tuple == _EXAMS:
+            exams = get_jw_exams(runner=runner, force=bypass_cache)
+            res = CliRunResult(
+                command=cmd_tuple,
+                status=exams.status,
+                fetched_at=exams.fetched_at,
+                payload={"jw": exams.data},
+            )
+        else:
+            res = runner.run(list(cmd_tuple), use_cache=not bypass_cache)
     except Exception:
         logger.warning("Could not read board source %s", cmd_tuple[0], exc_info=True)
         res = CliRunResult(
@@ -524,6 +536,7 @@ def spawn_personal_cache_warmup(
     week: TimetableWeekMode = "this",
     force: bool = False,
     refresh: BoardRefresh | None = None,
+    sites: tuple[str, ...] = ("jw", "canvas", "card"),
 ) -> bool:
     """Coalesce warmups across windows. A cold card never delays a completed timetable."""
     cli = runner or get_runner()
@@ -534,7 +547,8 @@ def spawn_personal_cache_warmup(
         epoch = _PERSONAL_CACHE_EPOCH
         selected = []
         now = time.monotonic()
-        for site, cmd in commands.items():
+        for site in sites:
+            cmd = commands[site]
             key = (id(cli), cmd)
             if key in _PERSONAL_INFLIGHT:
                 continue
@@ -577,13 +591,13 @@ def _read_board_source(
             entry = None
         busy = key in _PERSONAL_INFLIGHT
         needs_fetch = not busy and (bypass or not entry or now >= entry.fresh_until)
-        if needs_fetch and cmd == _HOT and not _should_skip_background_threads():
+        if needs_fetch and cmd in (_HOT, _EXAMS) and not _should_skip_background_threads():
             _PERSONAL_INFLIGHT.add(key)
             threading.Thread(
                 target=_execute_personal_cmd_and_store,
                 args=(runner, cmd, epoch),
                 kwargs={"bypass_cache": bypass},
-                name="yourtj-hot",
+                name="yourtj-hot" if cmd == _HOT else "jw-exams",
                 daemon=True,
             ).start()
             busy = True
@@ -600,6 +614,26 @@ def _read_board_source(
     return result, BoardSource(
         status=entry.status, fetched_at=result.fetched_at if has_data else None, refreshing=busy
     )
+
+
+def read_semester_snapshots(
+    runner: TongjiCliRunner,
+    *,
+    refresh: bool,
+) -> dict[str, tuple[CliRunResult | None, BoardSource]]:
+    """Reuse the board's term records and queue personal exams only on demand."""
+    mode: BoardRefresh | None = "all" if refresh else None
+    sites = ("jw", "canvas")
+    if is_live_cli_runner(runner):
+        spawn_personal_cache_warmup(runner, refresh=mode, sites=sites)
+    commands = _board_commands("this")
+    snapshots = {site: _read_board_source(runner, commands[site], mode) for site in sites}
+    timetable, source = snapshots["jw"]
+    if timetable is None or source.status == "login_required":
+        snapshots["exams"] = (timetable, source)
+    else:
+        snapshots["exams"] = _read_board_source(runner, _EXAMS, mode)
+    return snapshots
 
 
 def compute_current_or_next_class(
@@ -1739,6 +1773,34 @@ def fetch_dorm_locations(
     return result
 
 
+def student_board_access(
+    runner: TongjiCliRunner,
+    user_profile: UserProfile | None,
+    sites: dict[str, str],
+    *,
+    cli_installed: bool,
+    demo: bool,
+) -> tuple[bool, bool]:
+    """Resolve campus access and demo mode for both live and term-wide student views."""
+    tongji_connected = sites.get("jw") == "authenticated" or sites.get("canvas") == "authenticated"
+    has_active_iam_session = (
+        user_profile is not None
+        and user_profile.display_name not in DEMO_DISPLAY_NAMES
+        and cli_installed
+        and not (sites.get("jw") == "login_required" and sites.get("canvas") == "login_required")
+    )
+    effective_connected = tongji_connected or (
+        has_active_iam_session and is_live_cli_runner(runner)
+    )
+
+    use_demo = demo or (
+        user_profile is not None
+        and user_profile.display_name in DEMO_DISPLAY_NAMES
+        and not tongji_connected
+    )
+    return effective_connected, use_demo
+
+
 def build_student_board(
     request: Request,
     db: Session,
@@ -1801,23 +1863,9 @@ def build_student_board(
                 return cached.value
             _BOARD_L1_CACHE.pop(l1_key, None)
 
-    tongji_connected = sites.get("jw") == "authenticated" or sites.get("canvas") == "authenticated"
-    has_active_iam_session = (
-        user_profile is not None
-        and user_profile.display_name not in DEMO_DISPLAY_NAMES
-        and cli_installed
-        and not (sites.get("jw") == "login_required" and sites.get("canvas") == "login_required")
+    effective_connected, use_demo = student_board_access(
+        runner, user_profile, sites, cli_installed=cli_installed, demo=demo
     )
-    effective_connected = tongji_connected or (
-        has_active_iam_session and is_live_cli_runner(runner)
-    )
-
-    use_demo = demo or (
-        user_profile is not None
-        and user_profile.display_name in DEMO_DISPLAY_NAMES
-        and not tongji_connected
-    )
-
     today_weekday = now_shanghai.isoweekday()
 
     sources: dict[str, BoardSource] = {}
@@ -1960,10 +2008,8 @@ def build_student_board(
         )
 
     latest_sites, _latest_checked, _latest_fresh = read_cached_site_statuses(cli_installed)
-    latest_tongji_connected = (
-        latest_sites.get("jw") == "authenticated"
-        or latest_sites.get("canvas") == "authenticated"
-        or (has_active_iam_session and is_live_cli_runner(runner))
+    latest_tongji_connected, _ = student_board_access(
+        runner, user_profile, latest_sites, cli_installed=cli_installed, demo=demo
     )
     latest_authenticated = (user_profile is not None) or latest_tongji_connected
     latest_user_name = (

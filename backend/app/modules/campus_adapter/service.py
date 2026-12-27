@@ -822,23 +822,26 @@ def get_jw_scheme_detail(
 def get_jw_exams(
     *,
     runner: TongjiCliRunner | None = None,
+    force: bool = False,
 ) -> CampusServiceEnvelope:
     """Fetch personal exam schedule via `tongji jw exams --json`."""
     cli = runner or get_runner()
 
     def _compute() -> CampusServiceEnvelope:
-        res = cli.run(["jw", "exams"])
+        res = cli.run(["jw", "exams"], use_cache=not force)
         _record_observed_sites(res.payload, res.fetched_at)
+        rows = _extract_block(res.payload, "jw").get("items")
         items = _extract_items(res.payload, "jw")
-        return res.to_envelope(
-            OFFICIAL_PORTAL_URLS["jw"],
-            data={"items": items},
-        )
+        envelope = res.to_envelope(OFFICIAL_PORTAL_URLS["jw"], data={"items": items})
+        if res.status == "ok" and (not isinstance(rows, list) or len(items) != len(rows)):
+            envelope.status = "partial"
+        return envelope
 
     return _JW_TOOLBOX_SWR_CACHE.get_or_compute(
         ("jw_exams", id(cli)),
         _compute,
         active=should_use_response_swr(cli),
+        force=force,
         should_cache=_is_cacheable_envelope,
     )
 

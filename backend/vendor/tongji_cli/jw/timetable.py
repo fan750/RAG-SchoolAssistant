@@ -65,22 +65,26 @@ def _courses_on_date(tables, day):
 
 
 def graduate_timetable(page, day):
-    return graduate_days(page, [day])[0]["items"]
+    return graduate_schedule(page, [day])["items"][0]["items"]
 
 
 def timetable_range(page, days):
+    return timetable_data(page, days)["items"]
+
+
+def timetable_data(page, days):
     path = urlsplit(page.url).path
     if path == "/GraduateStudentTimeTable" or page.get_by_text("个人课表", exact=True).filter(visible=True).count():
-        result = graduate_days(page, days)
+        result = graduate_schedule(page, days)
     else:
-        result = dated_days(page, days)
+        result = {"items": dated_days(page, days)}
     source = urlsplit(page.url)._replace(query="", fragment="").geturl()
-    for row in result:
+    for row in result["items"]:
         row["source"] = source
     return result
 
 
-def graduate_days(page, days):
+def graduate_schedule(page, days):
     pending = set()
     responses = []
 
@@ -104,7 +108,7 @@ def graduate_days(page, days):
         if urlsplit(page.url).path != "/GraduateStudentTimeTable":
             page.goto(urljoin(page.url, "/GraduateStudentTimeTable"), wait_until="commit")
             if urlsplit(page.url).path != "/GraduateStudentTimeTable":
-                return dated_days(page, days)
+                return {"items": dated_days(page, days)}
         header = page.locator("table.el-table__header").filter(has_text="上课时间").first
         header.wait_for(timeout=12000)
         rows, terms = _graduate_rows(page, header, responses, pending)
@@ -122,17 +126,21 @@ def graduate_days(page, days):
             raise QueryUnavailable("教务课程列表列数与表头不一致")
         title, schedule, locations = (cells[i].strip() for i in fields)
         campus = cells[campus_field].strip() if campus_field is not None else None
-        schedules.append((title, schedule, locations, campus))
+        for weekday, period, weeks in schedule_slots(schedule):
+            slot = {"title": title, "weekday": "一二三四五六日".index(weekday) + 1,
+                    "period": period, "weeks": sorted(weeks)}
+            schedules.append((slot, locations, campus))
     result = []
     for day in days:
         semester, week = term_and_week(day, calendar, terms)
-        weekday = "一二三四五六日"[day.weekday()]
-        courses = [{"period": period, "detail": title, "locations_as_listed": location, "campus": campus}
-                   for title, schedule, location, campus in schedules
-                   for period in matching_periods(schedule, weekday, week)]
+        courses = [{"period": slot["period"], "detail": slot["title"],
+                    "locations_as_listed": location, "campus": campus}
+                   for slot, location, campus in schedules
+                   if slot["weekday"] == day.isoweekday() and week in slot["weeks"]]
         courses.sort(key=lambda item: int(item["period"].split("-")[0]))
         result.append({"date": day.isoformat(), "semester": semester, "teaching_week": week, "items": courses})
-    return result
+    return {"items": result, "semester": result[0]["semester"],
+            "semester_slots": [slot for slot, _, _ in schedules]}
 
 
 def _graduate_rows(page, header, responses, pending):
@@ -256,9 +264,3 @@ def schedule_slots(schedule):
         if not active:
             raise QueryUnavailable("未能确定上课周次")
         yield day_name.replace("天", "日"), period, active
-
-
-def matching_periods(schedule, weekday, week):
-    for day, period, weeks in schedule_slots(schedule):
-        if day == weekday and week in weeks:
-            yield period

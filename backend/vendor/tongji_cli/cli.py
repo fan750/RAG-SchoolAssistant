@@ -72,7 +72,7 @@ def _read_board_site(site, context, page, day, week):
     from tongji_cli.auth import visit
     from tongji_cli.campus.guides import card_balance
     from tongji_cli.canvas.api import board_tasks
-    from tongji_cli.jw.timetable import timetable_range
+    from tongji_cli.jw.timetable import timetable_data
 
     try:
         state = visit(page, site, False)
@@ -81,9 +81,9 @@ def _read_board_site(site, context, page, day, week):
         if site == "jw":
             monday = day - timedelta(days=day.weekday()) + timedelta(weeks=int(week == "next"))
             dates = [monday + timedelta(days=i) for i in range(7)]
-            return {"status": state, "items": timetable_range(page, dates)}
+            return {"status": state, **timetable_data(page, dates)}
         if site == "canvas":
-            return {"status": state, "items": board_tasks(context, day), "overdue_known": True}
+            return {"status": state, **board_tasks(context, day)}
         return {"status": state, "items": card_balance(page)}
     except (PlaywrightError, AssertionError, QueryUnavailable, OSError, ValueError, KeyError, TypeError) as error:
         if page.is_closed():

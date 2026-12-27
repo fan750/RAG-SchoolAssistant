@@ -186,3 +186,17 @@ def test_retry_obeys_original_deadline_without_guessing_empty(schedule: Any, ini
     assert schedule.button.click.call_count == int(initial == "missing")
     assert schedule.clock.ms == 12000
     assert not schedule.listeners
+
+
+def test_term_week_patterns_and_visible_day_come_from_the_same_snapshot(schedule: Any) -> None:
+    schedule.rows.evaluate_all.return_value = [
+        ["操作系统实验", "星期一 5-6节 [1-6单,10];星期一 7-8节 [14-16双]", "实验楼"],
+    ]
+    data = schedule.jw.timetable_data(schedule.page, [date(2026, 12, 21)])
+    assert data["semester"] == "2026-2027第1学期"
+    assert data["semester_slots"] == [
+        {"title": "操作系统实验", "weekday": 1, "period": "5-6", "weeks": [1, 3, 5, 10]},
+        {"title": "操作系统实验", "weekday": 1, "period": "7-8", "weeks": [14, 16]},
+    ]
+    assert [item["period"] for item in data["items"][0]["items"]] == ["7-8"]
+    schedule.page.goto.assert_called_once()

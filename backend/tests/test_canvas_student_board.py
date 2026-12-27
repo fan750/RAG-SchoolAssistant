@@ -61,7 +61,10 @@ def test_board_reads_backlog_and_seven_local_days_without_refetching(
         ], {}
 
     monkeypatch.setattr(api, "request", request)
-    rows = api.board_tasks(None, NOW.date())
+    result_data = api.board_tasks(None, NOW.date())
+    rows = result_data["items"]
+    assert [item["id"] for item in result_data["deadlines"]] == [1, 2, 4, 5, 9, 10]
+    assert "url" not in result_data["deadlines"][0]
     assert calls == [
         "/api/v1/courses",
         "/api/v1/courses/23/assignments",
@@ -74,7 +77,7 @@ def test_board_reads_backlog_and_seven_local_days_without_refetching(
         command=("board-sync",),
         status="ok",
         fetched_at=NOW.isoformat(),
-        payload={"canvas": {"items": rows, "overdue_known": True}},
+        payload={"canvas": result_data},
     )
     board = _parse_canvas_todos(result, NOW, syncing=False)
     assert board.overdue_known
@@ -91,7 +94,7 @@ def test_board_reads_backlog_and_seven_local_days_without_refetching(
         return [assignment(11, previous, submission=None)], {}
 
     monkeypatch.setattr(api, "request", unknown_submission)
-    assert api.board_tasks(None, NOW.date())[0]["submitted"] is None
+    assert api.board_tasks(None, NOW.date())["items"][0]["submitted"] is None
 
 
 def test_unknown_submission_is_visible_but_never_counted_as_missing() -> None:

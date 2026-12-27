@@ -11,6 +11,7 @@ from app.modules.hud.schemas import (
     HudStatisticsResponse,
     HudStatsRange,
 )
+from app.modules.hud.semester_workload import SemesterWorkload, build_semester_workload
 from app.modules.hud.service import build_hud_snapshot, build_hud_statistics, resolve_optional_user
 from app.modules.hud.student_board import (
     BoardRefresh,
@@ -45,6 +46,18 @@ def get_hud_statistics(
 ) -> HudStatisticsResponse:
     profile = resolve_optional_user(request, db, settings)
     return build_hud_statistics(db, stats_range=stats_range, profile=profile)
+
+
+@router.get("/api/v1/hud/semester-workload", response_model=SemesterWorkload)
+def get_semester_workload(
+    request: Request,
+    demo: bool = False,
+    refresh: bool = False,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> SemesterWorkload:
+    """Group this student's published deadlines, exams and class periods by academic week."""
+    return build_semester_workload(request, db, settings, demo=demo, refresh=refresh)
 
 
 @router.get("/api/v1/hud/updates")

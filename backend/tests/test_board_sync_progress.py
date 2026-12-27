@@ -55,18 +55,23 @@ def test_timetable_arrives_before_canvas_and_card(
             return "login_required"
         return "authenticated"
 
-    def read_week(_page: object, days: list[date]) -> list[str]:
-        return [day.isoformat() for day in days]
+    def read_week(_page: object, days: list[date]) -> dict[str, list[str]]:
+        return {"items": [day.isoformat() for day in days]}
 
     monkeypatch.setattr(auth, "visit", visit)
-    monkeypatch.setattr(timetable, "timetable_range", read_week)
+    monkeypatch.setattr(timetable, "timetable_data", read_week)
     monkeypatch.setattr(api, "request", lambda *_: ([], {}))
     monkeypatch.setattr(sys, "argv", ["tongji", "board-sync", "--week", "next"])
     results = board_cli._run_board_sync(board_cli.arguments(), datetime(2026, 12, 27))
     assert observed == ["jw", "canvas", "card"]
     assert results["jw"]["items"][0] == "2026-12-28"
     assert results["jw"]["items"][-1] == "2027-01-03"
-    assert results["canvas"] == {"status": "authenticated", "items": [], "overdue_known": True}
+    assert results["canvas"] == {
+        "status": "authenticated",
+        "items": [],
+        "overdue_known": True,
+        "deadlines": [],
+    }
     assert results["card"] == {"status": "login_required"}
     for site, entry in results.items():
         assert json.loads((tmp_path / f"{site}.json").read_text(encoding="utf-8")) == entry
