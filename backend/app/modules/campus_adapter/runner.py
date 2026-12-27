@@ -88,6 +88,7 @@ HTTP_WHITELIST: frozenset[tuple[str, ...]] = frozenset(
         ("bus", "shuttle"),
         ("calendar", "week"),
         ("calendar", "range"),
+        ("calendar", "terms"),
         ("dorm", "electricity"),
         ("dorm", "guide"),
         ("dorm", "locations"),
@@ -180,6 +181,7 @@ _BOARD_SITES = ("jw", "canvas", "card")
 
 _ALLOWED_FLAGS_BY_PREFIX: dict[tuple[str, ...], frozenset[str]] = {
     ("board-sync",): frozenset({"--week", "--site"}),
+    ("calendar", "terms"): frozenset({"--year"}),
     ("today",): frozenset(),
     ("week",): frozenset(),
     ("yourtj", "topics"): frozenset({"--sort", "--category", "--page"}),
@@ -1024,6 +1026,7 @@ class TongjiCliRunner:
         timeout_seconds: float | None = None,
         cache_ttl_seconds: float | None = None,
         use_cache: bool = True,
+        force_refresh: bool = False,
         on_browser_ready: Callable[[], None] | None = None,
         cancel_event: threading.Event | None = None,
         on_board_update: BoardUpdate | None = None,
@@ -1044,9 +1047,10 @@ class TongjiCliRunner:
         )
 
         ttl = self._default_cache_ttl if cache_ttl_seconds is None else cache_ttl_seconds
-        if not is_browser and use_cache and ttl > 0:
-            if self._enable_swr is not True:
-                ttl = max(MIN_HTTP_CACHE_TTL_SECONDS, min(MAX_HTTP_CACHE_TTL_SECONDS, ttl))
+        cache_http = not is_browser and use_cache and ttl > 0
+        if cache_http and self._enable_swr is not True:
+            ttl = max(MIN_HTTP_CACHE_TTL_SECONDS, min(MAX_HTTP_CACHE_TTL_SECONDS, ttl))
+        if cache_http and not force_refresh:
             cached_result, needs_refresh, refresh_epoch = self._read_positive_cache(cmd_tuple)
             if cached_result is not None:
                 if needs_refresh:
@@ -1067,6 +1071,7 @@ class TongjiCliRunner:
 
         can_negative_cache = (
             use_cache
+            and not force_refresh
             and self._negative_cache_enabled()
             and prefix not in _NEVER_NEGATIVE_CACHE_PREFIXES
             and self._negative_cache_ttl > 0
@@ -1116,7 +1121,7 @@ class TongjiCliRunner:
         else:
             result = self._exec_subprocess(binary, cmd_tuple, prefix, effective_timeout)
 
-        if not is_browser and use_cache and ttl > 0 and result.status in ("ok", "partial"):
+        if cache_http and result.status in ("ok", "partial"):
             self._write_positive_cache(cmd_tuple, result, ttl, exec_epoch)
         elif can_negative_cache and (
             result.status == "unavailable"

@@ -8,6 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query
 
 from app.modules.auth.guard import AuthenticatedActor, require_authenticated_actor
+from app.modules.campus_adapter.community_stats import fetch_community_stats
 from app.modules.campus_adapter.schemas import CalendarDayItem, CampusServiceEnvelope
 from app.modules.campus_adapter.service import (
     get_academics,
@@ -31,6 +32,7 @@ from app.modules.campus_adapter.service import (
     search_yourtj_courses,
     search_yourtj_wiki,
 )
+from app.modules.campus_adapter.term_milestones import TermMilestones, current_term_milestones
 
 router = APIRouter(tags=["DES-12 Campus Adapter"])
 
@@ -42,6 +44,18 @@ def public_get_school_calendar(
 ) -> list[CalendarDayItem]:
     """Query official school calendar day types and teaching weeks with offline fallback."""
     return get_public_calendar(from_date=from_date, end_date=end_date)
+
+
+@router.get("/api/v1/public/term-milestones", response_model=TermMilestones)
+def public_term_milestones() -> TermMilestones:
+    """Teaching and exam weeks for the current Shanghai date."""
+    return current_term_milestones()
+
+
+@router.get("/api/v1/public/community-topics", response_model=CampusServiceEnvelope)
+def public_community_topics(refresh: bool = False) -> CampusServiceEnvelope:
+    """A bounded sample of new public YourTJ topics, without authors or post bodies."""
+    return fetch_community_stats(refresh=refresh)
 
 
 @router.get("/api/v1/campus-services/overview", response_model=CampusServiceEnvelope)
