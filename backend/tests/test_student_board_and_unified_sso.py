@@ -438,6 +438,7 @@ def test_student_board_unauthenticated_demo_and_demo_user_modes(
     assert resp_unauth.status_code == 200
     body = resp_unauth.json()
     expected_top_keys = {
+        "sources",
         "generated_at",
         "is_demo_data",
         "auth_state",
@@ -453,6 +454,8 @@ def test_student_board_unauthenticated_demo_and_demo_user_modes(
     assert body["auth_state"]["authenticated"] is False
     assert body["auth_state"]["tongji_connected"] is False
     assert body["current_or_next_class"]["state"] == "auth_required"
+    assert body["week_timetable"]["week_number"] is None
+    assert body["week_timetable"]["semester_label"] == ""
     assert body["canvas_todos"]["status"] == "login_required"
     assert body["card_balance"]["status"] == "login_required"
     assert body["dorm_balance"] == {
@@ -471,8 +474,10 @@ def test_student_board_unauthenticated_demo_and_demo_user_modes(
     assert resp_demo.status_code == 200
     demo_body = resp_demo.json()
     assert demo_body["is_demo_data"] is True
+    assert demo_body["week_timetable"]["week_number"] >= 1
     assert demo_body["current_or_next_class"]["state"] in ("in_progress", "upcoming")
     assert len(demo_body["week_timetable"]["courses"]) == 9
+    assert all(c["short_name"] == c["course_name"] for c in demo_body["week_timetable"]["courses"])
     assert all(1 <= c["weekday"] <= 5 for c in demo_body["week_timetable"]["courses"])
     assert len(demo_body["canvas_todos"]["items"]) == 4
     assert [i["due_label"] for i in demo_body["canvas_todos"]["items"]] == [
@@ -518,7 +523,8 @@ def test_student_board_authenticated_live_mode_dorm_and_warm_latency(
                         "items": [
                             {
                                 "date": "2026-12-21",
-                                "teaching_week": 16,
+                                "semester": "2026-2027第一学期",
+                                "teaching_week": 15,
                                 "items": [
                                     {
                                         "period": "1-2",
@@ -611,7 +617,8 @@ def test_student_board_authenticated_live_mode_dorm_and_warm_latency(
     body = resp.json()
     assert body["is_demo_data"] is False
     assert body["auth_state"]["tongji_connected"] is True
-    assert body["week_timetable"]["week_number"] == 16
+    assert body["week_timetable"]["week_number"] == 15
+    assert body["week_timetable"]["semester_label"] == "2026-2027第一学期"
     assert len(body["week_timetable"]["courses"]) == 1
     assert body["week_timetable"]["courses"][0]["course_name"] == "编译原理"
     assert body["week_timetable"]["courses"][0]["campus"] == "嘉定"
@@ -682,6 +689,8 @@ def test_student_board_never_blocks_on_cold_chrome_in_live_mode(
     body = resp.json()
     assert body["auth_state"]["tongji_connected"] is True
     assert body["canvas_todos"]["status"] == "syncing"
+    assert body["week_timetable"]["week_number"] is None
+    assert body["week_timetable"]["semester_label"] == ""
     assert body["card_balance"]["status"] == "syncing"
     assert stub.calls == [("yourtj", "topics", "--sort", "hot")]
 
@@ -707,6 +716,7 @@ def test_student_board_never_blocks_on_cold_chrome_in_live_mode(
     resp_after = board_client.get("/api/v1/hud/student-board")
     assert resp_after.status_code == 200
     assert resp_after.json()["card_balance"]["balance_text"] == "¥ 55.00"
+    assert resp_after.json()["week_timetable"]["week_number"] is None
 
 
 # ---------------------------------------------------------------------------
@@ -989,7 +999,8 @@ def test_dorm_room_label_dedup_and_full_next_course_name(
         teacher="张老师",
         room="广楼G405",
         campus="嘉定",
-        weekday=1,
+        weekday=7,
+        date=dt.date(2026, 4, 12),
         start_section=1,
         end_section=3,
         time_range="08:00-10:45",
@@ -997,6 +1008,7 @@ def test_dorm_room_label_dedup_and_full_next_course_name(
     banner, _ = student_board_mod.compute_current_or_next_class(
         [long_course], now_shanghai=weekend_dt, authenticated_or_demo=True, syncing=False
     )
+    assert "周日" in banner.time_range
     assert "毛泽东思想和中国特色社会主义理论体系概论" in banner.time_range
     assert banner.section_label == "第1-3节"
 

@@ -145,6 +145,8 @@ def synthesize_grounded_response(
     question: str,
     evidence_snippets: list[str],
     tool_summaries: list[str],
+    *,
+    cache: bool = True,
 ) -> str | None:
     """Synthesize a concise Chinese answer strictly grounded in supplied snippets and tool output.
 
@@ -165,7 +167,7 @@ def synthesize_grounded_response(
         tuple(evidence_snippets),
         tuple(tool_summaries),
     )
-    if use_shared_client:
+    if cache and use_shared_client:
         with _SYNTHESIS_CACHE_LOCK:
             cached = _SYNTHESIS_CACHE.get(cache_key)
             if cached is not None:
@@ -198,7 +200,7 @@ def synthesize_grounded_response(
         if not isinstance(content, str):
             return None
         cleaned = content.strip()
-        if cleaned and use_shared_client:
+        if cleaned and cache and use_shared_client:
             with _SYNTHESIS_CACHE_LOCK:
                 _SYNTHESIS_CACHE[cache_key] = cleaned
                 _SYNTHESIS_CACHE.move_to_end(cache_key)

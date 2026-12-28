@@ -31,136 +31,85 @@ function findActiveTab(track: HTMLElement): HTMLElement | null {
   return track.querySelector<HTMLElement>(ACTIVE_SELECTOR);
 }
 
-function readTargetRect(el: HTMLElement): PillRect | null {
-  const width = el.offsetWidth;
-  const height = el.offsetHeight;
-  if (width <= 0 || height <= 0) {
-    return null;
-  }
+function readTargetRect(track: HTMLElement, tab: HTMLElement): PillRect | null {
+  const width = tab.offsetWidth;
+  const height = tab.offsetHeight;
+  if (!width || !height) return null;
+
+  // Both DOMRects include the parent's scale, while scroll offsets are already local.
+  const box = track.getBoundingClientRect();
+  const button = tab.getBoundingClientRect();
+  const scale = track.offsetWidth ? box.width / track.offsetWidth : 1;
   return {
-    left: el.offsetLeft,
-    top: el.offsetTop,
+    left: Math.round((button.left - box.left) / scale - track.clientLeft + track.scrollLeft),
+    top: Math.round((button.top - box.top) / scale - track.clientTop + track.scrollTop),
     width,
     height,
   };
 }
 
-function readLivePillRect(track: HTMLElement, pill: HTMLElement): PillRect | null {
-  if (typeof track.getBoundingClientRect !== "function") {
-    return null;
-  }
-  const trackRect = track.getBoundingClientRect();
-  const pillRect = pill.getBoundingClientRect();
-  if (pillRect.width <= 0 || pillRect.height <= 0) {
-    return null;
-  }
+function pillFrame(rect: PillRect) {
   return {
-    left: pillRect.left - trackRect.left,
-    top: pillRect.top - trackRect.top,
-    width: pillRect.width,
-    height: pillRect.height,
+    transform: `translate(${rect.left}px, ${rect.top}px)`,
+    width: `${rect.width}px`,
+    height: `${rect.height}px`,
   };
 }
 
 function cancelActiveAnimation(state: SlidingState): void {
-  if (state.anim !== null) {
-    try {
-      state.anim.cancel();
-    } catch {
-      // Ignore already-cancelled animations cleanly.
-    }
-    state.anim = null;
-  }
+  state.anim?.cancel();
+  state.anim = null;
 }
 
 function syncSlidingPill(track: HTMLElement, animate: boolean): void {
   const state = SLIDING_STATES.get(track);
-  if (state === undefined) {
-    return;
-  }
+  if (!state) return;
 
-  const activeEl = findActiveTab(track);
-  if (activeEl === null) {
+  const tab = findActiveTab(track);
+  const target = tab && readTargetRect(track, tab);
+  const { pill, lastRect } = state;
+  if (!target) {
     cancelActiveAnimation(state);
-    state.pill.style.opacity = "0";
-    delete track.dataset["slidingReady"];
+    pill.style.opacity = "0";
+    delete track.dataset.slidingReady;
     state.lastRect = null;
     return;
   }
 
-  const target = readTargetRect(activeEl);
-  if (target === null) {
+  // A render or resize notification for the same destination must not stop a glide.
+  if (lastRect && lastRect.left === target.left && lastRect.top === target.top &&
+      lastRect.width === target.width && lastRect.height === target.height) return;
+
+  const to = pillFrame(target);
+  let from = lastRect && pillFrame(lastRect);
+  if (state.anim) {
+    const live = getComputedStyle(pill);
+    from = { transform: live.transform, width: live.width, height: live.height };
     cancelActiveAnimation(state);
-    state.pill.style.opacity = "0";
-    delete track.dataset["slidingReady"];
-    return;
   }
-
-  // Capture current visual rect BEFORE snapping (supports mid-flight interruption cleanly).
-  const fromRect =
-    state.anim !== null
-      ? (readLivePillRect(track, state.pill) ?? state.lastRect)
-      : state.lastRect;
-
-  cancelActiveAnimation(state);
-
-  const computedRadius =
-    typeof window !== "undefined" && typeof window.getComputedStyle === "function"
-      ? window.getComputedStyle(activeEl).borderRadius
-      : "";
-  state.pill.style.borderRadius =
-    computedRadius && computedRadius !== "0px" ? computedRadius : "9999px";
-  state.pill.style.left = `${target.left}px`;
-  state.pill.style.top = `${target.top}px`;
-  state.pill.style.width = `${target.width}px`;
-  state.pill.style.height = `${target.height}px`;
-  state.pill.style.opacity = "1";
-  track.dataset["slidingReady"] = "true";
-
-  const canAnimate =
-    animate &&
-    fromRect !== null &&
-    !prefersReducedMotion() &&
-    typeof state.pill.animate === "function" &&
-    (Math.abs(fromRect.left - target.left) > 0.5 ||
-      Math.abs(fromRect.top - target.top) > 0.5 ||
-      Math.abs(fromRect.width - target.width) > 0.5);
-
-  if (canAnimate && fromRect !== null) {
-    const dx = fromRect.left - target.left;
-    const dy = fromRect.top - target.top;
-    const sx = Math.max(0.25, Math.min(4, fromRect.width / target.width));
-    const sy = Math.max(0.5, Math.min(2, fromRect.height / target.height));
-    // Subtle mid-flight stretch + ~12% height compression per ui-continuity mode g.
-    const midSx = Math.min(2.2, Math.max(1.04, (1 + sx) / 2 + 0.06));
-
-    const anim = state.pill.animate(
-      [
-        {
-          transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`,
-        },
-        {
-          offset: 0.42,
-          transform: `translate3d(${(dx * 0.32).toFixed(2)}px, ${(dy * 0.32).toFixed(2)}px, 0) scale(${midSx.toFixed(3)}, 0.88)`,
-        },
-        {
-          transform: "translate3d(0, 0, 0) scale(1, 1)",
-        },
-      ],
-      {
-        duration: 240,
-        easing: "cubic-bezier(0.32, 0.72, 0, 1)",
-      },
-    );
-    state.anim = anim;
-    anim.onfinish = () => {
-      if (state.anim === anim) {
-        state.anim = null;
-      }
-    };
-  }
-
+  const radius = getComputedStyle(tab).borderRadius;
+  Object.assign(pill.style, to, {
+    opacity: "1",
+    borderRadius: radius && radius !== "0px" ? radius : "9999px",
+  });
   state.lastRect = target;
+  track.dataset.slidingReady = "true";
+
+  if (!animate || !from || document.documentElement.dataset.motion === "reduce" ||
+      prefersReducedMotion() || typeof pill.animate !== "function") return;
+
+  const frames = from.height === to.height
+    ? [from, to].map(({ transform, width }) => ({ transform, width }))
+    : [from, to];
+  const animation = pill.animate(frames, {
+    id: "thumb",
+    duration: 280,
+    easing: "cubic-bezier(.2, .8, .2, 1)",
+  });
+  state.anim = animation;
+  animation.onfinish = () => {
+    if (state.anim === animation) state.anim = null;
+  };
 }
 
 function scheduleSync(track: HTMLElement, animate: boolean): void {

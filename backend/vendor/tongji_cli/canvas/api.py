@@ -123,6 +123,37 @@ def assignment(data, course):
             "submission_state": sub.get("workflow_state"), "url": data["html_url"]}
 
 
+def board_tasks(context, day):
+    """Keep dated homework for semester counts before narrowing the same rows to the HUD."""
+    start = datetime.combine(day, time.min, SHANGHAI).isoformat()
+    end = datetime.combine(day + timedelta(days=7), time.min, SHANGHAI).isoformat()
+    deadlines = []
+    items = []
+    for item in course_assignments(context, courses(context), homework_only=True, skip_excused=True):
+        due = item["due"]
+        if not due:
+            continue
+        deadlines.append({key: item[key] for key in ("id", "course_id", "course", "title", "due", "submitted")})
+        if start <= due < end or (due < start and item["submitted"] is not True):
+            items.append(item)
+    items.sort(key=lambda item: (item["due"], item["title"]))
+    return {"items": items, "overdue_known": True, "deadlines": deadlines}
+
+
+def course_assignments(context, available, *, homework_only, skip_excused):
+    for course in available:
+        for row in listing(context, f"courses/{course['id']}/assignments", {"include[]": "submission"}):
+            if homework_only:
+                kinds = row.get("submission_types") or []
+                if (row.get("is_quiz_assignment") or row.get("is_quiz_lti_assignment")
+                        or row.get("is_new_quiz") or row.get("quiz_id")
+                        or "online_quiz" in kinds or "discussion_topic" in kinds):
+                    continue
+            if skip_excused and (row.get("submission") or {}).get("excused"):
+                continue
+            yield assignment(row, course)
+
+
 def tasks(context, start_day, days, selector=None, overdue=False, state="active"):
     available = courses(context, state)
     if selector:
@@ -131,23 +162,14 @@ def tasks(context, start_day, days, selector=None, overdue=False, state="active"
     end = datetime.combine(start_day + timedelta(days=days), time.min, SHANGHAI).isoformat() if days else None
     result = []
     as_of = datetime.now(SHANGHAI).isoformat()
-    for course in available:
-        for row in listing(context, f"courses/{course['id']}/assignments", {"include[]": "submission"}):
-            if days or overdue:
-                kinds = row.get("submission_types") or []
-                if (row.get("is_quiz_assignment") or row.get("is_quiz_lti_assignment")
-                        or row.get("is_new_quiz") or row.get("quiz_id")
-                        or "online_quiz" in kinds or "discussion_topic" in kinds):
-                    continue
-            item = assignment(row, course)
-            due = item["due"]
-            if overdue:
-                excused = (row.get("submission") or {}).get("excused")
-                if excused or not (due and due < as_of and item["submitted"] is False):
-                    continue
-            elif days and not (due and start <= due < end):
+    for item in course_assignments(context, available, homework_only=days or overdue, skip_excused=overdue):
+        due = item["due"]
+        if overdue:
+            if not (due and due < as_of and item["submitted"] is False):
                 continue
-            result.append(item)
+        elif days and not (due and start <= due < end):
+            continue
+        result.append(item)
     return sorted(result, key=lambda item: (item["due"] is None, item["due"] or "", item["title"]))
 
 

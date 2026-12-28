@@ -11,15 +11,17 @@ import {
 import {
   type FetchOptions,
   type ParseResult,
-  buildRequestInit,
+  type Parser,
   isRecord,
+  lenientList,
+  ok,
+  p,
   parseList,
   pickFirstNumber,
   pickFirstString,
-  readHttpErrorMessage,
-  readOptionalString,
   readStringArray,
   requestJson,
+  requestVoid,
 } from "./guards";
 
 export interface ImportTaskResult {
@@ -43,157 +45,81 @@ export interface AdminImportItemPayload {
   readonly poster_confidences?: Readonly<Record<string, number>> | undefined;
 }
 
-function parseTablePayload(raw: unknown): {
-  readonly headers: readonly string[];
-  readonly rows: readonly (readonly string[])[];
-} {
-  if (!isRecord(raw)) {
-    return { headers: [], rows: [] };
-  }
-  const headersRaw = raw["headers"];
-  const rowsRaw = raw["rows"];
-  const headers: string[] = Array.isArray(headersRaw)
-    ? headersRaw.filter((h): h is string => typeof h === "string")
-    : [];
-  const rows: string[][] = [];
-  if (Array.isArray(rowsRaw)) {
-    for (const row of rowsRaw) {
-      if (Array.isArray(row)) {
-        rows.push(row.map((cell) => (typeof cell === "string" ? cell : String(cell ?? ""))));
-      }
-    }
-  }
-  return { headers, rows };
-}
+const REVIEW_STATUSES = ["pending", "approved", "rejected"] as const;
+const INDEX_STATUSES = ["pending", "indexed", "failed"] as const;
 
 function parseChunkPreviews(raw: unknown): readonly ChunkPreview[] {
-  if (!Array.isArray(raw)) {
-    return [];
-  }
-  const items: ChunkPreview[] = [];
-  raw.forEach((entry, idx) => {
-    if (!isRecord(entry)) return;
-    const chunkIndex = pickFirstNumber(entry, ["chunk_index"]) ?? idx;
-    const chunkText = pickFirstString(entry, ["chunk_text", "text"]) ?? "";
-    const locator = pickFirstString(entry, ["locator"]);
-    const table = parseTablePayload(entry["table_payload"]);
-    items.push({
-      chunkIndex,
-      chunkText,
-      locator,
-      tableHeaders: table.headers,
-      tableRows: table.rows,
-    });
+  return lenientList(raw, [], (entry, idx) => {
+    const tbl = isRecord(entry["table_payload"]) ? entry["table_payload"] : null;
+    const headers =
+      tbl && Array.isArray(tbl["headers"])
+        ? tbl["headers"].filter((h): h is string => typeof h === "string")
+        : [];
+    const rows =
+      tbl && Array.isArray(tbl["rows"])
+        ? tbl["rows"]
+            .filter(Array.isArray)
+            .map((row) => row.map((cell) => (typeof cell === "string" ? cell : String(cell ?? ""))))
+        : [];
+    return {
+      chunkIndex: pickFirstNumber(entry, ["chunk_index"]) ?? idx,
+      chunkText: pickFirstString(entry, ["chunk_text", "text"]) ?? "",
+      locator: pickFirstString(entry, ["locator"]),
+      tableHeaders: headers,
+      tableRows: rows,
+    };
   });
-  return items;
 }
 
 function parseDiffSummary(raw: unknown): VersionDiffSummary | null {
-  if (!isRecord(raw)) {
-    return null;
-  }
-  const currentVersionRaw = raw["current_version_id"];
-  const currentVersionId =
-    typeof currentVersionRaw === "string" && isVersionId(currentVersionRaw)
-      ? currentVersionRaw
-      : null;
-  const changedFieldsRes = readStringArray(raw, "changed_fields");
-  const changedFields = changedFieldsRes.ok ? changedFieldsRes.value : [];
-  const addedChunksCount = pickFirstNumber(raw, ["added_chunks_count"]) ?? 0;
-  const removedChunksCount = pickFirstNumber(raw, ["removed_chunks_count"]) ?? 0;
+  if (!isRecord(raw)) return null;
+  const cur = raw["current_version_id"];
+  const changed = readStringArray(raw, "changed_fields");
   return {
-    currentVersionId,
-    changedFields,
-    addedChunksCount,
-    removedChunksCount,
+    currentVersionId: typeof cur === "string" && isVersionId(cur) ? cur : null,
+    changedFields: changed.ok ? changed.value : [],
+    addedChunksCount: pickFirstNumber(raw, ["added_chunks_count"]) ?? 0,
+    removedChunksCount: pickFirstNumber(raw, ["removed_chunks_count"]) ?? 0,
   };
 }
 
 function parseStructuredFields(raw: unknown): Readonly<Record<string, string>> {
-  if (!isRecord(raw)) {
-    return {};
-  }
+  if (!isRecord(raw)) return {};
   const out: Record<string, string> = {};
-  for (const [key, val] of Object.entries(raw)) {
-    if (typeof val === "string") {
-      out[key] = val;
-    } else if (typeof val === "number" || typeof val === "boolean") {
-      out[key] = String(val);
-    }
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === "string") out[k] = v;
+    else if (typeof v === "number" || typeof v === "boolean") out[k] = String(v);
   }
   return out;
 }
 
-export function parseAdminVersionDetail(raw: unknown): ParseResult<AdminVersionDetail> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "EntryVersionDetail must be an object" };
-  }
-  const versionIdRaw = raw["version_id"];
-  if (typeof versionIdRaw !== "string" || !isVersionId(versionIdRaw)) {
-    return { ok: false, reason: "Invalid version_id UUID" };
-  }
-  const entryIdRaw = raw["entry_id"];
-  if (typeof entryIdRaw !== "string" || !isEntryId(entryIdRaw)) {
-    return { ok: false, reason: "Invalid entry_id UUID" };
-  }
-  const versionNo = pickFirstNumber(raw, ["version_no"]) ?? 1;
-  const title = pickFirstString(raw, ["title"]) ?? "未命名公告版本";
-  const sourceUrl = pickFirstString(raw, ["source_url"]) ?? "https://1.tongji.edu.cn";
+export const parseAdminVersionDetail: Parser<AdminVersionDetail> = p.object("AdminVersionDetail", {
+  versionId: p.guarded("version_id", isVersionId, "version_id UUID"),
+  entryId: p.guarded("entry_id", isEntryId, "entry_id UUID"),
+  versionNo: p.pickReqNum(["version_no"], 1),
+  title: p.pickReqStr(["title"], "未命名公告版本"),
+  publisherUnit: p.optStr("publisher_unit"),
+  reviewStatus: p.enumOf("review_status", REVIEW_STATUSES),
+  indexStatus: p.enumOf("index_status", INDEX_STATUSES),
+  sourceUrl: p.pickReqStr(["source_url"], "https://1.tongji.edu.cn"),
+  sourcePublishedAt: p.optStr("source_published_at"),
+  structuredFields: p.custom((obj) => ok(parseStructuredFields(obj["structured_fields"]))),
+  lowConfidenceFields: p.strList("low_confidence_fields"),
+  snapshotUris: p.strList("snapshot_uris"),
+  chunkPreviews: p.custom((obj) => ok(parseChunkPreviews(obj["chunk_previews"]))),
+  diffSummary: p.custom((obj) => ok(parseDiffSummary(obj["diff_summary"]))),
+});
 
-  const reviewRaw = raw["review_status"];
-  if (reviewRaw !== "pending" && reviewRaw !== "approved" && reviewRaw !== "rejected") {
-    return { ok: false, reason: "Invalid review_status" };
-  }
-  const indexRaw = raw["index_status"];
-  if (indexRaw !== "pending" && indexRaw !== "indexed" && indexRaw !== "failed") {
-    return { ok: false, reason: "Invalid index_status" };
-  }
-
-  const publisherUnit = readOptionalString(raw, "publisher_unit");
-  if (!publisherUnit.ok) return publisherUnit;
-  const sourcePublishedAt = readOptionalString(raw, "source_published_at");
-  if (!sourcePublishedAt.ok) return sourcePublishedAt;
-  const lowConfidence = readStringArray(raw, "low_confidence_fields");
-  if (!lowConfidence.ok) return lowConfidence;
-  const snapshotUris = readStringArray(raw, "snapshot_uris");
-  if (!snapshotUris.ok) return snapshotUris;
-
-  return {
-    ok: true,
-    value: {
-      versionId: versionIdRaw,
-      entryId: entryIdRaw,
-      versionNo,
-      title,
-      publisherUnit: publisherUnit.value,
-      reviewStatus: reviewRaw,
-      indexStatus: indexRaw,
-      sourceUrl,
-      sourcePublishedAt: sourcePublishedAt.value,
-      structuredFields: parseStructuredFields(raw["structured_fields"]),
-      lowConfidenceFields: lowConfidence.value,
-      snapshotUris: snapshotUris.value,
-      chunkPreviews: parseChunkPreviews(raw["chunk_previews"]),
-      diffSummary: parseDiffSummary(raw["diff_summary"]),
-    },
-  };
-}
-
-export function parseImportTaskResult(raw: unknown): ParseResult<ImportTaskResult> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "ImportTaskItem must be an object" };
-  }
-  const id = pickFirstString(raw, ["id"]) ?? "import-task";
-  const fileName = pickFirstString(raw, ["file_name"]) ?? "notice.md";
-  const status = pickFirstString(raw, ["status"]) ?? "parsed";
-  const versionRaw = raw["version_id"];
-  const versionId = typeof versionRaw === "string" && isVersionId(versionRaw) ? versionRaw : null;
-  const failureReason = pickFirstString(raw, ["failure_reason"]);
-  return {
-    ok: true,
-    value: { id, fileName, status, versionId, failureReason },
-  };
-}
+const parseImportTaskResult: Parser<ImportTaskResult> = p.object("ImportTaskResult", {
+  id: p.pickReqStr(["id"], "import-task"),
+  fileName: p.pickReqStr(["file_name"], "notice.md"),
+  status: p.pickReqStr(["status"], "parsed"),
+  versionId: p.custom((obj) => {
+    const v = obj["version_id"];
+    return ok(typeof v === "string" && isVersionId(v) ? v : null);
+  }),
+  failureReason: p.pickStr(["failure_reason"]),
+});
 
 export function fetchPendingReviews(
   options: FetchOptions = {},
@@ -253,18 +179,11 @@ export function retryVersionIndex(
   );
 }
 
-export async function withdrawEntry(
+export function withdrawEntry(
   entryId: EntryId,
   options: FetchOptions = {},
 ): Promise<ParseResult<null>> {
-  const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
-    `/api/v1/admin/entries/${encodeURIComponent(entryId)}/withdraw`,
-    buildRequestInit({ method: "POST", signal: options.signal }),
-  );
-  return response.ok
-    ? { ok: true, value: null }
-    : { ok: false, reason: await readHttpErrorMessage(response) };
+  return requestVoid(`/api/v1/admin/entries/${encodeURIComponent(entryId)}/withdraw`, options);
 }
 
 export function submitAdminImport(
@@ -284,7 +203,7 @@ export function submitAdminImport(
         const parsed = parseImportTaskResult(row);
         if (parsed.ok) results.push(parsed.value);
       }
-      return { ok: true, value: results };
+      return ok(results);
     },
     { ...options, method: "POST", jsonBody: { items } },
   );

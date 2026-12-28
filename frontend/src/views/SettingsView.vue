@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 
-import "../style.css";
-
 import {
   type EdgeDockSide,
   type StudentDormBalance,
@@ -14,7 +12,8 @@ import {
   type GlowEffect,
   type GlowStyle,
 } from "../components/hud/glow/glow-motion";
-import HBadge, { type BadgeColor } from "../components/ui/HBadge.vue";
+import TongjiLoginProgressCard from "../components/TongjiLoginProgressCard.vue";
+import HBadge from "../components/ui/HBadge.vue";
 import HButton from "../components/ui/HButton.vue";
 import MagpieIcon from "../components/ui/MagpieIcon.vue";
 import { useAuthStore } from "../composables/useAuthStore";
@@ -25,6 +24,7 @@ import {
 } from "../composables/useHudTheme";
 import { vSlidingPill } from "../composables/useSlidingIndicator";
 import { ROLE_LABELS } from "../types/domain";
+import { siteStateLabel } from "../utils/campusFormat";
 
 const auth = useAuthStore();
 const hudTheme = useHudTheme();
@@ -112,10 +112,6 @@ const isInteractiveLoginActive = computed<boolean>(
     auth.loginPhase.value === "waiting_user_login",
 );
 
-const isStage1Complete = computed<boolean>(
-  () => auth.loginPhase.value === "waiting_user_login",
-);
-
 const hasBuiltInCliEngine = computed<boolean>(
   () => auth.cliBundled.value || auth.cliInstalled.value,
 );
@@ -124,7 +120,7 @@ watch(
   () => auth.loginPhase.value,
   (phase) => {
     if (phase === "authenticated") {
-      authNotice.value = "同济统一身份认证已连接并完成同步。";
+      authNotice.value = "已登录，正在同步课表和作业。";
     } else if (phase === "idle" || phase === "cancelled" || phase === "failed") {
       authNotice.value = null;
     }
@@ -147,48 +143,12 @@ const connectedServices = computed<readonly ServiceRowItem[]>(() => {
   ];
 });
 
-interface MoreLinkItem {
-  readonly to: string;
-  readonly title: string;
-  readonly subtitle: string;
-  readonly icon: "portal" | "stats" | "organizer" | "admin";
-}
-
-const moreLinks: readonly MoreLinkItem[] = [
-  {
-    to: "/portal",
-    title: "校园百宝箱",
-    subtitle: "",
-    icon: "portal",
-  },
-  {
-    to: "/stats",
-    title: "统计",
-    subtitle: "",
-    icon: "stats",
-  },
-  {
-    to: "/organizer",
-    title: "活动与讲座",
-    subtitle: "",
-    icon: "organizer",
-  },
-  {
-    to: "/admin",
-    title: "知识库与评测治理",
-    subtitle: "",
-    icon: "admin",
-  },
-];
-
-function badgeColorForSiteState(state: string): BadgeColor {
-  if (state === "authenticated" || state === "ok") return "success";
-  if (state === "login_required" || state === "not_logged_in" || state === "expired") {
-    return "warning";
-  }
-  if (state === "unavailable" || state === "error") return "danger";
-  return "default";
-}
+const moreLinks = [
+  { to: "/portal", title: "校园百宝箱", icon: "library", key: "portal" },
+  { to: "/stats", title: "统计", icon: "usage", key: "stats" },
+  { to: "/organizer", title: "活动与讲座", icon: "doc", key: "organizer" },
+  { to: "/admin", title: "知识库与评测治理", icon: "shield", key: "admin" },
+] as const;
 
 const hasCoreSiteAuthenticated = computed<boolean>(() => {
   const sites = auth.authStatus.value?.sites;
@@ -198,23 +158,6 @@ const hasCoreSiteAuthenticated = computed<boolean>(() => {
     sites?.canvas === "authenticated"
   );
 });
-
-function labelForSiteState(state: string, key?: "jw" | "canvas" | "card" | "space"): string {
-  switch (state) {
-    case "authenticated":
-    case "ok":
-      return "已连接";
-    case "login_required":
-    case "not_logged_in":
-      return "未登录";
-    case "expired":
-      return "已过期";
-    case "unavailable":
-      return "不可用";
-    default:
-      return key === "space" && hasCoreSiteAuthenticated.value ? "按需连接" : "待检测";
-  }
-}
 
 async function handleOneClickAuth(): Promise<void> {
   authNotice.value = null;
@@ -387,7 +330,7 @@ async function handleSaveAndQueryDorm(): Promise<void> {
       demo: studentPrefs.prefs.value.demoMode,
     } as const;
 
-    let res = await fetchStudentBoard(queryParams, { signal: controller.signal });
+    let res = await fetchStudentBoard({ ...queryParams, refresh: "dorm" }, { signal: controller.signal });
     if (!res.ok) {
       dormQueryError.value = res.reason;
       return;
@@ -397,7 +340,7 @@ async function handleSaveAndQueryDorm(): Promise<void> {
     // Non-blocking SWR backend returns status="syncing" while querying HQC in background.
     for (
       let attempt = 0;
-      attempt < 10 && dormBalance.value?.status === "syncing" && !controller.signal.aborted;
+      attempt < 18 && (dormBalance.value?.status === "syncing" || (res.ok && res.value.sources?.dorm?.refreshing)) && !controller.signal.aborted;
       attempt += 1
     ) {
       dormQueryMessage.value = "正在后台查询校内宿舍水电余额（需同济校园网或校内 VPN）...";
@@ -412,7 +355,11 @@ async function handleSaveAndQueryDorm(): Promise<void> {
       dormBalance.value = res.value.dormBalance;
     }
 
-    if (dormBalance.value?.status === "ok" || dormBalance.value?.status === "partial") {
+    if (!res.ok || res.value.sources?.dorm?.status === "unavailable") {
+      dormQueryMessage.value = "已保存绑定。暂时无法更新水电余额。";
+    } else if (res.value.sources?.dorm?.refreshing) {
+      dormQueryMessage.value = "已保存绑定，正在更新水电余额。";
+    } else if (dormBalance.value?.status === "ok" || dormBalance.value?.status === "partial") {
       dormQueryMessage.value = "寝室房间绑定已保存，并已刷新最新水电余额。";
     } else if (dormBalance.value?.status === "syncing") {
       dormQueryMessage.value = "寝室房间绑定已保存，水电查询仍在后台同步中。";
@@ -436,12 +383,6 @@ function handleClearDormBinding(): void {
   dormQueryMessage.value = "已清除寝室绑定信息。";
   dormQueryError.value = null;
   studentPrefs.clearDormBinding();
-}
-
-function handleToggleFloatingWidget(): void {
-  if (!postNativeHudMessage({ action: "toggleHud" })) {
-    hudTheme.toggleFloatingHud();
-  }
 }
 
 function handleSelectEdgeSide(side: EdgeDockSide): void {
@@ -472,6 +413,9 @@ function handleSelectGlowEffect(effect: GlowEffect): void {
 
 onMounted(async () => {
   hudTheme.setHudSurfaceMode(studentPrefs.prefs.value.edgeSide);
+  if (window.location.hash === "#settings-dorm-heading") {
+    document.getElementById("settings-dorm-heading")?.scrollIntoView({ block: "center" });
+  }
   await hydrateDormDropdowns();
 });
 
@@ -491,9 +435,9 @@ onUnmounted(() => {
     <section aria-labelledby="settings-auth-heading" class="space-y-2">
       <h2
         id="settings-auth-heading"
-        class="flex items-center gap-1.5 px-1 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
+        class="flex items-center gap-1.5 px-1 text-[13px] font-semibold text-[var(--hud-ink-2)]"
       >
-        <MagpieIcon name="shield-check" :size="13" class="text-accent" />
+        <MagpieIcon name="shield-check" :size="13" />
         <span>同济统一身份认证</span>
       </h2>
 
@@ -508,18 +452,11 @@ onUnmounted(() => {
                     : "未登录"
                 }}
               </span>
-              <HBadge
-                :color="auth.isAuthenticated.value ? 'success' : 'warning'"
-                size="sm"
-                dot
-              >
-                {{ auth.isAuthenticated.value ? "已认证" : "待认证" }}
-              </HBadge>
               <template v-if="auth.currentUser.value">
+                <HBadge size="sm">{{ auth.isAuthenticated.value ? "已认证" : "待认证" }}</HBadge>
                 <HBadge
                   v-for="role in auth.currentUser.value.roles"
                   :key="role"
-                  color="primary"
                   size="sm"
                 >
                   {{ ROLE_LABELS[role] }}
@@ -567,143 +504,34 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div
-          v-if="isInteractiveLoginActive && !auth.authModalOpen.value"
-          class="px-3.5 py-3"
-        >
+        <Transition name="hud-reveal">
           <div
-            data-testid="tongji-login-progress-card"
-            :data-login-phase="auth.loginPhase.value"
-            class="hud-glow-card-upcoming rounded-2xl bg-accent-soft p-3.5 space-y-2.5"
+            v-if="isInteractiveLoginActive && !auth.authModalOpen.value"
+            class="px-3.5 py-3"
           >
-            <div class="flex items-center justify-between gap-2.5">
-              <div class="flex min-w-0 items-center gap-2">
-                <MagpieIcon name="spin" :size="13" class="animate-spin text-accent" />
-                <p class="truncate text-[12px] font-medium text-foreground">
-                  {{ auth.loginProgressMessage.value || "正在等待官方统一身份认证完成..." }}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                data-testid="tongji-login-cancel-btn"
-                class="button button--tertiary button--sm !h-7 !px-2.5 !text-[11.5px] shrink-0 whitespace-nowrap cursor-pointer"
-                @click="handleCancelOneClickAuth"
-              >
-                <span>取消等待</span>
-              </button>
-            </div>
-
-            <ol class="space-y-1.5 text-[12px]">
-              <li
-                data-testid="tongji-login-stage-1"
-                :data-stage-state="isStage1Complete ? 'done' : 'active'"
-                class="flex items-center gap-2"
-              >
-                <MagpieIcon
-                  v-if="isStage1Complete"
-                  name="check"
-                  :size="13"
-                  class="text-success"
-                />
-                <span
-                  v-else
-                  class="relative flex h-3.5 w-3.5 shrink-0 items-center justify-center"
-                  aria-hidden="true"
-                >
-                  <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-accent/45" />
-                  <span class="relative h-2 w-2 rounded-full bg-accent" />
-                </span>
-                <span
-                  :class="
-                    isStage1Complete
-                      ? 'font-medium text-success-soft-foreground'
-                      : 'font-medium text-foreground'
-                  "
-                >
-                  内置引擎唤起官方认证窗口
-                </span>
-              </li>
-
-              <li
-                data-testid="tongji-login-stage-2"
-                :data-stage-state="isStage1Complete ? 'active' : 'pending'"
-                class="flex items-center gap-2"
-              >
-                <span
-                  v-if="isStage1Complete"
-                  class="relative flex h-3.5 w-3.5 shrink-0 items-center justify-center"
-                  aria-hidden="true"
-                >
-                  <span class="hud-auth-beacon absolute h-2.5 w-2.5 rounded-full bg-accent/45" />
-                  <span class="relative h-2 w-2 rounded-full bg-accent" />
-                </span>
-                <span
-                  v-else
-                  class="flex h-3.5 w-3.5 shrink-0 items-center justify-center"
-                  aria-hidden="true"
-                >
-                  <span class="h-1.5 w-1.5 rounded-full bg-muted/60" />
-                </span>
-                <span
-                  :class="
-                    isStage1Complete
-                      ? 'font-semibold text-foreground'
-                      : 'text-muted'
-                  "
-                >
-                  在弹出的 iam.tongji.edu.cn 窗口登录一次
-                </span>
-              </li>
-
-              <li
-                data-testid="tongji-login-stage-3"
-                data-stage-state="pending"
-                class="flex items-center gap-2 text-muted"
-              >
-                <span
-                  class="flex h-3.5 w-3.5 shrink-0 items-center justify-center"
-                  aria-hidden="true"
-                >
-                  <span class="h-1.5 w-1.5 rounded-full bg-muted/60" />
-                </span>
-                <span>自动同步课表、Canvas 与一卡通</span>
-              </li>
-            </ol>
+            <TongjiLoginProgressCard
+              :login-phase="auth.loginPhase.value"
+              :progress-message="auth.loginProgressMessage.value"
+              @cancel="handleCancelOneClickAuth"
+            />
           </div>
-        </div>
+        </Transition>
 
         <div class="hud-settings-row flex-wrap">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-[12.5px] text-muted">已接入校内服务</span>
-            <span
-              v-if="hasBuiltInCliEngine"
-              data-testid="settings-cli-builtin-badge"
-              class="chip chip--success chip--soft chip--sm !px-2.5 !py-0.5 gap-1.5"
-            >
-              <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-success" aria-hidden="true" />
-              <span>内置 tongji-cli 引擎 · 开箱即用</span>
-            </span>
-            <span
-              v-else
-              data-testid="settings-cli-builtin-badge"
-              class="chip chip--default chip--soft chip--sm !px-2.5 !py-0.5 gap-1.5"
-            >
-              <MagpieIcon name="cmd" :size="11" />
-              <span>离线演示引擎就绪</span>
-            </span>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
+          <span data-testid="settings-cli-builtin-badge" class="text-xs text-[var(--hud-ink-2)]">
+            {{ hasBuiltInCliEngine ? "本机查询已就绪" : "本机查询暂不可用" }}
+          </span>
+          <div class="grid grid-cols-2 gap-x-5 gap-y-2 md:grid-cols-4">
             <div
               v-for="svc in connectedServices"
               :key="svc.key"
               :data-testid="`settings-service-${svc.key}`"
-              class="inline-flex items-center gap-1.5 rounded-full bg-surface-secondary px-3 py-1 text-[12px]"
+              class="inline-flex items-center gap-1.5 whitespace-nowrap text-xs"
             >
               <span class="font-medium text-foreground">{{ svc.label }}</span>
-              <HBadge :color="badgeColorForSiteState(svc.state)" size="sm" dot>
-                {{ labelForSiteState(svc.state, svc.key) }}
-              </HBadge>
+              <span class="text-muted">
+                {{ siteStateLabel(svc.state, { key: svc.key, coreAuthenticated: hasCoreSiteAuthenticated }) }}
+              </span>
             </div>
           </div>
         </div>
@@ -719,7 +547,7 @@ onUnmounted(() => {
           >
             {{ auth.authError.value }}
           </p>
-          <p v-else class="text-[12px] text-[var(--hud-blue-text)]">
+          <p v-else class="text-[12px] text-[var(--hud-ink-2)]">
             {{ authNotice }}
           </p>
         </div>
@@ -731,9 +559,9 @@ onUnmounted(() => {
       <div class="flex items-center justify-between px-1">
         <h2
           id="settings-dorm-heading"
-          class="flex items-center gap-1.5 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
+          class="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--hud-ink-2)]"
         >
-          <MagpieIcon name="bolt" :size="13" class="text-[var(--hud-cyan-text)]" />
+          <MagpieIcon name="bolt" :size="13" />
           <span>宿舍水电</span>
         </h2>
 
@@ -1028,9 +856,7 @@ onUnmounted(() => {
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-3 hud-tabular">
-              <div
-                class="inline-flex items-center gap-1.5 rounded-full bg-surface-secondary px-3.5 py-1.5"
-              >
+              <div class="inline-flex items-center gap-1.5">
                 <span class="text-[11.5px] text-muted">剩余电量</span>
                 <span
                   data-testid="dorm-electricity-value"
@@ -1039,9 +865,7 @@ onUnmounted(() => {
                   {{ dormBalance.electricityText }}
                 </span>
               </div>
-              <div
-                class="inline-flex items-center gap-1.5 rounded-full bg-surface-secondary px-3.5 py-1.5"
-              >
+              <div class="inline-flex items-center gap-1.5">
                 <span class="text-[11.5px] text-muted">剩余水量</span>
                 <span
                   data-testid="dorm-water-value"
@@ -1063,9 +887,9 @@ onUnmounted(() => {
     <section aria-labelledby="settings-edge-heading" class="space-y-2">
       <h2
         id="settings-edge-heading"
-        class="flex items-center gap-1.5 px-1 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
+        class="flex items-center gap-1.5 px-1 text-[13px] font-semibold text-[var(--hud-ink-2)]"
       >
-        <MagpieIcon name="sliders" :size="13" class="text-[var(--hud-purple-text)]" />
+        <MagpieIcon name="sliders" :size="13" />
         <span>悬浮小组件与外观</span>
       </h2>
 
@@ -1076,15 +900,15 @@ onUnmounted(() => {
             <MagpieIcon name="pin" :size="14" class="text-muted" />
             <span>边栏悬浮小组件</span>
           </div>
-          <HButton
+          <button
+            type="button"
+            role="switch"
+            class="settings-switch"
             data-testid="settings-toggle-hud"
-            variant="bordered"
-            :color="hudTheme.floatingHudVisible.value ? 'success' : 'default'"
-            size="sm"
-            @click="handleToggleFloatingWidget"
-          >
-            {{ hudTheme.floatingHudVisible.value ? "隐藏浮窗" : "显示浮窗" }}
-          </HButton>
+            aria-label="边栏悬浮小组件"
+            :aria-checked="hudTheme.floatingHudVisible.value"
+            @click="hudTheme.toggleFloatingHud()"
+          />
         </div>
 
         <!-- Row 2: Dock Side Segmented Control -->
@@ -1177,15 +1001,15 @@ onUnmounted(() => {
             <MagpieIcon name="pulse" :size="14" class="text-muted" />
             <span>边缘光效</span>
           </div>
-          <HButton
+          <button
+            type="button"
+            role="switch"
+            class="settings-switch"
             data-testid="settings-toggle-glow"
-            variant="bordered"
-            :color="activeGlowEnabled ? 'success' : 'default'"
-            size="sm"
+            aria-label="边缘光效"
+            :aria-checked="activeGlowEnabled"
             @click="handleToggleGlowEnabled"
-          >
-            {{ activeGlowEnabled ? "已开启" : "已关闭" }}
-          </HButton>
+          />
         </div>
 
         <div v-if="activeGlowEnabled" class="hud-settings-row flex-wrap">
@@ -1250,24 +1074,12 @@ onUnmounted(() => {
           <button
             type="button"
             role="switch"
+            class="settings-switch"
             data-testid="demo-mode-switch"
-            aria-label="演示数据预览开关"
+            aria-label="演示数据预览"
             :aria-checked="studentPrefs.prefs.value.demoMode"
-            :class="[
-              'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-              studentPrefs.prefs.value.demoMode
-                ? 'bg-accent'
-                : 'bg-default',
-            ]"
             @click="handleToggleDemoMode"
-          >
-            <span
-              :class="[
-                'inline-block h-[18px] w-[18px] rounded-full bg-white transition-transform duration-150',
-                studentPrefs.prefs.value.demoMode ? 'translate-x-[22px]' : 'translate-x-[3px]',
-              ]"
-            />
-          </button>
+          />
         </div>
       </div>
     </section>
@@ -1276,7 +1088,7 @@ onUnmounted(() => {
     <section aria-labelledby="settings-more-heading" class="space-y-2">
       <h2
         id="settings-more-heading"
-        class="flex items-center gap-1.5 px-1 text-[11.5px] font-semibold tracking-wide text-[var(--hud-dim)]"
+        class="flex items-center gap-1.5 px-1 text-[13px] font-semibold text-[var(--hud-ink-2)]"
       >
         <MagpieIcon name="cube" :size="13" />
         <span>更多</span>
@@ -1287,28 +1099,11 @@ onUnmounted(() => {
           v-for="item in moreLinks"
           :key="item.to"
           :to="item.to"
-          :data-testid="`settings-link-${item.icon}`"
+          :data-testid="`settings-link-${item.key}`"
           class="hud-settings-row hover:bg-[var(--hud-card-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--hud-blue)]"
         >
           <div class="flex items-center gap-3 min-w-0">
-            <span
-              :class="[
-                'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg',
-                item.icon === 'portal'
-                  ? 'bg-[var(--hud-teal-tint)] text-[var(--hud-teal-text)]'
-                  : item.icon === 'stats'
-                    ? 'bg-[var(--hud-amber-tint)] text-[var(--hud-amber-text)]'
-                    : item.icon === 'organizer'
-                      ? 'bg-[var(--hud-rose-tint)] text-[var(--hud-rose-text)]'
-                      : 'bg-accent-soft text-accent',
-              ]"
-              aria-hidden="true"
-            >
-              <MagpieIcon v-if="item.icon === 'portal'" name="library" :size="13" />
-              <MagpieIcon v-else-if="item.icon === 'stats'" name="usage" :size="13" />
-              <MagpieIcon v-else-if="item.icon === 'organizer'" name="doc" :size="13" />
-              <MagpieIcon v-else name="shield" :size="13" />
-            </span>
+            <MagpieIcon :name="item.icon" :size="14" class="text-[var(--hud-ink-2)]" />
             <p class="text-[13px] font-medium text-[var(--hud-ink)] truncate">
               {{ item.title }}
             </p>
@@ -1319,3 +1114,44 @@ onUnmounted(() => {
     </section>
   </div>
 </template>
+
+<style scoped>
+.settings-switch {
+  width: 42px;
+  height: 24px;
+  flex: none;
+  padding: 3px;
+  border-radius: 999px;
+  cursor: pointer;
+  background: var(--hud-pill);
+  transition: background-color 150ms;
+}
+
+.settings-switch::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--hud-ink-2);
+  transition: transform 150ms, background-color 150ms;
+}
+
+.settings-switch[aria-checked="true"] {
+  background: var(--hud-ink);
+}
+
+.settings-switch[aria-checked="true"]::before {
+  transform: translateX(18px);
+  background: var(--hud-card);
+}
+
+.settings-switch:focus-visible {
+  outline: 2px solid var(--hud-ink-2);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-switch, .settings-switch::before { transition: none; }
+}
+</style>

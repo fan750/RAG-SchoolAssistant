@@ -354,7 +354,7 @@ def test_hud_snapshot_and_statistics_micro_cache_speedup_and_invalidation(
             snap_cold = build_hud_snapshot(anon_req, db, settings, runner=stub)
             stats_cold = build_hud_statistics(db, stats_range="semester", runner=stub)
             assert snap_cold.app_authenticated is False
-            assert stats_cold.eval_comparison.source == "baseline_reference"
+            assert stats_cold.eval_comparison is None
             assert len(_HUD_L1_CACHE) >= 2
 
             # Warm latency measurements (10 iterations each)
@@ -423,14 +423,17 @@ def test_hud_snapshot_and_statistics_micro_cache_speedup_and_invalidation(
             # 2. Live eval run invalidates HUD statistics immediately
             seed_eval_dataset(db)
             execute_eval_run(db, actor_user_id=admin.id, retrieval_mode="hybrid")
-            stats_eval = build_hud_statistics(db, stats_range="eval", runner=stub)
+            stats_eval = build_hud_statistics(
+                db, stats_range="eval", runner=stub, profile=snap_auth.user
+            )
+            assert stats_eval.eval_comparison is not None
             assert stats_eval.eval_comparison.source == "live_eval_runs"
 
             # 3. Cross-session DB mutation invalidates first session's HUD statistics
-            stats_before_turn = build_hud_statistics(db, stats_range="semester", runner=stub)
-            before_rag_subtext = next(
-                k.subtext for k in stats_before_turn.kpis if k.id == "rag_citation"
+            stats_before_turn = build_hud_statistics(
+                db, stats_range="7d", runner=stub, profile=snap_auth.user
             )
+            before_qa_count = next(k.value for k in stats_before_turn.kpis if k.id == "qa_turns")
             with db_session_factory() as db2:
                 conv = QaConversation(owner_user_id=admin.id, scene_filter="daily")
                 db2.add(conv)
@@ -447,12 +450,12 @@ def test_hud_snapshot_and_statistics_micro_cache_speedup_and_invalidation(
                 )
                 db2.commit()
 
-            stats_after_turn = build_hud_statistics(db, stats_range="semester", runner=stub)
-            after_rag_subtext = next(
-                k.subtext for k in stats_after_turn.kpis if k.id == "rag_citation"
+            stats_after_turn = build_hud_statistics(
+                db, stats_range="7d", runner=stub, profile=snap_auth.user
             )
-            assert after_rag_subtext != before_rag_subtext
-            assert "累计问答 1 轮" in after_rag_subtext
+            after_qa_count = next(k.value for k in stats_after_turn.kpis if k.id == "qa_turns")
+            assert after_qa_count != before_qa_count
+            assert after_qa_count == "1 轮"
 
             # 4. Dirty session (`db.new`) bypasses L1 cache cleanly
             uncommitted_user = User(

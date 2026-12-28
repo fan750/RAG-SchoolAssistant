@@ -3,6 +3,7 @@ import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.sync_api import Error, TimeoutError as BrowserTimeout, sync_playwright
@@ -99,21 +100,28 @@ def observe(page, site):
     return "unverified"
 
 
-def visit(page, site, interactive):
+def visit(page, site, interactive, *, budget_ms=None):
     if site == "space" and not interactive:
         page.set_viewport_size({"width": 1280, "height": 720})
+    started = time.monotonic()
     try:
-        page.goto(SITES[site], wait_until="commit", timeout=30000)
+        page.goto(SITES[site], wait_until="commit", timeout=budget_ms or 30000)
     except Error:
         if observe(page, site) != "login_required":
             return "unreachable"
     deadline = time.monotonic() + (600 if interactive else (20 if site == "jw" else 14))
+    if budget_ms is not None:
+        deadline = started + budget_ms / 1000
+    ready_file = os.environ.get("TONGJI_LOGIN_READY_FILE") if interactive else None
     login_seen = None
     opened_sso = False
     stadium_menu_open = False
     while time.monotonic() < deadline:
         state = observe(page, site)
         if state == "login_required":
+            if ready_file:
+                Path(ready_file).touch()
+                ready_file = None
             if (interactive and site == "library" and not opened_sso
                     and urlsplit(page.url).hostname == urlsplit(SITES["library"]).hostname):
                 page.get_by_text("登录统一身份认证", exact=True).first.click()
@@ -202,7 +210,16 @@ def signed_in_queries(args, now, site_items):
                     else:
                         print(f"正在打开 {site} 的学校页面，请在浏览器内完成认证。", file=sys.stderr, flush=True)
                 try:
-                    state = visit(page, site, interactive)
+                    # Once IAM has succeeded, do not hold the app waiting for a second login.
+                    reuse_iam = (
+                        site == "canvas" and site_filter is None
+                        and results.get("jw", {}).get("status") == "authenticated"
+                        and os.environ.get("TONGJI_LOGIN_READY_FILE")
+                    )
+                    if reuse_iam:
+                        state = visit(page, site, False, budget_ms=1500)
+                    else:
+                        state = visit(page, site, interactive)
                     entry = {"status": state}
                     if state == "authenticated" and args.command not in {"login", "status"}:
                         output = site_items(args, site, context, page, now)

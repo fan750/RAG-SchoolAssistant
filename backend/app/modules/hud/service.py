@@ -43,6 +43,7 @@ from app.modules.hud.schemas import (
     HudEvalSource,
     HudHeatmapCell,
     HudHeatmapSummary,
+    HudHourActivity,
     HudKpiCard,
     HudLevel,
     HudPulseCategory,
@@ -60,7 +61,6 @@ from app.modules.hud.schemas import (
 from app.modules.ops.service import DEFAULT_DATASET_VERSION, compare_eval_runs
 from app.persistence.db_version import EngineWriteTracker, resolve_session_engine
 from app.persistence.models import (
-    AnswerCitation,
     AppSession,
     CampusEvent,
     EntryVersion,
@@ -74,7 +74,6 @@ from app.persistence.models import (
     SubscriptionNotification,
     User,
     UserRole,
-    Venue,
     utcnow,
 )
 
@@ -123,30 +122,6 @@ _SCENE_LABELS_ZH: dict[str, str] = {
     "daily": "校园生活",
     "guide": "办事指南",
     "notice": "校内公告",
-}
-
-_BASELINE_EVAL_METRICS: dict[HudEvalMode, HudEvalModeMetric] = {
-    "keyword": HudEvalModeMetric(
-        mode="keyword",
-        hit_rate=0.72,
-        citation_accuracy=0.84,
-        refusal_accuracy=0.80,
-        p95_latency_ms=14.2,
-    ),
-    "vector": HudEvalModeMetric(
-        mode="vector",
-        hit_rate=0.78,
-        citation_accuracy=0.88,
-        refusal_accuracy=0.84,
-        p95_latency_ms=26.8,
-    ),
-    "hybrid": HudEvalModeMetric(
-        mode="hybrid",
-        hit_rate=0.94,
-        citation_accuracy=0.98,
-        refusal_accuracy=0.96,
-        p95_latency_ms=31.5,
-    ),
 }
 
 
@@ -1518,7 +1493,7 @@ def _build_eval_comparison(db: Session) -> HudEvalComparison:
             raw_modes = comparison.get("modes") or {}
 
     live_found = any(raw_modes.get(m) is not None for m in ("keyword", "vector", "hybrid"))
-    source: HudEvalSource = "live_eval_runs" if live_found else "baseline_reference"
+    source: HudEvalSource = "live_eval_runs" if live_found else "unavailable"
 
     case_count_db = int(
         db.scalar(
@@ -1543,10 +1518,8 @@ def _build_eval_comparison(db: Session) -> HudEvalComparison:
                     p95_latency_ms=round(float(live_row.get("p95_latency_ms", 0.0)), 2),
                 )
             )
-        else:
-            modes.append(_BASELINE_EVAL_METRICS[typed_mode])
 
-    total_cases = max_run_cases or case_count_db or 50
+    total_cases = max_run_cases or case_count_db
     return HudEvalComparison(
         dataset_version=dataset_version,
         total_cases=total_cases,
@@ -1555,291 +1528,223 @@ def _build_eval_comparison(db: Session) -> HudEvalComparison:
     )
 
 
-def _build_semester_heatmap(
+@dataclass(slots=True)
+class _Activity:
+    rag_qa: int = 0
+    notices: int = 0
+    events: int = 0
+
+
+def _read_activity(
+    db: Session,
     *,
-    today: dt.date,
-    current_week: int,
-    week_start: dt.date | None,
-    qa_by_date: Counter[dt.date],
-    events_by_date: Counter[dt.date],
-    entries_by_date: Counter[dt.date],
-) -> tuple[list[HudHeatmapCell], HudHeatmapSummary, list[int]]:
-    this_monday = week_start or (today - dt.timedelta(days=today.weekday()))
-    week1_monday = this_monday - dt.timedelta(weeks=current_week - 1)
+    first_day: dt.date,
+    last_day: dt.date,
+    profile: UserProfile | None,
+    active_entries: list[tuple[KnowledgeEntry, EntryVersion]],
+) -> dict[dt.date, dict[int, _Activity]]:
+    records: dict[dt.date, dict[int, _Activity]] = defaultdict(lambda: defaultdict(_Activity))
 
-    cells: list[HudHeatmapCell] = []
-    weekly_totals: list[int] = [0] * SEMESTER_TOTAL_WEEKS
+    def at(timestamp: dt.datetime) -> _Activity:
+        local = _as_utc(timestamp).astimezone(SHANGHAI_TZ)
+        return records[local.date()][local.hour]
 
-    for week in range(1, SEMESTER_TOTAL_WEEKS + 1):
-        for weekday in range(1, 8):
-            cell_date = week1_monday + dt.timedelta(days=(week - 1) * 7 + (weekday - 1))
-            db_turns = qa_by_date.get(cell_date, 0)
-            db_events = events_by_date.get(cell_date, 0)
-            db_entries = entries_by_date.get(cell_date, 0)
-
-            # Deterministic Tongji teaching rhythm blended with real DB events/entries/turns
-            if week <= 16:
-                if weekday <= 5:
-                    courses = 1 + ((week + weekday * 2) % 3)
-                else:
-                    courses = 0
-            elif week == 17:
-                courses = 1 if weekday in (1, 3, 5) else 0
-            else:
-                courses = 1 if weekday in (2, 4) else 0
-
-            if week in (8, 9, 15, 16) and weekday in (3, 5, 7):
-                deadlines = 2
-            elif weekday in (4, 7) and week <= 17:
-                deadlines = 1
-            else:
-                deadlines = 0
-
-            base_campus_event = 1 if (weekday in (2, 5) and (week % 2 == 0)) else 0
-            events = db_events + db_entries + base_campus_event
-            count = courses + deadlines + events + db_turns
-            level = _count_to_heatmap_level(count)
-            weekly_totals[week - 1] += count
-
-            summary_parts = [
-                f"第 {week} 周 周{_WEEKDAY_ZH[weekday]}（{cell_date.isoformat()}）",
-                f"{courses} 门课",
-                f"{deadlines} 项截止",
-                f"{events} 项活动/公告",
-            ]
-            if db_turns > 0:
-                summary_parts.append(f"{db_turns} 次问答")
-
-            cells.append(
-                HudHeatmapCell(
-                    week=week,
-                    weekday=weekday,
-                    date=cell_date.isoformat(),
-                    count=count,
-                    level=level,
-                    courses=courses,
-                    deadlines=deadlines,
-                    events=events,
-                    summary=" · ".join(summary_parts),
-                )
+    if profile is not None:
+        start = dt.datetime.combine(first_day, dt.time.min, SHANGHAI_TZ).astimezone(dt.UTC)
+        stop = dt.datetime.combine(
+            last_day + dt.timedelta(days=1), dt.time.min, SHANGHAI_TZ
+        ).astimezone(dt.UTC)
+        for received in db.scalars(
+            select(QaTurn.received_at)
+            .join(QaConversation)
+            .where(
+                QaConversation.owner_user_id == profile.user_id,
+                QaConversation.deleted_at.is_(None),
+                QaTurn.verification_status == "completed",
+                QaTurn.received_at >= start,
+                QaTurn.received_at < stop,
             )
+        ):
+            at(received).rag_qa += 1
 
-    total_days = len(cells)
-    active_days = sum(1 for cell in cells if cell.count > 0)
-    daily_avg = round(sum(cell.count for cell in cells) / total_days, 2) if total_days else 0.0
-
-    peak_week_idx = max(range(len(weekly_totals)), key=lambda idx: weekly_totals[idx])
-    peak_label = f"第 {peak_week_idx + 1} 周（{weekly_totals[peak_week_idx]} 项）"
-
-    # Compute streak ending at today (or the last cell in the matrix if today is beyond week 18)
-    today_iso = today.isoformat()
-    anchor_index = len(cells) - 1
-    for idx, cell in enumerate(cells):
-        if cell.date == today_iso:
-            anchor_index = idx
-            break
-    streak_days = 0
-    for idx in range(anchor_index, -1, -1):
-        if cells[idx].count > 0:
-            streak_days += 1
-        else:
-            break
-
-    summary = HudHeatmapSummary(
-        active_days=active_days,
-        total_days=total_days,
-        daily_avg=daily_avg,
-        peak_label=peak_label,
-        streak_days=streak_days,
+    # A published event has a knowledge entry too. Count it once, on its confirmed date.
+    event_dates = dict(
+        db.execute(select(CampusEvent.knowledge_entry_id, CampusEvent.starts_at)).tuples().all()
     )
-    return cells, summary, weekly_totals
+    for entry, version in active_entries:
+        if entry.id in event_dates:
+            if "time" not in _pending_field_list(entry):
+                at(event_dates[entry.id]).events += 1
+        elif version.source_published_at is not None:
+            at(version.source_published_at).notices += 1
+    return records
+
+
+def _build_semester_heatmap(
+    first_day: dt.date,
+    today: dt.date,
+    records: dict[dt.date, dict[int, _Activity]],
+) -> tuple[list[HudHeatmapCell], HudHeatmapSummary]:
+    cells: list[HudHeatmapCell] = []
+    weekly_totals = [0] * SEMESTER_TOTAL_WEEKS
+    for offset in range(SEMESTER_TOTAL_WEEKS * 7):
+        day = first_day + dt.timedelta(days=offset)
+        week_idx = offset // 7
+        hours = [
+            HudHourActivity(hour=h, rag_qa=v.rag_qa, events=v.events, notices=v.notices)
+            for h, v in sorted(records.get(day, {}).items())
+        ]
+        qa = sum(v.rag_qa for v in hours)
+        events = sum(v.events for v in hours)
+        notices = sum(v.notices for v in hours)
+        count = qa + events + notices
+        weekly_totals[week_idx] += count
+        cells.append(
+            HudHeatmapCell(
+                week=week_idx + 1,
+                weekday=day.isoweekday(),
+                date=day.isoformat(),
+                count=count,
+                level=_count_to_heatmap_level(count),
+                rag_qa=qa,
+                events=events,
+                notices=notices,
+                hours=hours,
+                summary=f"共 {count} 条记录" if count else "当日暂无记录",
+            )
+        )
+
+    peak = max(weekly_totals)
+    streak = 0
+    for idx in range(min(len(cells) - 1, (today - first_day).days), -1, -1):
+        if not cells[idx].count:
+            break
+        streak += 1
+    return cells, HudHeatmapSummary(
+        active_days=sum(cell.count > 0 for cell in cells),
+        total_days=len(cells),
+        daily_avg=round(sum(weekly_totals) / len(cells), 2),
+        peak_label=f"第 {weekly_totals.index(peak) + 1} 周（{peak} 条）" if peak else "暂无记录",
+        streak_days=streak,
+    )
 
 
 def _build_daily_bars(
-    *,
     stats_range: HudStatsRange,
     today: dt.date,
-    heatmap_cells: list[HudHeatmapCell],
-    qa_by_date: Counter[dt.date],
-    qa_by_hour_today: Counter[int],
-    events_by_date: Counter[dt.date],
-    eval_comparison: HudEvalComparison,
+    semester_start: dt.date,
+    records: dict[dt.date, dict[int, _Activity]],
 ) -> list[HudDailyBar]:
+    bars: list[HudDailyBar] = []
     if stats_range == "today":
-        bars: list[HudDailyBar] = []
-        for slot in range(12):
-            hour_start = slot * 2
-            qa_count = qa_by_hour_today.get(hour_start, 0) + qa_by_hour_today.get(hour_start + 1, 0)
-            schedule = 2 if hour_start in (8, 10, 14) else (1 if hour_start in (16, 18) else 0)
-            homework = 1 if hour_start in (16, 20, 22) else 0
-            campus_life = 1 if hour_start in (8, 12, 18) else 0
+        by_hour = records.get(today, {})
+        for hour in range(24):
+            bucket = by_hour.get(hour) or _Activity()
             bars.append(
                 HudDailyBar(
-                    label=f"{hour_start:02d}:00",
-                    schedule=schedule,
-                    homework=homework,
-                    rag_qa=qa_count,
-                    campus_life=campus_life,
+                    label=f"{hour:02d}:00",
+                    rag_qa=bucket.rag_qa,
+                    notices=bucket.notices,
+                    events=bucket.events,
                 )
             )
         return bars
 
-    if stats_range == "7d":
-        bars = []
-        cell_by_date = {cell.date: cell for cell in heatmap_cells}
-        for offset in range(13, -1, -1):
-            day = today - dt.timedelta(days=offset)
-            day_iso = day.isoformat()
-            matched = cell_by_date.get(day_iso)
-            schedule = matched.courses if matched is not None else (2 if day.weekday() < 5 else 0)
-            homework = (
-                matched.deadlines if matched is not None else (1 if day.weekday() == 6 else 0)
-            )
-            campus_life = matched.events if matched is not None else events_by_date.get(day, 0)
-            bars.append(
-                HudDailyBar(
-                    label=day.strftime("%m-%d"),
-                    schedule=schedule,
-                    homework=homework,
-                    rag_qa=qa_by_date.get(day, 0),
-                    campus_life=campus_life,
-                )
-            )
-        return bars
-
-    if stats_range == "eval":
-        # 12 evaluation slices highlighting retrieval progression and live Q&A volume
-        hybrid_mode = next(
-            (m for m in eval_comparison.modes if m.mode == "hybrid"),
-            _BASELINE_EVAL_METRICS["hybrid"],
-        )
-        base_qa = max(1, round(hybrid_mode.hit_rate * 10))
-        bars = []
-        for week in range(7, 19):
-            week_cells = [c for c in heatmap_cells if c.week == week]
-            bars.append(
-                HudDailyBar(
-                    label=f"第{week}周",
-                    schedule=sum(c.courses for c in week_cells),
-                    homework=sum(c.deadlines for c in week_cells),
-                    rag_qa=base_qa
-                    + sum(qa_by_date.get(dt.date.fromisoformat(c.date), 0) for c in week_cells),
-                    campus_life=sum(c.events for c in week_cells),
-                )
-            )
-        return bars
-
-    # Default "semester": 18 weekly stacked bars
-    bars = []
-    for week in range(1, SEMESTER_TOTAL_WEEKS + 1):
-        week_cells = [c for c in heatmap_cells if c.week == week]
-        week_qa = sum(qa_by_date.get(dt.date.fromisoformat(c.date), 0) for c in week_cells)
+    last_seven = stats_range == "7d"
+    start = today - dt.timedelta(days=6) if last_seven else semester_start
+    span = 1 if last_seven else 7
+    for idx in range(7 if last_seven else SEMESTER_TOTAL_WEEKS):
+        first = start + dt.timedelta(days=idx * span)
+        buckets = [
+            bucket
+            for offset in range(span)
+            for bucket in records.get(first + dt.timedelta(days=offset), {}).values()
+        ]
         bars.append(
             HudDailyBar(
-                label=f"第{week}周",
-                schedule=sum(c.courses for c in week_cells),
-                homework=sum(c.deadlines for c in week_cells),
-                rag_qa=week_qa,
-                campus_life=sum(c.events for c in week_cells),
+                label=first.strftime("%m-%d") if last_seven else f"第{idx + 1}周",
+                rag_qa=sum(v.rag_qa for v in buckets),
+                notices=sum(v.notices for v in buckets),
+                events=sum(v.events for v in buckets),
             )
         )
     return bars
 
 
 def _build_source_share(
-    *,
-    active_entries: list[tuple[KnowledgeEntry, EntryVersion]],
-    active_events_count: int,
-    venue_count: int,
-    ready_sites_count: int,
+    entries: list[tuple[KnowledgeEntry, EntryVersion]],
 ) -> list[HudSourceShareItem]:
-    scene_counts = Counter(entry.scene for entry, _ in active_entries)
-
-    academic_notice_count = scene_counts.get("notice", 0) + scene_counts.get("lecture", 0)
-    guide_venue_count = scene_counts.get("guide", 0) + scene_counts.get("venue", 0)
-    comp_event_count = scene_counts.get("competition", 0) + active_events_count
-    daily_life_count = scene_counts.get("daily", 0) + venue_count
-    cli_live_count = max(len(CORE_SITE_KEYS), ready_sites_count)
-
-    # Guarantee non-zero total even on a completely empty fresh DB
-    if academic_notice_count + guide_venue_count + comp_event_count + daily_life_count == 0:
-        academic_notice_count = 1
-        guide_venue_count = 1
-
-    raw_items: list[tuple[str, str, int, str, str]] = [
-        (
-            "academic_notice",
-            "教务公告与讲座",
-            academic_notice_count,
-            "#0a84ff",
-            f"已收录公告与讲座 {academic_notice_count} 条",
-        ),
-        (
-            "guide_service",
-            "办事指南与场馆",
-            guide_venue_count,
-            "#3ddc84",
-            f"指南与场馆条目 {guide_venue_count} 条",
-        ),
-        (
-            "competition_event",
-            "竞赛与校园活动",
-            comp_event_count,
-            "#e29858",
-            f"竞赛条目与在期活动 {comp_event_count} 项",
-        ),
-        (
-            "campus_daily",
-            "校车与生活服务",
-            daily_life_count,
-            "#b699eb",
-            f"校园生活与登记场地 {daily_life_count} 项",
-        ),
-        (
-            "tongji_live_cli",
-            "实时校方服务 (CLI)",
-            cli_live_count,
-            "#e38ab5",
-            f"覆盖 {len(CORE_SITE_KEYS)} 类只读校方实时源（当前就绪 {ready_sites_count} 项）",
-        ),
-    ]
-
-    total = sum(item[2] for item in raw_items)
-    shares: list[float] = []
-    running = 0.0
-    for idx, (_, _, count, _, _) in enumerate(raw_items):
-        if idx < len(raw_items) - 1:
-            pct = round((count / total) * 100.0, 1) if total > 0 else 0.0
-            shares.append(pct)
-            running = round(running + pct, 1)
-        else:
-            remainder = round(100.0 - running, 1)
-            if remainder < 0.0:
-                max_idx = max(range(len(shares)), key=lambda i: shares[i])
-                shares[max_idx] = round(shares[max_idx] + remainder, 1)
-                remainder = 0.0
-            shares.append(remainder)
-
+    counts = Counter(entry.scene for entry, _ in entries)
+    palette = {
+        "notice": "#0a84ff",
+        "lecture": "#3ddc84",
+        "guide": "#e29858",
+        "competition": "#b699eb",
+        "venue": "#e38ab5",
+        "daily": "#4cb7be",
+    }
     return [
         HudSourceShareItem(
-            id=item_id,
-            label=label,
+            id=scene,
+            label=_SCENE_LABELS_ZH.get(scene, scene),
             count=count,
-            share_percent=share,
-            color=color,
-            detail=detail,
+            share_percent=round(100 * count / len(entries), 2),
+            color=palette.get(scene, "#88929b"),
+            detail=f"{_SCENE_LABELS_ZH.get(scene, scene)} · {count} 条",
         )
-        for (item_id, label, count, color, detail), share in zip(raw_items, shares, strict=True)
+        for scene, count in counts.most_common()
     ]
 
 
-def _pad_or_slice_sparkline(values: list[float], length: int = 12) -> list[float]:
-    if not values:
-        return [0.0] * length
-    if len(values) >= length:
-        return [round(float(v), 2) for v in values[-length:]]
-    pad = [round(float(values[0]), 2)] * (length - len(values))
-    return pad + [round(float(v), 2) for v in values]
+def _statistics_kpis(
+    bars: list[HudDailyBar], entries: list[tuple[KnowledgeEntry, EntryVersion]], signed_in: bool
+) -> list[HudKpiCard]:
+    qa = [bar.rag_qa for bar in bars]
+    notices = [bar.notices for bar in bars]
+    events = [bar.events for bar in bars]
+    pending = sum(1 for entry, _ in entries if _pending_field_list(entry))
+    return [
+        HudKpiCard(
+            id="qa_turns",
+            label="我的问答",
+            value=f"{sum(qa)} 轮" if signed_in else "待登录",
+            subtext="已完成的问答" if signed_in else "登录后查看",
+            accent="ok",
+            sparkline=[float(n) for n in qa] if signed_in else [],
+        ),
+        HudKpiCard(
+            id="notices",
+            label="公开信息发布",
+            value=f"{sum(notices)} 条",
+            subtext="按原文发布时间",
+            accent="turn",
+            sparkline=[float(n) for n in notices],
+        ),
+        HudKpiCard(
+            id="events",
+            label="校园活动",
+            value=f"{sum(events)} 场",
+            subtext="按已确认的开始时间",
+            accent="peach",
+            sparkline=[float(n) for n in events],
+        ),
+        HudKpiCard(
+            id="public_entries",
+            label="当前公开条目",
+            value=f"{len(entries)} 条",
+            subtext="全部在期内容",
+            accent="turn",
+            sparkline=[],
+        ),
+        HudKpiCard(
+            id="pending_changes",
+            label="变更待核实",
+            value=f"{pending} 条",
+            subtext="在期内容中的待核实变更",
+            accent="warning" if pending else "ok",
+            sparkline=[],
+        ),
+    ]
 
 
 def build_hud_statistics(
@@ -1847,241 +1752,59 @@ def build_hud_statistics(
     *,
     stats_range: HudStatsRange = "semester",
     runner: TongjiCliRunner | None = None,
+    profile: UserProfile | None = None,
 ) -> HudStatisticsResponse:
-    """Build DES-13 statistics, 18x7 heatmap, 3-mode eval comparison, and source shares."""
     today = _shanghai_today()
     cli = runner or get_runner()
-
+    can_evaluate = profile is not None and bool(
+        {"kb_admin", "sys_admin"}.intersection(profile.roles)
+    )
     cache_key: _HudL1CacheKey | None = None
     db_ver = _read_hud_db_version(db)
     if db_ver is not None:
-        bind_id, sqlite_data_version = db_ver
-        site_status_checked_at = _site_status_cache_token(cli, today)
         cache_key = (
-            bind_id,
-            sqlite_data_version,
-            "anon",
-            site_status_checked_at,
+            *db_ver,
+            str(profile.user_id) if profile else "anon",
+            _site_status_cache_token(cli, today),
             stats_range,
-            False,
+            can_evaluate,
         )
         cached = _read_hud_l1_cache(cache_key)
         if isinstance(cached, HudStatisticsResponse):
             return cached
 
     now = utcnow()
-    generated_at = utc_iso_now()
-    tongji_iam = _build_tongji_iam_summary(cli)
-    ready_sites_count = sum(
-        1
-        for st in (
-            tongji_iam.sites.jw,
-            tongji_iam.sites.canvas,
-            tongji_iam.sites.space,
-            tongji_iam.sites.card,
-        )
-        if _is_site_ready(st)
-    )
     semester_week, week_start = _resolve_semester_week(cli, today)
     current_week = max(1, min(SEMESTER_TOTAL_WEEKS, semester_week.week or 1))
-
-    active_entries = _load_active_public_entries(db, now)
-    published_count = len(active_entries)
-    pending_count = sum(1 for entry, _ in active_entries if _pending_field_list(entry))
-    verified_count = max(0, published_count - pending_count)
-
-    all_events = list(db.scalars(select(CampusEvent)).all())
-    active_events_count = sum(1 for ev in all_events if _as_utc(ev.valid_until) >= now)
-    venue_count = int(db.scalar(select(func.count(Venue.id))) or 0)
-
-    # Bucket real DB activity in Asia/Shanghai timezone
-    qa_by_date: Counter[dt.date] = Counter()
-    qa_by_hour_today: Counter[int] = Counter()
-    all_turns = list(db.scalars(select(QaTurn)).all())
-    for turn in all_turns:
-        local_dt = _as_utc(turn.received_at).astimezone(SHANGHAI_TZ)
-        qa_by_date[local_dt.date()] += 1
-        if local_dt.date() == today:
-            qa_by_hour_today[local_dt.hour] += 1
-
-    events_by_date: Counter[dt.date] = Counter()
-    for ev in all_events:
-        events_by_date[_as_utc(ev.starts_at).astimezone(SHANGHAI_TZ).date()] += 1
-
-    entries_by_date: Counter[dt.date] = Counter()
-    for _, version in active_entries:
-        if version.source_published_at is not None:
-            entries_by_date[
-                _as_utc(version.source_published_at).astimezone(SHANGHAI_TZ).date()
-            ] += 1
-
-    eval_comparison = _build_eval_comparison(db)
-    heatmap_cells, heatmap_summary, weekly_totals = _build_semester_heatmap(
-        today=today,
-        current_week=current_week,
-        week_start=week_start,
-        qa_by_date=qa_by_date,
-        events_by_date=events_by_date,
-        entries_by_date=entries_by_date,
+    this_monday = week_start or today - dt.timedelta(days=today.weekday())
+    semester_start = this_monday - dt.timedelta(weeks=current_week - 1)
+    semester_end = semester_start + dt.timedelta(weeks=SEMESTER_TOTAL_WEEKS) - dt.timedelta(days=1)
+    entries = _load_active_public_entries(db, now)
+    records = _read_activity(
+        db,
+        first_day=min(semester_start, today - dt.timedelta(days=6)),
+        last_day=max(semester_end, today),
+        profile=profile,
+        active_entries=entries,
     )
-    daily_bars = _build_daily_bars(
-        stats_range=stats_range,
-        today=today,
-        heatmap_cells=heatmap_cells,
-        qa_by_date=qa_by_date,
-        qa_by_hour_today=qa_by_hour_today,
-        events_by_date=events_by_date,
-        eval_comparison=eval_comparison,
-    )
-    source_share = _build_source_share(
-        active_entries=active_entries,
-        active_events_count=active_events_count,
-        venue_count=venue_count,
-        ready_sites_count=ready_sites_count,
-    )
-
-    # Real QA citation coverage (falling back to hybrid eval citation accuracy when 0 answers)
-    non_refused_answers = list(
-        db.scalars(select(QaAnswer).where(QaAnswer.result_type != "refused")).all()
-    )
-    hybrid_metric = next(
-        (m for m in eval_comparison.modes if m.mode == "hybrid"),
-        _BASELINE_EVAL_METRICS["hybrid"],
-    )
-    keyword_metric = next(
-        (m for m in eval_comparison.modes if m.mode == "keyword"),
-        _BASELINE_EVAL_METRICS["keyword"],
-    )
-    vector_metric = next(
-        (m for m in eval_comparison.modes if m.mode == "vector"),
-        _BASELINE_EVAL_METRICS["vector"],
-    )
-
-    if non_refused_answers:
-        cited_answer_ids = set(
-            db.scalars(
-                select(AnswerCitation.answer_id).where(
-                    AnswerCitation.answer_id.in_([ans.id for ans in non_refused_answers])
-                )
-            ).all()
-        )
-        citation_ratio = len(cited_answer_ids) / len(non_refused_answers)
-    else:
-        citation_ratio = hybrid_metric.citation_accuracy
-
-    citation_pct = round(citation_ratio * 100.0, 1)
-    hybrid_hit_pct = round(hybrid_metric.hit_rate * 100.0, 1)
-    source_tag = "实测评测" if eval_comparison.source == "live_eval_runs" else "基线参考"
-
-    range_label_zh = {
-        "today": "今日窗口",
-        "7d": "近 7 日",
-        "semester": "本学期 18 周",
-        "eval": "50 题三路评测",
-    }[stats_range]
-
-    kpis: list[HudKpiCard] = [
-        HudKpiCard(
-            id="teaching_week",
-            label="当前教学周",
-            value=f"第 {current_week} 周",
-            subtext=f"{semester_week.semester} · {range_label_zh}",
-            accent="turn",
-            sparkline=_pad_or_slice_sparkline([float(v) for v in weekly_totals]),
-        ),
-        HudKpiCard(
-            id="canvas_tasks",
-            label="课业与待核实",
-            value=f"{pending_count} 待核实" if pending_count > 0 else f"{active_events_count} 活动",
-            subtext=(
-                f"变更待核实拦截 · 在期活动 {active_events_count} 场"
-                if pending_count > 0
-                else f"无待核实变更 · 连续活跃 {heatmap_summary.streak_days} 天"
-            ),
-            accent="warning" if pending_count > 0 else "ok",
-            sparkline=_pad_or_slice_sparkline(
-                [float(bar.homework + bar.schedule) for bar in daily_bars]
-            ),
-        ),
-        HudKpiCard(
-            id="campus_card_space",
-            label="知识库与校方站点",
-            value=f"{published_count} 篇",
-            subtext=f"已核实 {verified_count} 篇 · 校方缓存就绪 {ready_sites_count}/4",
-            accent="peach",
-            sparkline=_pad_or_slice_sparkline(
-                [float(bar.campus_life + max(1, ready_sites_count)) for bar in daily_bars]
-            ),
-        ),
-        HudKpiCard(
-            id="rag_citation",
-            label="RAG 引用覆盖",
-            value=f"{citation_pct:.1f}%",
-            subtext=f"累计问答 {len(all_turns)} 轮 · 原文引用核验",
-            accent="ok" if citation_pct >= 90.0 else "warning",
-            sparkline=_pad_or_slice_sparkline(
-                [
-                    round(citation_pct * (0.86 + idx * 0.012), 1)
-                    if idx < 11
-                    else round(citation_pct, 1)
-                    for idx in range(12)
-                ]
-            ),
-        ),
-        HudKpiCard(
-            id="hybrid_eval",
-            label="混合检索命中率",
-            value=f"{hybrid_hit_pct:.1f}%",
-            subtext=(
-                f"{eval_comparison.total_cases} 题{source_tag} · "
-                f"P95 {hybrid_metric.p95_latency_ms:.1f}ms"
-            ),
-            accent="ok" if hybrid_hit_pct >= 85.0 else "warning",
-            sparkline=_pad_or_slice_sparkline(
-                [
-                    round(keyword_metric.hit_rate * 100.0, 1),
-                    round(keyword_metric.citation_accuracy * 100.0, 1),
-                    round(keyword_metric.refusal_accuracy * 100.0, 1),
-                    round(vector_metric.hit_rate * 100.0, 1),
-                    round(vector_metric.citation_accuracy * 100.0, 1),
-                    round(vector_metric.refusal_accuracy * 100.0, 1),
-                    round(((keyword_metric.hit_rate + vector_metric.hit_rate) / 2.0) * 100.0, 1),
-                    round(((vector_metric.hit_rate + hybrid_metric.hit_rate) / 2.0) * 100.0, 1),
-                    round(hybrid_metric.refusal_accuracy * 100.0, 1),
-                    round(hybrid_metric.citation_accuracy * 100.0, 1),
-                    round(hybrid_metric.hit_rate * 100.0, 1),
-                    round(hybrid_metric.hit_rate * 100.0, 1),
-                ]
-            ),
-        ),
-    ]
-
+    cells, summary = _build_semester_heatmap(semester_start, today, records)
+    bars = _build_daily_bars(stats_range, today, semester_start, records)
     response = HudStatisticsResponse(
         range=stats_range,
-        generated_at=generated_at,
+        generated_at=utc_iso_now(),
         semester_label=semester_week.semester,
         current_week=current_week,
-        kpis=kpis,
-        heatmap_cells=heatmap_cells,
-        heatmap_summary=heatmap_summary,
-        daily_bars=daily_bars,
-        eval_comparison=eval_comparison,
-        source_share=source_share,
+        kpis=_statistics_kpis(bars, entries, profile is not None),
+        heatmap_cells=cells,
+        heatmap_summary=summary,
+        daily_bars=bars,
+        eval_comparison=_build_eval_comparison(db) if can_evaluate else None,
+        source_share=_build_source_share(entries),
     )
     if cache_key is not None:
-        expiries = [
-            _as_utc(entry.valid_until)
-            for entry, _ in active_entries
-            if entry.valid_until is not None
-        ]
-        expiries.extend(
-            _as_utc(ev.valid_until) for ev in all_events if _as_utc(ev.valid_until) >= now
+        expiry = min(
+            (_as_utc(e.valid_until) for e, _ in entries if e.valid_until is not None),
+            default=None,
         )
-        earliest_expiry = min(expiries) if expiries else None
-        _write_hud_l1_cache(
-            cache_key,
-            response,
-            earliest_expiry_at=earliest_expiry,
-            now_utc=now,
-        )
+        _write_hud_l1_cache(cache_key, response, earliest_expiry_at=expiry, now_utc=now)
     return response

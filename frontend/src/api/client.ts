@@ -1,7 +1,6 @@
 import {
   type HealthStatus,
   type PublicEntryView,
-  type RoleCode,
   type SceneCode,
   type UserProfile,
   isEntryId,
@@ -12,167 +11,107 @@ import {
 import {
   type FetchOptions,
   type ParseResult,
+  type Parser,
   buildRequestInit,
-  isRecord,
+  fail,
+  ok,
+  p,
+  parseList,
   readHttpErrorMessage,
-  readOptionalString,
+  requestJson,
 } from "./guards";
 
 export type { ParseResult };
 
-export function parseHealthStatus(raw: unknown): ParseResult<HealthStatus> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "Health payload must be an object" };
-  }
-  const { status, app_version: appVersion, database } = raw;
-  if (status !== "ok" && status !== "degraded") {
-    return { ok: false, reason: "Invalid health status" };
-  }
-  if (typeof appVersion !== "string" || appVersion.length === 0) {
-    return { ok: false, reason: "Invalid app_version" };
-  }
-  if (database !== "ok" && database !== "degraded") {
-    return { ok: false, reason: "Invalid database status" };
-  }
-  return { ok: true, value: { status, appVersion, database } };
-}
+const HEALTH_STATES = ["ok", "degraded"] as const;
+const ENTRY_STATUSES = ["published", "pending_change"] as const;
 
-export function parseUserProfile(raw: unknown): ParseResult<UserProfile> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "UserProfile payload must be an object" };
-  }
-  const { user_id: userId, display_name: displayName, roles } = raw;
-  if (typeof userId !== "string" || !isUserId(userId)) {
-    return { ok: false, reason: "Invalid user_id UUID" };
-  }
-  if (typeof displayName !== "string" || displayName.length === 0) {
-    return { ok: false, reason: "Invalid display_name" };
-  }
-  if (!Array.isArray(roles)) {
-    return { ok: false, reason: "roles must be an array" };
-  }
-  const parsedRoles: RoleCode[] = [];
-  for (const item of roles) {
-    if (typeof item !== "string" || !isRoleCode(item)) {
-      return { ok: false, reason: "Invalid role code in UserProfile" };
-    }
-    parsedRoles.push(item);
-  }
-  return {
-    ok: true,
-    value: { userId, displayName, roles: parsedRoles },
-  };
-}
+export const parseHealthStatus: Parser<HealthStatus> = p.object("HealthStatus", {
+  status: p.enumOf("status", HEALTH_STATES),
+  appVersion: p.reqStr("app_version"),
+  database: p.enumOf("database", HEALTH_STATES),
+});
+
+export const parseUserProfile: Parser<UserProfile> = p.object("UserProfile", {
+  userId: p.guarded("user_id", isUserId, "user_id UUID"),
+  displayName: p.reqStr("display_name"),
+  roles: p.list("roles", p.asParser(isRoleCode, "role code")),
+});
+
+const parseRawPublicEntry = p.object("PublicEntryCard", {
+  entryId: p.guarded("entry_id", isEntryId, "entry_id UUID"),
+  title: p.reqStr("title"),
+  scene: p.guarded("scene", isSceneCode, "scene code"),
+  displayStatus: p.enumOf("display_status", ENTRY_STATUSES),
+  pendingFields: p.strList("pending_fields"),
+  sourceUrl: p.reqStr("source_url"),
+  confirmedTime: p.optStr("confirmed_time"),
+  confirmedLocation: p.optStr("confirmed_location"),
+  pendingNotice: p.optStr("pending_notice"),
+  publishedAt: p.optStr("published_at"),
+  validUntil: p.optStr("valid_until"),
+});
 
 export function parsePublicEntryCard(raw: unknown): ParseResult<PublicEntryView> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "PublicEntryCard payload must be an object" };
-  }
-  const {
-    entry_id: entryId,
-    title,
-    scene,
-    display_status: displayStatus,
-    pending_fields: pendingFields,
-    source_url: sourceUrl,
-  } = raw;
-
-  if (typeof entryId !== "string" || !isEntryId(entryId)) {
-    return { ok: false, reason: "Invalid entry_id UUID" };
-  }
-  if (typeof title !== "string" || title.length === 0) {
-    return { ok: false, reason: "Invalid title" };
-  }
-  if (typeof scene !== "string" || !isSceneCode(scene)) {
-    return { ok: false, reason: "Invalid scene code" };
-  }
-  if (typeof sourceUrl !== "string" || sourceUrl.length === 0) {
-    return { ok: false, reason: "Invalid source_url" };
-  }
-  if (!Array.isArray(pendingFields) || !pendingFields.every((x) => typeof x === "string")) {
-    return { ok: false, reason: "pending_fields must be a string array" };
-  }
-
-  const confirmedTime = readOptionalString(raw, "confirmed_time");
-  if (!confirmedTime.ok) return confirmedTime;
-  const confirmedLocation = readOptionalString(raw, "confirmed_location");
-  if (!confirmedLocation.ok) return confirmedLocation;
-  const pendingNotice = readOptionalString(raw, "pending_notice");
-  if (!pendingNotice.ok) return pendingNotice;
-  const publishedAt = readOptionalString(raw, "published_at");
-  if (!publishedAt.ok) return publishedAt;
-  const validUntil = readOptionalString(raw, "valid_until");
-  if (!validUntil.ok) return validUntil;
-
-  if (displayStatus === "pending_change") {
-    if (pendingFields.includes("location") && confirmedLocation.value !== null) {
-      return {
-        ok: false,
-        reason: "BR-09 violation: confirmed_location must be null when location is pending",
-      };
+  const parsed = parseRawPublicEntry(raw);
+  if (!parsed.ok) return parsed;
+  const v = parsed.value;
+  if (v.displayStatus === "pending_change") {
+    if (v.pendingFields.includes("location") && v.confirmedLocation !== null) {
+      return fail("BR-09 violation: confirmed_location must be null when location is pending");
     }
-    return {
-      ok: true,
-      value: {
-        kind: "pending_change",
-        entryId,
-        title,
-        scene,
-        confirmedTime: confirmedTime.value,
-        pendingFields,
-        pendingNotice: pendingNotice.value ?? "公告有更新，部分信息待核实",
-        sourceUrl,
-        publishedAt: publishedAt.value,
-        validUntil: validUntil.value,
-      },
-    };
+    return ok({
+      kind: "pending_change",
+      entryId: v.entryId,
+      title: v.title,
+      scene: v.scene,
+      confirmedTime: v.confirmedTime,
+      pendingFields: v.pendingFields,
+      pendingNotice: v.pendingNotice ?? "公告有更新，部分信息待核实",
+      sourceUrl: v.sourceUrl,
+      publishedAt: v.publishedAt,
+      validUntil: v.validUntil,
+    });
   }
-
-  if (displayStatus === "published") {
-    return {
-      ok: true,
-      value: {
-        kind: "published",
-        entryId,
-        title,
-        scene,
-        confirmedTime: confirmedTime.value,
-        confirmedLocation: confirmedLocation.value,
-        sourceUrl,
-        publishedAt: publishedAt.value,
-        validUntil: validUntil.value,
-      },
-    };
-  }
-
-  return { ok: false, reason: "Invalid display_status" };
+  return ok({
+    kind: "published",
+    entryId: v.entryId,
+    title: v.title,
+    scene: v.scene,
+    confirmedTime: v.confirmedTime,
+    confirmedLocation: v.confirmedLocation,
+    sourceUrl: v.sourceUrl,
+    publishedAt: v.publishedAt,
+    validUntil: v.validUntil,
+  });
 }
 
-export async function fetchPublicEntries(
-  options: FetchOptions & {
-    readonly scene?: SceneCode | undefined;
-  } = {},
+export function fetchPublicEntries(
+  options: FetchOptions & { readonly scene?: SceneCode | undefined } = {},
 ): Promise<ParseResult<readonly PublicEntryView[]>> {
-  const fetcher = options.fetcher ?? fetch;
   const query = options.scene !== undefined ? `?scene=${encodeURIComponent(options.scene)}` : "";
-  const response = await fetcher(
+  return requestJson(
     `/api/v1/public/entries${query}`,
-    buildRequestInit({ signal: options.signal }),
+    (raw) => parseList(raw, parsePublicEntryCard, "/api/v1/public/entries"),
+    options,
   );
-  if (!response.ok) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  const json: unknown = await response.json();
-  if (!Array.isArray(json)) {
-    return { ok: false, reason: "Expected array from /api/v1/public/entries" };
-  }
-  const cards: PublicEntryView[] = [];
-  for (const item of json) {
-    const parsed = parsePublicEntryCard(item);
-    if (!parsed.ok) {
-      return parsed;
-    }
-    cards.push(parsed.value);
-  }
-  return { ok: true, value: cards };
+}
+
+export async function fetchPublicEntriesPage(
+  options: FetchOptions & { readonly scene?: SceneCode | undefined; readonly page: number; readonly pageSize: number },
+): Promise<ParseResult<{ items: readonly PublicEntryView[]; total: number }>> {
+  const { scene, page, pageSize, signal, fetcher = fetch } = options;
+  const query = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+  if (scene) query.set("scene", scene);
+  const response = await fetcher(`/api/v1/public/entries?${query}`, buildRequestInit({ signal }));
+  if (!response.ok) return fail(await readHttpErrorMessage(response));
+  const raw: unknown = await response.json().catch(() => null);
+  const parsed = parseList(raw, parsePublicEntryCard, "/api/v1/public/entries");
+  if (!parsed.ok) return parsed;
+  const items = parsed.value;
+  const count = response.headers.get("X-Total-Count");
+  // Older servers return a bare list. Its last visible row is the known lower bound.
+  const total = count === null ? (page - 1) * pageSize + items.length : Number(count);
+  if (!Number.isSafeInteger(total) || total < 0) return fail("公告总数无效");
+  return ok({ items, total });
 }

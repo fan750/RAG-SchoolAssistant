@@ -39,6 +39,7 @@ from app.modules.knowledge.publish import router as publish_router
 from app.modules.ops.router import router as ops_router
 from app.modules.public_portal.router import router as public_portal_router
 from app.modules.qa.feedback_support import router as feedback_support_router
+from app.modules.qa.insights import router as insights_router
 from app.modules.qa.orchestrator.router import router as conversations_router
 from app.modules.qa.orchestrator.turns import (
     router as turns_router,
@@ -149,6 +150,7 @@ def create_app(*, enable_campus_tools: bool = True) -> FastAPI:
     app.include_router(feedback_support_router)
     app.include_router(ops_router)
     app.include_router(hud_router)
+    app.include_router(insights_router)
     mount_spa_static(app)
     return app
 

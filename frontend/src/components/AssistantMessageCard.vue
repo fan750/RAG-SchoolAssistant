@@ -51,6 +51,19 @@ const mergedTraces = computed<readonly ToolTraceItem[]>(() => {
   return props.message.liveTraces;
 });
 
+const sourceStates: Record<string, string> = {
+  ok: "已查询",
+  partial: "部分可用",
+  login_required: "需登录",
+  unavailable: "暂不可用",
+  unverified: "待核实",
+};
+const sourceLabel = computed(() => {
+  const kinds = new Set(mergedTraces.value.map((trace) => trace.sourceKind));
+  if (kinds.size > 1) return "校方数据与 YourTJ 参考";
+  return kinds.has("community_yourtj") ? "学生社区 · YourTJ" : "校方数据";
+});
+
 const displayAnswerText = computed(() => {
   if (props.message.streamText.trim().length > 0) {
     return props.message.streamText;
@@ -177,11 +190,11 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
                 <span class="h-1.5 w-1.5 rounded-full bg-accent animate-pulse [animation-delay:150ms]" />
                 <span class="h-1.5 w-1.5 rounded-full bg-accent animate-pulse [animation-delay:300ms]" />
               </span>
-              <span>正在检索校方依据并核验...</span>
+              <span>正在核对…</span>
             </span>
 
             <HBadge
-              v-else-if="message.answer"
+              v-else-if="message.answer && message.answer.outcome.resultType !== 'pending_only'"
               :color="outcomeBadgeColor(message.answer.outcome)"
               size="sm"
               dot
@@ -211,71 +224,6 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
             </span>
           </div>
 
-          <span
-            v-if="
-              message.answer?.timingMs?.endToEndMs !== null &&
-              message.answer?.timingMs?.endToEndMs !== undefined
-            "
-            class="font-mono text-[11px] text-muted hud-tabular"
-          >
-            {{ message.answer.timingMs.endToEndMs }} ms
-          </span>
-        </div>
-
-        <!-- Compact HeroUI Tool Trace Pills -->
-        <div v-if="mergedTraces.length > 0" class="flex flex-wrap gap-2">
-          <div
-            v-for="(trace, idx) in mergedTraces"
-            :key="`${trace.toolName}-${idx}`"
-            :class="[
-              'flex flex-col gap-1 rounded-2xl px-3 py-2 text-xs max-w-full',
-              trace.sourceKind === 'community_yourtj'
-                ? 'bg-warning-soft'
-                : 'bg-surface',
-            ]"
-          >
-            <div class="flex flex-wrap items-center gap-1.5">
-              <HBadge
-                :color="trace.sourceKind === 'community_yourtj' ? 'warning' : 'primary'"
-                size="sm"
-              >
-                <MagpieIcon
-                  v-if="trace.sourceKind !== 'community_yourtj'"
-                  name="cmd"
-                  :size="12"
-                />
-                <span>
-                  {{
-                    trace.sourceKind === "community_yourtj"
-                      ? "学生社区 · YourTJ"
-                      : "校方官方 · tongji-cli"
-                  }}
-                </span>
-              </HBadge>
-              <span class="font-mono text-[11.5px] font-medium text-foreground">
-                {{ trace.toolName }}
-              </span>
-              <HBadge
-                :color="trace.status === 'ok' || trace.status === 'partial' ? 'success' : 'default'"
-                size="sm"
-              >
-                {{ trace.status }}
-              </HBadge>
-            </div>
-            <p v-if="trace.summaryText" class="text-[12px] text-muted leading-relaxed">
-              {{ trace.summaryText }}
-            </p>
-            <a
-              v-if="trace.officialUrl"
-              :href="trace.officialUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="inline-flex items-center gap-1 text-[11px] font-medium text-accent-soft-foreground hover:underline"
-            >
-              <span>查看来源</span>
-              <MagpieIcon name="open" :size="11" />
-            </a>
-          </div>
         </div>
 
         <!-- Error Alert -->
@@ -345,17 +293,13 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
           "
           class="space-y-1.5 rounded-2xl bg-warning-soft px-4 py-3"
         >
-          <div class="flex items-center gap-2 text-xs font-semibold text-warning-soft-foreground">
-            <MagpieIcon name="warn" :size="14" />
-            <span>公告存在待审变更，请以原公告为准</span>
-          </div>
           <ul class="space-y-1 text-xs text-foreground">
             <li
               v-for="(notice, idx) in message.answer.outcome.pendingNotices"
               :key="`${notice.field}-${idx}`"
               class="flex flex-wrap items-center justify-between gap-2"
             >
-              <span>{{ notice.notice }}</span>
+              <span class="font-medium text-warning-soft-foreground">{{ notice.notice }}</span>
               <a
                 :href="notice.sourceUrl"
                 target="_blank"
@@ -372,14 +316,8 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
         <!-- Refused Outcome Actions -->
         <div
           v-if="message.answer && message.answer.outcome.resultType === 'refused'"
-          class="rounded-2xl bg-danger-soft p-4 space-y-2.5"
+          class="py-1"
         >
-          <div class="text-xs space-y-1">
-            <p class="font-semibold text-foreground">当前知识库与实时校务工具均未查到足够依据</p>
-            <p class="text-muted">
-              为防止误导，助手不会猜测时间、地点或规则，请前往官方渠道核实或提交人工咨询。
-            </p>
-          </div>
           <div class="flex flex-wrap items-center gap-2">
             <a
               :href="message.answer.outcome.helpEntryUrl"
@@ -401,6 +339,25 @@ function citationStatusBadge(status: CitationSourceStatus): { label: string; col
             </HButton>
           </div>
         </div>
+
+        <details v-if="mergedTraces.length" class="text-xs text-muted" data-testid="answer-sources">
+          <summary class="cursor-pointer py-1 text-foreground">
+            {{ sourceLabel }}
+            <span class="ml-1 text-muted">· {{ mergedTraces.length }} 条来源</span>
+          </summary>
+          <div v-for="(trace, idx) in mergedTraces" :key="`${trace.toolName}-${idx}`"
+            class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+            <span class="font-medium text-foreground">
+              {{ trace.sourceKind === "community_yourtj" ? "学生社区 · YourTJ" : "校方数据" }}
+            </span>
+            <span>{{ sourceStates[trace.status] ?? "待核实" }}</span>
+            <a v-if="trace.officialUrl" :href="trace.officialUrl" target="_blank" rel="noopener noreferrer"
+              class="ml-auto inline-flex items-center gap-1 text-accent-soft-foreground hover:underline">
+              查看来源 <MagpieIcon name="open" :size="11" />
+            </a>
+            <p v-if="trace.summaryText" class="w-full leading-relaxed">{{ trace.summaryText }}</p>
+          </div>
+        </details>
 
         <!-- Clean HeroUI Citation Strip -->
         <div v-if="message.answer && message.answer.citations.length > 0" class="pt-0.5 space-y-2">

@@ -385,6 +385,8 @@ export interface JwExamItem {
 }
 
 export interface ServiceGuideItem {
+  readonly audience: string | null;
+  readonly sections: readonly { label: string; text: string }[];
   readonly title: string;
   readonly category: string | null;
   readonly department: string | null;
@@ -412,6 +414,7 @@ export interface YourTjWikiItem {
 }
 
 export interface ConversationSummary {
+  readonly title?: string | null;
   readonly conversationId: ConversationId;
   readonly sceneFilter: SceneCode | null;
   readonly createdAt: string;

@@ -165,6 +165,12 @@ def auth_logout(
     if app_session is not None and app_session.revoked_at is None:
         app_session.revoked_at = utcnow()
         db.commit()
+    # Both HUD windows use the same local IAM profile and status cache.
+    from app.modules.auth.tongji_iam import reset_tongji_status_cache
+    from app.modules.campus_adapter.runner import get_runner
+
+    reset_tongji_status_cache()
+    get_runner().clear_cache()
     response = Response(status_code=204)
     response.delete_cookie(key=settings.session_cookie_name, path="/")
     return response

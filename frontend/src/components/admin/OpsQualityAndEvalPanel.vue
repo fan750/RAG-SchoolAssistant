@@ -4,7 +4,6 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import {
   EVAL_RETRIEVAL_MODES,
   type EvalComparisonReport,
-  type EvalRetrievalMode,
   type EvalRunSummary,
   type KnowledgeExpirySweepResult,
   type ModerationResolutionStatus,
@@ -22,6 +21,8 @@ import {
   triggerKnowledgeExpirySweep,
 } from "../../api/ops_and_events";
 import { SCENE_LABELS, isSceneCode } from "../../types/domain";
+import { EVAL_MODE_META, formatPercent, toPercentValue } from "../../utils/campusFormat";
+import EvalMetricBars, { type EvalMetricItem } from "../stats/EvalMetricBars.vue";
 import HBadge from "../ui/HBadge.vue";
 import HButton from "../ui/HButton.vue";
 import HCard from "../ui/HCard.vue";
@@ -67,69 +68,23 @@ const moderationBanner = ref<string | null>(null);
 const resolutionDrafts = ref<Record<string, string>>({});
 const resolvingTicketId = ref<string | null>(null);
 
-interface EvalModeMeta {
-  readonly label: string;
-  readonly shortLabel: string;
-  readonly barClass: string;
-  readonly badgeColor: "default" | "secondary" | "primary";
-}
-
-const EVAL_MODE_META: Readonly<Record<EvalRetrievalMode, EvalModeMeta>> = {
-  keyword: {
-    label: "Keyword 关键词",
-    shortLabel: "Keyword",
-    barClass: "bg-[var(--hud-dim)]",
-    badgeColor: "default",
-  },
-  vector: {
-    label: "Vector 向量语义",
-    shortLabel: "Vector",
-    barClass: "bg-[var(--hud-purple,#b699eb)]",
-    badgeColor: "secondary",
-  },
-  hybrid: {
-    label: "Hybrid RRF 融合",
-    shortLabel: "Hybrid",
-    barClass: "bg-[var(--hud-blue,#0a84ff)]",
-    badgeColor: "primary",
-  },
-};
-
 const orderedEvalRuns = computed<readonly EvalRunSummary[]>(
   () => comparison.value?.orderedRuns ?? [],
 );
 
-const maxP95LatencyMs = computed<number>(() => {
-  let maxVal = 0;
-  for (const run of orderedEvalRuns.value) {
-    if (run.p95LatencyMs !== null && run.p95LatencyMs > maxVal) {
-      maxVal = run.p95LatencyMs;
-    }
-  }
-  return maxVal > 0 ? maxVal : 100;
-});
+const evalMetricItems = computed<readonly EvalMetricItem[]>(() =>
+  orderedEvalRuns.value.map((run) => ({
+    mode: run.retrievalMode,
+    hitRate: run.hitRate,
+    citationAccuracy: run.citationAccuracy,
+    refusalAccuracy: run.refusalAccuracy,
+    p95LatencyMs: run.p95LatencyMs,
+  })),
+);
 
 const pendingModerationCount = computed<number>(
   () => tickets.value.filter((item) => item.status === "pending").length,
 );
-
-function formatPercent(rate: number): string {
-  const normalized = rate > 1 ? rate : rate * 100;
-  const clamped = Math.max(0, Math.min(100, normalized));
-  return `${clamped.toFixed(1)}%`;
-}
-
-function toPercentWidth(rate: number): number {
-  const normalized = rate > 1 ? rate : rate * 100;
-  return Math.max(0, Math.min(100, normalized));
-}
-
-function toLatencyWidth(latencyMs: number | null): number {
-  if (latencyMs === null || latencyMs <= 0) {
-    return 0;
-  }
-  return Math.max(4, Math.min(100, (latencyMs / maxP95LatencyMs.value) * 100));
-}
 
 function formatDeltaPercent(delta: number | null): string {
   if (delta === null) {
@@ -519,7 +474,7 @@ onUnmounted(() => {
               <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--hud-card)]">
                 <div
                   class="h-full rounded-full bg-[var(--hud-warn,#ffd23f)] transition-all duration-300"
-                  :style="{ width: `${toPercentWidth(metrics.refusalRate)}%` }"
+                  :style="{ width: `${toPercentValue(metrics.refusalRate)}%` }"
                 />
               </div>
             </div>
@@ -538,7 +493,7 @@ onUnmounted(() => {
               <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--hud-card)]">
                 <div
                   class="h-full rounded-full bg-[var(--hud-ok,#3ddc84)] transition-all duration-300"
-                  :style="{ width: `${toPercentWidth(metrics.citationCoverage)}%` }"
+                  :style="{ width: `${toPercentValue(metrics.citationCoverage)}%` }"
                 />
               </div>
             </div>
@@ -557,7 +512,7 @@ onUnmounted(() => {
               <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--hud-card)]">
                 <div
                   class="h-full rounded-full bg-[var(--hud-blue,#0a84ff)] transition-all duration-300"
-                  :style="{ width: `${toPercentWidth(metrics.helpfulRate)}%` }"
+                  :style="{ width: `${toPercentValue(metrics.helpfulRate)}%` }"
                 />
               </div>
             </div>
@@ -764,7 +719,7 @@ onUnmounted(() => {
             >
               <div class="flex items-center justify-between gap-2">
                 <HBadge :color="EVAL_MODE_META[run.retrievalMode].badgeColor" size="sm" dot>
-                  {{ EVAL_MODE_META[run.retrievalMode].label }}
+                  {{ EVAL_MODE_META[run.retrievalMode].fullLabel }}
                 </HBadge>
                 <span class="text-[11px] text-[var(--hud-dim)] hud-tabular">
                   通过 {{ run.passedCases }}/{{ run.totalCases || 50 }}
@@ -779,164 +734,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Side-by-Side Horizontal Metric Bars -->
-          <div class="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
-            <!-- Hit Rate -->
-            <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-3.5 space-y-3">
-              <div class="flex items-center justify-between">
-                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">命中率</h3>
-                <span class="text-[11px] text-[var(--hud-muted)]">越高越好</span>
-              </div>
-              <div class="space-y-2.5">
-                <div v-for="run in orderedEvalRuns" :key="`hit-${run.retrievalMode}`" class="space-y-1">
-                  <div class="flex items-center justify-between text-xs">
-                    <span class="font-medium text-[var(--hud-dim)]">
-                      {{ EVAL_MODE_META[run.retrievalMode].label }}
-                    </span>
-                    <span class="font-semibold text-[var(--hud-ink)] hud-tabular">
-                      {{ formatPercent(run.hitRate) }}
-                    </span>
-                  </div>
-                  <div
-                    role="progressbar"
-                    :aria-label="`${EVAL_MODE_META[run.retrievalMode].shortLabel} 命中率`"
-                    :aria-valuenow="Math.round(toPercentWidth(run.hitRate))"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                    class="h-2 w-full overflow-hidden rounded-full bg-[var(--hud-card)]"
-                  >
-                    <div
-                      :class="[
-                        'h-full rounded-full transition-all duration-300',
-                        EVAL_MODE_META[run.retrievalMode].barClass,
-                      ]"
-                      :style="{ width: `${toPercentWidth(run.hitRate)}%` }"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Citation Accuracy -->
-            <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-3.5 space-y-3">
-              <div class="flex items-center justify-between">
-                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">引用准确率</h3>
-                <span class="text-[11px] text-[var(--hud-muted)]">越高越好</span>
-              </div>
-              <div class="space-y-2.5">
-                <div
-                  v-for="run in orderedEvalRuns"
-                  :key="`citation-${run.retrievalMode}`"
-                  class="space-y-1"
-                >
-                  <div class="flex items-center justify-between text-xs">
-                    <span class="font-medium text-[var(--hud-dim)]">
-                      {{ EVAL_MODE_META[run.retrievalMode].label }}
-                    </span>
-                    <span class="font-semibold text-[var(--hud-ink)] hud-tabular">
-                      {{ formatPercent(run.citationAccuracy) }}
-                    </span>
-                  </div>
-                  <div
-                    role="progressbar"
-                    :aria-label="`${EVAL_MODE_META[run.retrievalMode].shortLabel} 引用准确率`"
-                    :aria-valuenow="Math.round(toPercentWidth(run.citationAccuracy))"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                    class="h-2 w-full overflow-hidden rounded-full bg-[var(--hud-card)]"
-                  >
-                    <div
-                      :class="[
-                        'h-full rounded-full transition-all duration-300',
-                        EVAL_MODE_META[run.retrievalMode].barClass,
-                      ]"
-                      :style="{ width: `${toPercentWidth(run.citationAccuracy)}%` }"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Refusal Accuracy -->
-            <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-3.5 space-y-3">
-              <div class="flex items-center justify-between">
-                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">拒答准确率</h3>
-                <span class="text-[11px] text-[var(--hud-muted)]">越高越好</span>
-              </div>
-              <div class="space-y-2.5">
-                <div
-                  v-for="run in orderedEvalRuns"
-                  :key="`refusal-${run.retrievalMode}`"
-                  class="space-y-1"
-                >
-                  <div class="flex items-center justify-between text-xs">
-                    <span class="font-medium text-[var(--hud-dim)]">
-                      {{ EVAL_MODE_META[run.retrievalMode].label }}
-                    </span>
-                    <span class="font-semibold text-[var(--hud-ink)] hud-tabular">
-                      {{ formatPercent(run.refusalAccuracy) }}
-                    </span>
-                  </div>
-                  <div
-                    role="progressbar"
-                    :aria-label="`${EVAL_MODE_META[run.retrievalMode].shortLabel} 拒答准确率`"
-                    :aria-valuenow="Math.round(toPercentWidth(run.refusalAccuracy))"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                    class="h-2 w-full overflow-hidden rounded-full bg-[var(--hud-card)]"
-                  >
-                    <div
-                      :class="[
-                        'h-full rounded-full transition-all duration-300',
-                        EVAL_MODE_META[run.retrievalMode].barClass,
-                      ]"
-                      :style="{ width: `${toPercentWidth(run.refusalAccuracy)}%` }"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- P95 Latency -->
-            <div class="rounded-[10px] bg-[var(--hud-sidebar)] p-3.5 space-y-3">
-              <div class="flex items-center justify-between">
-                <h3 class="text-xs font-semibold text-[var(--hud-ink)]">P95 延迟</h3>
-                <span class="text-[11px] text-[var(--hud-muted)]">越低越快</span>
-              </div>
-              <div class="space-y-2.5">
-                <div
-                  v-for="run in orderedEvalRuns"
-                  :key="`latency-${run.retrievalMode}`"
-                  class="space-y-1"
-                >
-                  <div class="flex items-center justify-between text-xs">
-                    <span class="font-medium text-[var(--hud-dim)]">
-                      {{ EVAL_MODE_META[run.retrievalMode].label }}
-                    </span>
-                    <span class="font-semibold text-[var(--hud-ink)] hud-tabular">
-                      {{ run.p95LatencyMs !== null ? `${run.p95LatencyMs.toFixed(1)} ms` : "--" }}
-                    </span>
-                  </div>
-                  <div
-                    role="progressbar"
-                    :aria-label="`${EVAL_MODE_META[run.retrievalMode].shortLabel} P95 延迟`"
-                    :aria-valuenow="Math.round(run.p95LatencyMs ?? 0)"
-                    aria-valuemin="0"
-                    :aria-valuemax="Math.round(maxP95LatencyMs)"
-                    class="h-2 w-full overflow-hidden rounded-full bg-[var(--hud-card)]"
-                  >
-                    <div
-                      :class="[
-                        'h-full rounded-full transition-all duration-300',
-                        EVAL_MODE_META[run.retrievalMode].barClass,
-                      ]"
-                      :style="{ width: `${toLatencyWidth(run.p95LatencyMs)}%` }"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <EvalMetricBars :items="evalMetricItems" variant="detailed" />
         </template>
       </div>
     </HCard>

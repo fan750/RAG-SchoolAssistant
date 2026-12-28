@@ -105,7 +105,7 @@ describe("SSE parser & ChatView Assistant Workspace", () => {
       calledUrls.push(`${init?.method ?? "GET"} ${url}`);
 
       if (url.endsWith("/api/v1/conversations") && (init?.method ?? "GET") === "GET") {
-        return jsonResponse([]);
+        return jsonResponse([{ id: "00000000-0000-4000-8000-000000000999", scene_filter: null }]);
       }
       if (url.endsWith("/api/v1/conversations") && init?.method === "POST") {
         return jsonResponse({ id: convId, scene_filter: null, created_at: "2026-04-01T10:00:00Z" }, 201);
@@ -177,8 +177,15 @@ describe("SSE parser & ChatView Assistant Workspace", () => {
     });
     await flushPromises();
 
+    expect(calledUrls).toContain("POST /api/v1/conversations");
+    expect(calledUrls).toContain(`POST /api/v1/conversations/${convId}/turns`);
+    expect(calledUrls).not.toContain(`GET /api/v1/conversations/${convId}/turns`);
+    expect(calledUrls.some((url) => url.includes("000000000999"))).toBe(false);
+    expect(wrapper.find("aside").exists()).toBe(false);
+    expect(wrapper.find("[data-testid='answer-sources']").attributes("open")).toBeUndefined();
+    expect(wrapper.text()).not.toContain("tongji-cli");
     // Check live tool badges, 5-outcome label, amber pending banner, and citations
-    expect(wrapper.text()).toContain("校方官方 · tongji-cli");
+    expect(wrapper.text()).toContain("校方数据");
     expect(wrapper.text()).toContain("学生社区 · YourTJ");
     expect(wrapper.text()).toContain("部分事项已查证，变更字段待核实");
     expect(wrapper.text()).toContain("公告有更新，地点待核实");
@@ -209,6 +216,33 @@ describe("SSE parser & ChatView Assistant Workspace", () => {
     await flushPromises();
     expect(calledUrls).toContain(`POST /api/v1/answers/${answerId}/corrections`);
 
+    wrapper.unmount();
+  });
+
+  it("opens a drawer conversation with the unsent draft and loads history only on request", async () => {
+    seedAuthenticatedAdmin();
+    const convId = "00000000-0000-4000-8000-000000000104";
+    const title = "周五的讲座需要预约吗？";
+    const draft = "具体时间呢？";
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push(`${init?.method ?? "GET"} ${input}`);
+      if (String(input).endsWith("/turns")) {
+        return jsonResponse([{ turn_id: "00000000-0000-4000-8000-000000000205", sanitized_question: title }]);
+      }
+      return jsonResponse([{ id: convId, title, scene_filter: "lecture", created_at: "2026-04-01T10:00:00Z" }]);
+    });
+    const router = buildRouter(true);
+    await router.push({ path: "/chat", query: { conversation: convId, draft } });
+    const wrapper = mount(ChatView, { global: { plugins: [router], stubs: { Teleport: true } } });
+    await flushPromises();
+    expect(requests).toEqual([`GET /api/v1/conversations/${convId}/turns`]);
+    expect(wrapper.get("textarea").element.value).toBe(draft);
+    expect(wrapper.get("article").text()).toContain(title);
+    await wrapper.get("[data-testid='chat-history-open']").trigger("click");
+    await flushPromises();
+    expect(requests.at(-1)).toBe("GET /api/v1/conversations");
+    expect(wrapper.get("[role='dialog']").text()).toContain(title);
     wrapper.unmount();
   });
 
@@ -246,7 +280,7 @@ describe("SSE parser & ChatView Assistant Workspace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const router = buildRouter(true);
-    await router.push("/chat");
+    await router.push({ path: "/chat", query: { conversation: convId } });
     await router.isReady();
     const wrapper = mount(ChatView, {
       global: { plugins: [router], stubs: { Teleport: true } },
@@ -292,7 +326,7 @@ describe("SSE parser & ChatView Assistant Workspace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const router = buildRouter(true);
-    await router.push("/chat");
+    await router.push({ path: "/chat", query: { conversation: convId } });
     await router.isReady();
     const wrapper = mount(ChatView, {
       global: { plugins: [router], stubs: { Teleport: true } },

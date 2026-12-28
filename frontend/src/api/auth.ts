@@ -8,7 +8,9 @@ import {
   type FetchOptions,
   type ParseResult,
   buildRequestInit,
+  fail,
   isRecord,
+  ok,
   pickFirstString,
   readBoolean,
   readHttpErrorMessage,
@@ -30,10 +32,7 @@ export const TONGJI_LOGIN_PHASES = [
 export type TongjiLoginPhase = (typeof TONGJI_LOGIN_PHASES)[number];
 
 export function isTongjiLoginPhase(value: unknown): value is TongjiLoginPhase {
-  return (
-    typeof value === "string" &&
-    TONGJI_LOGIN_PHASES.some((phase) => phase === value)
-  );
+  return typeof value === "string" && (TONGJI_LOGIN_PHASES as readonly string[]).includes(value);
 }
 
 export interface TongjiAuthStatus extends DomainTongjiAuthStatus {
@@ -57,27 +56,11 @@ export type ApiResult<T> =
   | { readonly ok: true; readonly value: T; readonly status?: number | undefined }
   | { readonly ok: false; readonly reason: string; readonly status?: number | undefined };
 
-function parseSiteStatuses(raw: unknown): TongjiSiteStatuses {
-  if (!isRecord(raw)) {
-    return { jw: "unknown", canvas: "unknown", space: "unknown", card: "unknown" };
-  }
-  return {
-    jw: pickFirstString(raw, ["jw"]) ?? "unknown",
-    canvas: pickFirstString(raw, ["canvas"]) ?? "unknown",
-    space: pickFirstString(raw, ["space"]) ?? "unknown",
-    card: pickFirstString(raw, ["card"]) ?? "unknown",
-  };
-}
-
 function parseSitesRecord(raw: unknown): Readonly<Record<string, string>> {
-  if (!isRecord(raw)) {
-    return {};
-  }
+  if (!isRecord(raw)) return {};
   const out: Record<string, string> = {};
   for (const [key, val] of Object.entries(raw)) {
-    if (typeof val === "string") {
-      out[key] = val;
-    }
+    if (typeof val === "string") out[key] = val;
   }
   return out;
 }
@@ -94,154 +77,113 @@ export function toTongjiSiteStatuses(
   };
 }
 
-export function parseTongjiAuthStatus(raw: unknown): ParseResult<TongjiAuthStatus> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: "Tongji auth status payload must be an object" };
-  }
-  const appAuthenticated = readBoolean(raw, "app_authenticated");
-  if (!appAuthenticated.ok) return appAuthenticated;
-
+function readAuthBase(raw: Record<string, unknown>): ParseResult<{
+  readonly appAuthenticated: boolean;
+  readonly cliInstalled: boolean;
+  readonly cliBundled: boolean;
+  readonly user: UserProfile | null;
+  readonly sitesRecord: Readonly<Record<string, string>>;
+}> {
+  const appAuth = readBoolean(raw, "app_authenticated");
+  if (!appAuth.ok) return appAuth;
   const cliInstalled = readBoolean(raw, "cli_installed", false);
   if (!cliInstalled.ok) return cliInstalled;
-
   const cliBundled = readBoolean(raw, "cli_bundled", cliInstalled.value);
   if (!cliBundled.ok) return cliBundled;
-
   let user: UserProfile | null = null;
   if (raw["user"] !== undefined && raw["user"] !== null) {
-    const parsedUser = parseUserProfile(raw["user"]);
-    if (!parsedUser.ok) {
-      return parsedUser;
-    }
-    user = parsedUser.value;
+    const parsed = parseUserProfile(raw["user"]);
+    if (!parsed.ok) return parsed;
+    user = parsed.value;
   }
+  return ok({
+    appAuthenticated: appAuth.value,
+    cliInstalled: cliInstalled.value,
+    cliBundled: cliBundled.value,
+    user,
+    sitesRecord: parseSitesRecord(raw["sites"]),
+  });
+}
 
-  const checkedAt = pickFirstString(raw, ["checked_at"]) ?? new Date().toISOString();
-
-  return {
-    ok: true,
-    value: {
-      appAuthenticated: appAuthenticated.value,
-      user,
-      cliInstalled: cliInstalled.value,
-      cliBundled: cliBundled.value,
-      sites: parseSiteStatuses(raw["sites"]),
-      checkedAt,
-    },
-  };
+export function parseTongjiAuthStatus(raw: unknown): ParseResult<TongjiAuthStatus> {
+  if (!isRecord(raw)) return fail("Tongji auth status payload must be an object");
+  const base = readAuthBase(raw);
+  if (!base.ok) return base;
+  return ok({
+    appAuthenticated: base.value.appAuthenticated,
+    user: base.value.user,
+    cliInstalled: base.value.cliInstalled,
+    cliBundled: base.value.cliBundled,
+    sites: toTongjiSiteStatuses(base.value.sitesRecord),
+    checkedAt: pickFirstString(raw, ["checked_at"]) ?? new Date().toISOString(),
+  });
 }
 
 export function parseTongjiLoginProgress(
   raw: unknown,
   httpStatus?: number,
 ): ApiResult<TongjiLoginProgress> {
-  if (!isRecord(raw)) {
-    return {
-      ok: false,
-      reason: "Tongji login progress payload must be an object",
-      status: httpStatus,
-    };
-  }
+  const withStatus = (reason: string): ApiResult<TongjiLoginProgress> => ({
+    ok: false,
+    reason,
+    status: httpStatus,
+  });
+  if (!isRecord(raw)) return withStatus("Tongji login progress payload must be an object");
 
   if (raw["phase"] === undefined && typeof raw["app_authenticated"] === "boolean") {
     const legacy = parseTongjiAuthStatus(raw);
-    if (!legacy.ok) {
-      return { ok: false, reason: legacy.reason, status: httpStatus };
-    }
+    if (!legacy.ok) return withStatus(legacy.reason);
+    const v = legacy.value;
     return {
       ok: true,
       status: httpStatus,
       value: {
         flowId: "legacy-sync",
-        phase: legacy.value.appAuthenticated ? "authenticated" : "failed",
-        message: legacy.value.appAuthenticated
+        phase: v.appAuthenticated ? "authenticated" : "failed",
+        message: v.appAuthenticated
           ? "已完成同济统一身份认证，正在自动同步课表与 Canvas 数据。"
           : "同济统一身份认证未完成，请重试。",
-        startedAt: legacy.value.checkedAt,
-        updatedAt: legacy.value.checkedAt,
-        appAuthenticated: legacy.value.appAuthenticated,
-        user: legacy.value.user,
-        cliInstalled: legacy.value.cliInstalled,
-        cliBundled: legacy.value.cliBundled,
-        sites: {
-          jw: legacy.value.sites.jw,
-          canvas: legacy.value.sites.canvas,
-          space: legacy.value.sites.space,
-          card: legacy.value.sites.card,
-        },
+        startedAt: v.checkedAt,
+        updatedAt: v.checkedAt,
+        appAuthenticated: v.appAuthenticated,
+        user: v.user,
+        cliInstalled: v.cliInstalled,
+        cliBundled: v.cliBundled,
+        sites: { jw: v.sites.jw, canvas: v.sites.canvas, space: v.sites.space, card: v.sites.card },
       },
     };
   }
 
   const rawPhase = raw["phase"];
-  if (!isTongjiLoginPhase(rawPhase)) {
-    return { ok: false, reason: "Invalid Tongji login phase", status: httpStatus };
-  }
-
-  const rawFlowId = raw["flow_id"];
-  if (rawFlowId !== undefined && typeof rawFlowId !== "string") {
-    return { ok: false, reason: 'Field "flow_id" must be a string', status: httpStatus };
-  }
-  const flowId = typeof rawFlowId === "string" ? rawFlowId : "";
-
-  const rawMessage = raw["message"];
-  if (rawMessage !== undefined && typeof rawMessage !== "string") {
-    return { ok: false, reason: 'Field "message" must be a string', status: httpStatus };
-  }
-  const message = typeof rawMessage === "string" ? rawMessage : "";
-
-  const startedAt = readOptionalString(raw, "started_at");
-  if (!startedAt.ok) {
-    return { ok: false, reason: startedAt.reason, status: httpStatus };
-  }
-
-  const rawUpdatedAt = raw["updated_at"];
-  if (rawUpdatedAt !== undefined && typeof rawUpdatedAt !== "string") {
-    return { ok: false, reason: 'Field "updated_at" must be a string', status: httpStatus };
-  }
-  const updatedAt =
-    typeof rawUpdatedAt === "string" && rawUpdatedAt.length > 0
-      ? rawUpdatedAt
-      : new Date().toISOString();
-
-  const appAuthenticated = readBoolean(raw, "app_authenticated");
-  if (!appAuthenticated.ok) {
-    return { ok: false, reason: appAuthenticated.reason, status: httpStatus };
-  }
-
-  const cliInstalled = readBoolean(raw, "cli_installed", false);
-  if (!cliInstalled.ok) {
-    return { ok: false, reason: cliInstalled.reason, status: httpStatus };
-  }
-
-  const cliBundled = readBoolean(raw, "cli_bundled", cliInstalled.value);
-  if (!cliBundled.ok) {
-    return { ok: false, reason: cliBundled.reason, status: httpStatus };
-  }
-
-  let user: UserProfile | null = null;
-  if (raw["user"] !== undefined && raw["user"] !== null) {
-    const parsedUser = parseUserProfile(raw["user"]);
-    if (!parsedUser.ok) {
-      return { ok: false, reason: parsedUser.reason, status: httpStatus };
+  if (!isTongjiLoginPhase(rawPhase)) return withStatus("Invalid Tongji login phase");
+  for (const key of ["flow_id", "message", "updated_at"] as const) {
+    if (raw[key] !== undefined && typeof raw[key] !== "string") {
+      return withStatus(`Field "${key}" must be a string`);
     }
-    user = parsedUser.value;
   }
+  const startedAt = readOptionalString(raw, "started_at");
+  if (!startedAt.ok) return withStatus(startedAt.reason);
+  const base = readAuthBase(raw);
+  if (!base.ok) return withStatus(base.reason);
 
+  const rawUpdated = raw["updated_at"];
   return {
     ok: true,
     status: httpStatus,
     value: {
-      flowId,
+      flowId: typeof raw["flow_id"] === "string" ? raw["flow_id"] : "",
       phase: rawPhase,
-      message,
+      message: typeof raw["message"] === "string" ? raw["message"] : "",
       startedAt: startedAt.value,
-      updatedAt,
-      appAuthenticated: appAuthenticated.value,
-      user,
-      cliInstalled: cliInstalled.value,
-      cliBundled: cliBundled.value,
-      sites: parseSitesRecord(raw["sites"]),
+      updatedAt:
+        typeof rawUpdated === "string" && rawUpdated.length > 0
+          ? rawUpdated
+          : new Date().toISOString(),
+      appAuthenticated: base.value.appAuthenticated,
+      user: base.value.user,
+      cliInstalled: base.value.cliInstalled,
+      cliBundled: base.value.cliBundled,
+      sites: base.value.sitesRecord,
     },
   };
 }
@@ -267,19 +209,23 @@ async function requestLoginProgress(
   return parseTongjiLoginProgress(await response.json(), response.status);
 }
 
+function buildLoginBody(site: TongjiLoginSite, interactive: boolean, displayName?: string): Record<string, unknown> {
+  const body: Record<string, unknown> = { site, interactive };
+  if (displayName !== undefined && displayName.trim().length > 0) {
+    body["display_name"] = displayName.trim();
+  }
+  return body;
+}
+
 export function startTongjiLoginSession(
   site: TongjiLoginSite = "all",
   displayName?: string,
   options: FetchOptions = {},
 ): Promise<ApiResult<TongjiLoginProgress>> {
-  const bodyObj: Record<string, unknown> = { site, interactive: true };
-  if (displayName !== undefined && displayName.trim().length > 0) {
-    bodyObj["display_name"] = displayName.trim();
-  }
   return requestLoginProgress("/api/v1/auth/tongji/login/start", {
     ...options,
     method: "POST",
-    jsonBody: bodyObj,
+    jsonBody: buildLoginBody(site, true, displayName),
   });
 }
 
@@ -316,17 +262,10 @@ export function loginWithTongjiIam(
   } = {},
   options: FetchOptions = {},
 ): Promise<ParseResult<TongjiAuthStatus>> {
-  const bodyObj: Record<string, unknown> = {
-    site: payload.site ?? "all",
-    interactive: payload.interactive ?? true,
-  };
-  if (payload.displayName !== undefined && payload.displayName.trim().length > 0) {
-    bodyObj["display_name"] = payload.displayName.trim();
-  }
   return requestJson("/api/v1/auth/tongji/login", parseTongjiAuthStatus, {
     ...options,
     method: "POST",
-    jsonBody: bodyObj,
+    jsonBody: buildLoginBody(payload.site ?? "all", payload.interactive ?? true, payload.displayName),
   });
 }
 
@@ -335,26 +274,17 @@ export async function loginWithMockSso(
   options: FetchOptions = {},
 ): Promise<ParseResult<TongjiAuthStatus>> {
   const fetcher = options.fetcher ?? fetch;
-  const callbackRes = await fetcher(
+  const res = await fetcher(
     `/api/v1/auth/callback?code=${encodeURIComponent(code)}`,
     buildRequestInit({ signal: options.signal }),
   );
-  if (!callbackRes.ok && callbackRes.status !== 302) {
-    return { ok: false, reason: await readHttpErrorMessage(callbackRes) };
-  }
+  if (!res.ok && res.status !== 302) return fail(await readHttpErrorMessage(res));
   return fetchTongjiAuthStatus({ ...options, probe: false });
 }
 
-export async function logoutSession(
-  options: FetchOptions = {},
-): Promise<ParseResult<null>> {
+export async function logoutSession(options: FetchOptions = {}): Promise<ParseResult<null>> {
   const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
-    "/api/v1/auth/logout",
-    buildRequestInit({ method: "POST", signal: options.signal }),
-  );
-  if (!response.ok && response.status !== 204 && response.status !== 401) {
-    return { ok: false, reason: await readHttpErrorMessage(response) };
-  }
-  return { ok: true, value: null };
+  const res = await fetcher("/api/v1/auth/logout", buildRequestInit({ method: "POST", signal: options.signal }));
+  if (!res.ok && res.status !== 204 && res.status !== 401) return fail(await readHttpErrorMessage(res));
+  return ok(null);
 }

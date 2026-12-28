@@ -1,16 +1,31 @@
 # Tongji HUD 桌面软件与界面设计说明
 
-本说明记录同济大学校园信息问答与驾驶舱系统向桌面端软件形态演进的界面映射、模块衔接、原生与跨平台构建方案及同源安全边界。设计在 [概要设计规约](概要设计规约-v0.1-草稿.md)、[详细设计规约](详细设计规约-v0.1-草稿.md)、[ADR 提案](ADR-v0.1-草稿.md)、[API 契约](API契约-v0.1-草稿.md) 与 [zhenluo 分支集成说明](zhenluo分支开发记录与tongji-cli集成说明.md) 之上扩展，参照 `jazzenchen/agent-hud-open` 的三界面交互范式落地同济校园桌面客户端。
+本说明记录同济大学校园信息问答与驾驶舱系统向桌面端软件形态演进的界面映射、模块衔接、原生与跨平台构建方案及同源安全边界。设计在 [概要设计规约](概要设计规约-v0.1-草稿.md)、[详细设计规约](详细设计规约-v0.1-草稿.md)、[ADR 提案](ADR-v0.1-草稿.md)、[API 契约](API契约-v0.1-草稿.md) 与 [zhenluo 分支集成说明](zhenluo分支开发记录与tongji-cli集成说明.md) 之上扩展，深浅色、图表颜色、浮窗轮廓与收放节奏参照 `jazzenchen/agent-hud-open`。各个窗口内部的导航、分段控件、悬停和按压反馈参照 `yetone/magpie`。
 
-## 1. 三界面交互范式与同济校园映射
+## 1. 学生端的三种窗口
 
-桌面软件保留深色默认令牌 `#282828`、`#1f1f1f`、`#191919` 与浅色外观切换，把 `Agent HUD` 的三类核心界面映射为同济日常教务、作业、生活服务与可信 RAG 治理入口。
+| 界面 | 任务 | 交互 |
+| --- | --- | --- |
+| 状态一，贴边竖条 | 看正在上或下一节的课和时间 | 无课时提示临近截止的作业。未登录、同步中、查询失败和无课分别显示 |
+| 状态二，悬停速览 | 查看本周课表、待交作业、YourTJ 热门和余额 | 不滚动。指针移出自动收起，停在拖柄上可拖动。点具体条目，传课程或作业标识进入大窗 |
+| 状态三，完整窗口 | 看教室、截止时间，在原地处理事项 | 顶部放当前课程、最近截止、一卡通和宿舍水电。左周表，右作业和社区。点课程后右侧列出匹配的未交作业。底部直达公告、考试、图书馆和空教室 |
 
-| 桌面界面 | 前端路由与组件 | 对应的 Agent HUD 形态 | 同济校园数据与交互职责 |
-| --- | --- | --- | --- |
-| 刘海与侧边悬浮 HUD | `/hud`、`HudOverlayView.vue`、`HudNotchIsland.vue`、`HudVitalRing.vue` | 顶部刘海岛 `OverlayPanel` 与屏幕侧边圆环停靠条 | 常驻菜单栏与屏幕边缘，不抢占当前窗口焦点。展示教务课表、Canvas 作业、图书馆空间、校园卡余额与班车公告五项生命环，悬停或点击展开 470 像素面板，呈现同济统一身份认证四站点状态、`BR-09` 改址待核实拦截卡与单行快捷提问栏 |
-| 三栏本机工作台 | `/workbench`、`HudWorkbenchView.vue`、`HudLeftRailAndTree.vue`、`HudActionStreamCard.vue`、`HudBranchTimeline.vue` | 三栏本地工作台主窗体 | 最左 52 像素窄轨收纳新建会话按钮与五个实时生命环；左侧 256 像素域目录树汇总教务、Canvas、校内公告 RAG、校园生活与历史会话；中央主舞台支持 SSE 流式问答、带 `#3ddc84` 确认操作卡的动作流，并可切换嵌入课表矩阵、选课探索、校园生活与活动订阅视图；右侧 316 像素检视栏展示多轨分支时间线、原文引用、实时脉搏与治理摘要 |
-| 学期统计与学业节奏 | `/stats`、`HudStatsView.vue`、`HudSemesterHeatmap.vue`、`HudSourceDonutAndBars.vue` | 统计分析与活动热力图窗体 | 顶部五张带迷你折线图的 KPI 卡片，中部为 18 周乘 7 天共 126 格的祖母绿学期热力图及活跃日统计，底部左侧切换每日校务堆叠柱状图与 50 题三路检索对比，右侧以环形图展示各校园数据源占比 |
+浮窗用同一块纯色底板从 40 × 196 展开到 516 × 372，收放时长 400 毫秒，曲线为 `cubic-bezier(.2,.8,.2,1)`。收放可以在中途反向。开启系统减弱动态选项时直接切换。边缘默认只向外投一层柔光。上课中、下一节课和临近截止分别取 Agent HUD 的浅绿、淡蓝和暖橙，外沿同一时间只用一种提示色。呼吸周期采用活跃 3 秒、空闲 7 秒，振幅 18%。面板内保持纯色。用户可在设置中关闭光效。
+
+主导航保留今日与课表、校园百宝箱、统计和设置。默认顶部居中，保留用户明确选用的侧栏。顶栏和分段控件使用 280 毫秒的滑动选中块，连续操作从当前可见位置接续。侧栏使用 Magpie 的弹簧参数。展开窗、主窗和统计中的周表统一横向排列周一至周日，纵向排列课节。三处沿用教务原始课名，空间不足时换行或省略尾部，可悬停、聚焦或点击查看完整内容。主窗周课表保留日期、教室和当前课程浅底，不使用课程色边。搜索默认列出可直达的校园功能。输入“问答”或“历史”可以打开原有会话。作业详情显示截止时间、提交状态、要求和原文，教学公告保留校方原文和附件。打开这些详情无需向模型发送问题。
+
+首页和百宝箱将 YourTJ 放在找座、查教室和校车之前，社区帖子与校方信息分开标明。百宝箱首屏并排展示教务公告、YourTJ 热门、讲座与公告、部门通知。各列表根据可用高度确定整页行数。讲座由服务端按页返回，并在 `X-Total-Count` 中返回筛选后的总条数。部门通知按来源分批取回，页码以当前已加载条目为准。读完教务公告或切换分区后保留筛选、页码和选中项。其余分区为考试与学业、选课、办事、图书馆、出行与场馆。
+
+### 1.1 校园统计
+
+- 总览保留校历进度。校历使用校方学期目录，以学期第一天所在的周一为第一周起点。考试周提示显示学校统一时间范围，个人压力图只计入已公布的本人考试。
+- 学期课业按上海时间逐周统计，默认定位作业截止与考试合计最多的周。一次截止或一场考试各计一项。还可以单看作业、考试、课时。选周查看日期和明细，峰值并列时同时标出。该统计反映事项集中程度，不估算耗时或课程难度。
+- 教务课表和 Canvas 复用看板同步时已读到的学期资料，无需为每周重开浏览器。实际排课以日期和节次去重，重叠时段只算一次。Canvas 统计在读课程中本学期有截止时间的普通作业，含已交，不含免交、测验和讨论。教务仅返回单周、来源未同步或不可用时，缺失计数保留为空，仍可查看其他来源。个人考试按需异步读取。教务表明确留空的考试时间只计入“未列时间”的课程数，不计入任何一周。缺列或日期格式异常时标记部分同步。
+- YourTJ 热议按标题统计近 7 天或 30 天各话题的公开新帖数。按上海自然日计，包含截至更新时的今天，与紧邻的前 7 天或 30 天比较。升温要求帖数和占全部新帖的比例都增加，按新增帖数排序。上期完整且零发帖时，将本期热议列为新出现的话题。标题可同时涉及多个话题，同帖在同一话题中只计一次。可点击核对相关原帖。
+- 社区来源为 YourTJ 公开标题索引，按新帖顺序排列。站点地图的修改时间仅用于寻找日期分界，分界由原帖的发布时间校验。索引截断时显示实际覆盖日期，任一比较期不足时不推断升温。统计只反映公开索引收录的发帖变化，无法代表全校意见或回复、浏览增量。
+- 常见校园词按同义写法合并，至少两篇标题提及才展示。未收录的词组可以通过不同标题中的重复短语进入榜单，门槛为三篇。标题本地归类，未请求外部模型。使用 5 分钟内存缓存，两期数据同时返回，切换时段无需重新抓取。同一天刷新时若某一周期无法核实，保留上次完整结果并标出时间。
+- 近期空档将明确未提交的 Canvas 作业与本周、下周的课程按北京时间匹配，范围为从当下到第七个自然日结束。点作业筛选其截止之前达到 45、90 或 120 分钟的课表空档。早、午、晚分别按第 1–4、5–8、9–12 节的起止时间计算，剔除课程和已过去的时间，不拼接午休或晚饭时间。空档仅表示课表上没有课，未扣除个人安排和通勤。不同作业可指向同一时段。
+- 课表变化并列对照两周的课时、早八、晚课和跨校区天数。保留教务原名与教师信息，仅在两边能唯一配对时对比时间地点，其余注明只出现在哪一周。缺一周时不推断课程取消。公共信息和个人看板分开加载，刷新时各自保留可用信息。
 
 ## 2. 与后端 DES-01 至 DES-13 模块的衔接关系
 
@@ -18,37 +33,40 @@
 
 | 后端设计模块 | 关键路由与实现 | 桌面端消费方式与安全约束 |
 | --- | --- | --- |
-| `DES-01` 同济统一认证与鉴权 | `/api/v1/auth/tongji/status`、`/api/v1/auth/tongji/login`、`GuardG0` | 桌面端通过官方浏览器窗口完成 `iam.tongji.edu.cn` 登录，密码与二次验证不经过本项目表单，认证后签发 `HttpOnly` 与 `SameSite=Lax` 会话 Cookie |
+| `DES-01` 同济统一认证与鉴权 | `/api/v1/auth/tongji/status`、`/api/v1/auth/tongji/login/start`、`progress`、`cancel` | 用户在学校官方窗口完成身份认证，实际打开窗口才提示用户操作。新建应用用户默认只有普通用户角色 |
 | `DES-02` 与 `DES-03` 采集、审核与 `BR-09` 混合检索 | `/api/v1/admin/sources`、`/api/v1/admin/imports`、`/api/v1/admin/reviews/pending`、`read_service.py` | 待审改址字段在 HUD 悬浮卡、工作台动作卡与公开门户均保持隐藏，严禁泄漏旧地点或未审新地点 |
 | `DES-04` 公开门户 | `/api/v1/public/entries`、`/api/v1/public/calendar` | 未登录状态下也可驱动教学周胶囊、公开公告列表与 `BR-09` 待核实提示 |
 | `DES-05` 与 `DES-06` 问答编排与反馈 | `/api/v1/conversations`、`/api/v1/conversations/{id}/turns`、多轮规划器与反馈纠错 | 最多回溯 5 轮已完成用户问题与实体标题，绝不将历史回答正文作为检索证据；每轮提问前执行 [privacy.py](../../backend/app/core/privacy.py) 脱敏，拦截 18 位身份证号、11 位手机号与学工号 |
 | `DES-07` 活动订阅与降级导航 | `/api/v1/events`、`/api/v1/events/subscriptions/me`、`/api/v1/venues/{id}/navigation` | 工作台嵌入活动发现、归属权编辑 `BR-10` 与 `D-3` 坐标缺失文字路线降级 |
-| `DES-08` 运营质量与 50 题评测 | `/api/v1/admin/metrics/quality`、`/api/v1/admin/eval/runs`、`/api/v1/admin/moderation` | 统计视图读取真实持久化 `EvalRun` 结果呈现 `keyword`、`vector` 与 `hybrid` 三路对比，无运行时回退到基准参考值 |
+| `DES-08` 运营质量 | `/api/v1/admin/eval/runs`、`/api/v1/hud/statistics` | 保留运营统计接口和管理员评测入口。学生统计页使用校历、社区趋势和个人学期数据，不请求问答、发布量或检索评测数据 |
 | `DES-11` 与 `DES-12` 模型与 `tongji-cli` 适配 | `llm_client.py`、`/api/v1/campus-services/*`、`runner.py` | 仅放行只读白名单命令，写操作与敏感参数一律拦截，浏览器命令由模块级锁串行防 `SingletonLock`，个人校园数据绝不落入共享知识库 |
-| `DES-13` HUD 聚合接口 | `GET /api/v1/hud/snapshot`、`GET /api/v1/hud/statistics` | 未认证访问恒返回 `200` 而非 `401`，个人生命环置为 `idle` 且不伪造个人数据；快照仅读取缓存站点状态与快速无浏览器查询，避免阻塞首屏 |
+| `DES-12` 公开统计数据 | `GET /api/v1/public/term-milestones` 和 `GET /api/v1/public/community-trends` | 校历仅使用已公布学期信息。社区接口只返回日期、统计值和相关公开标题、板块与链接。保留旧版样本接口以兼容既有客户端 |
+| `DES-13` 学期课业 | `GET /api/v1/hud/semester-workload` | 复用个人看板的登录态和只读缓存。访客未连接校园服务时不读取本人记录，演示数据单独标明 |
+| `DES-13` HUD 聚合接口 | `GET /api/v1/hud/student-board` 和 `GET /api/v1/hud/updates?since=…` | 看板携带各来源的状态、获取时间和是否在刷新。版本变化唤醒两个窗口，长轮询最长等待 20 秒。指定 `refresh` 时重新查询该来源 |
 
 ## 3. 双形态桌面宿主架构与构建方式
 
-系统同时提供面向 macOS 的原生零依赖封装和面向多平台的 Tauri v2 桌面壳，两者共享同一套 Vue 前端产物与本机 FastAPI 伴生引擎。
+两端共享 Vue 前端和 FastAPI 本机服务。
 
 ### 3.1 macOS 原生应用 TongjiHUD.app
 
 原生实现位于 `desktop/macos/Sources/main.swift` 与 `desktop/macos/Info.plist`，直接调用系统 `/usr/bin/swiftc` 链接 AppKit、WebKit 与 Foundation 编译，无外部 Swift 包依赖。
 
 1. **非激活悬浮层 `TongjiOverlayPanel`。** 继承 `NSPanel`，采用 `.borderless` 与 `.nonactivatingPanel` 样式，窗口层级置于状态栏之上，支持全空间常驻与透明背景。仅在用户点击面板内快捷输入框时临时开启键盘焦点，输入结束后归还。
-2. **几何定位 `NotchGeometry` 与 JS 桥。** 自动读取主屏安全区与菜单栏高度，在顶部刘海 `notch`、左侧停靠 `edge-left` 与右侧停靠 `edge-right` 三形态间平滑调整尺寸。`WKWebView` 注册 `tongjiHud` 消息通道，响应前端发来的 `resize`、`setKeyboardFocus`、`openRoute`、`openExternal` 与 `openTongjiAuth` 指令，并在主窗口注入 `window.__TONGJI_HUD_DESKTOP__ = true` 以便顶栏预留红绿灯安全间距。
+2. **窗口与网页通信**。左右贴边均使用 560 × 448 的固定透明区域。两个 WebView 就绪后接收显隐、导航、认证和原生悬停事件。点击条目时只切换应用内路由，不重载窗口。
 3. **菜单栏与伴生服务管理。** `NSStatusBar` 提供工作台、统计窗体、显隐悬浮 HUD、形态切换与同济统一认证快捷菜单。`LocalEngineManager` 监听默认本机端口 `8765`，探测 `/api/v1/health` 未就绪时自动初始化数据库并拉起 `uvicorn`，退出应用时清理子进程。可执行文件内置 `--verify-build` 无头自检模式，供自动化测试验证构建完整性。
 
 本地构建与启动命令如下：
 
 ```sh
-bash scripts/build_macos_app.sh
+npm --prefix frontend run build
+BUNDLE_ENGINE=1 bash scripts/build_macos_app.sh
 bash scripts/run_tongji_hud_app.sh
 ```
 
 ### 3.2 跨平台 Tauri v2 桌面壳
 
-跨平台宿主位于 `desktop/tauri/`，包含 `tauri.conf.json`、`Cargo.toml`、`capabilities/default.json` 与 `src/main.rs`，面向 macOS、Windows 与 Linux 提供统一打包配置。配置定义两个窗体，其中 `main` 为 1360 乘 860 覆盖标题栏主工作台，指向 `/workbench`；`hud` 为 470 乘 440 无边框透明置顶浮层，指向 `/hud`。Rust 宿主暴露 `toggle_hud`、`open_workbench` 与 `open_stats` 命令，配合系统托盘与本机 FastAPI 健康探测协同工作。
+Windows x64 使用 Tauri v2。窗口通过 `hud_message` 接收命令，主窗和透明浮窗共用本机服务地址。宿主启动随包 Python 服务，复用已运行的后端，退出时只停止自己创建的服务。构建、安装与真机检查见 [Windows 指南](../../desktop/WINDOWS.md)。
 
 ## 4. 同源静态托管与桌面安全门禁
 
@@ -57,7 +75,17 @@ bash scripts/run_tongji_hud_app.sh
 1. **自包含 SPA 静态托管。** [spa_static.py](../../backend/app/core/spa_static.py) 提供 `resolve_frontend_dist_dir` 与 `mount_spa_static`。当 `frontend/dist` 包含 `index.html` 时挂载 `/assets` 静态资源目录，并注册 `include_in_schema=False` 的兜底路由，确保 OpenAPI 3.1 契约不被污染。所有以 `/api` 或 `/api/` 开头的未命中请求严格抛出 `AppError` 返回标准 JSON `404`；静态文件解析先校验原始路径与规范化路径是否含 `..`、反斜杠或空字节，再通过 `is_relative_to` 阻断路径穿越与符号链接逃逸，其余前端历史路由返回 `index.html`。相关回归用例位于 [test_spa_static.py](../../backend/tests/test_spa_static.py)。
 2. **桌面端静态安全与隐私审计。** [audit_pii_and_security.py](../../scripts/audit_pii_and_security.py) 在原有后端、前端与文档巡检基础上扩展覆盖 `desktop/` 目录下的 `.swift`、`.rs`、`.json`、`.sh` 与 `.md` 文件，统一检查硬编码密钥、原始个人敏感信息，以及 Swift、Rust 与 Shell 脚本中的危险 Shell 执行和命令字符串插值。完整门禁步骤与非功能基线参见 [自动化验收与非功能自检说明](../05-测试/自动化验收与非功能自检说明.md)。
 
+## 5. 数据口径与复测
+
+- 公开学期目录按日缓存，未获取到真实教学周时只显示本周或下周。个人课表保留日期，查看下周不会改变今天的课程预告。未获下周数据不能直接沿用本周第一节课。
+- Canvas 在读课程中的普通作业以北京时间今天零点起七个自然日为窗口，额外保留更早的欠交与提交待核实记录。未确认提交状态不计入明确欠交。免交、测验、讨论和无截止日期条目不计入该清单。
+- 本机按来源刷新。课表和余额默认新鲜期为 180 秒，作业为 60 秒。网络异常时可以保留最近半小时内的结果，过期与故障以来源状态为准。手动刷新指定来源会跳过新鲜期。学校系统没有接入推送，窗口之间即时同步已取回的结果。
+- 学生服务按本机单人使用设计。切换和注销时清理应用缓存，内置查询工具仍依赖浏览器本地资料，不能将一个共享主机当成多用户隔离的校园服务。
+- 复测入口为 `test_hud_refresh.py`、`test_student_timetable_dates.py`、`test_canvas_student_board.py`、`student-board-refresh.spec.ts`、`hud-workbench.spec.ts`、`hud-island.spec.ts`、`hud-stats.spec.ts`、`semester-workload.spec.ts`、`community-pulse.spec.ts`、`test_semester_workload.py`、`test_semester_sources.py`、`test_community_history.py`、`test_community_trends.py`、`study-week.spec.ts` 和 `portal-pagination.spec.ts`。真实登录耗时须与本地缓存和模拟上游分开报告。
+
 ## AI 使用声明
+
+Codex 协助实现桌面三态、数据同步、校园统计、公告分页、作业详情、平台构建及自动化测试，维护本说明。
 
 - 工具与用途：Antigravity 辅助完成自包含 SPA 静态托管模块 [spa_static.py](../../backend/app/core/spa_static.py)、安全回归测试 [test_spa_static.py](../../backend/tests/test_spa_static.py)、桌面端安全巡检扩展 [audit_pii_and_security.py](../../scripts/audit_pii_and_security.py) 及本设计说明文档编写。
 - 人工审定人：待项目负责人审阅签字，并在合并前核对各桌面构建产物的本地运行表现。

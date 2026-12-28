@@ -43,6 +43,8 @@ SRS v1.0 之前直接改 `docs/02-SRS/`。之后的需求改动一律先开变�
 - `backend/`：Python 3.12 + FastAPI 模块化单体，按 `app/modules/` 划分 `DES-01` 至 `DES-12`，32 表 ORM 与首版迁移位于 `app/persistence/` 与 `alembic/`。安装依赖 `uv --directory backend sync`，迁移 `uv --directory backend run alembic upgrade head`，初始化固定角色 `uv --directory backend run python -m app.cli seed`，本地检查 `uv --directory backend run ruff check app tests alembic`、`uv --directory backend run ruff format --check app tests alembic`、`uv --directory backend run mypy app`、`uv --directory backend run pytest`。
 - `frontend/`：Vue 3 + TypeScript 严格模式客户端，包含 `/portal`、`/chat`、`/organizer`、`/admin` 路由。安装依赖 `npm --prefix frontend ci`，本地检查 `npm --prefix frontend run typecheck`、`npm --prefix frontend run test`、`npm --prefix frontend run build`。
 - `deploy/`：单机 Docker Compose 编排与 Nginx TLS、SSE 配置，说明见 `deploy/README.md`。
+- macOS 本机版在前端构建后使用 `BUNDLE_ENGINE=1 bash scripts/build_macos_app.sh` 打包 Python、前端和后端。
+- Windows x64 桌面构建见 [desktop/WINDOWS.md](desktop/WINDOWS.md)，在 Windows 仓库根目录执行 `uv run --no-project --python 3.12 scripts/build_windows_app.py`。
 - 文档与契约门禁：`python3 scripts/check_docs_and_contracts.py` 与 `git diff --check`。CI 工作流位于 `.github/workflows/ci.yml`，推送与 PR 自动在真实 `pgvector/pgvector:pg16` 容器上执行迁移与测试。
 
 现在就生效的几条：

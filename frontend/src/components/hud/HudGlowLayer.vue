@@ -104,6 +104,7 @@ const props = withDefaults(
     readonly stops: readonly string[];
     readonly active: boolean;
     readonly pulseKey: number;
+    readonly flash?: boolean;
     readonly width?: number | undefined;
     readonly height?: number | undefined;
     readonly radius?: number | undefined;
@@ -129,6 +130,7 @@ const props = withDefaults(
     readonly reduceMotion?: boolean | undefined;
   }>(),
   {
+    flash: true,
     width: undefined,
     height: undefined,
     radius: 16,
@@ -242,12 +244,16 @@ const moves = computed<boolean>(
     !reducedMotion.value &&
     pageVisible.value,
 );
-const still = computed<boolean>(() => !moves.value || gpuFailed.value);
-const cycle = computed<number>(() =>
-  props.active
+// Breathing changes only opacity. Keep the static rim and its backing store
+// through hover transitions instead of constructing two new GPU surfaces.
+const still = computed(() => !moves.value || gpuFailed.value ||
+  (effectiveStyle.value === "blur" && effectiveEffect.value === "breathe"));
+const cycle = computed<number>(() => {
+  const seconds = props.active
     ? (props.breathSeconds ?? AGENT_HUD_GLOW_DEFAULTS.breathSeconds)
-    : (props.idleBreathSeconds ?? AGENT_HUD_GLOW_DEFAULTS.idleBreathSeconds),
-);
+    : (props.idleBreathSeconds ?? AGENT_HUD_GLOW_DEFAULTS.idleBreathSeconds);
+  return Math.max(0.25, seconds);
+});
 const motion = computed(() =>
   glowMotion(
     effectiveStyle.value,
@@ -531,11 +537,18 @@ function mountOrSyncGpu(): void {
     syncGpuClock();
     return;
   }
-  gpuPaint.update(buildGpuValues());
+  gpuPaint.update({ ...buildGpuValues(), clock: (performance.now() - gpuStartMs) / 1000 });
   syncGpuClock();
 }
 
 // Watchers
+watch(cycle, (next, previous) => {
+  if (gpuPaint === null) return;
+  // The shader divides elapsed seconds by the cycle. Keep that phase unchanged.
+  const now = performance.now();
+  gpuStartMs = now - (now - gpuStartMs) * next / previous;
+});
+
 watch(
   [
     drawn,
@@ -605,7 +618,7 @@ watch(
 watch(
   () => props.pulseKey,
   (nextKey) => {
-    if (nextKey > 0 && !(props.paused ?? false)) {
+    if (props.flash && nextKey > 0 && !props.paused) {
       ensureFlashKeyframesInjected();
       activeFlashKey.value = nextKey;
       void nextTick(() => {
@@ -649,7 +662,7 @@ onMounted(() => {
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", handleVisibilityChange);
   }
-  if (props.pulseKey > 0 && !(props.paused ?? false)) {
+  if (props.flash && props.pulseKey > 0 && !props.paused) {
     activeFlashKey.value = props.pulseKey;
   }
   void nextTick(() => {

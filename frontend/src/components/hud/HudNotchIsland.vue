@@ -4,10 +4,17 @@ import type {
   EdgeDockSide,
   NextClassState,
   StudentBoardData,
+  StudentCanvasTodoItem,
+  StudentCourseSlot,
   StudentClassBanner,
-  TodoUrgency,
 } from "../../api/studentBoard";
-import { type HudAppearance, isHudAppearance } from "../../composables/useHudTheme";
+import {
+  type HudAppearance,
+  detectDesktopApp,
+  isHudAppearance,
+  postNativeHudMessage,
+  resolveNativeHudPoster,
+} from "../../composables/useHudTheme";
 
 export type HudSurfaceMode = "notch" | "edge-left" | "edge-right";
 export { isHudAppearance };
@@ -16,7 +23,6 @@ export const HOVER_CLOSE_GRACE_MS = 160;
 export const STALE_BOARD_THRESHOLD_MS = 20_000;
 export const STATE1_PILL_WIDTH = 40;
 export const STATE1_PILL_HEIGHT = 196;
-export const STATE1_VERTICAL_MAX_CHARS = 7;
 export const STATE2_PANEL_WIDTH = 516;
 export const STATE2_PANEL_HEIGHT = 372;
 
@@ -29,10 +35,7 @@ export function isHudSurfaceMode(value: unknown): value is HudSurfaceMode {
   return value === "notch" || value === "edge-left" || value === "edge-right";
 }
 
-export function isNativeDesktopHost(): boolean {
-  const win: unknown = typeof window === "undefined" ? null : window;
-  return Boolean(isRecord(win) && win["__TONGJI_HUD_DESKTOP__"] === true);
-}
+export { detectDesktopApp as isNativeDesktopHost };
 
 export function resolveEdgeDockSide(
   mode: HudSurfaceMode | EdgeDockSide | undefined,
@@ -47,46 +50,8 @@ export function resolveEdgeDockSide(
   return fallback;
 }
 
-export function resolveClassStateDotColor(state: NextClassState): string {
-  switch (state) {
-    case "in_progress":
-      return "#3ddc84";
-    case "upcoming":
-      return "#0a84ff";
-    case "done_today":
-      return "#82aaff";
-    case "auth_required":
-      return "#ffd23f";
-    default: {
-      const _exhaustive: never = state;
-      return _exhaustive;
-    }
-  }
-}
-
-export function resolveState1SpinePercent(banner: StudentClassBanner): number {
-  if (banner.state === "in_progress") {
-    const clamped = Math.max(0, Math.min(100, Math.round(banner.progressPercent)));
-    return Math.max(28, clamped);
-  }
-  return 55;
-}
-
-export function resolveHudGlowStops(
-  board: StudentBoardData,
-  isStreaming: boolean,
-): readonly string[] {
-  const classStop = resolveClassStateDotColor(board.currentOrNextClass.state);
-  const hasOverdue =
-    board.canvasTodos.overdueCount > 0 ||
-    board.canvasTodos.items.some((item) => item.urgency === "critical");
-  const hasUrgent = board.canvasTodos.items.some((item) => item.urgency === "high");
-  const canvasStop = hasOverdue ? "#ff453a" : hasUrgent ? "#ffd23f" : "#6cd8ac";
-
-  if (isStreaming) {
-    return ["#82aaff", classStop, canvasStop];
-  }
-  return [classStop, canvasStop];
+function isPending(item: StudentCanvasTodoItem): boolean {
+  return !item.submitted && item.submissionKnown !== false;
 }
 
 export function extractStartTimeToken(timeRange: string): string {
@@ -98,174 +63,52 @@ export function extractStartTimeToken(timeRange: string): string {
   return trimmed;
 }
 
+const classLabels: Record<NextClassState, string> = {
+  upcoming: "下节课",
+  in_progress: "正在上课",
+  done_today: "今日无排课",
+  syncing: "课表同步中",
+  unavailable: "课表暂不可用",
+  auth_required: "同济统一认证",
+};
+
 export function formatState1VerticalCourse(banner: StudentClassBanner): string {
-  if (banner.state === "auth_required") {
-    return "同济统一认证";
+  if (banner.state !== "in_progress" && banner.state !== "upcoming") {
+    return classLabels[banner.state];
   }
-
-  const stripped = banner.courseName
-    .trim()
-    .replace(/(?:\s*[（(][^（）()]*[）)])+\s*$/u, "")
-    .replace(/\s+/gu, "")
-    .trim();
-
-  if (
-    stripped === "今日已无排课" ||
-    (banner.state === "done_today" && stripped.length === 0)
-  ) {
-    return "今日无排课";
-  }
-  if (stripped === "点击登录同济认证") {
-    return "同济统一认证";
-  }
-  if (stripped.length > 0) {
-    return Array.from(stripped).slice(0, STATE1_VERTICAL_MAX_CHARS).join("");
-  }
-
-  switch (banner.state) {
-    case "in_progress":
-      return "正在上课";
-    case "upcoming":
-      return "即将上课";
-    case "done_today":
-      return "今日无排课";
-    default: {
-      const _exhaustive: never = banner.state;
-      return _exhaustive;
-    }
-  }
+  return banner.courseName || classLabels[banner.state];
 }
 
 export function formatState1MicroBadge(banner: StudentClassBanner): string {
   switch (banner.state) {
-    case "in_progress":
-      return "进行";
-    case "upcoming": {
-      const token = extractStartTimeToken(banner.timeRange);
-      return /^\d{1,2}:\d{2}$/u.test(token) ? token : "待上";
-    }
-    case "done_today":
-      return "结课";
-    case "auth_required":
-      return "认证";
-    default: {
-      const _exhaustive: never = banner.state;
-      return _exhaustive;
-    }
-  }
-}
-
-export function formatState1CourseLine(banner: StudentClassBanner): string {
-  const name = banner.courseName.trim();
-  if (name.length > 0) {
-    return name;
-  }
-  switch (banner.state) {
-    case "in_progress":
-      return "正在上课";
-    case "upcoming":
-      return "下节课";
-    case "done_today":
-      return "今日已无排课";
-    case "auth_required":
-      return "点击登录同济认证";
-    default: {
-      const _exhaustive: never = banner.state;
-      return _exhaustive;
-    }
-  }
-}
-
-export function formatState1DetailLine(banner: StudentClassBanner): string {
-  const room = banner.room.trim();
-  const timeRange = banner.timeRange.trim();
-  const statusLabel = banner.statusLabel.trim();
-
-  switch (banner.state) {
     case "in_progress": {
-      if (room.length > 0) {
-        return `正在上课 · ${room}`;
-      }
-      if (timeRange.length > 0) {
-        return `正在上课 · ${timeRange}`;
-      }
-      return "正在上课";
+      const remaining = banner.statusLabel.match(/剩\s*(\d+)\s*分钟/u)?.[1];
+      return remaining ? remaining + "分" : extractStartTimeToken(banner.timeRange) || "进行";
     }
-    case "upcoming": {
-      const startToken = extractStartTimeToken(timeRange);
-      if (startToken.length > 0 && room.length > 0) {
-        return `${startToken} · ${room}`;
-      }
-      if (room.length > 0) {
-        return `下节课 · ${room}`;
-      }
-      if (startToken.length > 0) {
-        return `下节课 · ${startToken}`;
-      }
-      return statusLabel.length > 0 ? statusLabel : "下节课";
-    }
-    case "done_today": {
-      if (timeRange.length > 0) {
-        return timeRange;
-      }
-      return statusLabel.length > 0 ? statusLabel : "今日排课已结束";
-    }
-    case "auth_required": {
-      return timeRange.length > 0 ? timeRange : "同步课表与 Canvas";
-    }
-    default: {
-      const _exhaustive: never = banner.state;
-      return _exhaustive;
-    }
-  }
-}
-
-export function formatState2ClassBanner(banner: StudentClassBanner): string {
-  const course = formatState1CourseLine(banner);
-  const room = banner.room.trim();
-  const startToken = extractStartTimeToken(banner.timeRange);
-
-  switch (banner.state) {
-    case "in_progress":
-      return room.length > 0
-        ? `正在上课：${course} · ${room}`
-        : `正在上课：${course}`;
-    case "upcoming": {
-      const parts = [course];
-      if (startToken.length > 0) {
-        parts.push(startToken);
-      }
-      if (room.length > 0) {
-        parts.push(room);
-      }
-      return `下节课：${parts.join(" · ")}`;
-    }
-    case "done_today":
-      return "今日已无排课";
-    case "auth_required":
-      return "未连接教务与 Canvas";
-    default: {
-      const _exhaustive: never = banner.state;
-      return _exhaustive;
-    }
-  }
-}
-
-function resolveState1BadgeTintClasses(state: NextClassState): string {
-  switch (state) {
-    case "in_progress":
-      return "bg-[#3ddc84]/18 text-[#3ddc84]";
     case "upcoming":
-      return "bg-[#0a84ff]/18 text-[#64a8ff]";
+      return extractStartTimeToken(banner.timeRange) || "待上";
     case "done_today":
-      return "bg-[#82aaff]/16 text-[#82aaff]";
+      return "无课";
     case "auth_required":
-      return "bg-[#ffd23f]/18 text-[#ffd23f]";
-    default: {
-      const _exhaustive: never = state;
-      return _exhaustive;
-    }
+      return "登录";
+    case "syncing":
+      return "稍候";
+    case "unavailable":
+      return "查看";
   }
+}
+
+const shanghaiClock = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+function deadlineTime(item: StudentCanvasTodoItem): string {
+  if (item.dueLabel.includes("逾期")) return "逾期";
+  const date = Date.parse(item.dueAt ?? "");
+  return Number.isFinite(date) ? shanghaiClock.format(date) : "待交";
 }
 
 function parseNativeHoverExpanded(event: Event): boolean | null {
@@ -283,32 +126,7 @@ function parseNativeHoverExpanded(event: Event): boolean | null {
 }
 
 function formatWeekdayLabel(weekday: number): string {
-  const names: readonly string[] = [
-    "周一",
-    "周二",
-    "周三",
-    "周四",
-    "周五",
-    "周六",
-    "周日",
-  ];
-  const idx = Math.max(1, Math.min(7, Math.round(weekday))) - 1;
-  return names[idx] ?? "周一";
-}
-
-function formatWeekdayColumnHeader(weekday: number, compact: boolean): string {
-  const full: readonly string[] = [
-    "周一",
-    "周二",
-    "周三",
-    "周四",
-    "周五",
-    "周六",
-    "周日",
-  ];
-  const short: readonly string[] = ["一", "二", "三", "四", "五", "六", "日"];
-  const idx = Math.max(1, Math.min(7, Math.round(weekday))) - 1;
-  return compact ? (short[idx] ?? "一") : (full[idx] ?? "周一");
+  return `周${"一二三四五六日"[weekday - 1]}`;
 }
 
 function formatCardBalanceText(raw: string): string {
@@ -343,63 +161,6 @@ function formatDormReadout(electricityText: string, waterText: string): string {
   return `${elecPart} · ${waterPart}`;
 }
 
-function resolveUrgencyBadgeClasses(urgency: TodoUrgency): string {
-  switch (urgency) {
-    case "critical":
-      return "bg-[#ff453a]/18 text-[#ff6961]";
-    case "high":
-      return "bg-[#ffd23f]/16 text-[#ffd23f]";
-    case "medium":
-      return "bg-[#0a84ff]/16 text-[#64a8ff]";
-    case "low":
-      return "bg-white/[0.08] text-[#98989d]";
-    default: {
-      const _exhaustive: never = urgency;
-      return _exhaustive;
-    }
-  }
-}
-
-function postWebkitOverlayDragDirect(): boolean {
-  const win: unknown = typeof window === "undefined" ? null : window;
-  if (!isRecord(win)) {
-    return false;
-  }
-  const webkit = win["webkit"];
-  if (!isRecord(webkit)) {
-    return false;
-  }
-  const handlers = webkit["messageHandlers"];
-  if (!isRecord(handlers)) {
-    return false;
-  }
-  const tongjiHud = handlers["tongjiHud"];
-  if (!isRecord(tongjiHud)) {
-    return false;
-  }
-  const postMessage = tongjiHud["postMessage"];
-  if (typeof postMessage !== "function") {
-    return false;
-  }
-  try {
-    Reflect.apply(postMessage, tongjiHud, [{ action: "startOverlayDrag" }]);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function hasWebkitHudBridge(): boolean {
-  const win: unknown = typeof window === "undefined" ? null : window;
-  if (!isRecord(win)) return false;
-  const webkit = win["webkit"];
-  if (!isRecord(webkit)) return false;
-  const handlers = webkit["messageHandlers"];
-  if (!isRecord(handlers)) return false;
-  const tongjiHud = handlers["tongjiHud"];
-  if (!isRecord(tongjiHud)) return false;
-  return typeof tongjiHud["postMessage"] === "function";
-}
 </script>
 
 <script setup lang="ts">
@@ -407,24 +168,19 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import MagpieIcon from "../ui/MagpieIcon.vue";
 
 import {
-  type StudentCanvasTodoItem,
-  type StudentCourseSlot,
   type YourtjHotItem,
   createFallbackStudentBoard,
   fetchStudentBoard,
   useStudentPrefs,
 } from "../../api/studentBoard";
 import { useAuthStore } from "../../composables/useAuthStore";
-import { hudMiniCourseToneClass } from "../../composables/useCoursePalette";
 import HudGlowLayer, {
   AGENT_HUD_ALERT_ACCENTS,
   AGENT_HUD_GLOW_DEFAULTS,
-  type GlowAlertSpan,
   type GlowEffect,
   type GlowStyle,
 } from "./HudGlowLayer.vue";
-
-const DEFAULT_MINI_TIMETABLE_SECTIONS = 11;
+import { TONGJI_SECTIONS } from "../../utils/timetable";
 
 const props = withDefaults(
   defineProps<{
@@ -468,7 +224,6 @@ const isHovered = ref<boolean>(false);
 const isManualPinned = ref<boolean>(props.initialExpanded === true);
 const keyboardFocusActive = ref<boolean>(false);
 const isHoveringDragGrip = ref<boolean>(false);
-const glowPulseKey = ref<number>(props.initialExpanded === true ? 1 : 0);
 
 const hoveredCourse = ref<StudentCourseSlot | null>(null);
 
@@ -504,205 +259,145 @@ const isExpanded = computed<boolean>(
 
 const classBanner = computed<StudentClassBanner>(() => board.value.currentOrNextClass);
 
-const statusDotHex = computed<string>(() =>
-  resolveClassStateDotColor(classBanner.value.state),
+const signedOut = computed(() =>
+  !isBoardAuthenticated.value && !board.value.isDemoData && classBanner.value.state === "auth_required",
 );
 
-const isStatusPulsing = computed<boolean>(
-  () => classBanner.value.state === "in_progress",
-);
+const canvasItems = computed(() => {
+  const items = board.value.canvasTodos.items;
+  const pending = items.filter(isPending);
+  const unknown = items.filter(item => !item.submitted && item.submissionKnown === false);
+  return [...pending, ...unknown];
+});
+
+const urgentAssignment = computed(() => {
+  if (classBanner.value.state !== "done_today") return;
+  const urgent = canvasItems.value.filter(item => isPending(item) && item.urgency === "critical");
+  return urgent.find(item => !item.dueLabel.includes("逾期")) ?? urgent[0];
+});
+
+const stripIcon = computed(() => {
+  if (urgentAssignment.value) return "doc";
+  switch (classBanner.value.state) {
+    case "auth_required": return "lock";
+    case "done_today": return "check";
+    case "syncing": return "spin";
+    case "unavailable": return "warn";
+    default: return "clock";
+  }
+});
 
 const glowEnabled = computed<boolean>(() => studentPrefs.prefs.value.glowEnabled);
 const glowStyle = computed<GlowStyle>(() => studentPrefs.prefs.value.glowStyle);
 const glowEffect = computed<GlowEffect>(() => studentPrefs.prefs.value.glowEffect);
 
-const glowStops = computed<readonly string[]>(() =>
-  resolveHudGlowStops(board.value, false),
-);
-
-const hasOverdueCanvasAlert = computed<boolean>(
-  () =>
-    board.value.canvasTodos.overdueCount > 0 ||
-    board.value.canvasTodos.items.some((item) => item.urgency === "critical"),
-);
-
-const glowAlertColor = computed<string>(() =>
-  hasOverdueCanvasAlert.value
-    ? AGENT_HUD_ALERT_ACCENTS.warning
-    : AGENT_HUD_ALERT_ACCENTS.calm,
-);
-
-const glowAlertWarning = computed<boolean>(() => hasOverdueCanvasAlert.value);
-
-const glowAlertSpan = computed<GlowAlertSpan | null>(() => {
-  const count = Math.max(1, glowStops.value.length);
-  if (hasOverdueCanvasAlert.value && count >= 2) {
-    return { from: (count - 1) / count, to: 1, feather: 0.15 / count };
-  }
+// Agent HUD's alert palette, one tone for the item on the edge.
+const lightAccents = { turn: "#2f62d0", warning: "#a8521c", calm: "#0f7b57" };
+const tone = computed(() => {
+  if (urgentAssignment.value) return "warning";
+  if (classBanner.value.state === "in_progress") return "calm";
+  if (classBanner.value.state === "upcoming") return "turn";
   return null;
 });
+const edgeAccent = computed(() => {
+  const palette = resolvedTheme.value === "light" ? lightAccents : AGENT_HUD_ALERT_ACCENTS;
+  return tone.value ? palette[tone.value] : AGENT_HUD_GLOW_DEFAULTS.idleGrey;
+});
+const rimColors = computed(() => [edgeAccent.value]);
+// Keep both soft rims in phase when the panel reverses mid-transition.
+const breathes = computed(() => glowStyle.value === "blur" && glowEffect.value === "breathe");
+const rimStrength = computed(() => tone.value ? (resolvedTheme.value === "light" ? .28 : .4) : .17);
+const activeGlow = computed(() => tone.value === "calm" || tone.value === "warning");
 
-const dockedShoulderStyles = computed<readonly Record<string, string>[]>(() => {
-  const flare = AGENT_HUD_GLOW_DEFAULTS.dockedFlare;
-  const fill = "#16171b";
-  if (edgeSide.value === "edge-left") {
-    return [
-      {
-        position: "absolute",
-        width: `${flare}px`,
-        height: `${flare}px`,
-        top: `${-flare}px`,
-        left: "0px",
-        pointerEvents: "none",
-        background: `radial-gradient(circle at 100% 0%, transparent ${flare - 0.5}px, ${fill} ${flare}px)`,
-      },
-      {
-        position: "absolute",
-        width: `${flare}px`,
-        height: `${flare}px`,
-        bottom: `${-flare}px`,
-        left: "0px",
-        pointerEvents: "none",
-        background: `radial-gradient(circle at 100% 100%, transparent ${flare - 0.5}px, ${fill} ${flare}px)`,
-      },
-    ];
+const state1VerticalCourseText = computed(() => {
+  const task = urgentAssignment.value;
+  if (!task) return formatState1VerticalCourse(classBanner.value);
+  const course = task.courseName.split(/\s+\d{5,}/u)[0] ?? task.courseName;
+  return `${course}作业`;
+});
+
+const state1MicroBadgeText = computed(() => urgentAssignment.value
+  ? deadlineTime(urgentAssignment.value) : formatState1MicroBadge(classBanner.value));
+
+const classHeading = computed(() => {
+  const c = classBanner.value;
+  if (urgentAssignment.value) return urgentAssignment.value.title;
+  return c.state === "in_progress" || c.state === "upcoming" ? c.courseName : classLabels[c.state];
+});
+
+const classDetail = computed(() => {
+  const task = urgentAssignment.value;
+  if (task) {
+    if (task.dueLabel.includes("逾期")) return task.courseName;
+    return [task.courseName, task.dueLabel.replace(deadlineTime(task), "").trim()].filter(Boolean).join(" · ");
   }
-  return [
-    {
-      position: "absolute",
-      width: `${flare}px`,
-      height: `${flare}px`,
-      top: `${-flare}px`,
-      right: "0px",
-      pointerEvents: "none",
-      background: `radial-gradient(circle at 0% 0%, transparent ${flare - 0.5}px, ${fill} ${flare}px)`,
-    },
-    {
-      position: "absolute",
-      width: `${flare}px`,
-      height: `${flare}px`,
-      bottom: `${-flare}px`,
-      right: "0px",
-      pointerEvents: "none",
-      background: `radial-gradient(circle at 0% 100%, transparent ${flare - 0.5}px, ${fill} ${flare}px)`,
-    },
-  ];
+  const c = classBanner.value;
+  if (c.state === "done_today") return c.timeRange;
+  if (c.state !== "in_progress" && c.state !== "upcoming") return "";
+  const end = c.state === "in_progress" ? c.timeRange.match(/(\d{1,2}:\d{2})$/u)?.[1] : null;
+  return [c.room, c.campus, c.sectionLabel, end && `${end} 下课`].filter(Boolean).join(" · ");
 });
 
-const isStripGlowActive = computed<boolean>(
-  () =>
-    classBanner.value.state === "in_progress" ||
-    board.value.canvasTodos.overdueCount > 0 ||
-    board.value.canvasTodos.items.some((item) => item.urgency === "critical"),
-);
-
-const isPanelGlowActive = computed<boolean>(() => isStripGlowActive.value);
-
-const state1AriaCourseText = computed<string>(() =>
-  formatState1CourseLine(classBanner.value),
-);
-
-const state1AriaDetailText = computed<string>(() =>
-  formatState1DetailLine(classBanner.value),
-);
-
-const state1VerticalCourseText = computed<string>(() =>
-  formatState1VerticalCourse(classBanner.value),
-);
-
-const state1MicroBadgeText = computed<string>(() =>
-  formatState1MicroBadge(classBanner.value),
-);
-
-const state1BadgeTintClass = computed<string>(() =>
-  resolveState1BadgeTintClasses(classBanner.value.state),
-);
-
-const state1SpineStyle = computed<Record<string, string>>(() => {
-  const heightPct = resolveState1SpinePercent(classBanner.value);
-  return {
-    height: `${heightPct}%`,
-    backgroundColor: statusDotHex.value,
-    boxShadow: `0 0 10px ${statusDotHex.value}`,
-  };
+const bannerClock = computed(() => {
+  if (urgentAssignment.value) return deadlineTime(urgentAssignment.value);
+  const c = classBanner.value;
+  return c.state === "upcoming" || c.state === "in_progress" ? extractStartTimeToken(c.timeRange) : "";
 });
 
-const state1StatusDotStyle = computed<Record<string, string>>(() => ({
-  backgroundColor: statusDotHex.value,
-  boxShadow: `0 0 0 2.5px ${statusDotHex.value}2e, 0 0 8px ${statusDotHex.value}99`,
-}));
+const bannerLabel = computed(() => {
+  const task = urgentAssignment.value;
+  if (task) return task.dueLabel.includes("逾期") ? "待交" : "截止";
+  return classLabels[classBanner.value.state];
+});
 
-const state1VerticalTextStyle: Readonly<Record<string, string>> = {
-  writingMode: "vertical-rl",
-  textOrientation: "upright",
-  letterSpacing: "0.08em",
-};
-
-const state2ModuleEntranceClass = computed<string>(() =>
-  isExpanded.value
-    ? "hud-inner-visible"
-    : edgeSide.value === "edge-left"
-      ? "hud-inner-hidden-left"
-      : "hud-inner-hidden-right",
+const bannerDescription = computed(() =>
+  [bannerClock.value, classHeading.value, classDetail.value].filter(Boolean).join(" · "),
 );
+
+const featuredCourse = computed(() => {
+  const slots = board.value.weekTimetable.courses;
+  return slots.find(c => c.isCurrent) ?? slots.find(c => c.isNext);
+});
+
+function openBanner(): void {
+  const task = urgentAssignment.value;
+  if (task) return handleCanvasItemClick(task);
+  if (classBanner.value.state === "auth_required") return handleOpenAuth();
+  const selected = featuredCourse.value;
+  handleOpenRoute(selected ? `/workbench?course=${encodeURIComponent(selected.id)}` : "/workbench");
+}
 
 const state2WeekHeader = computed<string>(() => {
   const weekNum = board.value.weekTimetable.weekNumber;
   const weekday = formatWeekdayLabel(board.value.weekTimetable.todayWeekday);
-  return `第 ${weekNum} 周 · ${weekday}`;
+  return weekNum === null ? weekday : `第 ${weekNum} 周 · ${weekday}`;
 });
 
-const state2ClassPillText = computed<string>(() =>
-  formatState2ClassBanner(classBanner.value),
+function courseDetail(course: StudentCourseSlot): string {
+  const sections = course.startSection === course.endSection
+    ? `第${course.startSection}节`
+    : `${course.startSection}-${course.endSection}节`;
+  return [course.courseName, sections, course.room.trim()].filter(Boolean).join(" · ");
+}
+
+const cappedYourtjHot = computed(() => board.value.yourtjHot.items.slice(0, 3));
+
+const cappedCanvasTodos = computed(() =>
+  canvasItems.value.slice(0, cappedYourtjHot.value.length ? 3 : 5),
 );
 
-const state2ClassPillStyle = computed<string>(() => {
-  switch (classBanner.value.state) {
-    case "in_progress":
-      return "bg-[#3ddc84]/18 text-[#3ddc84]";
-    case "upcoming":
-      return "bg-[#0a84ff]/18 text-[#64a8ff]";
-    case "done_today":
-      return "bg-[#82aaff]/16 text-[#82aaff]";
-    case "auth_required":
-      return "bg-[#ffd23f]/16 text-[#ffd23f]";
-    default: {
-      const _exhaustive: never = classBanner.value.state;
-      return _exhaustive;
-    }
-  }
+const canvasStatus = computed(() => {
+  const todos = board.value.canvasTodos;
+  const source = board.value.sources?.canvas;
+  if (todos.status === "login_required") return "待登录";
+  if (todos.status === "syncing" || source?.refreshing) return "同步中";
+  if (todos.status === "unavailable" || source?.status === "unavailable") return "暂不可用";
+  if (todos.status === "partial") return "部分同步";
+  if (todos.status !== "ok") return "待同步";
+  if (todos.totalPending > 0) return `${todos.totalPending} 项`;
+  if (canvasItems.value.length) return "提交待核实";
+  return todos.overdueKnown === false ? "近期无待交作业，逾期待核实" : "";
 });
-
-const hasWeekendCourses = computed<boolean>(() =>
-  board.value.weekTimetable.courses.some((course) => course.weekday >= 6),
-);
-
-const visibleWeekdays = computed<readonly number[]>(() =>
-  hasWeekendCourses.value ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5],
-);
-
-const timetableHeaderDetail = computed<string>(() => {
-  const hovered = hoveredCourse.value;
-  if (hovered === null) {
-    return "本周排课";
-  }
-  const secLabel =
-    hovered.startSection === hovered.endSection
-      ? `第${hovered.startSection}节`
-      : `${hovered.startSection}-${hovered.endSection}节`;
-  const room = hovered.room.trim();
-  return room.length > 0
-    ? `${hovered.courseName} · ${secLabel} · ${room}`
-    : `${hovered.courseName} · ${secLabel}`;
-});
-
-const cappedCanvasTodos = computed<readonly StudentCanvasTodoItem[]>(() =>
-  board.value.canvasTodos.items.slice(0, 3),
-);
-
-const cappedYourtjHot = computed<readonly YourtjHotItem[]>(() =>
-  board.value.yourtjHot.items.slice(0, 3),
-);
 
 const formattedCardBalance = computed<string>(() =>
   formatCardBalanceText(board.value.cardBalance.balanceText),
@@ -728,60 +423,12 @@ const rootTransformStyle = computed<Record<string, string>>(() => {
   };
 });
 
-interface PlacedMiniCourse {
-  readonly course: StudentCourseSlot;
-  readonly columnIndex: number;
-  readonly startRow: number;
-  readonly endRowExclusive: number;
-  readonly sectionSpanLabel: string;
-}
-
-const miniTimetableTotalSections = computed<number>(() => {
-  const maxEnd = board.value.weekTimetable.courses.reduce(
-    (acc, slot) => Math.max(acc, slot.endSection),
-    DEFAULT_MINI_TIMETABLE_SECTIONS,
-  );
-  return Math.min(12, Math.max(DEFAULT_MINI_TIMETABLE_SECTIONS, maxEnd));
-});
-
-const miniTimetableSectionNumbers = computed<readonly number[]>(() =>
-  Array.from({ length: miniTimetableTotalSections.value }, (_, idx) => idx + 1),
-);
-
-const placedMiniCourses = computed<readonly PlacedMiniCourse[]>(() => {
-  const weekdays = visibleWeekdays.value;
-  const maxSec = miniTimetableTotalSections.value;
-  const placed: PlacedMiniCourse[] = [];
-  for (const slot of board.value.weekTimetable.courses) {
-    const colIdx = weekdays.indexOf(slot.weekday);
-    if (colIdx < 0) {
-      continue;
-    }
-    const startSec = Math.max(1, Math.min(maxSec, Math.round(slot.startSection)));
-    const endSec = Math.max(startSec, Math.min(maxSec, Math.round(slot.endSection)));
-    placed.push({
-      course: slot,
-      columnIndex: colIdx + 2,
-      startRow: startSec,
-      endRowExclusive: endSec + 1,
-      sectionSpanLabel: startSec === endSec ? `${startSec}` : `${startSec}-${endSec}`,
-    });
+function assignmentDue(item: StudentCanvasTodoItem): string {
+  if (item.submissionKnown === false) return "提交待核实";
+  if (!item.dueAt || item.dueLabel.includes(":") || item.dueLabel.includes("逾期")) {
+    return item.dueLabel;
   }
-  return placed;
-});
-
-function resolveCourseCellClasses(slot: StudentCourseSlot): string {
-  if (slot.isCurrent) {
-    return "bg-[#6fd99b]/22 text-[#6fd99b] font-semibold";
-  }
-  if (slot.isNext) {
-    return "bg-[#0a84ff]/22 text-[#7cb6ff] font-semibold";
-  }
-  return hudMiniCourseToneClass(slot.courseName);
-}
-
-function triggerGlowPulse(): void {
-  glowPulseKey.value += 1;
+  return item.dueLabel + " " + deadlineTime(item);
 }
 
 function emitHoverChangeIfNeeded(expanded: boolean): void {
@@ -800,7 +447,7 @@ function clearHoverCloseTimer(): void {
 }
 
 function scheduleHoverClose(): void {
-  if (isNativeDesktopHost()) {
+  if (detectDesktopApp()) {
     return;
   }
   clearHoverCloseTimer();
@@ -817,17 +464,16 @@ function scheduleHoverClose(): void {
 function handlePillMouseEnter(): void {
   isPointerInside.value = true;
   clearHoverCloseTimer();
-  if (isNativeDesktopHost() || isBrowserDragging.value || isHoveringDragGrip.value) {
+  if (detectDesktopApp() || isBrowserDragging.value || isHoveringDragGrip.value) {
     return;
   }
-  const wasExpanded = isExpanded.value;
+  refreshInternalBoardIfStale();
   isHovered.value = true;
-  if (!wasExpanded) {
-    triggerGlowPulse();
-  }
 }
 
 function handleGripMouseEnter(): void {
+  clearHoverCloseTimer();
+  isPointerInside.value = true;
   isHoveringDragGrip.value = true;
 }
 
@@ -838,7 +484,7 @@ function handleGripMouseLeave(): void {
 function handlePanelMouseEnter(): void {
   isPointerInside.value = true;
   clearHoverCloseTimer();
-  if (isNativeDesktopHost()) {
+  if (detectDesktopApp()) {
     return;
   }
   isHovered.value = true;
@@ -847,7 +493,7 @@ function handlePanelMouseEnter(): void {
 function handleSurfaceMouseLeave(): void {
   isPointerInside.value = false;
   isHoveringDragGrip.value = false;
-  if (isNativeDesktopHost()) {
+  if (detectDesktopApp()) {
     return;
   }
   scheduleHoverClose();
@@ -858,15 +504,7 @@ function handlePillClick(): void {
     didMoveDuringDrag = false;
     return;
   }
-  if (isNativeDesktopHost()) {
-    return;
-  }
-  clearHoverCloseTimer();
-  const wasExpanded = isExpanded.value;
-  isHovered.value = true;
-  if (!wasExpanded) {
-    triggerGlowPulse();
-  }
+  openBanner();
 }
 
 function collapseImmediately(forceEmitHoverFalse: boolean): void {
@@ -893,7 +531,6 @@ function handleNativeHoverEvent(event: Event): void {
     clearHoverCloseTimer();
     isPointerInside.value = true;
     isHovered.value = true;
-    triggerGlowPulse();
     refreshInternalBoardIfStale();
     return;
   }
@@ -915,16 +552,10 @@ function handlePillMouseDown(event: MouseEvent): void {
   didMoveDuringDrag = false;
   emit("start-drag");
 
-  let handledByNative =
-    props.delegateNativeBridge === true &&
-    (hasWebkitHudBridge() || isNativeDesktopHost());
-  if (!props.delegateNativeBridge) {
-    handledByNative = postWebkitOverlayDragDirect();
-  }
-
-  if (handledByNative || isNativeDesktopHost() || typeof window === "undefined") {
-    return;
-  }
+  const handledByNative = props.delegateNativeBridge
+    ? resolveNativeHudPoster() !== null
+    : postNativeHudMessage({ action: "startOverlayDrag" });
+  if (handledByNative || detectDesktopApp()) return;
 
   teardownBrowserDrag();
   const originClientY = event.clientY;
@@ -938,7 +569,6 @@ function handlePillMouseDown(event: MouseEvent): void {
     didMoveDuringDrag = true;
     isBrowserDragging.value = true;
     clearHoverCloseTimer();
-    isHovered.value = false;
     const maxOffset =
       typeof window !== "undefined" && window.innerHeight > 120
         ? Math.round(window.innerHeight * 0.42)
@@ -976,7 +606,7 @@ function handleEscapeCollapse(): void {
 }
 
 function handleOpenRoute(path: string): void {
-  if (isNativeDesktopHost()) {
+  if (detectDesktopApp()) {
     collapseImmediately(true);
   } else {
     setNativeKeyboardFocus(false);
@@ -985,7 +615,7 @@ function handleOpenRoute(path: string): void {
 }
 
 function handleOpenAuth(): void {
-  if (isNativeDesktopHost()) {
+  if (detectDesktopApp()) {
     collapseImmediately(true);
   } else {
     setNativeKeyboardFocus(false);
@@ -1001,7 +631,7 @@ function handleOpenExternal(url: string): void {
 }
 
 function handleCanvasItemClick(item: StudentCanvasTodoItem): void {
-  handleOpenExternal(item.url);
+  handleOpenRoute(`/workbench?assignment=${encodeURIComponent(item.id)}`);
 }
 
 function handleYourtjItemClick(item: YourtjHotItem): void {
@@ -1126,17 +756,56 @@ onUnmounted(() => {
 <template>
   <div
     data-testid="hud-edge-root"
-    data-theme="dark"
+    :data-theme="resolvedTheme"
+    :class="resolvedTheme"
     :data-hud-theme="resolvedTheme"
     :data-edge-side="edgeSide"
     :data-expanded="isExpanded ? 'true' : 'false'"
     :data-class-state="classBanner.state"
-    :style="rootTransformStyle"
-    class="dark hud-edge-root relative h-[448px] w-[560px] shrink-0 overflow-visible select-none pointer-events-none"
+    :style="[rootTransformStyle, { '--edge-accent': edgeAccent }]"
+    :data-tone="tone"
+    class="hud-edge-root text-foreground relative h-[448px] w-[560px] shrink-0 overflow-visible select-none pointer-events-none"
     @mouseleave="handleSurfaceMouseLeave"
     @keydown.escape="handleEscapeCollapse"
   >
-    <!-- STATE 1: Always-Mounted Pre-Warmed Vertical Screen-Edge Tab (40px x 196px, Zero Flex Collision) -->
+    <!-- One grip stays put across both surfaces. Its bounds match the native hover exclusion. -->
+    <span
+      data-testid="hud-state1-drag-grip"
+      aria-hidden="true"
+      title="拖动浮窗"
+      class="hud-grip pointer-events-auto absolute top-[128px] z-20 grid h-6 w-10 cursor-grab place-items-center active:cursor-grabbing"
+      :class="edgeSide === 'edge-left' ? 'left-0' : 'right-0'"
+      @mouseenter="handleGripMouseEnter"
+      @mouseleave="handleGripMouseLeave"
+      @mousedown.prevent="handlePillMouseDown"
+    >
+      <span class="grip-mark" />
+    </span>
+    <!-- The folded rim stays behind the moving panel, including during a reversal. -->
+    <div v-if="glowEnabled" class="absolute top-1/2 h-[196px] w-10 -translate-y-1/2"
+      :class="edgeSide === 'edge-left' ? 'left-0' : 'right-0'">
+      <HudGlowLayer
+        :edge-side="edgeSide"
+        variant="strip"
+        :width="STATE1_PILL_WIDTH"
+        :height="STATE1_PILL_HEIGHT"
+        :radius="16"
+        :flare="0"
+        :attached="true"
+        :glow-style="glowStyle"
+        :glow-effect="glowEffect"
+        :stops="rimColors"
+        :brightness="rimStrength"
+        :amplitude=".18"
+        :range="11"
+        :blur="7"
+        :pitch="7"
+        :active="activeGlow"
+        :paused="!breathes && isExpanded"
+        :pulse-key="0"
+        :flash="false"
+      />
+    </div>
     <div
       data-testid="hud-state1-shell"
       :data-visible="!isExpanded ? 'true' : 'false'"
@@ -1149,113 +818,47 @@ onUnmounted(() => {
         !isExpanded ? 'hud-state1-visible' : 'hud-state1-hidden',
       ]"
     >
-      <HudGlowLayer
-        v-if="glowEnabled"
-        :edge-side="edgeSide"
-        variant="strip"
-        :width="STATE1_PILL_WIDTH"
-        :height="STATE1_PILL_HEIGHT"
-        :radius="16"
-        :flare="AGENT_HUD_GLOW_DEFAULTS.dockedFlare"
-        :attached="true"
-        :glow-style="glowStyle"
-        :glow-effect="glowEffect"
-        :stops="glowStops"
-        :active="isStripGlowActive"
-        :paused="isExpanded"
-        :pulse-key="glowPulseKey"
-        :alert-color="glowAlertColor"
-        :alert-warning="glowAlertWarning"
-        :alert-span="glowAlertSpan"
-      />
-
-      <!-- AgentHUD DOCKED_FLARE (8px) concave screen-edge contact shoulders -->
-      <span
-        v-for="(shoulderStyle, shoulderIdx) in dockedShoulderStyles"
-        :key="`shoulder-${shoulderIdx}`"
-        data-testid="hud-state1-shoulder"
-        aria-hidden="true"
-        class="z-10"
-        :style="shoulderStyle"
-      />
-
       <div
         data-testid="hud-state1-pill"
         role="button"
         :tabindex="isExpanded ? -1 : 0"
-        :aria-label="`${state1AriaCourseText} · ${state1AriaDetailText}`"
-        class="hud-state1-pill hud-obsidian-strip relative z-10 w-[40px] h-[196px] shrink-0 overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.48)] flex flex-col items-center justify-between py-2.5 px-0.5 cursor-grab active:cursor-grabbing hover:brightness-110 active:scale-[0.985] transition-[filter,transform] duration-150"
-        :class="
-          edgeSide === 'edge-left'
-            ? 'rounded-r-[16px] hud-origin-left'
-            : 'rounded-l-[16px] hud-origin-right'
-        "
+        :aria-label="bannerDescription"
+        class="hud-state1-pill relative z-10 w-[40px] h-[196px] shrink-0 overflow-hidden cursor-pointer"
+        :class="edgeSide === 'edge-left' ? 'rounded-r-[16px]' : 'rounded-l-[16px]'"
+        :title="bannerDescription"
         @mouseenter="handlePillMouseEnter"
         @mousedown="handlePillMouseDown"
         @click="handlePillClick"
         @keydown.enter.prevent="handlePillClick"
+        @keydown.space.prevent="handlePillClick"
       >
-        <!-- Luminous Screen-Edge Energy Spine (2.5px flush docked accent bar) -->
-        <span
-          data-testid="hud-state1-energy-spine"
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-y-0 my-auto w-[2.5px] rounded-full transition-[height,background-color] duration-300"
-          :class="edgeSide === 'edge-left' ? 'left-0' : 'right-0'"
-          :style="state1SpineStyle"
-        />
-
-        <!-- Top Cluster: Compact Horizontal 3x2 Micro Drag Grip + Glowing 8px Status Jewel Dot -->
-        <div class="flex shrink-0 flex-col items-center gap-1.5 overflow-hidden">
-          <span
-            data-testid="hud-state1-drag-grip"
-            aria-hidden="true"
-            class="grid shrink-0 grid-cols-3 gap-[2px] px-0.5 py-0.5 opacity-45 hover:opacity-85 transition-opacity"
-            @mouseenter="handleGripMouseEnter"
-            @mouseleave="handleGripMouseLeave"
-          >
-            <span class="h-[2px] w-[2px] rounded-full bg-[#98989d]" />
-            <span class="h-[2px] w-[2px] rounded-full bg-[#98989d]" />
-            <span class="h-[2px] w-[2px] rounded-full bg-[#98989d]" />
-            <span class="h-[2px] w-[2px] rounded-full bg-[#98989d]" />
-            <span class="h-[2px] w-[2px] rounded-full bg-[#98989d]" />
-            <span class="h-[2px] w-[2px] rounded-full bg-[#98989d]" />
-          </span>
-
-          <span
-            data-testid="hud-state1-status-dot"
-            :data-state="classBanner.state"
-            aria-hidden="true"
-            class="h-[8px] w-[8px] shrink-0 rounded-full"
-            :class="isStatusPulsing ? 'hud-status-dot-pulse' : ''"
-            :style="state1StatusDotStyle"
-          />
-        </div>
-
-        <!-- Center Vertical Course Title (upright vertical-rl, capped at 7 glyphs, 0 overflow) -->
-        <div
-          data-testid="hud-state1-course-name"
-          class="hud-vertical-upright text-[12px] font-semibold text-[#f5f5f7] leading-none flex-1 flex items-center justify-center overflow-hidden py-1"
-          :style="state1VerticalTextStyle"
-        >
+        <span class="strip-symbol" aria-hidden="true" :data-state="classBanner.state" data-testid="hud-state1-symbol">
+          <svg v-if="classBanner.state === 'in_progress'" class="clock-ring" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+            <circle cx="12" cy="12" r="10.5" opacity=".16" />
+            <circle
+              data-testid="hud-class-progress"
+              cx="12" cy="12" r="10.5"
+              pathLength="100"
+              :stroke-dasharray="classBanner.progressPercent + ' 100'"
+              transform="rotate(-90 12 12)"
+            />
+          </svg>
+          <MagpieIcon :name="stripIcon" :size="14" :class="{ 'animate-spin':classBanner.state === 'syncing' }" />
+        </span>
+        <span class="strip-title" data-testid="hud-state1-course-name">
           {{ state1VerticalCourseText }}
-        </div>
-
-        <!-- Bottom Micro Status Badge -->
-        <span
-          data-testid="hud-state1-course-detail"
-          class="text-[8.5px] tracking-tight font-semibold leading-none px-[3px] py-0.5 rounded-[5px] hud-tabular shrink-0 whitespace-nowrap overflow-hidden"
-          :class="state1BadgeTintClass"
-        >
+        </span>
+        <span data-testid="hud-state1-course-detail" class="strip-time hud-tabular">
           {{ state1MicroBadgeText }}
         </span>
       </div>
     </div>
 
-    <!-- STATE 2: Always-Mounted Pre-Warmed 120Hz Liquid Morph Panel (516px x 452px, ZERO Scroll, ZERO v-if Mount Lag!) -->
     <div
       data-testid="hud-state2-shell"
       :data-visible="isExpanded ? 'true' : 'false'"
       :aria-hidden="!isExpanded ? 'true' : 'false'"
+      :inert="!isExpanded"
       class="hud-state2-shell absolute top-1/2 flex shrink-0 items-center overflow-visible"
       :class="[
         edgeSide === 'edge-left'
@@ -1275,632 +878,612 @@ onUnmounted(() => {
         :attached="true"
         :glow-style="glowStyle"
         :glow-effect="glowEffect"
-        :stops="glowStops"
-        :active="isPanelGlowActive"
-        :paused="!isExpanded"
-        :pulse-key="glowPulseKey"
-        :alert-color="glowAlertColor"
-        :alert-warning="glowAlertWarning"
-        :alert-span="glowAlertSpan"
+        :stops="rimColors"
+        :brightness="rimStrength * .7"
+        :amplitude=".18"
+        :range="10"
+        :blur="6"
+        :pitch="7"
+        :active="activeGlow"
+        :paused="!breathes && !isExpanded"
+        :pulse-key="0"
+        :flash="false"
       />
 
       <section
         data-testid="hud-state2-panel"
         :data-visible="isExpanded ? 'true' : 'false'"
         aria-label="同济边栏悬浮速览面板"
-        class="hud-state2-panel hud-obsidian-panel relative z-10 h-[372px] w-[516px] shrink-0 overflow-hidden px-3 py-2 flex flex-col gap-1.5 text-[#ededf1] shadow-[0_18px_48px_rgba(0,0,0,0.58)]"
-        :class="
-          edgeSide === 'edge-left'
-            ? 'rounded-r-[14px] hud-origin-left'
-            : 'rounded-l-[14px] hud-origin-right'
-        "
+        class="hud-state2-panel relative z-10 h-[372px] w-[516px] shrink-0 overflow-hidden"
+        :class="edgeSide === 'edge-left'
+          ? 'rounded-r-[16px] hud-origin-left'
+          : 'rounded-l-[16px] hud-origin-right'"
         @mouseenter="handlePanelMouseEnter"
-        @mouseleave="handleSurfaceMouseLeave"
       >
-          <!-- 1. Top Bar (h-[28px], pure flat borderless header) -->
-          <header
-            data-testid="hud-state2-topbar"
-            class="hud-stagger-0 h-[28px] shrink-0 flex items-center justify-between gap-2 overflow-hidden pb-0.5"
-            :class="state2ModuleEntranceClass"
-          >
-            <div class="min-w-0 flex flex-1 items-center gap-1.5 overflow-hidden">
-              <span
-                data-testid="hud-state2-week-label"
-                class="hud-tabular shrink-0 text-[11.5px] font-semibold tracking-[-0.005em] text-[#ededf1]"
-              >
-                {{ state2WeekHeader }}
+        <div class="peek-content hud-tabular" :class="{ 'guest-view': signedOut }">
+          <header data-testid="hud-state2-topbar" class="peek-lead">
+            <button
+              v-if="!signedOut"
+              type="button"
+              data-testid="hud-state2-class-pill"
+              class="lead-button"
+              :data-overdue="urgentAssignment?.dueLabel.includes('逾期')"
+              :aria-label="bannerDescription"
+              :title="bannerDescription"
+              @click="openBanner"
+            >
+              <span class="lead-line">
+                <span class="status-dot" />
+                <strong class="truncate">{{ classHeading }}</strong>
+                <template v-if="classBanner.state === 'in_progress'">
+                  <span
+                    role="progressbar"
+                    aria-label="课程进度"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    :aria-valuenow="classBanner.progressPercent"
+                    class="class-meter"
+                  >
+                    <span :style="{ width: classBanner.progressPercent + '%' }" />
+                  </span>
+                  <span class="lead-value">{{ classBanner.progressPercent }}%</span>
+                </template>
+                <span v-if="bannerClock" class="lead-time">{{ bannerClock }}</span>
               </span>
-
-              <span
-                v-if="board.isDemoData"
-                data-testid="hud-state2-demo-pill"
-                class="shrink-0 rounded-[5px] bg-[#2e2f36] px-1.5 py-0.5 text-[9.5px] font-medium text-[#9c9ca6]"
-              >
-                演示
+              <span v-if="classDetail || bannerClock" class="lead-detail">
+                <span class="truncate">{{ classDetail }}</span>
+                <span v-if="bannerClock">{{ bannerLabel }}</span>
               </span>
-
-              <span
-                data-testid="hud-state2-class-pill"
-                class="hud-tabular min-w-0 truncate rounded-full px-2 py-0.5 text-[10.5px] font-medium"
-                :class="state2ClassPillStyle"
-              >
-                {{ state2ClassPillText }}
+            </button>
+            <template v-else>
+              <span data-testid="hud-state2-class-pill" class="guest-heading">
+                <MagpieIcon name="lock" :size="14" />
+                课表与 Canvas 作业
               </span>
-            </div>
-
-            <div class="flex shrink-0 items-center gap-1">
-              <button
-                v-if="!isBoardAuthenticated"
-                type="button"
-                data-testid="hud-state2-auth-btn"
-                class="h-[22px] shrink-0 rounded-full bg-accent-soft px-2.5 text-[10.5px] font-semibold text-accent-soft-foreground hover:bg-accent-soft-hover active:scale-[0.97] transition-all duration-150 cursor-pointer"
-                @click="handleOpenAuth"
-              >
-                同济认证
+              <button type="button" data-testid="hud-state2-auth-btn" class="auth-button" @click="handleOpenAuth">同济认证</button>
+            </template>
+            <span v-if="board.isDemoData" data-testid="hud-state2-demo-pill" class="demo-label">演示</span>
+            <div class="peek-tools">
+              <button type="button" data-testid="hud-state2-settings-btn" aria-label="打开设置" title="设置" @click="handleOpenRoute('/settings')">
+                <MagpieIcon name="settings" :size="14" />
               </button>
-
-              <button
-                type="button"
-                data-testid="hud-state2-settings-btn"
-                aria-label="打开设置"
-                title="设置"
-                class="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-muted hover:bg-default hover:text-foreground active:scale-[0.96] transition-all duration-150 cursor-pointer"
-                @click="handleOpenRoute('/settings')"
-              >
-                <MagpieIcon name="settings" :size="13" />
-              </button>
-
-              <button
-                type="button"
-                data-testid="hud-state2-expand-btn"
-                class="inline-flex h-[22px] shrink-0 items-center gap-0.5 rounded-full bg-default px-2.5 text-[10.5px] font-medium text-foreground hover:bg-default-hover active:scale-[0.97] transition-all duration-150 cursor-pointer"
-                @click="handleOpenRoute('/workbench')"
-              >
-                <span>展开完整窗口</span>
-                <span aria-hidden="true">↗</span>
+              <button type="button" data-testid="hud-state2-expand-btn" aria-label="打开工作台" title="打开工作台" @click="handleOpenRoute('/workbench')">
+                <MagpieIcon name="open" :size="14" />
               </button>
             </div>
           </header>
 
-          <!-- 2. Middle Bento Grid (h-[322px], Magpie quiet elevated cards) -->
-          <div
-            data-testid="hud-state2-bento-grid"
-            class="h-[322px] shrink-0 grid grid-cols-[288px_1fr] gap-2 overflow-hidden"
-          >
-            <!-- Left Column: Module 1 (周课表 244px) + Modules 3 & 4 (一卡通 + 宿舍水电 70px) -->
-            <div
-              class="hud-stagger-1 flex h-full min-h-0 flex-col gap-2 overflow-hidden"
-              :class="state2ModuleEntranceClass"
-            >
-              <!-- Module 1: 周课表 Mini Matrix (h-[244px]) -->
-              <div
-                data-testid="hud-module-timetable"
-                class="magpie-panel-card relative h-[244px] shrink-0 p-2 flex flex-col overflow-hidden"
-              >
-                <div class="h-[18px] shrink-0 flex items-center justify-between gap-2 overflow-hidden px-0.5">
-                  <span class="shrink-0 text-[10.5px] font-semibold tracking-[0.03em] text-[#b9b9c1]">
-                    周课表
-                  </span>
-                  <span
-                    data-testid="hud-timetable-hover-detail"
-                    class="hud-tabular min-w-0 truncate text-[10px] text-[#9c9ca6]"
-                  >
-                    {{ timetableHeaderDetail }}
-                  </span>
-                </div>
-
-                <!-- Weekday Column Header -->
-                <div
-                  class="mt-1 h-[15px] shrink-0 grid items-center gap-[3px] overflow-hidden"
-                  :style="{
-                    gridTemplateColumns: `18px repeat(${visibleWeekdays.length}, minmax(0, 1fr))`,
-                  }"
-                >
-                  <span class="text-[9px] text-[#6e6e76]" aria-hidden="true" />
-                  <span
-                    v-for="wd in visibleWeekdays"
-                    :key="`wd-${wd}`"
-                    :data-today="wd === board.weekTimetable.todayWeekday ? 'true' : 'false'"
-                    class="truncate text-center text-[9.5px] leading-none"
-                    :class="
-                      wd === board.weekTimetable.todayWeekday
-                        ? 'font-semibold text-[#7cb6ff]'
-                        : 'font-medium text-[#9c9ca6]'
-                    "
-                  >
-                    {{ formatWeekdayColumnHeader(wd, visibleWeekdays.length > 5) }}
-                  </span>
-                </div>
-
-                <!-- Exact Per-Section Matrix (1..11 or 1..12 rows; e.g. 1-3 spans rows 1..3 continuously) -->
-                <div
-                  data-testid="hud-timetable-section-grid"
-                  class="mt-1 flex-1 min-h-0 grid gap-x-[3px] gap-y-[1px] overflow-hidden"
-                  :style="{
-                    gridTemplateColumns: `18px repeat(${visibleWeekdays.length}, minmax(0, 1fr))`,
-                    gridTemplateRows: `repeat(${miniTimetableTotalSections}, minmax(0, 1fr))`,
-                  }"
-                >
-                  <!-- Continuous flat vertical day-column tracks (zero grid lines) -->
-                  <div
-                    v-for="(wd, wdIdx) in visibleWeekdays"
-                    :key="`mini-col-${wd}`"
-                    aria-hidden="true"
-                    class="min-h-0 min-w-0 rounded-[5px]"
-                    :class="
-                      wd === board.weekTimetable.todayWeekday
-                        ? 'bg-[#0a84ff]/[0.08]'
-                        : 'bg-white/[0.025]'
-                    "
-                    :style="{
-                      gridColumn: String(wdIdx + 2),
-                      gridRow: `1 / span ${miniTimetableTotalSections}`,
-                    }"
-                  />
-
-                  <span
-                    v-for="sec in miniTimetableSectionNumbers"
-                    :key="`mini-sec-${sec}`"
-                    class="hud-tabular flex items-center justify-center text-[7.5px] leading-none text-[#90909a]"
-                    :style="{ gridColumn: '1', gridRow: String(sec) }"
-                  >
-                    {{ sec }}
-                  </span>
-
-                  <!-- Single continuous spanning course blocks -->
-                  <button
-                    v-for="item in placedMiniCourses"
-                    :key="`mini-course-${item.course.id}`"
-                    type="button"
-                    data-testid="hud-timetable-course-cell"
-                    :data-course-id="item.course.id"
-                    :data-start-section="String(item.startRow)"
-                    :data-end-section="String(item.endRowExclusive - 1)"
-                    :data-course-current="item.course.isCurrent ? 'true' : 'false'"
-                    :data-course-next="item.course.isNext ? 'true' : 'false'"
-                    class="relative z-10 h-full w-full overflow-hidden rounded-[5px] px-0.5 flex flex-col items-center justify-center text-center active:scale-[0.97] transition-all duration-150 cursor-pointer"
-                    :class="resolveCourseCellClasses(item.course)"
-                    :style="{
-                      gridColumn: String(item.columnIndex),
-                      gridRow: `${item.startRow} / ${item.endRowExclusive}`,
-                    }"
-                    @mouseenter="hoveredCourse = item.course"
-                    @mouseleave="hoveredCourse = null"
-                    @click="handleOpenRoute('/workbench')"
-                  >
-                    <span class="w-full truncate text-[9px] tracking-[-0.01em] leading-tight">
-                      {{ item.course.shortName }}
-                    </span>
-                    <span
-                      v-if="item.endRowExclusive - item.startRow >= 3"
-                      class="hud-tabular w-full truncate text-[7.5px] leading-none opacity-75 mt-0.5"
-                    >
-                      {{ item.sectionSpanLabel }}节
-                    </span>
-                  </button>
-                </div>
-
-                <!-- Unauthenticated subtle CTA overlay when 0 courses loaded -->
-                <div
-                  v-if="!isBoardAuthenticated && board.weekTimetable.courses.length === 0"
-                  class="pointer-events-none absolute inset-x-2 bottom-2 top-[42px] flex items-center justify-center"
-                >
-                  <button
-                    type="button"
-                    data-testid="hud-timetable-auth-cta"
-                    class="pointer-events-auto rounded-full bg-[#2a2d38] px-3 py-1 text-[10.5px] font-medium text-[#7cb6ff] hover:bg-[#0a84ff]/24 active:scale-[0.97] transition-all duration-150 cursor-pointer"
-                    @click="handleOpenAuth"
-                  >
-                    一键同济认证同步课表
-                  </button>
-                </div>
+          <div data-testid="hud-state2-bento-grid" class="peek-sections">
+            <div v-if="!signedOut" data-testid="hud-module-timetable" class="peek-schedule min-h-0">
+              <div class="section-heading">
+                <MagpieIcon name="grid" :size="13" />
+                <strong>周课表</strong>
+                <span data-testid="hud-timetable-hover-detail">
+                  <span v-if="!hoveredCourse" data-testid="hud-state2-week-label">{{ state2WeekHeader }}</span>
+                  <span v-else class="schedule-detail">{{ courseDetail(hoveredCourse) }}</span>
+                </span>
               </div>
-
-              <!-- Modules 3 & 4: 一卡通余额 + 宿舍水电余额 (h-[70px], Magpie .pq-card.bal style) -->
-              <div class="h-[70px] shrink-0 grid grid-cols-2 gap-2 overflow-hidden">
-                <!-- Module 3: 一卡通余额 -->
-                <div
-                  data-testid="hud-module-card"
-                  class="magpie-panel-card h-full px-2.5 py-1.5 flex flex-col justify-between overflow-hidden"
+              <div data-testid="hud-timetable-section-grid" class="week-grid">
+                <span
+                  v-for="day in 7"
+                  :key="day"
+                  class="day-name"
+                  :data-today="day === board.weekTimetable.todayWeekday"
+                  :style="{ gridColumn: day + 1, gridRow: 1 }"
+                >{{ formatWeekdayLabel(day) }}</span>
+                <template v-for="slot in TONGJI_SECTIONS" :key="slot.section">
+                  <span class="section-number" :style="{ gridColumn: 1, gridRow: slot.section + 1 }">
+                    {{ slot.section }}
+                  </span>
+                  <span
+                    v-for="day in 7"
+                    :key="day"
+                    aria-hidden="true"
+                    class="empty-slot"
+                    :style="{ gridColumn: day + 1, gridRow: slot.section + 1 }"
+                  />
+                </template>
+                <button
+                  v-for="course in board.weekTimetable.courses"
+                  :key="course.id"
+                  type="button"
+                  data-testid="hud-timetable-course-cell"
+                  :data-course-id="course.id"
+                  :data-start-section="course.startSection"
+                  :data-end-section="course.endSection"
+                  :data-course-current="course.isCurrent"
+                  :data-course-next="course.isNext"
+                  :data-band="course.startSection <= 4 ? 'morning' : course.startSection <= 8 ? 'afternoon' : 'evening'"
+                  :aria-label="[courseDetail(course), course.timeRange].filter(Boolean).join(' · ')"
+                  :aria-current="course === featuredCourse ? 'true' : undefined"
+                  class="mini-slot"
+                  :style="{
+                    gridColumn: course.weekday + 1,
+                    gridRow: (course.startSection + 1) + ' / ' + (course.endSection + 2),
+                    '--lines': course.endSection - course.startSection + 1,
+                  }"
+                  @mouseenter="hoveredCourse = course"
+                  @mouseleave="hoveredCourse = null"
+                  @focus="hoveredCourse = course"
+                  @blur="hoveredCourse = null"
+                  @click="handleOpenRoute('/workbench?course=' + encodeURIComponent(course.id))"
                 >
-                  <div class="flex items-center justify-between gap-1 overflow-hidden">
-                    <span class="truncate text-[10.5px] font-medium text-[#9c9ca6]">
-                      一卡通
-                    </span>
-                    <span
-                      class="h-[6px] w-[6px] shrink-0 rounded-full"
-                      :class="
-                        formattedCardBalance !== '--'
-                          ? 'bg-[#6fd99b] shadow-[0_0_0_2.5px_rgba(111,217,155,0.16)]'
-                          : 'bg-[#90909a]'
-                      "
-                      aria-hidden="true"
-                    />
-                  </div>
-
-                  <div
-                    data-testid="hud-card-balance-value"
-                    class="hud-tabular truncate text-[16px] font-semibold tracking-[-0.015em] leading-none text-[#ededf1]"
-                  >
-                    {{ formattedCardBalance }}
-                  </div>
-
-                  <div class="truncate text-[9.5px] leading-none text-[#90909a]">
-                    {{ board.cardBalance.subtitle }}
-                  </div>
-                </div>
-
-                <!-- Module 4: 宿舍水电余额 -->
-                <div
-                  data-testid="hud-module-dorm"
-                  class="magpie-panel-card h-full px-2.5 py-1.5 flex flex-col justify-between overflow-hidden"
-                >
-                  <div class="flex items-center justify-between gap-1 overflow-hidden">
-                    <span class="shrink-0 text-[10.5px] font-medium text-[#9c9ca6]">
-                      宿舍水电
-                    </span>
-                    <span
-                      class="h-[6px] w-[6px] shrink-0 rounded-full"
-                      :class="
-                        board.dormBalance.status === 'ok'
-                          ? 'bg-[#6fd99b] shadow-[0_0_0_2.5px_rgba(111,217,155,0.16)]'
-                          : board.dormBalance.status === 'partial'
-                            ? 'bg-[#f2b544] shadow-[0_0_0_2.5px_rgba(242,181,68,0.16)]'
-                            : 'bg-[#90909a]'
-                      "
-                      aria-hidden="true"
-                    />
-                  </div>
-
-                  <button
-                    v-if="isDormUnconfigured"
-                    type="button"
-                    data-testid="hud-dorm-bind-btn"
-                    class="truncate text-left text-[12px] font-semibold leading-tight text-[#7cb6ff] hover:underline active:opacity-80 transition-opacity cursor-pointer"
-                    @click="handleOpenRoute('/settings')"
-                  >
-                    绑定寝室 &gt;
-                  </button>
-                  <div
-                    v-else
-                    data-testid="hud-dorm-balance-value"
-                    class="hud-tabular truncate text-[11.5px] font-semibold tracking-[-0.01em] leading-tight text-[#ededf1]"
-                  >
-                    {{ formattedDormBalance }}
-                  </div>
-
-                  <div class="truncate text-[9.5px] leading-none text-[#90909a]">
-                    {{
-                      isDormUnconfigured
-                        ? board.dormBalance.notice ?? "前往设置绑定寝室"
-                        : board.dormBalance.roomLabel
-                    }}
-                  </div>
-                </div>
+                  <span>{{ course.courseName }}</span>
+                </button>
+              </div>
+              <div v-if="!board.weekTimetable.courses.length" class="peek-empty">
+                <button v-if="classBanner.state === 'auth_required'" type="button" data-testid="hud-timetable-auth-cta" @click="handleOpenAuth">登录查看课表</button>
+                <span v-else>{{ classBanner.state === "done_today" ? "本周无课" : classLabels[classBanner.state] }}</span>
               </div>
             </div>
 
-            <!-- Right Column: Module 2 (Canvas 待办 157px) + Module 5 (YourTJ 热门 157px) -->
-            <div
-              class="hud-stagger-2 flex h-full min-h-0 flex-col gap-2 overflow-hidden"
-              :class="state2ModuleEntranceClass"
-            >
-              <!-- Module 2: Canvas 待办 (h-[157px], pure flat borderless rows, strictly max 3 items) -->
-              <div
-                data-testid="hud-module-canvas"
-                class="magpie-panel-card h-[157px] shrink-0 flex flex-col overflow-hidden"
+            <div v-if="!signedOut" data-testid="hud-module-canvas" class="task-list overflow-hidden">
+              <button
+                type="button"
+                class="section-heading"
+                @click="board.canvasTodos.status === 'login_required' ? handleOpenAuth() : handleOpenRoute('/workbench?canvas=pending')"
               >
-                <div class="h-[26px] shrink-0 flex items-center justify-between gap-1.5 px-2.5 pt-1 overflow-hidden">
-                  <span class="truncate text-[10.5px] font-semibold tracking-[0.03em] text-[#b9b9c1]">
-                    Canvas 待办
-                  </span>
-                  <span
-                    data-testid="hud-canvas-pending-pill"
-                    class="hud-tabular shrink-0 rounded-full px-1.5 py-[1px] text-[9.5px] font-semibold"
-                    :class="
-                      board.canvasTodos.totalPending > 0
-                        ? 'bg-[#0a84ff]/16 text-[#7cb6ff]'
-                        : 'bg-white/[0.07] text-[#9c9ca6]'
-                    "
-                  >
-                    {{
-                      !isBoardAuthenticated && cappedCanvasTodos.length === 0
-                        ? "待登录"
-                        : `${board.canvasTodos.totalPending} 项`
-                    }}
-                  </span>
-                </div>
-
-                <div
-                  v-if="cappedCanvasTodos.length > 0"
-                  class="flex-1 min-h-0 flex flex-col justify-center gap-0.5 px-1 py-0.5 overflow-hidden"
+                <MagpieIcon name="doc" :size="14" />
+                <strong>Canvas 作业</strong>
+                <span v-if="canvasStatus && cappedCanvasTodos.length" data-testid="hud-canvas-pending-pill">{{ canvasStatus }}</span>
+              </button>
+              <template v-if="cappedCanvasTodos.length">
+                <button
+                  v-for="todo in cappedCanvasTodos"
+                  :key="todo.id"
+                  type="button"
+                  data-testid="hud-canvas-todo-row"
+                  class="list-row peek-task"
+                  :data-urgency="isPending(todo) ? todo.urgency : undefined"
+                  :data-overdue="isPending(todo) && todo.dueLabel.includes('逾期')"
+                  :title="[todo.title, todo.courseName, assignmentDue(todo)].join(' · ')"
+                  @click="handleCanvasItemClick(todo)"
                 >
-                  <button
-                    v-for="todo in cappedCanvasTodos"
-                    :key="todo.id"
-                    type="button"
-                    data-testid="hud-canvas-todo-row"
-                    class="magpie-panel-row h-[36px] w-full shrink-0 overflow-hidden px-2 flex items-center justify-between gap-2 text-left cursor-pointer"
-                    @click="handleCanvasItemClick(todo)"
-                  >
-                    <div class="min-w-0 flex-1 overflow-hidden leading-tight">
-                      <div class="truncate text-[11.5px] font-medium tracking-[-0.005em] text-[#ededf1]">
-                        {{ todo.title }}
-                      </div>
-                      <div class="mt-0.5 truncate text-[10px] text-[#9c9ca6]">
-                        {{ todo.courseName }}
-                      </div>
-                    </div>
-                    <span
-                      class="hud-tabular shrink-0 rounded-[5px] px-1.5 py-0.5 text-[9.5px] font-medium leading-none"
-                      :class="resolveUrgencyBadgeClasses(todo.urgency)"
-                    >
-                      {{ todo.dueLabel }}
-                    </span>
-                  </button>
-                </div>
-
-                <div
-                  v-else
-                  class="flex-1 min-h-0 flex items-center justify-center overflow-hidden px-2"
-                >
-                  <button
-                    v-if="!isBoardAuthenticated || board.canvasTodos.status === 'login_required'"
-                    type="button"
-                    data-testid="hud-canvas-auth-cta"
-                    class="rounded-full bg-[#0a84ff]/18 px-2.5 py-1 text-[10.5px] font-medium text-[#7cb6ff] hover:bg-[#0a84ff]/26 active:scale-[0.97] transition-all duration-150 cursor-pointer"
-                    @click="handleOpenAuth"
-                  >
-                    登录同步 Canvas 作业
-                  </button>
-                  <span v-else class="truncate text-[11px] text-[#9c9ca6]">
-                    近期无待交作业
-                  </span>
-                </div>
+                  <span class="row-dot" />
+                  <span class="truncate">{{ todo.title }}</span>
+                  <span class="row-info truncate">{{ todo.courseName }}</span>
+                  <span class="row-number">{{ assignmentDue(todo) }}</span>
+                </button>
+              </template>
+              <div v-else class="peek-empty">
+                <button v-if="board.canvasTodos.status === 'login_required'" type="button" data-testid="hud-canvas-auth-cta" @click="handleOpenAuth">登录同步 Canvas 作业</button>
+                <span v-else>{{ canvasStatus || "近期无待交作业" }}</span>
               </div>
+            </div>
 
-              <!-- Module 5: YourTJ 热门 (h-[157px], pure flat borderless rows, strictly max 3 items) -->
-              <div
-                data-testid="hud-module-yourtj"
-                class="magpie-panel-card h-[157px] shrink-0 flex flex-col overflow-hidden"
+            <div data-testid="hud-module-yourtj" class="post-list overflow-hidden" :class="{ 'no-posts': !cappedYourtjHot.length }">
+              <button type="button" data-testid="hud-yourtj-domain-link" class="section-heading" @click="handleOpenExternal(board.yourtjHot.officialUrl)">
+                <MagpieIcon name="sessions" :size="14" />
+                <strong>YourTJ 热门</strong>
+                <span v-if="!signedOut && !cappedYourtjHot.length">{{ board.yourtjHot.status === "syncing" ? "同步中" : "暂无热帖" }}</span>
+                <MagpieIcon name="open" :size="11" />
+              </button>
+              <div v-if="signedOut && !cappedYourtjHot.length" class="peek-empty">
+                <span>{{ board.yourtjHot.status === "syncing" ? "正在加载热帖" : "热帖暂不可用" }}</span>
+                <button type="button" @click="handleOpenRoute('/portal')">查看校内讲座与公告</button>
+              </div>
+              <button
+                v-for="(post, rank) in cappedYourtjHot"
+                :key="post.id"
+                type="button"
+                data-testid="hud-yourtj-hot-row"
+                class="list-row peek-post"
+                :title="post.title"
+                @click="handleYourtjItemClick(post)"
               >
-                <div class="h-[26px] shrink-0 flex items-center justify-between gap-1.5 px-2.5 pt-1 overflow-hidden">
-                  <span class="truncate text-[10.5px] font-semibold tracking-[0.03em] text-[#b9b9c1]">
-                    YourTJ 热门
-                  </span>
-                  <button
-                    type="button"
-                    data-testid="hud-yourtj-domain-link"
-                    class="shrink-0 text-[10px] text-[#90909a] hover:text-[#ededf1] transition-colors cursor-pointer"
-                    @click="handleOpenExternal(board.yourtjHot.officialUrl)"
-                  >
-                    f.yourtj.de
-                  </button>
-                </div>
-
-                <div
-                  v-if="cappedYourtjHot.length > 0"
-                  class="flex-1 min-h-0 flex flex-col justify-center gap-0.5 px-1 py-0.5 overflow-hidden"
-                >
-                  <button
-                    v-for="post in cappedYourtjHot"
-                    :key="post.id"
-                    type="button"
-                    data-testid="hud-yourtj-hot-row"
-                    class="magpie-panel-row h-[36px] w-full shrink-0 overflow-hidden px-2 flex items-center justify-between gap-2 text-left cursor-pointer"
-                    @click="handleYourtjItemClick(post)"
-                  >
-                    <div class="min-w-0 flex-1 overflow-hidden leading-tight">
-                      <div class="truncate text-[11.5px] font-medium tracking-[-0.005em] text-[#ededf1]">
-                        {{ post.title }}
-                      </div>
-                      <div class="mt-0.5 truncate text-[10px] text-[#9c9ca6]">
-                        {{ post.category }}
-                      </div>
-                    </div>
-                    <span
-                      class="hud-tabular shrink-0 rounded-[5px] bg-white/[0.06] px-1.5 py-0.5 text-[9.5px] font-medium leading-none text-[#9c9ca6]"
-                    >
-                      {{ post.replyCount }}评
-                    </span>
-                  </button>
-                </div>
-
-                <div
-                  v-else
-                  class="flex-1 min-h-0 flex items-center justify-center overflow-hidden px-2"
-                >
-                  <button
-                    type="button"
-                    class="truncate text-[10.5px] text-[#9c9ca6] hover:text-[#ededf1] transition-colors cursor-pointer"
-                    @click="handleOpenExternal(board.yourtjHot.officialUrl)"
-                  >
-                    查看 YourTJ 社区热榜 ↗
-                  </button>
-                </div>
-              </div>
+                <span class="row-rank">{{ rank + 1 }}</span>
+                <span class="truncate">
+                  {{ post.title }}
+                  <span v-if="signedOut" class="post-byline">{{ [post.category, post.author].filter(Boolean).join(" · ") }}</span>
+                </span>
+                <span v-if="!signedOut" class="row-info truncate">{{ post.category }}</span>
+                <span class="row-number">{{ post.replyCount }}评</span>
+              </button>
             </div>
           </div>
-        </section>
-      </div>
+
+          <footer v-if="signedOut" class="guest-links peek-foot">
+            <button type="button" @click="handleOpenRoute('/portal')">校内公告</button>
+            <button type="button" @click="handleOpenRoute('/portal?tab=courses')">查评课</button>
+            <button type="button" @click="handleOpenRoute('/portal?tab=guides')">办事指南</button>
+          </footer>
+          <footer v-else class="peek-foot">
+            <div data-testid="hud-module-card" class="balance overflow-hidden">
+              <MagpieIcon name="gauge" :size="14" />
+              一卡通
+              <span data-testid="hud-card-balance-value" class="hud-tabular font-semibold">{{ formattedCardBalance }}</span>
+            </div>
+            <div data-testid="hud-module-dorm" class="balance overflow-hidden">
+              <MagpieIcon name="bolt" :size="14" />
+              宿舍水电
+              <button v-if="isDormUnconfigured" type="button" data-testid="hud-dorm-bind-btn" @click="handleOpenRoute('/settings')">绑定寝室</button>
+              <span v-else data-testid="hud-dorm-balance-value" class="hud-tabular truncate">{{ formattedDormBalance }}</span>
+            </div>
+          </footer>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .hud-edge-root {
-  --hud-border: transparent;
-  --hud-border-strong: transparent;
+  --lip: 16px 0 0 16px;
+  --closed: inset(88px 0 88px 476px round var(--lip));
+  --enter: 5px;
+  --strip-inset: inset(0 45px 0 0);
+  --content-fade: opacity 130ms ease-out 45ms;
+  isolation: isolate;
+  color: var(--hud-ink);
 }
 
-.hud-obsidian-strip {
-  background-color: var(--surface, #191a20);
+.hud-edge-root[data-expanded="true"] {
+  --content-fade: opacity 150ms ease-in-out 35ms;
 }
 
-.hud-obsidian-panel {
-  background-color: var(--background, #16171d);
+.hud-edge-root[data-edge-side="edge-left"] {
+  --lip: 0 16px 16px 0;
+  --closed: inset(88px 476px 88px 0 round var(--lip));
+  --enter: -5px;
+  --strip-inset: inset(0 0 0 45px);
 }
 
-.hud-tabular {
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1;
+.hud-state1-shell,
+.hud-state2-shell {
+  transform: translateY(-50%);
 }
 
-.hud-vertical-upright {
-  writing-mode: vertical-rl;
-  text-orientation: upright;
-  letter-spacing: 0.08em;
+/* Keep the same opaque surface throughout a reversal. Only its outline changes. */
+.hud-state2-panel {
+  --peek-base: #000;
+  background-color: var(--peek-base);
+  clip-path: var(--closed);
+  transition: clip-path 400ms var(--hud-ease-island);
 }
 
-.hud-origin-right {
-  transform-origin: right center;
-}
+.light .hud-state2-panel { --peek-base: #fff; }
 
-.hud-origin-left {
-  transform-origin: left center;
-}
-
-/* Pre-warmed 120Hz GPU-only State 1 <-> State 2 continuous morph (zero v-if mount lag, zero flex collision) */
-.hud-state1-shell {
-  backface-visibility: hidden;
-  will-change: transform, opacity;
-}
-
-.hud-state1-visible {
-  opacity: 1;
-  visibility: visible;
+.hud-state2-visible .hud-state2-panel {
   pointer-events: auto;
-  transform: translate3d(0, -50%, 0) scale3d(1, 1, 1);
-  transition:
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1) 60ms,
-    opacity 150ms ease-out 60ms,
-    visibility 0ms linear 50ms;
+  clip-path: inset(0 0 0 0 round var(--lip));
+}
+
+.hud-state1-shell {
+  z-index: 1;
+  pointer-events: auto;
+  transition: var(--content-fade);
 }
 
 .hud-state1-hidden {
-  opacity: 0;
-  visibility: hidden;
   pointer-events: none;
-  transform: translate3d(0, -50%, 0) scale3d(0.94, 0.94, 1);
-  transition:
-    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 100ms ease-out,
-    visibility 0ms linear 105ms;
-}
-
-.hud-state2-shell {
-  backface-visibility: hidden;
-  will-change: transform, opacity;
-}
-
-.hud-state2-visible {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transform: translate3d(0, -50%, 0) scale3d(1, 1, 1);
-  transition:
-    transform 260ms cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 170ms cubic-bezier(0.32, 0.72, 0, 1),
-    visibility 0ms linear 0ms;
-}
-
-.hud-state2-hidden {
   opacity: 0;
-  visibility: hidden;
+}
+
+.peek-content {
+  opacity: 0;
+  transform: translateX(var(--enter));
+  /* Clear the 40px strip plus the 5px slide before restoring the vertical text. */
+  clip-path: var(--strip-inset);
+  transition: var(--content-fade), transform 120ms var(--hud-ease-island), clip-path 45ms ease-out;
+}
+
+.hud-state2-visible .peek-content {
+  opacity: 1;
+  transform: none;
+  clip-path: inset(0);
+  transition: var(--content-fade), transform 220ms cubic-bezier(.25,.46,.45,.94) 35ms,
+    clip-path 90ms ease-out 185ms;
+}
+
+.hud-state2-shell :deep(.hud-dock-glow) {
+  opacity: 0;
+  transition: opacity 55ms ease-out;
+}
+
+.hud-state2-visible :deep(.hud-dock-glow) {
+  opacity: 1;
+  transition: opacity 135ms ease-out 265ms;
+}
+
+.grip-mark {
+  width: 13px;
+  height: 2.5px;
+  border-radius: 3px;
+  background: var(--hud-dim);
+  opacity: .65;
+  transition: width 160ms var(--hud-ease-island), opacity 130ms;
+}
+
+.hud-grip:is(:hover, :active) .grip-mark {
+  width: 18px;
+  opacity: 1;
+}
+
+.hud-state1-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.strip-symbol {
+  position: absolute;
+  top: 24px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--hud-ink-2);
+}
+
+.hud-edge-root[data-tone] .strip-symbol {
+  color: color-mix(in srgb, var(--edge-accent) 76%, var(--hud-ink));
+}
+.hud-edge-root[data-tone] .strip-time {
+  color: color-mix(in srgb, var(--edge-accent) 62%, var(--hud-ink));
+}
+
+.clock-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.strip-title {
+  position: absolute;
+  top: 53px;
+  bottom: 34px;
+  display: block;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 560;
+  line-height: 1.25;
+  letter-spacing: .08em;
+}
+
+.strip-time {
+  position: absolute;
+  bottom: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: -.035em;
+  color: var(--hud-ink-2);
+}
+
+.hud-tabular { font-variant-numeric: tabular-nums; }
+
+/* Agent HUD tokens.ts uses separate level fills and text shades on light surfaces. */
+.peek-content {
+  --peek-ink: #f5f5f7;
+  --peek-sub: #98989d;
+  --peek-line: #ffffff1a;
+  --peek-track: #ffffff1f;
+  --peek-over: #ffffff1f;
+  --peek-card: #ffffff0d;
+  --morning: #2dd4bf;
+  --afternoon: #60a5fa;
+  --evening: #c084fc;
+  --ok-fill: #3ddc84;
+  --ok-ink: var(--ok-fill);
+  --warning-fill: #ffd23f;
+  --warning-ink: var(--warning-fill);
+  --critical-fill: #ff453a;
+  --critical-ink: var(--critical-fill);
+  display: grid;
+  grid-template-rows: 45px 1fr 27px;
+  height: 100%;
+  padding-inline: 10px;
+  background: var(--peek-base);
+  color: var(--peek-ink);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.light .peek-content {
+  --peek-ink: #1c1c1e;
+  --peek-sub: #6e6e73;
+  --peek-line: #00000014;
+  --peek-track: #0000001a;
+  --peek-over: #0000001f;
+  --peek-card: #0000000a;
+  --morning: #0d9488;
+  --afternoon: #2563eb;
+  --evening: #9333ea;
+  --ok-fill: #1f9d4c;
+  --ok-ink: #1e7e34;
+  --warning-fill: #c08000;
+  --warning-ink: #946300;
+  --critical-fill: #ff3b30;
+  --critical-ink: #d70015;
+}
+
+.peek-content button {
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+}
+
+.peek-content button:is(:hover, :focus-visible) { background-color: var(--peek-over); }
+.peek-content .list-row, .peek-content .lead-button { transition: background-color 160ms ease; }
+.peek-content :is(.list-row, .lead-button):active { background-color: var(--peek-card); }
+.demo-label { color: var(--peek-sub); font-size: 11px; }
+.peek-content strong { font-size: 13px; font-weight: 600; }
+.peek-lead, .peek-tools, .lead-line, .lead-detail, .section-heading, .balance, .guest-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.peek-lead { position: relative; gap: 8px; }
+.peek-tools { gap: 1px; }
+.peek-lead:has(.lead-time) .peek-tools { align-self: flex-end; }
+.peek-lead:has(.lead-time) .peek-tools button { height: 23px; }
+.peek-tools button {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 26px;
+  color: var(--peek-sub);
+  transition: background-color 160ms var(--hud-ease-island), color 160ms var(--hud-ease-island),
+    transform 160ms var(--hud-ease-island);
+}
+.peek-tools button:is(:hover, :focus-visible) { color: var(--peek-ink); }
+.peek-tools button:active { transform: scale(.9); }
+.lead-button {
+  --level-fill: var(--edge-accent);
+  --level-ink: var(--edge-accent);
+  min-width: 0;
+  flex: 1;
+  padding: 4px;
+  text-align: left;
+}
+.lead-line, .lead-detail { gap: 10px; }
+.lead-line strong { flex: 1; }
+[data-tone="calm"] .lead-button { --level-fill: var(--ok-fill); --level-ink: var(--ok-ink); }
+[data-tone="warning"] .lead-button,
+.peek-task[data-urgency="critical"] { --level-fill: var(--warning-fill); --level-ink: var(--warning-ink); }
+.peek-content [data-overdue="true"] { --level-fill: var(--critical-fill); --level-ink: var(--critical-ink); }
+.status-dot, .row-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--level-fill, var(--peek-sub)); }
+.status-dot { margin-left: 3px; }
+.class-meter { width: 105px; height: 4px; border-radius: 2px; background: var(--peek-track); overflow: hidden; }
+.class-meter span { display: block; height: 100%; background: var(--level-fill); border-radius: inherit; }
+.lead-time, .lead-value { color: var(--level-ink); font-size: 13px; font-weight: 620; }
+.lead-time { position: absolute; top: 6px; right: 4px; min-width: 48px; text-align: right; }
+.lead-detail { justify-content: space-between; margin: 3px 0 0 21px; color: var(--peek-sub); font-size: 11px; white-space: nowrap; }
+.peek-sections { display: flex; flex-direction: column; min-height: 0; }
+.peek-sections > div, .peek-foot { border-top: 1px solid var(--peek-line); }
+.section-heading { height: 22px; width: 100%; padding: 0 4px; color: var(--peek-sub); font-size: 11px; }
+.section-heading strong { flex: none; color: var(--peek-ink); margin-right: auto; }
+.section-heading > svg:first-child { flex: none; width: 14px; }
+.peek-schedule .section-heading > svg { color: var(--morning); }
+.task-list .section-heading > svg { color: var(--afternoon); }
+.post-list .section-heading > svg:first-child { color: var(--evening); }
+.peek-schedule { flex: 0 0 177px; position: relative; }
+.peek-schedule .section-heading { height: 18px; position: relative; }
+.schedule-detail {
+  position: absolute;
+  right: 4px;
+  bottom: 1px;
+  left: 74px;
+  z-index: 2;
   pointer-events: none;
-  transition:
-    transform 180ms cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 140ms ease-out,
-    visibility 0ms linear 180ms;
+  background: var(--peek-base);
+  color: var(--peek-ink);
+  overflow-wrap: anywhere;
+  text-align: right;
 }
-
-.hud-shell-edge-right.hud-state2-hidden {
-  transform: translate3d(18px, -50%, 0) scale3d(0.88, 0.88, 1);
+.schedule-detail::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  right: -4px;
+  bottom: 16px;
+  left: -74px;
+  height: max(0px, calc((100% - 16px) * 1.5));
+  background: var(--peek-base);
 }
-
-.hud-shell-edge-left.hud-state2-hidden {
-  transform: translate3d(-18px, -50%, 0) scale3d(0.88, 0.88, 1);
+.peek-schedule .peek-empty {
+  position: absolute;
+  inset: 33px 0 0;
+  background: var(--peek-base);
 }
-
-/* Crisp subtle content glide synced with uniform 0.88 -> 1.0 AgentHUD bloom */
-.hud-inner-visible {
-  opacity: 1;
-  transform: translate3d(0, 0, 0);
-  transition:
-    opacity 190ms cubic-bezier(0.22, 1, 0.36, 1) 45ms,
-    transform 240ms cubic-bezier(0.22, 1, 0.36, 1) 35ms;
+.week-grid {
+  display: grid;
+  grid-template-columns: 16px repeat(7, minmax(0, 1fr));
+  grid-template-rows: 13px repeat(12, 12px);
+  column-gap: 3px;
+  margin-inline: 4px 33px;
+  color: var(--peek-sub);
+  font-size: 11px;
+  line-height: 12px;
+  text-align: center;
 }
-
-.hud-inner-hidden-right {
-  opacity: 0;
-  transform: translate3d(6px, 0, 0);
-  transition:
-    opacity 95ms ease-out,
-    transform 120ms ease-out;
+[data-edge-side="edge-left"] .week-grid { margin-inline: 33px 4px; }
+.day-name { letter-spacing: .08em; line-height: 13px; }
+.section-number { font-size: 10px; }
+.day-name[data-today="true"] { color: var(--peek-ink); font-weight: 640; }
+.empty-slot { align-self: center; height: 5px; border-radius: 2px; background: var(--peek-line); }
+.mini-slot {
+  --course: var(--morning);
+  z-index: 1;
+  min-width: 0;
+  color: var(--course);
+  background: color-mix(in srgb, var(--course) 19%, var(--peek-base));
+  min-height: 0;
+  font-size: 11px;
+  line-height: 12px;
+  font-weight: 550;
 }
-
-.hud-inner-hidden-left {
-  opacity: 0;
-  transform: translate3d(-6px, 0, 0);
-  transition:
-    opacity 95ms ease-out,
-    transform 120ms ease-out;
+.mini-slot > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  overflow: hidden;
 }
-
-.hud-stagger-0 {
-  transition-delay: 25ms;
+.peek-content .mini-slot { border-radius: 3px; outline: 0; }
+.mini-slot[data-band="afternoon"] { --course: var(--afternoon); }
+.mini-slot[data-band="evening"] { --course: var(--evening); }
+.mini-slot[aria-current] {
+  color: var(--peek-base);
+  background-color: var(--course);
+  font-weight: 650;
 }
-
-.hud-stagger-1 {
-  transition-delay: 42ms;
+.light .mini-slot:not([aria-current]) { color: var(--peek-ink); }
+.peek-content .mini-slot:is(:hover, :focus-visible) {
+  background-color: color-mix(in srgb, var(--course) 35%, var(--peek-base));
+  color: var(--peek-ink);
 }
-
-.hud-stagger-2 {
-  transition-delay: 56ms;
+.task-list, .post-list, .peek-schedule { display: flex; flex-direction: column; }
+.task-list, .post-list { flex: 1; }
+.task-list .section-heading, .post-list .section-heading { height: 17px; }
+.post-list.no-posts { flex: 0 0 27px; }
+.list-row {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) 76px 76px;
+  gap: 7px;
+  align-items: center;
+  padding: 0 4px;
+  text-align: left;
+  width: 100%;
+  height: 14px;
+  line-height: 14px;
+  flex-shrink: 0;
 }
-
-.hud-stagger-3 {
-  transition-delay: 70ms;
+.row-dot { width: 6px; height: 6px; margin: auto; }
+.row-info, .row-number, .row-rank { font-size: 11px; color: var(--peek-sub); }
+.row-number { text-align: right; white-space: nowrap; }
+.row-rank { text-align: center; }
+.peek-task[data-urgency="critical"] .row-number { color: var(--level-ink); font-weight: 600; }
+.peek-task[data-urgency="high"] { --level-fill: var(--afternoon); }
+.peek-foot { display: grid; grid-template-columns: 1fr 1.4fr; align-items: center; gap: 32px; padding: 0 4px; }
+.balance { font-size: 11px; color: var(--peek-sub); white-space: nowrap; }
+.balance > span, .balance > button { margin-left: auto; color: var(--peek-ink); font-size: 12px; font-weight: 600; }
+.peek-empty { display: flex; align-items: center; gap: 12px; justify-content: center; flex: 1; color: var(--peek-sub); }
+.peek-empty button { color: var(--peek-ink); padding: 4px 6px; }
+.guest-heading { font-weight: 600; flex: 1; font-size: 13px; }
+.auth-button { padding: 5px 10px; background: var(--peek-card); }
+.guest-links { grid-template-columns: repeat(3, 1fr); justify-content: space-between; }
+.guest-links button { padding: 4px; }
+.guest-view .post-list { flex: 1; padding-block: 17px; }
+/* The native drag target occupies y=90–114 on either edge. */
+.guest-view .post-list .section-heading { height: 26px; margin-bottom: 26px; }
+.guest-view .peek-post {
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  flex: 1;
+  font-size: 13px;
+  line-height: 16px;
 }
-
-.hud-inner-hidden-right.hud-stagger-0,
-.hud-inner-hidden-right.hud-stagger-1,
-.hud-inner-hidden-right.hud-stagger-2,
-.hud-inner-hidden-right.hud-stagger-3,
-.hud-inner-hidden-left.hud-stagger-0,
-.hud-inner-hidden-left.hud-stagger-1,
-.hud-inner-hidden-left.hud-stagger-2,
-.hud-inner-hidden-left.hud-stagger-3 {
-  transition-delay: 0ms;
-}
-
-@keyframes hudStatusPulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.76;
-  }
-}
-
-.hud-status-dot-pulse {
-  animation: hudStatusPulse 2s ease-in-out infinite;
-}
-
+.post-byline { display: block; margin-top: 5px; color: var(--peek-sub); font-size: 11px; }
 @media (prefers-reduced-motion: reduce) {
-  .hud-state1-pill,
-  .hud-state1-shell,
-  .hud-state2-panel,
-  .hud-state2-shell,
-  .hud-inner-visible,
-  .hud-inner-hidden-right,
-  .hud-inner-hidden-left {
-    transition-duration: 0.01ms;
-    transition-delay: 0ms;
-  }
-
-  .hud-status-dot-pulse {
-    animation: none;
-  }
+  .hud-edge-root * { transition: none !important; animation: none !important; }
 }
 </style>

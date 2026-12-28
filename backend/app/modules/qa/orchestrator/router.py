@@ -8,13 +8,13 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.modules.auth.guard import AuthenticatedActor, require_authenticated_actor
 from app.persistence.database import get_db
-from app.persistence.models import AuditLog, QaConversation, utcnow
+from app.persistence.models import AuditLog, QaConversation, QaTurn, utcnow
 
 router = APIRouter(tags=["DES-05 QA Orchestrator"])
 
@@ -33,6 +33,7 @@ class ConversationSummary(BaseModel):
     id: uuid.UUID
     scene_filter: SceneCode | None = None
     created_at: dt.datetime
+    title: str | None = None
 
 
 def _load_owned_conversation(
@@ -52,16 +53,20 @@ def _load_owned_conversation(
     return conv
 
 
-def _to_summary(conv: QaConversation) -> ConversationSummary:
+def _to_summary(conv: QaConversation, title: str | None = None) -> ConversationSummary:
     scene: SceneCode | None = (
         conv.scene_filter  # type: ignore[assignment]
         if conv.scene_filter in ("lecture", "competition", "venue", "daily", "guide", "notice")
         else None
     )
+    created_at = conv.created_at
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=dt.UTC)
     return ConversationSummary(
         id=conv.id,
         scene_filter=scene,
-        created_at=conv.created_at,
+        created_at=created_at,
+        title=title,
     )
 
 
@@ -70,15 +75,19 @@ def list_conversations(
     actor: AuthenticatedActor = Depends(require_authenticated_actor),
     db: Session = Depends(get_db),
 ) -> list[ConversationSummary]:
-    rows = db.scalars(
-        select(QaConversation)
+    rows = db.execute(
+        select(QaConversation, func.substr(QaTurn.sanitized_question, 1, 60))
+        .outerjoin(
+            QaTurn,
+            and_(QaTurn.conversation_id == QaConversation.id, QaTurn.turn_index == 1),
+        )
         .where(
             QaConversation.owner_user_id == actor.user_id,
             QaConversation.deleted_at.is_(None),
         )
         .order_by(QaConversation.created_at.desc())
     ).all()
-    return [_to_summary(conv) for conv in rows]
+    return [_to_summary(conv, title) for conv, title in rows]
 
 
 @router.post("/api/v1/conversations", response_model=ConversationSummary, status_code=201)

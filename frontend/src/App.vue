@@ -2,7 +2,6 @@
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
-import { fetchCampusOverview } from "./api/campus";
 import { isRecord } from "./api/guards";
 import { useStudentPrefs } from "./api/studentBoard";
 import CommandPalette from "./components/CommandPalette.vue";
@@ -17,6 +16,10 @@ const HudNotchIsland = defineAsyncComponent(
 import { useAuthStore } from "./composables/useAuthStore";
 import { useCommandPalette } from "./composables/useCommandPalette";
 import {
+  installDesktopBridge,
+  isMacDesktop,
+  commandShortcutLabel,
+  sidebarShortcutLabel,
   normalizeHudSurfaceMode,
   postNativeHudMessage,
   useHudTheme,
@@ -26,7 +29,7 @@ import {
   MAGPIE_SIDE_MIN,
   type SpringPlan,
   type SpringSample,
-  attachSidebarTorch,
+  moveTopNavThumb,
   planNavSpring,
   prefersReducedMotion,
   sampleNavSpringAt,
@@ -37,9 +40,8 @@ interface PrimaryNavItem {
   readonly to: string;
   readonly label: string;
   readonly group: string;
-  readonly groupId: "study" | "campus" | "system";
   readonly vtName: string;
-  readonly icon: "workbench" | "chat" | "portal" | "stats" | "settings";
+  readonly icon: "workbench" | "portal" | "stats" | "settings";
 }
 
 const primaryNav: readonly PrimaryNavItem[] = [
@@ -47,31 +49,20 @@ const primaryNav: readonly PrimaryNavItem[] = [
     to: "/workbench",
     label: "今日与课表",
     group: "学业",
-    groupId: "study",
     vtName: "nav-workbench",
     icon: "workbench",
-  },
-  {
-    to: "/chat",
-    label: "AI 助手",
-    group: "学业",
-    groupId: "study",
-    vtName: "nav-chat",
-    icon: "chat",
   },
   {
     to: "/portal",
     label: "校园百宝箱",
     group: "校园",
-    groupId: "campus",
     vtName: "nav-portal",
     icon: "portal",
   },
   {
     to: "/stats",
     label: "统计",
-    group: "校园",
-    groupId: "campus",
+    group: "学业",
     vtName: "nav-stats",
     icon: "stats",
   },
@@ -79,7 +70,6 @@ const primaryNav: readonly PrimaryNavItem[] = [
     to: "/settings",
     label: "设置",
     group: "系统",
-    groupId: "system",
     vtName: "nav-settings",
     icon: "settings",
   },
@@ -94,61 +84,31 @@ const studentPrefs = useStudentPrefs();
 const magpieNav = useMagpieNav();
 const controller = new AbortController();
 
+let teardownDesktop: (() => void) | null = null;
 let teardownPaletteShortcut: (() => void) | null = null;
 let teardownNavShortcut: (() => void) | null = null;
-let teardownSidebarTorch: (() => void) | null = null;
 let navResizeObserver: ResizeObserver | null = null;
 
 const sidebarElRef = ref<HTMLElement | null>(null);
 const sidebarNavRef = ref<HTMLElement | null>(null);
-const sidebarHlRef = ref<HTMLElement | null>(null);
 const topbarNavRef = ref<HTMLElement | null>(null);
-
-// Gliding segmented thumb geometry in topbar mode
-const topThumbLeft = ref<number>(0);
-const topThumbWidth = ref<number>(0);
-const topThumbVisible = ref<boolean>(false);
-const topThumbReady = ref<boolean>(false);
-
-// Spring-gliding highlight state in sidebar mode (yetone/magpie navglide.js physics)
-const sideHlVisible = ref<boolean>(false);
-let sideHlState: SpringSample = { y: 0, vy: 0, h: 30, vh: 0 };
-let sideHlPlan: {
+let highlightTarget: SpringSample | null = null;
+let highlightSpring: {
   readonly plan: SpringPlan;
   readonly startedAt: number;
-  readonly animations: readonly Animation[];
+  readonly animation: Animation;
 } | null = null;
-let sideHlHasPositioned = false;
 
 const isChromelessHud = computed(() => route.meta["chromeless"] === true);
-const isViewportLockedRoute = computed(
-  () => route.path === "/workbench" || route.path === "/chat",
-);
 const isFullBleedHudRoute = computed(
-  () => route.path === "/workbench" || route.path === "/chat" || route.path === "/stats",
+  () => route.path === "/portal" || route.path === "/workbench" || route.path === "/chat" || route.path === "/stats",
 );
 const isSidebarMode = computed(() => magpieNav.isSidebarMode.value);
-
-const ROUTE_ORDER: readonly string[] = [
-  "/workbench",
-  "/chat",
-  "/portal",
-  "/stats",
-  "/settings",
-  "/organizer",
-  "/admin",
-];
-const routeTransitionName = ref<string>("hud-route-fade");
-
-function resolveRouteRank(path: string): number {
-  return ROUTE_ORDER.findIndex((prefix) => path === prefix || path.startsWith(`${prefix}/`));
-}
 
 const activeNavItem = computed<PrimaryNavItem | null>(() => {
   const path = route.path;
   return (
     primaryNav.find((item) => path === item.to || path.startsWith(`${item.to}/`)) ??
-    primaryNav[0] ??
     null
   );
 });
@@ -159,6 +119,7 @@ const breadcrumbGroup = computed<string>(() => {
   return activeNavItem.value?.group ?? "学业";
 });
 const breadcrumbTitle = computed<string>(() => {
+  if (route.path === "/chat") return "问答与历史";
   if (route.path.startsWith("/organizer")) return "活动与讲座";
   if (route.path.startsWith("/admin")) return "知识库治理";
   return activeNavItem.value?.label ?? "今日与课表";
@@ -183,52 +144,22 @@ const previewEdgeDockClass = computed(() =>
 );
 
 const sidebarToggleLabel = computed(() =>
-  isSidebarMode.value ? "收起边栏并切换顶栏导航 (⌃⌘S)" : "展开边栏导航 (⌃⌘S)",
+  (isSidebarMode.value ? "收起边栏" : "展开边栏") + " (" + sidebarShortcutLabel + ")",
 );
+
+const themeToggleLabel = computed(() =>
+  hudTheme.theme.value === "dark" ? "切换浅色外观" : "切换深色外观",
+);
+const accountLabel = computed(() => auth.isAuthenticated.value
+  ? `管理同济账户 · ${auth.currentUser.value?.displayName || "已登录"}`
+  : "登录同济");
 
 const shellSidebarStyle = computed<Record<string, string>>(() => ({
   "--magpie-side-w": `${magpieNav.sidebarWidth.value}px`,
 }));
 
-function navIconColorClass(icon: PrimaryNavItem["icon"], active: boolean): string {
-  if (!active) {
-    switch (icon) {
-      case "workbench":
-        return "text-accent/75 group-hover:text-accent";
-      case "chat":
-        return "text-[var(--hud-purple-text)]/80 group-hover:text-[var(--hud-purple-text)]";
-      case "portal":
-        return "text-[var(--hud-teal-text)]/80 group-hover:text-[var(--hud-teal-text)]";
-      case "stats":
-        return "text-[var(--hud-amber-text)]/80 group-hover:text-[var(--hud-amber-text)]";
-      case "settings":
-        return "text-muted group-hover:text-foreground";
-    }
-  }
-  switch (icon) {
-    case "workbench":
-      return "text-accent";
-    case "chat":
-      return "text-[var(--hud-purple-text)]";
-    case "portal":
-      return "text-[var(--hud-teal-text)]";
-    case "stats":
-      return "text-[var(--hud-amber-text)]";
-    case "settings":
-      return "text-foreground";
-  }
-}
-
 function isNavItemActive(to: string): boolean {
   return route.path === to || route.path.startsWith(`${to}/`);
-}
-
-function shouldShowGroupHeading(index: number): boolean {
-  const item = primaryNav[index];
-  if (item === undefined) return false;
-  if (index === 0) return true;
-  const prev = primaryNav[index - 1];
-  return prev === undefined || prev.groupId !== item.groupId;
 }
 
 function isInteractiveTitlebarTarget(target: EventTarget | null): boolean {
@@ -271,124 +202,45 @@ function handleSidebarEdgeKeyDown(event: KeyboardEvent): void {
   }
 }
 
-function haltSidebarSpring(): void {
-  if (sideHlPlan !== null) {
-    for (const anim of sideHlPlan.animations) {
-      try {
-        anim.cancel();
-      } catch {
-        // Ignore already-finished animations cleanly.
-      }
-    }
-    sideHlPlan = null;
-  }
+function stopHighlightSpring(): void {
+  highlightSpring?.animation.cancel();
+  highlightSpring = null;
 }
 
-function positionSidebarHighlight(animate: boolean): void {
-  const navEl = sidebarNavRef.value;
-  const hlEl = sidebarHlRef.value;
-  if (!isSidebarMode.value || navEl === null || hlEl === null) {
-    haltSidebarSpring();
-    sideHlVisible.value = false;
+function syncNavIndicators(animate: boolean, pressed?: EventTarget | null): void {
+  const nav = isSidebarMode.value ? sidebarNavRef.value : topbarNavRef.value;
+  const thumb = nav?.querySelector<HTMLElement>("[data-nav-highlight]");
+  const item = pressed instanceof HTMLElement
+    ? pressed
+    : nav?.querySelector<HTMLElement>(`[data-vt-name="${activeNavItem.value?.vtName}"]`);
+  if (!thumb || !item) return;
+  if (!isSidebarMode.value) {
+    moveTopNavThumb(thumb, item, animate);
     return;
   }
 
-  const activeEl = navEl.querySelector<HTMLElement>('a[data-nav-active="true"]');
-  if (activeEl === null) {
-    haltSidebarSpring();
-    sideHlVisible.value = false;
-    return;
-  }
+  const y = item.offsetTop;
+  const h = item.offsetHeight;
+  if (highlightTarget?.y === y && highlightTarget.h === h) return;
+  const now = performance.now();
+  const from = highlightSpring
+    ? sampleNavSpringAt(highlightSpring.plan, highlightSpring.startedAt, now)
+    : highlightTarget;
+  stopHighlightSpring();
+  highlightTarget = { y, h, vy: 0, vh: 0 };
+  thumb.style.transform = `translateY(${y}px)`;
+  if (!animate || !from || prefersReducedMotion() || typeof thumb.animate !== "function") return;
 
-  const targetY = activeEl.offsetTop;
-  const targetH = activeEl.offsetHeight || 30;
-  sideHlVisible.value = true;
-
-  const canAnimate =
-    animate &&
-    sideHlHasPositioned &&
-    !prefersReducedMotion() &&
-    typeof hlEl.animate === "function";
-
-  if (!canAnimate) {
-    haltSidebarSpring();
-    sideHlState = { y: targetY, vy: 0, h: targetH, vh: 0 };
-    hlEl.style.transform = `translateY(${targetY}px)`;
-    hlEl.style.height = `${targetH}px`;
-    sideHlHasPositioned = true;
-    return;
-  }
-
-  const nowMs = performance.now();
-  const currentSample =
-    sideHlPlan !== null
-      ? sampleNavSpringAt(sideHlPlan.plan, sideHlPlan.startedAt, nowMs)
-      : sideHlState;
-
-  haltSidebarSpring();
-  const plan = planNavSpring(currentSample, targetY, targetH);
-  sideHlState = { y: targetY, vy: 0, h: targetH, vh: 0 };
-  hlEl.style.transform = `translateY(${targetY}px)`;
-  hlEl.style.height = `${targetH}px`;
-
-  const animations: Animation[] = [
-    hlEl.animate(
-      plan.samples.map((s) => ({ transform: `translateY(${s.y.toFixed(2)}px)` })),
-      { duration: plan.durationMs, easing: "linear" },
-    ),
-  ];
-
-  if (plan.samples.some((s) => Math.abs(s.h - targetH) > 0.25)) {
-    animations.push(
-      hlEl.animate(
-        plan.samples.map((s) => ({ height: `${s.h.toFixed(2)}px` })),
-        { duration: plan.durationMs, easing: "linear" },
-      ),
-    );
-  }
-
-  sideHlPlan = { plan, startedAt: nowMs, animations };
-  sideHlHasPositioned = true;
+  const plan = planNavSpring(from, y, h);
+  const animation = thumb.animate(plan.samples.map(s => ({ transform: `translateY(${s.y}px)` })), {
+    duration: plan.durationMs, easing: "linear",
+  });
+  highlightSpring = { plan, startedAt: now, animation };
 }
 
-function positionTopbarThumb(): void {
-  const navEl = topbarNavRef.value;
-  if (isSidebarMode.value || navEl === null) {
-    topThumbVisible.value = false;
-    return;
-  }
-  const activeEl = navEl.querySelector<HTMLElement>('a[data-nav-active="true"]');
-  if (activeEl === null || activeEl.offsetWidth === 0) {
-    topThumbVisible.value = false;
-    return;
-  }
-  topThumbLeft.value = activeEl.offsetLeft;
-  topThumbWidth.value = activeEl.offsetWidth;
-  topThumbVisible.value = true;
-  if (!topThumbReady.value) {
-    requestAnimationFrame(() => {
-      topThumbReady.value = true;
-    });
-  }
-}
-
-function syncNavIndicators(animate: boolean): void {
-  if (isSidebarMode.value) {
-    positionSidebarHighlight(animate);
-  } else {
-    positionTopbarThumb();
-  }
-}
-
-function bindSidebarInteractions(): void {
-  teardownSidebarTorch?.();
-  teardownSidebarTorch = null;
+function observeNavSize(): void {
   navResizeObserver?.disconnect();
   navResizeObserver = null;
-
-  if (isSidebarMode.value && sidebarElRef.value !== null) {
-    teardownSidebarTorch = attachSidebarTorch(sidebarElRef.value);
-  }
 
   const observed = isSidebarMode.value ? sidebarNavRef.value : topbarNavRef.value;
   if (observed !== null && typeof ResizeObserver !== "undefined") {
@@ -399,38 +251,8 @@ function bindSidebarInteractions(): void {
   }
 }
 
-function handleNavPointerDown(event: PointerEvent): void {
-  if (!isSidebarMode.value || event.button !== 0 || !(event.currentTarget instanceof HTMLElement)) {
-    return;
-  }
-  const hlEl = sidebarHlRef.value;
-  if (hlEl === null) return;
-  const rowEl = event.currentTarget;
-  if (rowEl.getAttribute("data-nav-active") === "true") return;
-  // iOS/Magpie tactile feel: highlight begins gliding as the finger presses down.
-  const targetY = rowEl.offsetTop;
-  const targetH = rowEl.offsetHeight || 30;
-  if (!prefersReducedMotion() && typeof hlEl.animate === "function" && sideHlHasPositioned) {
-    const nowMs = performance.now();
-    const currentSample =
-      sideHlPlan !== null
-        ? sampleNavSpringAt(sideHlPlan.plan, sideHlPlan.startedAt, nowMs)
-        : sideHlState;
-    haltSidebarSpring();
-    const plan = planNavSpring(currentSample, targetY, targetH);
-    sideHlState = { y: targetY, vy: 0, h: targetH, vh: 0 };
-    hlEl.style.transform = `translateY(${targetY}px)`;
-    hlEl.style.height = `${targetH}px`;
-    const anim = hlEl.animate(
-      plan.samples.map((s) => ({ transform: `translateY(${s.y.toFixed(2)}px)` })),
-      { duration: plan.durationMs, easing: "linear" },
-    );
-    sideHlPlan = { plan, startedAt: nowMs, animations: [anim] };
-  }
-}
-
 function handleNativeOpenAuth(): void {
-  auth.openAuthModal();
+  auth.loginOrManage();
 }
 
 function handleNativeAuthSucceeded(): void {
@@ -475,9 +297,7 @@ function handlePreviewModeChange(nextMode: HudSurfaceMode): void {
 }
 
 function handleToggleFloatingHud(): void {
-  if (!postNativeHudMessage({ action: "toggleHud" })) {
-    hudTheme.toggleFloatingHud();
-  }
+  hudTheme.toggleFloatingHud();
 }
 
 function handleToggleNavLayout(): void {
@@ -494,26 +314,13 @@ watch(
   { immediate: true },
 );
 
-watch(
-  () => route.path,
-  async (nextPath, prevPath) => {
-    const nextRank = resolveRouteRank(nextPath);
-    const prevRank = typeof prevPath === "string" ? resolveRouteRank(prevPath) : -1;
-    if (nextRank >= 0 && prevRank >= 0 && nextRank !== prevRank) {
-      routeTransitionName.value = nextRank > prevRank ? "hud-route-fwd" : "hud-route-back";
-    } else {
-      routeTransitionName.value = "hud-route-fade";
-    }
-    await nextTick();
-    syncNavIndicators(true);
-  },
-);
+watch(() => route.path, () => syncNavIndicators(true));
 
 watch(isSidebarMode, async () => {
-  sideHlHasPositioned = false;
-  topThumbReady.value = false;
+  stopHighlightSpring();
+  highlightTarget = null;
   await nextTick();
-  bindSidebarInteractions();
+  observeNavSize();
   syncNavIndicators(false);
 });
 
@@ -525,33 +332,21 @@ onMounted(async () => {
     window.addEventListener("tongji-hud:auth-succeeded", handleNativeAuthSucceeded);
     window.addEventListener("tongji-hud:open-quick-ask", handleNativeOpenQuickAsk);
     window.addEventListener("tongji-hud:mode-change", handleNativeModeChange);
+    teardownDesktop = installDesktopBridge(router);
   }
 
   await nextTick();
-  bindSidebarInteractions();
+  observeNavSize();
   syncNavIndicators(false);
 
-  await Promise.allSettled([
-    auth.refreshStatus(false, controller.signal),
-    (async () => {
-      try {
-        const res = await fetchCampusOverview({ signal: controller.signal });
-        if (res.ok && res.value.data !== null) {
-          auth.setSemesterWeekPill(res.value.data.calendarWeek.label);
-        }
-      } catch {
-        // Fallback label stays visible when offline.
-      }
-    })(),
-  ]);
+  if (!isChromelessHud.value) await auth.refreshStatus(false, controller.signal);
 });
 
 onUnmounted(() => {
-  haltSidebarSpring();
-  teardownSidebarTorch?.();
-  teardownSidebarTorch = null;
+  stopHighlightSpring();
   navResizeObserver?.disconnect();
   navResizeObserver = null;
+  teardownDesktop?.();
   teardownPaletteShortcut?.();
   teardownPaletteShortcut = null;
   teardownNavShortcut?.();
@@ -578,7 +373,7 @@ onUnmounted(() => {
     :style="shellSidebarStyle"
     :class="[
       'magpie-shell relative flex bg-background text-foreground transition-colors duration-200',
-      isViewportLockedRoute ? 'h-screen overflow-hidden' : 'min-h-screen',
+      isFullBleedHudRoute ? 'h-screen overflow-hidden' : 'min-h-screen',
       magpieNav.isDraggingSidebar.value ? 'select-none cursor-col-resize' : '',
     ]"
   >
@@ -595,8 +390,8 @@ onUnmounted(() => {
       <div
         data-window-drag-side
         :class="[
-          'flex h-[44px] shrink-0 items-center gap-2 pr-3',
-          hudTheme.isDesktopApp.value ? 'pl-[76px]' : 'pl-3',
+          'flex h-[44px] shrink-0 items-center gap-1 pr-2',
+          isMacDesktop() ? 'pl-[76px]' : 'pl-3',
         ]"
         style="-webkit-app-region: drag"
         @mousedown="handleTitlebarMouseDown"
@@ -611,7 +406,7 @@ onUnmounted(() => {
           :title="sidebarToggleLabel"
           :aria-pressed="isSidebarMode"
           style="-webkit-app-region: no-drag"
-          class="magpie-icon-btn inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[7px] text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-pill)] hover:text-[var(--hud-ink)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
+          class="magpie-icon-btn"
           @click="handleToggleNavLayout"
         >
           <MagpieIcon name="sidebar-toggle" :size="15" :filled="isSidebarMode" />
@@ -621,72 +416,64 @@ onUnmounted(() => {
           to="/workbench"
           data-vt-name="brand"
           data-no-drag
+          aria-label="同济校园 HUD"
           style="-webkit-app-region: no-drag"
-          class="inline-flex min-w-0 items-center rounded-[6px] px-1 py-0.5 text-[13px] font-semibold tracking-tight text-[var(--hud-ink)] transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
+          class="whitespace-nowrap rounded-md px-0.5 py-0.5 text-[12.5px] font-semibold tracking-tight text-[var(--hud-ink)] transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
         >
-          <span class="truncate">同济校园 HUD</span>
+          <img src="./assets/tongji-hud.png" alt="" width="20" height="20" draggable="false" />
+          <span class="brand-name">同济校园<span class="brand-suffix"> HUD</span></span>
         </RouterLink>
       </div>
 
-      <!-- Sidebar Scrollable Nav with Grouped Headings & SwiftUI Spring Highlight Pill -->
+      <!-- Sidebar navigation -->
       <div class="hud-bare-scroll flex-1 min-h-0 overflow-y-auto px-2.5 pb-2.5 pt-1">
         <nav
           ref="sidebarNavRef"
           aria-label="主导航"
           data-no-drag
-          class="relative flex flex-col gap-[1px]"
+          class="relative flex flex-col gap-[2px]"
           style="-webkit-app-region: no-drag"
         >
           <!-- Spring-Gliding Active Highlight Shape (HeroUI surface pill) -->
           <i
-            ref="sidebarHlRef"
+            data-nav-highlight
             data-testid="magpie-side-hl"
             aria-hidden="true"
-            :hidden="!sideHlVisible"
-            class="magpie-side-hl pointer-events-none absolute inset-x-0 top-0 z-0 h-[32px] rounded-xl"
+            :hidden="!activeNavItem"
+            class="magpie-side-hl pointer-events-none absolute inset-x-0 top-0 z-0 h-[30px] rounded-[7px]"
           />
 
-          <template v-for="(item, idx) in primaryNav" :key="item.to">
+          <RouterLink
+            v-for="item in primaryNav"
+            :key="item.to"
+            :to="item.to"
+            :data-vt-name="item.vtName"
+            :data-nav-active="isNavItemActive(item.to)"
+            @pointerdown.left.exact="syncNavIndicators(true, $event.currentTarget)"
+            @pointercancel="syncNavIndicators(true)"
+            @pointerleave="($event.buttons & 1) && syncNavIndicators(true)"
+            :class="[
+              'magpie-side-row group relative z-10 flex h-[30px] w-full items-center gap-[9px] rounded-[7px] px-2 text-[13px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+              isNavItemActive(item.to)
+                ? 'font-medium text-foreground'
+                : 'text-[var(--hud-ink-2)] hover:text-foreground',
+            ]"
+          >
             <span
-              v-if="shouldShowGroupHeading(idx)"
+              data-nav-icon
               :class="[
-                'block px-2.5 pb-1 text-[10.5px] font-medium tracking-[0.04em] text-muted select-none',
-                idx === 0 ? 'pt-1' : 'pt-3.5',
+                'inline-flex h-[16px] w-[16px] shrink-0 items-center justify-center transition-colors duration-150',
+                isNavItemActive(item.to) ? 'text-foreground' : 'text-muted group-hover:text-foreground',
               ]"
+              aria-hidden="true"
             >
-              {{ item.group }}
+              <MagpieIcon v-if="item.icon === 'workbench'" name="grid" :size="15" />
+              <MagpieIcon v-else-if="item.icon === 'portal'" name="library" :size="16" />
+              <MagpieIcon v-else-if="item.icon === 'stats'" name="usage" :size="16" />
+              <MagpieIcon v-else name="settings" :size="15" />
             </span>
-
-            <RouterLink
-              :to="item.to"
-              :data-vt-name="item.vtName"
-              :data-nav-active="isNavItemActive(item.to) ? 'true' : 'false'"
-              data-nav-torch-row
-              :class="[
-                'magpie-side-row group relative z-10 flex h-[32px] w-full items-center gap-[9px] rounded-xl px-2.5 text-[13px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-                isNavItemActive(item.to)
-                  ? 'font-medium text-foreground'
-                  : 'text-[var(--hud-ink-2)] hover:text-foreground',
-              ]"
-              @pointerdown="handleNavPointerDown"
-            >
-              <span
-                data-nav-icon
-                :class="[
-                  'inline-flex h-[16px] w-[16px] shrink-0 items-center justify-center transition-colors duration-150',
-                  navIconColorClass(item.icon, isNavItemActive(item.to)),
-                ]"
-                aria-hidden="true"
-              >
-                <MagpieIcon v-if="item.icon === 'workbench'" name="grid" :size="15" />
-                <MagpieIcon v-else-if="item.icon === 'chat'" name="sessions" :size="16" />
-                <MagpieIcon v-else-if="item.icon === 'portal'" name="library" :size="16" />
-                <MagpieIcon v-else-if="item.icon === 'stats'" name="usage" :size="16" />
-                <MagpieIcon v-else name="settings" :size="15" />
-              </span>
-              <span data-nav-label class="min-w-0 truncate">{{ item.label }}</span>
-            </RouterLink>
-          </template>
+            <span data-nav-label class="min-w-0 truncate">{{ item.label }}</span>
+          </RouterLink>
         </nav>
       </div>
 
@@ -695,16 +482,15 @@ onUnmounted(() => {
         <button
           type="button"
           data-testid="sidebar-tongji-status"
-          data-nav-torch-row
           class="flex h-[30px] w-full items-center gap-2 rounded-[8px] bg-[var(--hud-card)] px-2.5 text-left text-[11.5px] text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-card-hover)] hover:text-[var(--hud-ink)] cursor-pointer"
-          @click="auth.openAuthModal()"
+          @click="auth.loginOrManage()"
         >
           <span
             :class="[
-              'h-[7px] w-[7px] shrink-0 rounded-full',
+              'h-1.5 w-1.5 shrink-0 rounded-full',
               auth.isAuthenticated.value
-                ? 'bg-[var(--hud-ok)] shadow-[0_0_0_3px_var(--hud-ok-tint)]'
-                : 'bg-[var(--hud-blue)] shadow-[0_0_0_3px_var(--hud-blue-tint)]',
+                ? 'bg-[var(--hud-ok)]'
+                : 'bg-muted',
             ]"
             aria-hidden="true"
           />
@@ -727,7 +513,7 @@ onUnmounted(() => {
         :aria-valuenow="magpieNav.sidebarWidth.value"
         :aria-valuemin="MAGPIE_SIDE_MIN"
         :aria-valuemax="MAGPIE_SIDE_MAX"
-        tabindex="-1"
+        tabindex="0"
         class="magpie-side-edge absolute inset-y-0 -right-[4px] z-20 w-[8px] cursor-col-resize touch-none"
         @pointerdown="handleSidebarEdgePointerDown"
         @keydown="handleSidebarEdgeKeyDown"
@@ -739,198 +525,132 @@ onUnmounted(() => {
       class="flex min-w-0 flex-1 flex-col"
       :style="isSidebarMode ? { paddingLeft: `${magpieNav.sidebarWidth.value}px` } : undefined"
     >
-      <!-- Unified 44px macOS Native Draggable Window Titlebar -->
       <header
         data-window-drag
-        class="sticky top-0 z-40 h-[44px] shrink-0 bg-[var(--hud-bg)]/94 backdrop-blur-md select-none"
-        style="-webkit-app-region: drag"
+        class="window-bar sticky top-0 z-40 shrink-0 bg-[var(--hud-bg)] select-none"
+        :class="{ 'top-nav': !isSidebarMode }"
         @mousedown="handleTitlebarMouseDown"
         @dblclick="handleTitlebarDoubleClick"
       >
-        <div
-          :class="[
-            'flex h-full w-full items-center justify-between gap-2 pr-3',
-            isSidebarMode
-              ? 'pl-4'
-              : hudTheme.isDesktopApp.value
-                ? 'pl-[76px]'
-                : 'pl-3',
-          ]"
-        >
-          <!-- LEFT: Breadcrumb (Sidebar Mode) OR Toggle + Brand + Teaching Week (Topbar Mode) -->
-          <div class="flex min-w-0 items-center gap-2">
-            <template v-if="isSidebarMode">
-              <div
-                data-testid="magpie-breadcrumb"
-                class="flex min-w-0 items-baseline gap-1.5 text-[13px] whitespace-nowrap overflow-hidden"
-              >
-                <span class="text-[var(--hud-dim)]">{{ breadcrumbGroup }}</span>
-                <span class="text-[var(--hud-muted)]" aria-hidden="true">/</span>
-                <b class="truncate font-semibold text-[var(--hud-ink)]">{{ breadcrumbTitle }}</b>
-              </div>
-            </template>
-
-            <template v-else>
-              <button
-                type="button"
-                data-testid="toggle-nav-layout"
-                data-vt-name="side-toggle"
-                data-no-drag
-                :aria-label="sidebarToggleLabel"
-                :title="sidebarToggleLabel"
-                :aria-pressed="isSidebarMode"
-                style="-webkit-app-region: no-drag"
-                class="magpie-icon-btn inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[7px] text-[var(--hud-dim)] transition-colors hover:bg-[var(--hud-pill)] hover:text-[var(--hud-ink)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
-                @click="handleToggleNavLayout"
-              >
-                <MagpieIcon name="sidebar-toggle" :size="15" :filled="isSidebarMode" />
-              </button>
-
-              <RouterLink
-                to="/workbench"
-                data-vt-name="brand"
-                data-no-drag
-                style="-webkit-app-region: no-drag"
-                class="inline-flex shrink-0 items-center rounded-[6px] px-1 py-0.5 text-[12.5px] font-semibold tracking-tight text-[var(--hud-ink)] transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]"
-              >
-                <span>同济校园 HUD</span>
-              </RouterLink>
-
-              <span
-                class="hidden xl:inline-flex min-w-0 items-center gap-1.5 truncate text-[11px] font-medium text-[var(--hud-dim)] hud-tabular"
-                :title="auth.semesterWeekPill.value"
-              >
-                <span
-                  class="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--hud-ok)]"
-                  aria-hidden="true"
-                />
-                <span class="truncate">{{ auth.semesterWeekPill.value }}</span>
-              </span>
-            </template>
+        <div v-if="isSidebarMode" data-testid="magpie-breadcrumb" class="flex min-w-0 items-baseline gap-1.5 text-[13px]">
+          <span class="text-muted">{{ breadcrumbGroup }}</span>
+          <span class="text-muted" aria-hidden="true">/</span>
+          <b class="truncate font-semibold">{{ breadcrumbTitle }}</b>
+        </div>
+        <template v-else>
+          <div class="window-brand" :class="{ 'mac-traffic-lights': isMacDesktop() }">
+            <button
+              type="button"
+              data-testid="toggle-nav-layout"
+              data-vt-name="side-toggle"
+              data-no-drag
+              :aria-label="sidebarToggleLabel"
+              :title="sidebarToggleLabel"
+              :aria-pressed="isSidebarMode"
+              class="magpie-icon-btn"
+              @click="handleToggleNavLayout"
+            >
+              <MagpieIcon name="sidebar-toggle" :size="16" />
+            </button>
+            <RouterLink
+              to="/workbench"
+              data-vt-name="brand"
+              data-no-drag
+              class="truncate rounded-md px-1 py-0.5 text-[12.5px] font-semibold tracking-tight text-[var(--hud-ink)] transition-opacity hover:opacity-80"
+            >
+              <img src="./assets/tongji-hud.png" alt="" width="20" height="20" draggable="false" />
+              <span class="truncate">同济校园 HUD</span>
+            </RouterLink>
+            <span class="hidden xl:inline-block truncate text-[11px] text-muted hud-tabular" :title="auth.semesterWeekPill.value">
+              {{ compactSemesterWeekPill }}
+            </span>
           </div>
-
-          <!-- CENTER (Topbar Mode only): HeroUI Pill Segmented Strip with Gliding Thumb -->
           <nav
-            v-if="!isSidebarMode"
             ref="topbarNavRef"
             aria-label="主导航"
             data-testid="magpie-topbar-nav"
             data-no-drag
-            class="magpie-seg relative inline-flex h-[32px] items-center rounded-full bg-fill p-[3px]"
-            style="-webkit-app-region: no-drag"
+            class="magpie-seg"
           >
             <span
+              data-nav-highlight
               data-testid="magpie-top-thumb"
+              class="magpie-seg-thumb"
               aria-hidden="true"
-              class="magpie-seg-thumb pointer-events-none absolute top-[3px] bottom-[3px] left-0 z-0 rounded-full"
-              :class="topThumbReady ? 'magpie-seg-thumb-animated' : ''"
-              :style="{
-                opacity: topThumbVisible ? '1' : '0',
-                width: `${topThumbWidth}px`,
-                transform: `translateX(${topThumbLeft}px)`,
-              }"
+              :hidden="!activeNavItem"
             />
             <RouterLink
               v-for="item in primaryNav"
               :key="item.to"
               :to="item.to"
               :data-vt-name="item.vtName"
-              :data-nav-active="isNavItemActive(item.to) ? 'true' : 'false'"
-              :class="[
-                'relative z-10 inline-flex h-[26px] items-center rounded-full px-3.5 text-[12.5px] whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-                isNavItemActive(item.to)
-                  ? 'font-medium text-segment-foreground'
-                  : 'text-muted hover:text-foreground',
-              ]"
-            >
-              {{ item.label }}
-            </RouterLink>
+              :data-nav-active="isNavItemActive(item.to)"
+            >{{ item.label }}</RouterLink>
           </nav>
+        </template>
 
-          <!-- RIGHT: HeroUI Native Pill Toolbar Actions + Tongji IAM Capsule -->
-          <div
-            data-vt-name="actions"
-            class="flex shrink-0 items-center justify-end gap-1.5"
-            style="-webkit-app-region: no-drag"
+        <div data-vt-name="actions" class="window-actions" data-no-drag>
+          <button
+            type="button"
+            data-testid="toggle-floating-hud"
+            class="magpie-icon-btn"
+            :aria-pressed="hudTheme.floatingHudVisible.value"
+            aria-label="切换边栏浮窗"
+            :title="hudTheme.floatingHudVisible.value ? '隐藏边栏浮窗' : '显示边栏浮窗'"
+            @click="handleToggleFloatingHud()"
           >
-            <button
-              type="button"
-              data-testid="toggle-floating-hud"
-              :aria-pressed="hudTheme.floatingHudVisible.value"
-              aria-label="切换边栏浮窗"
-              title="边栏浮窗"
-              style="-webkit-app-region: no-drag"
-              :class="[
-                'button button--sm !h-7 !rounded-full !px-2.5 !text-[11.5px] gap-1.5',
-                hudTheme.floatingHudVisible.value
-                  ? 'bg-success-soft text-success-soft-foreground hover:bg-success-soft-hover'
-                  : 'button--tertiary text-muted hover:text-foreground',
-              ]"
-              @click="handleToggleFloatingHud()"
-            >
-              <MagpieIcon name="pin" :size="13" />
-              <span class="hidden xl:inline">边栏浮窗</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="open-command-palette"
-              aria-label="打开全局校园搜索与快捷提问面板"
-              title="全局速查与提问 (⌘K)"
-              style="-webkit-app-region: no-drag"
-              class="button button--tertiary button--sm !h-7 !rounded-full !px-2.5 !text-[11px] gap-1.5 text-muted hover:text-foreground"
-              @click="palette.openPalette()"
-            >
-              <MagpieIcon name="search" :size="13" />
-              <kbd class="font-mono text-[10px]">⌘K</kbd>
-            </button>
-
-            <button
-              type="button"
-              data-testid="toggle-hud-theme"
-              :aria-label="hudTheme.theme.value === 'dark' ? '切换浅色外观' : '切换深色外观'"
-              :title="hudTheme.theme.value === 'dark' ? '切换浅色外观' : '切换深色外观'"
-              style="-webkit-app-region: no-drag"
-              class="button button--tertiary button--sm !h-7 !rounded-full !px-2.5 !text-[11.5px] text-muted hover:text-foreground"
-              @click="hudTheme.toggleTheme()"
-            >
-              <span>{{ hudTheme.theme.value === "dark" ? "浅色" : "深色" }}</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="open-tongji-auth"
-              style="-webkit-app-region: no-drag"
-              :class="[
-                'button button--sm !h-7 !rounded-full !px-3 !text-[11.5px] gap-1.5',
-                auth.isAuthenticated.value
-                  ? 'bg-success-soft text-success-soft-foreground hover:bg-success-soft-hover'
-                  : 'button--tertiary text-foreground',
-              ]"
-              @click="auth.openAuthModal()"
-            >
-              <span
-                :class="[
-                  'h-1.5 w-1.5 shrink-0 rounded-full',
-                  auth.isAuthenticated.value ? 'bg-[var(--hud-ok)]' : 'bg-[var(--hud-blue)]',
-                ]"
-                aria-hidden="true"
-              />
-              <span class="max-w-28 truncate">
-                {{
-                  auth.currentUser.value
-                    ? auth.currentUser.value.displayName
-                    : "同济统一认证"
-                }}
-              </span>
-            </button>
-          </div>
+            <MagpieIcon name="pin" :size="15" />
+            <span class="sr-only">边栏浮窗</span>
+          </button>
+          <button
+            type="button"
+            data-testid="open-command-palette"
+            class="magpie-icon-btn"
+            aria-label="搜索校园功能"
+            :title="'搜索校园功能 (' + commandShortcutLabel + ')'"
+            @click="palette.openPalette()"
+          >
+            <MagpieIcon name="search" :size="16" />
+          </button>
+          <button
+            type="button"
+            data-testid="toggle-hud-theme"
+            class="magpie-icon-btn"
+            :aria-label="themeToggleLabel"
+            :title="themeToggleLabel"
+            @click="hudTheme.toggleTheme()"
+          >
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <template v-if="hudTheme.theme.value === 'dark'">
+                <circle cx="10" cy="10" r="3.45" />
+                <path d="M10 1.8v1.7M10 16.5v1.7M1.8 10h1.7M16.5 10h1.7M4.2 4.2l1.2 1.2M14.6 14.6l1.2 1.2M4.2 15.8l1.2-1.2M14.6 5.4l1.2-1.2" />
+              </template>
+              <path v-else d="M17.2 12.1A7.45 7.45 0 0 1 7.9 2.8a7.45 7.45 0 1 0 9.3 9.3Z" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            data-testid="open-tongji-auth"
+            :class="auth.isAuthenticated.value ? 'magpie-icon-btn' : 'window-login'"
+            :aria-label="accountLabel"
+            :title="accountLabel"
+            @click="auth.loginOrManage()"
+          >
+            <svg v-if="auth.isAuthenticated.value" width="17" height="17" viewBox="0 0 20 20" fill="none"
+              stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+              <circle cx="10" cy="10" r="8" />
+              <circle cx="10" cy="8" r="2.65" />
+              <path d="M4.55 15.7a6.25 6.25 0 0 1 10.9 0" />
+            </svg>
+            <template v-else>登录同济</template>
+          </button>
         </div>
       </header>
 
       <!-- In-browser Floating Screen-Edge HUD Preview Layer -->
       <div
-        v-if="hudTheme.floatingHudVisible.value"
+        v-if="hudTheme.floatingHudVisible.value && !hudTheme.isDesktopApp.value"
         data-testid="floating-hud-preview-layer"
         :data-edge-side="hudTheme.hudSurfaceMode.value"
         :class="['pointer-events-none fixed z-50 flex', previewEdgeDockClass]"
@@ -940,39 +660,24 @@ onUnmounted(() => {
             :mode="hudTheme.hudSurfaceMode.value"
             :theme="hudTheme.theme.value"
             @open-route="handlePreviewOpenRoute"
-            @open-auth="auth.openAuthModal()"
+            @open-auth="auth.loginOrManage()"
             @open-quick-ask="handlePreviewQuickAsk"
             @change-mode="handlePreviewModeChange"
           />
         </div>
       </div>
 
-      <!-- Unified Quiet Content Surface with Directional Route Continuity -->
       <main
-        v-if="isFullBleedHudRoute"
+        :key="route.path"
         data-vt-name="page"
-        :class="[
-          'flex-1 min-h-0 flex flex-col',
-          isViewportLockedRoute ? 'overflow-hidden' : '',
-        ]"
+        class="magpie-page flex-1"
+        :class="isFullBleedHudRoute
+          ? 'flex min-h-0 flex-col overflow-hidden'
+          : 'w-full bg-[var(--hud-bg)] text-[var(--hud-ink)]'"
       >
-        <RouterView v-slot="{ Component, route: currentRoute }">
-          <Transition :name="routeTransitionName" mode="out-in">
-            <component :is="Component" :key="currentRoute.path" />
-          </Transition>
-        </RouterView>
-      </main>
-      <main
-        v-else
-        data-vt-name="page"
-        class="flex-1 w-full bg-[var(--hud-bg)] text-[var(--hud-ink)]"
-      >
-        <div class="mx-auto w-full max-w-[1160px] px-5 py-5">
-          <RouterView v-slot="{ Component, route: currentRoute }">
-            <Transition :name="routeTransitionName" mode="out-in">
-              <component :is="Component" :key="currentRoute.path" />
-            </Transition>
-          </RouterView>
+        <RouterView v-if="isFullBleedHudRoute" />
+        <div v-else class="mx-auto w-full max-w-[1160px] px-5 py-5">
+          <RouterView />
         </div>
       </main>
     </div>
@@ -984,27 +689,127 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+[data-window-drag-side] { container-type: inline-size; }
+[data-vt-name="brand"] { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+[data-vt-name="brand"] img { flex: none; }
+@container (width < 112px) {
+  .brand-name { display: none; }
+}
+@container (width < 143px) {
+  .brand-suffix { display: none; }
+}
+
 .magpie-side-hl {
   background-color: var(--hud-card);
   box-shadow: var(--hud-seg-active-shadow);
-  will-change: transform, height;
+  will-change: transform;
 }
 
-.magpie-side-row:active:not([data-nav-active="true"]) {
-  background-color: color-mix(in srgb, var(--hud-ink) 8%, transparent);
+.magpie-side-row, .magpie-side-row [data-nav-icon] {
+  transition: color 220ms var(--hud-ease-island);
 }
 
+.magpie-page { animation: page-enter 240ms var(--hud-ease-island); }
+/* The previous page has already unmounted when the first frame is painted. */
+@keyframes page-enter {
+  from { opacity: .6; transform: var(--page-lift, none); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .magpie-shell[data-nav-layout=top] .magpie-page { --page-lift: translateY(5px); }
+}
+
+.window-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  padding: 2px 14px 0;
+  -webkit-app-region: drag;
+}
+
+.window-bar.top-nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+.window-brand, .window-actions, .magpie-seg {
+  display: flex;
+  align-items: center;
+}
+
+.window-brand { gap: 5px; min-width: 0; }
+.window-brand.mac-traffic-lights { padding-left: 64px; }
+.window-actions { gap: 2px; justify-self: end; }
+.window-bar [data-no-drag] { -webkit-app-region: no-drag; }
+.window-bar :is(a, button):focus-visible, .magpie-icon-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.magpie-icon-btn, .window-login {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  align-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--hud-ink-2);
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease, transform 130ms var(--hud-ease-island);
+}
+.magpie-icon-btn:hover, .window-actions .magpie-icon-btn[aria-pressed=true] {
+  color: var(--hud-ink);
+  background: color-mix(in srgb, var(--hud-ink) 8%, transparent);
+}
+.magpie-icon-btn:active {
+  background: color-mix(in srgb, var(--hud-ink) 14%, transparent);
+  transform: scale(.9);
+}
+.window-login {
+  width: auto;
+  padding: 0 11px;
+  margin-left: 4px;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.window-login:hover { background: var(--accent-hover); }
+.window-login:active { transform: scale(.96); }
+
+.magpie-seg {
+  position: relative;
+  isolation: isolate;
+  border-radius: 7px;
+  padding: 2px;
+  background: var(--hud-seg-bg);
+}
+.magpie-seg a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  min-width: 54px;
+  padding: 0 13px;
+  border-radius: 5px;
+  color: var(--hud-control);
+  font-size: 12.5px;
+  white-space: nowrap;
+  transition: color 180ms var(--hud-ease-island), transform 140ms var(--hud-ease-island);
+}
+.magpie-seg a:hover, .magpie-seg a[data-nav-active=true] { color: var(--hud-ink); }
+.magpie-seg a:active { transform: scale(.96); }
 .magpie-seg-thumb {
-  background-color: var(--hud-seg-active);
+  position: absolute;
+  left: 0;
+  inset-block: 2px;
+  border-radius: 5px;
+  background: var(--hud-seg-active);
   box-shadow: var(--hud-seg-active-shadow);
-  will-change: transform, width;
-}
-
-.magpie-seg-thumb-animated {
-  transition:
-    transform 240ms cubic-bezier(0.23, 1, 0.32, 1),
-    width 240ms cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 140ms ease;
+  pointer-events: none;
 }
 
 .magpie-side-edge:hover::after {
@@ -1019,9 +824,13 @@ onUnmounted(() => {
   border-radius: 1px;
 }
 
+@media (max-width: 680px) {
+  .window-bar.top-nav { height: 72px; grid-template-columns: 1fr auto; }
+  .magpie-seg { grid-row: 2; grid-column: 1 / -1; justify-self: center; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .magpie-seg-thumb-animated {
-    transition: none;
-  }
+  .magpie-icon-btn, .window-login, .magpie-seg a { transition: none; }
+  .magpie-icon-btn:active, .window-login:active, .magpie-seg a:active { transform: none; }
 }
 </style>

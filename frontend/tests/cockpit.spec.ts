@@ -166,22 +166,20 @@ describe("TongjiAuthModal & PortalView Cockpit", () => {
     expect(wrapper.text()).toContain("空间预约");
     expect(wrapper.text()).toContain("一卡通");
 
-    const loginBtn = wrapper
-      .findAll("button")
-      .find((b) => b.text().includes("同济统一身份认证登录"));
-    expect(loginBtn).toBeDefined();
-    await loginBtn?.trigger("click");
+    await wrapper.get('[data-testid="tongji-oneclick-login-btn"]').trigger("click");
     await flushPromises();
 
     expect(auth.isAuthenticated.value).toBe(true);
     expect(auth.currentUser.value?.displayName).toBe("同济统一认证用户");
+    expect(auth.authModalOpen.value).toBe(false);
+    auth.openAuthModal();
+    await flushPromises();
 
-    const mockBtn = wrapper
-      .findAll("button")
-      .find((b) => b.text().includes("Mock 演示登录"));
-    await mockBtn?.trigger("click");
+    await wrapper.get('[data-testid="mock-login-admin"]').trigger("click");
     await flushPromises();
     expect(auth.currentUser.value?.displayName).toBe("同济演示管理员");
+    expect(auth.authModalOpen.value).toBe(false);
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes("/api/v1/auth/callback"))).toBe(true);
 
     wrapper.unmount();
   });
@@ -375,7 +373,7 @@ describe("TongjiAuthModal & PortalView Cockpit", () => {
     // 2. 培养方案与成绩 tab: renders schemes + chapters + blurred grades toggle
     const curriculumTab = wrapper
       .findAll("button[role='tab']")
-      .find((b) => b.text().includes("培养方案与成绩"));
+      .find((b) => b.text().includes("考试与学业"));
     await curriculumTab?.trigger("click");
     await flushPromises();
 
@@ -390,10 +388,10 @@ describe("TongjiAuthModal & PortalView Cockpit", () => {
     await wrapper.find("[data-testid='toggle-grade-privacy']").trigger("click");
     expect(wrapper.find("[data-testid='gpa-value']").classes()).not.toContain("privacy-blur");
 
-    // 3. 办事与选课 tab: explicit YourTJ community attribution
+    // 3. 选课 tab: explicit YourTJ community attribution
     const guidesTab = wrapper
       .findAll("button[role='tab']")
-      .find((b) => b.text().includes("办事与选课"));
+      .find((b) => b.text() === "选课");
     await guidesTab?.trigger("click");
     await flushPromises();
     expect(wrapper.text()).toContain("社区经验 · YourTJ");
@@ -403,19 +401,20 @@ describe("TongjiAuthModal & PortalView Cockpit", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("李教授");
 
-    // 4. Ask assistant redirect from BR-09 public entry on tab 1
+    // 4. Return to the public entry and check the source alongside the BR-09 warning.
     const noticesTab = wrapper
       .findAll("button[role='tab']")
-      .find((b) => b.text().includes("1系统公告"));
+      .find((b) => b.text().includes("通知与社区"));
     await noticesTab?.trigger("click");
     await flushPromises();
 
-    const askBtn = wrapper.findAll("button").find((b) => b.text().includes("就此公告问助手"));
-    await askBtn?.trigger("click");
-    await vi.waitFor(() => {
-      expect(router.currentRoute.value.path).toBe("/chat");
-    });
-    expect(String(router.currentRoute.value.query["q"])).toContain("周五人工智能前沿学术讲座");
+    await wrapper.get('[data-testid="jw-notice-detail"] header button').trigger("click");
+    const lecture = wrapper.get('[data-testid="lecture-row"]');
+    expect(lecture.get("a").attributes("href")).toBe("https://news.tongji.edu.cn/lectures/1");
+    expect(lecture.text()).toContain("公告有更新，地点待核实");
+    expect(lecture.text()).toContain("周五 14:00");
+    expect(lecture.find("button").exists()).toBe(false);
+    expect(router.currentRoute.value.path).toBe("/portal");
 
     wrapper.unmount();
   });

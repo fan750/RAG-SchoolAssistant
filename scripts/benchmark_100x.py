@@ -738,15 +738,24 @@ def check_hud_statistics(client: BenchHttpClient) -> RunCheckOutcome:
             "",
             f"expected 126 heatmap cells (18x7), got {cell_count}",
         )
-    modes = eval_cmp.get("modes") if isinstance(eval_cmp, dict) else None
-    if not isinstance(modes, list) or len(modes) != 3:
-        return RunCheckOutcome(False, resp.elapsed_ms, "", "expected 3 eval_comparison modes")
+    if eval_cmp is not None:
+        return RunCheckOutcome(False, resp.elapsed_ms, "", "student received admin evaluation")
     if not isinstance(shares, list) or len(shares) == 0:
         return RunCheckOutcome(False, resp.elapsed_ms, "", "empty source_share")
+    if abs(sum(item["share_percent"] for item in shares) - 100.0) > 0.1:
+        return RunCheckOutcome(False, resp.elapsed_ms, "", "incorrect source distribution")
+    bars = payload.get("daily_bars")
+    if not isinstance(bars, list) or len(bars) != 18:
+        return RunCheckOutcome(False, resp.elapsed_ms, "", "expected 18 weekly bars")
+    if any(
+        sum(cell[key] for cell in cells) != sum(bar[key] for bar in bars)
+        for key in ("rag_qa", "events", "notices")
+    ):
+        return RunCheckOutcome(False, resp.elapsed_ms, "", "semester totals differ")
     return RunCheckOutcome(
         True,
         resp.elapsed_ms,
-        f"200 kpis=5 heatmap=126 eval_modes=3 shares={len(shares)}",
+        f"200 kpis=5 heatmap=126 weekly=18 shares={len(shares)}",
     )
 
 

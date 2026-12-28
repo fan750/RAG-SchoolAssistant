@@ -731,6 +731,37 @@ def explore_courses(
     )
 
 
+def fetch_course_sections(
+    cli: TongjiCliRunner, code: str, semester: str | None
+) -> CampusServiceEnvelope:
+    """Read teaching classes only for the chosen catalog entry, never the whole result set."""
+    if not _COURSE_CODE_RE.fullmatch(code) or code.startswith("-"):
+        raise AppError(422, "INVALID_COURSE_CODE", "请选择完整的课程编号")
+    args = ["yourtj", "pk", "detail", code]
+    if semester:
+        if not semester.isdigit():
+            raise AppError(422, "INVALID_TERM", "教学班查询需要排课学期编号")
+        args.extend(["--term", semester])
+    result = cli.run(args)
+    sections = [
+        {
+            "course_name": code,
+            "class_code": row.get("class_code"),
+            "teachers": row.get("teachers"),
+            "arrangements": row.get("arrangements"),
+            "campus": row.get("campus"),
+            "term": item.get("term"),
+        }
+        for item in _extract_items(result.payload, "yourtj")
+        if item.get("code") == code
+        for row in _as_dict_list(item.get("classes"))
+    ]
+    return result.to_envelope(
+        OFFICIAL_PORTAL_URLS["yourtj_courses"],
+        data={"query": code, "courses": [], "pk_sections": sections},
+    )
+
+
 def _normalize_shuttle_line(item: dict[str, Any]) -> dict[str, Any]:
     departures = item.get("departures")
     dep_list = [str(t) for t in departures] if isinstance(departures, list) else []
@@ -784,64 +815,46 @@ def _compute_shuttle_info(
     skip_bus_next: bool,
 ) -> CampusServiceEnvelope:
     with ThreadPoolExecutor(max_workers=2) as pool:
-        line11_future = pool.submit(cli.run, ["bus", "shuttle", "--line", "11"])
-        line14_future = pool.submit(cli.run, ["bus", "shuttle", "--line", "14"])
-        line11_res = line11_future.result()
-        line14_res = line14_future.result()
+        futures = {
+            line: pool.submit(cli.run, ["bus", "shuttle", "--line", line]) for line in ("11", "14")
+        }
+        results = {line: future.result() for line, future in futures.items()}
 
     shuttle_lines = [
         _normalize_shuttle_line(item)
-        for res in (line11_res, line14_res)
+        for res in results.values()
         for item in _extract_items(res.payload, "bus")
     ]
-    shuttle_ok = any(res.status in ("ok", "partial") for res in (line11_res, line14_res))
+    degraded_parts = [
+        f"{line} 号线短驳车时刻" + ("不完整" if res.status == "partial" else "暂不可用")
+        for line, res in results.items()
+        if res.status != "ok"
+    ]
 
     next_buses: list[dict[str, Any]] = []
-    next_degraded_reason: str | None = None
-
     if skip_bus_next:
-        next_degraded_reason = (
-            "校区间定班车实时班次需完成同济统一身份认证（1系统/一卡通）后查询，"
-            "已优先展示 11/14 号线地铁短驳车公开时刻。"
-        )
+        degraded_parts.append("校区间定班车实时班次需完成同济统一身份认证（1系统/一卡通）后查询。")
     else:
-        first_next = _run_bounded_bus_next(cli, "嘉定", "四平")
-        if first_next.status in ("ok", "partial"):
+        for origin, destination in (("嘉定", "四平"), ("四平", "嘉定")):
+            result = _run_bounded_bus_next(cli, origin, destination)
+            if result.status not in ("ok", "partial"):
+                if origin == "嘉定" and result.status == "unavailable":
+                    degraded_parts.append("校区间定班车实时班次查询超时或暂不可用（6秒限时）。")
+                else:
+                    degraded_parts.append(result.notice or f"{origin}→{destination}班次暂未核实。")
+                # 首次超时后不再追加一次 6 秒等待。
+                break
             next_buses.extend(
-                _normalize_next_bus(item) for item in _extract_items(first_next.payload, "bus")
+                _normalize_next_bus(item) for item in _extract_items(result.payload, "bus")
             )
-            second_next = _run_bounded_bus_next(cli, "四平", "嘉定")
-            if second_next.status in ("ok", "partial"):
-                next_buses.extend(
-                    _normalize_next_bus(item) for item in _extract_items(second_next.payload, "bus")
-                )
-            else:
-                next_degraded_reason = (
-                    second_next.notice
-                    or "四平→嘉定方向定班车实时班次暂未核实，已展示嘉定→四平及短驳车时刻。"
-                )
-        else:
-            next_degraded_reason = (
-                "校区间定班车实时班次查询超时或暂不可用（6秒限时降级），"
-                "已优先展示 11/14 号线地铁短驳车时刻。"
-                if first_next.status == "unavailable"
-                else (
-                    first_next.notice
-                    or "校区间定班车班次暂未核实，已优先展示 11/14 号线地铁短驳车时刻。"
-                )
-            )
+            if result.status == "partial":
+                degraded_parts.append(result.notice or f"{origin}→{destination}班次不完整。")
 
-    degraded_parts: list[str] = []
-    if not shuttle_ok:
-        degraded_parts.append("地铁短驳车公开时刻暂不可用")
-    if next_degraded_reason is not None:
-        degraded_parts.append(next_degraded_reason)
     degraded_notice = "；".join(degraded_parts) if degraded_parts else None
-
     status: CampusServiceStatus
-    if shuttle_ok and next_degraded_reason is None:
+    if not degraded_parts:
         status = "ok"
-    elif shuttle_ok or next_buses:
+    elif shuttle_lines or next_buses:
         status = "partial"
     else:
         status = "unavailable"
@@ -943,10 +956,27 @@ def _append_normalized_room_dict(
             "campus": campus_raw or infer_campus(room_name, extra_text=building_name),
             "floor": item.get("floor"),
             "type": item.get("type"),
-            "status": item.get("status"),
+            "capacity": item.get("capacity"),
+            "is_free": item.get("is_free"),
+            "status": item.get("status") or item.get("usage"),
+            "observed_at": item.get("observed_at"),
             "study_time": item.get("study_time"),
             "source": _first_non_empty_str(item, ("source",)) or ROOMS_PORTAL_URL,
         }
+    )
+
+
+def fetch_room_status(cli: TongjiCliRunner, room: str) -> CampusServiceEnvelope:
+    """Check a single room on demand, independently of the cached directory."""
+    name = _sanitize_search_arg(room)
+    if not name:
+        raise AppError(422, "EMPTY_QUERY", "教室名称不能为空")
+
+    result = cli.run(["rooms", "status", name], use_cache=False)
+    matches = _normalize_rooms_from_items(_extract_items(result.payload, "rooms"))
+    return result.to_envelope(
+        ROOMS_PORTAL_URL,
+        data={"query": name, "buildings": [], "rooms": matches},
     )
 
 
@@ -1014,7 +1044,7 @@ def _compute_rooms_info(
         notice = (
             failed_notices[0]
             if failed_notices
-            else "部分教室目录源暂不可用（如开放平台楼栋索引未授权），已展示可用教室结果。"
+            else "部分教室目录源暂不可用（如开放平台楼栋索引未授权），已展示匹配的教室名称。"
         )
     else:
         primary = search_res if search_res is not None else sub_results[0]
@@ -1023,7 +1053,7 @@ def _compute_rooms_info(
         if "未能读取校方教室信息发布页面" in raw_notice:
             notice = "需连接同济校园网或校内 VPN 查询实时空教室，也可直接前往校方教室发布系统。"
         elif "TONGJI_OPEN_TOKEN" in raw_notice:
-            notice = "点选上方教学楼或输入教室名即可直接查询公开空教室状态。"
+            notice = "请选择教学楼或输入教室名查询。"
         else:
             notice = raw_notice or "教室信息服务当前不可用，请稍后重试或前往校方教室发布系统。"
 
@@ -1341,7 +1371,7 @@ def _trace_from_rooms(env: CampusServiceEnvelope) -> CampusToolTrace:
         summary = env.notice or "教室与教学楼公开查询暂不可用。"
     elif rooms:
         room_names = [str(r.get("room", "")) for r in rooms[:5]]
-        summary = f"共匹配 {len(rooms)} 间教室：{'、'.join(room_names)}"
+        summary = f"匹配到 {len(rooms)} 间教室，尚未核实空闲情况：{'、'.join(room_names)}"
     elif buildings:
         b_names = [str(b.get("building", "")) for b in buildings[:5]]
         summary = f"共获取 {len(buildings)} 栋教学楼：{'、'.join(b_names)}"

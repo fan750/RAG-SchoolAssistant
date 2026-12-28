@@ -190,6 +190,7 @@ describe("Markdown AST parser, AssistantProse & IME Enter composition guard", ()
       history: createMemoryHistory(),
       routes: [
         { path: "/workbench", component: HudWorkbenchView },
+        { path: "/portal", component: { template: "<div />" } },
         { path: "/chat", component: { template: "<div data-testid='chat-route'>chat</div>" } },
         { path: "/settings", component: { template: "<div>settings</div>" } },
       ],

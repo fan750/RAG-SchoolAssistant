@@ -4,35 +4,32 @@
   "version": "0.2.0",
   "identifier": "cn.edu.tongji.campus-hud",
   "build": {
-    "frontendDist": "../../frontend/dist",
-    "devUrl": "http://127.0.0.1:5173",
-    "beforeDevCommand": "npm --prefix ../../frontend run dev",
-    "beforeBuildCommand": "npm --prefix ../../frontend run build"
+    "frontendDist": "http://127.0.0.1:8765"
   },
   "app": {
     "macOSPrivateApi": true,
+    "withGlobalTauri": true,
     "windows": [
       {
+        "create": false,
         "label": "main",
         "title": "同济校园 HUD",
-        "url": "/workbench",
+        "url": "http://127.0.0.1:8765/workbench",
         "width": 1360,
         "height": 860,
-        "minWidth": 980,
+        "minWidth": 960,
         "minHeight": 640,
         "center": true,
         "resizable": true,
-        "titleBarStyle": "Overlay",
-        "hiddenTitle": true,
-        "backgroundColor": "#282828",
-        "visible": true
+        "backgroundColor": "#16171b"
       },
       {
+        "create": false,
         "label": "hud",
-        "title": "Tongji HUD Overlay",
-        "url": "/hud",
-        "width": 470,
-        "height": 440,
+        "title": "同济校园速览",
+        "url": "http://127.0.0.1:8765/hud",
+        "width": 560,
+        "height": 448,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,
@@ -40,17 +37,16 @@
         "resizable": false,
         "shadow": false,
         "focus": false,
-        "visible": true
+        "focusable": false,
+        "visible": false
       }
-    ],
-    "security": {
-      "csp": "default-src 'self' http://127.0.0.1:*; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'"
-    }
+    ]
   },
   "bundle": {
     "active": true,
     "targets": "all",
+    "icon": ["icons/icon.png", "icons/icon.ico"],
     "category": "Education",
-    "shortDescription": "同济校园 RAG 问答与只读教务 HUD 桌面客户端"
+    "shortDescription": "同济校园课表、Canvas 作业与校园信息助手"
   }
 }

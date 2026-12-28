@@ -2,12 +2,12 @@
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { routerKey } from "vue-router";
 
+import { createConversation } from "../api/chat";
 import {
-  createConversation,
-  streamConversationTurn,
-  submitAnswerFeedback,
-  submitConsultationTicket,
-} from "../api/chat";
+  createInitialAssistantMessage,
+  useAssistantTurnRunner,
+} from "../composables/useAssistantTurnRunner";
+import { commandShortcutLabel } from "../composables/useHudTheme";
 import { useAuthStore } from "../composables/useAuthStore";
 import { useCommandPalette } from "../composables/useCommandPalette";
 import { captureActiveElement, restoreFocusSafely } from "../composables/useSlidingIndicator";
@@ -16,15 +16,6 @@ import MagpieIcon from "./ui/MagpieIcon.vue";
 import AssistantMessageCard, { type AssistantMessageState } from "./AssistantMessageCard.vue";
 import HBadge, { type BadgeColor } from "./ui/HBadge.vue";
 import HButton from "./ui/HButton.vue";
-
-type StreamStage =
-  | { readonly kind: "idle" }
-  | { readonly kind: "tool" }
-  | { readonly kind: "retrieving"; readonly evidenceCount: number }
-  | { readonly kind: "generating" }
-  | { readonly kind: "completed" }
-  | { readonly kind: "stopped" }
-  | { readonly kind: "error"; readonly message: string };
 
 interface StagePillDisplay {
   readonly label: string;
@@ -43,35 +34,34 @@ const router = inject(routerKey, null);
 const useTongjiCli = ref(true);
 const conversationId = ref<ConversationId | null>(null);
 const messages = ref<readonly AssistantMessageState[]>([]);
-const activeController = ref<AbortController | null>(null);
-const streamStage = ref<StreamStage>({ kind: "idle" });
+const runner = useAssistantTurnRunner();
+const { streamStage, isStreaming, stopStreaming } = runner;
 const noticeBanner = ref<string | null>(null);
 const inputRef = ref<HTMLTextAreaElement | null>(null);
 let teardownShortcut: (() => void) | null = null;
 let previousFocusedEl: HTMLElement | null = null;
 
-const isStreaming = computed(() => activeController.value !== null);
-
 const stagePill = computed<StagePillDisplay | null>(() => {
+  if (!messages.value.length) return null;
   const stage = streamStage.value;
   switch (stage.kind) {
     case "idle":
       return null;
     case "tool":
-      return { label: "正在调用 tongji-cli...", color: "primary", spinning: true };
+      return { label: "查询校园数据…", color: "primary", spinning: true };
     case "retrieving":
       return {
         label:
           stage.evidenceCount > 0
-            ? `检索校内知识库...（${stage.evidenceCount} 条）`
-            : "检索校内知识库...",
+            ? `核对校内资料…（${stage.evidenceCount} 条）`
+            : "核对校内资料…",
         color: "secondary",
         spinning: true,
       };
     case "generating":
-      return { label: "生成回答...", color: "primary", spinning: true };
+      return { label: "整理回答…", color: "primary", spinning: true };
     case "completed":
-      return { label: "回答已核验", color: "success", spinning: false };
+      return null;
     case "stopped":
       return { label: "已停止生成", color: "default", spinning: false };
     case "error":
@@ -84,11 +74,11 @@ const stagePill = computed<StagePillDisplay | null>(() => {
 });
 
 const fullChatHref = computed(() => {
+  const params = new URLSearchParams();
+  if (conversationId.value) params.set("conversation", conversationId.value);
   const draft = palette.quickAskDraft.value.trim();
-  if (draft.length > 0) {
-    return `/chat?q=${encodeURIComponent(draft)}`;
-  }
-  return "/chat";
+  if (draft) params.set("draft", draft);
+  return params.size ? `/chat?${params}` : "/chat";
 });
 
 const quickSuggestions = [
@@ -97,19 +87,27 @@ const quickSuggestions = [
   "现在图书馆和校医院开放时间？",
 ] as const;
 
-watch(
-  () => auth.authVersion.value,
-  () => {
-    conversationId.value = null;
-  },
-);
+function startNewQuestion(): void {
+  stopStreaming();
+  conversationId.value = null;
+  messages.value = [];
+  noticeBanner.value = null;
+}
+
+watch(auth.isAuthenticated, (loggedIn) => {
+  if (!loggedIn) {
+    startNewQuestion();
+    palette.quickAskDraft.value = "";
+    palette.clearRecentQueries();
+  }
+});
 
 watch(
   () => palette.isQuickAskOpen.value,
   async (open, wasOpen) => {
     if (open) {
       previousFocusedEl = captureActiveElement();
-      noticeBanner.value = null;
+      startNewQuestion();
       await nextTick();
       inputRef.value?.focus();
     } else if (wasOpen) {
@@ -128,32 +126,15 @@ function updateMessage(
   );
 }
 
-function stopStreaming(): void {
-  if (activeController.value !== null) {
-    activeController.value.abort();
-    activeController.value = null;
-  }
-}
-
 function handleOpenAuth(): void {
-  auth.openAuthModal();
+  void auth.loginOrManage();
 }
 
 function handleOpenFullChat(): void {
-  const draft = palette.quickAskDraft.value.trim();
   const targetHref = fullChatHref.value;
   palette.closeQuickAsk();
-  if (props.onNavigate !== undefined) {
-    props.onNavigate(targetHref);
-    return;
-  }
-  if (router !== null) {
-    if (draft.length > 0) {
-      void router.push({ path: "/chat", query: { q: draft } });
-    } else {
-      void router.push("/chat");
-    }
-  }
+  if (props.onNavigate) props.onNavigate(targetHref);
+  else if (router) void router.push(targetHref);
 }
 
 function applySuggestion(question: string): void {
@@ -170,7 +151,7 @@ async function sendQuickAsk(): Promise<void> {
   }
 
   if (!auth.isAuthenticated.value) {
-    auth.openAuthModal();
+    void auth.loginOrManage();
     return;
   }
 
@@ -179,181 +160,71 @@ async function sendQuickAsk(): Promise<void> {
   noticeBanner.value = null;
 
   const localId = `quick-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  const initialMsg: AssistantMessageState = {
-    localId,
+  messages.value = [...messages.value, createInitialAssistantMessage(localId, question)];
+
+  await runner.executeTurn({
+    resolveConversationId: async (signal) => {
+      if (conversationId.value !== null) return { ok: true, id: conversationId.value };
+      const created = await createConversation(null, { signal });
+      if (!created.ok) return created;
+      conversationId.value = created.value.conversationId;
+      return { ok: true, id: created.value.conversationId };
+    },
     question,
-    streaming: true,
-    aborted: false,
-    streamText: "",
-    liveTraces: [],
-    evidenceCount: null,
-    errorMessage: null,
-    answer: null,
-    feedback: null,
-    consultationSubmitted: false,
-  };
-  messages.value = [...messages.value, initialMsg];
-
-  const controller = new AbortController();
-  activeController.value = controller;
-  streamStage.value = useTongjiCli.value
-    ? { kind: "tool" }
-    : { kind: "retrieving", evidenceCount: 0 };
-
-  try {
-    let activeConvId = conversationId.value;
-    if (activeConvId === null) {
-      const created = await createConversation(null, { signal: controller.signal });
-      if (!created.ok) {
-        streamStage.value = { kind: "error", message: created.reason };
-        updateMessage(localId, (prev) => ({
-          ...prev,
-          streaming: false,
-          errorMessage: created.reason,
-        }));
-        return;
-      }
-      activeConvId = created.value.conversationId;
-      conversationId.value = activeConvId;
-    }
-
-    const result = await streamConversationTurn(
-      {
-        conversationId: activeConvId,
-        question,
-        useTongjiCli: useTongjiCli.value,
-        onEvent: (event) => {
-          switch (event.type) {
-            case "turn.started":
-              streamStage.value = useTongjiCli.value
-                ? { kind: "tool" }
-                : { kind: "retrieving", evidenceCount: 0 };
-              return;
-            case "tool.executed":
-              streamStage.value = { kind: "tool" };
-              updateMessage(localId, (prev) => ({
-                ...prev,
-                liveTraces: [...prev.liveTraces, ...event.traces],
-              }));
-              return;
-            case "evidence.retrieved":
-              streamStage.value = { kind: "retrieving", evidenceCount: event.count };
-              updateMessage(localId, (prev) => ({
-                ...prev,
-                evidenceCount: event.count,
-              }));
-              return;
-            case "answer.delta":
-              streamStage.value = { kind: "generating" };
-              updateMessage(localId, (prev) => ({
-                ...prev,
-                streamText: prev.streamText + event.delta,
-              }));
-              return;
-            case "turn.completed":
-              streamStage.value = { kind: "completed" };
-              updateMessage(localId, (prev) => ({
-                ...prev,
-                streaming: false,
-                answer: event.answer,
-              }));
-              return;
-            case "turn.error": {
-              const errText = `${event.message} (${event.code})`;
-              streamStage.value = { kind: "error", message: errText };
-              updateMessage(localId, (prev) => ({
-                ...prev,
-                streaming: false,
-                errorMessage: errText,
-              }));
-              return;
-            }
-            default: {
-              const _exhaustive: never = event;
-              return _exhaustive;
-            }
-          }
-        },
-      },
-      { signal: controller.signal },
-    );
-
-    if (!result.ok) {
-      streamStage.value = { kind: "error", message: result.reason };
-      updateMessage(localId, (prev) => ({
-        ...prev,
-        streaming: false,
-        errorMessage: result.reason,
-      }));
-    } else {
-      updateMessage(localId, (prev) => ({
-        ...prev,
-        streaming: false,
-      }));
-    }
-  } catch {
-    const wasAborted = controller.signal.aborted;
-    streamStage.value = wasAborted
-      ? { kind: "stopped" }
-      : { kind: "error", message: "连接问答流失败，请确认后端服务正常运行。" };
-    updateMessage(localId, (prev) => ({
-      ...prev,
-      streaming: false,
-      aborted: wasAborted,
-      errorMessage: wasAborted ? null : "连接问答流失败，请确认后端服务正常运行。",
-    }));
-  } finally {
-    if (activeController.value === controller) {
-      activeController.value = null;
-    }
-  }
+    useTongjiCli: useTongjiCli.value,
+    onUpdate: (updater) => updateMessage(localId, updater),
+  });
 }
 
 async function handleFeedback(answerId: AnswerId, helpful: boolean): Promise<void> {
   if (!auth.isAuthenticated.value) {
-    auth.openAuthModal();
+    void auth.loginOrManage();
     return;
   }
-  try {
-    const res = await submitAnswerFeedback(answerId, helpful);
-    if (res.ok) {
+  await runner.sendFeedback(
+    answerId,
+    helpful,
+    () => {
       messages.value = messages.value.map((item) =>
         item.answer?.answerId === answerId ? { ...item, feedback: helpful } : item,
       );
-      noticeBanner.value = helpful ? "已记录「有帮助」反馈。" : "已记录「无帮助」反馈。";
-    } else {
-      noticeBanner.value = res.reason;
-    }
-  } catch {
-    noticeBanner.value = "提交反馈失败，请稍后重试。";
-  }
+    },
+    (msg) => {
+      noticeBanner.value = msg;
+    },
+  );
 }
 
-function handleOpenCorrection(_answerId: AnswerId): void {
-  noticeBanner.value = "如需提交详细纠错单，请点击下方「在完整对话页打开」继续操作。";
+function handleOpenCorrection(answerId: AnswerId): void {
+  if (!conversationId.value) return;
+  const path = `/chat?conversation=${conversationId.value}&correct=${answerId}`;
+  palette.closeQuickAsk();
+  if (props.onNavigate) props.onNavigate(path);
+  else if (router) void router.push(path);
 }
 
 async function handleSubmitConsultation(turnId: TurnId, question: string): Promise<void> {
   if (!auth.isAuthenticated.value) {
-    auth.openAuthModal();
+    void auth.loginOrManage();
     return;
   }
-  try {
-    const res = await submitConsultationTicket(turnId, question);
-    if (res.ok) {
+  await runner.sendConsultation(
+    turnId,
+    question,
+    () => {
       messages.value = messages.value.map((item) =>
         item.answer?.turnId === turnId ? { ...item, consultationSubmitted: true } : item,
       );
-      noticeBanner.value = "已创建人工咨询工单，管理员核实后将同步回复。";
-    } else {
-      noticeBanner.value = res.reason;
-    }
-  } catch {
-    noticeBanner.value = "提交人工咨询工单失败。";
-  }
+    },
+    (msg) => {
+      noticeBanner.value = msg;
+    },
+    "已创建人工咨询工单，管理员核实后将同步回复。",
+  );
 }
 
 function handleTextareaKeydown(event: KeyboardEvent): void {
+  if (event.isComposing || event.keyCode === 229) return;
   if (event.key === "Enter" && !event.shiftKey) {
     event.preventDefault();
     void sendQuickAsk();
@@ -383,7 +254,7 @@ onUnmounted(() => {
     <Transition name="hud-drawer-right">
       <div
         v-if="palette.isQuickAskOpen.value"
-        class="fixed inset-0 z-50 flex justify-end"
+        class="fixed inset-0 z-40 flex justify-end"
         role="dialog"
         aria-modal="true"
         aria-label="同济 AI 快捷提问抽屉"
@@ -400,56 +271,28 @@ onUnmounted(() => {
         <!-- Slide-over Drawer Panel -->
         <aside
           data-hud-drawer-panel
-          class="relative z-10 flex h-full w-full max-w-lg flex-col bg-[var(--hud-panel)]/95 text-[var(--hud-ink)] shadow-[var(--hud-shadow-panel)] backdrop-blur-xl"
+          class="relative z-10 flex h-full w-full max-w-lg flex-col bg-[var(--hud-panel)] text-[var(--hud-ink)] shadow-[var(--hud-shadow-panel)] backdrop-blur-xl"
         >
-        <!-- Header -->
-        <div class="flex items-start justify-between gap-3 px-5 py-3.5">
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <h2 class="truncate text-[14px] font-semibold tracking-tight text-foreground">
-                AI 助手快捷提问
-              </h2>
-              <HBadge color="primary" size="sm">实时核验</HBadge>
-            </div>
-            <p class="mt-0.5 truncate text-[11.5px] text-muted">
-              有依据才作答 · 支持 tongji-cli 与校内知识库双源核对
-            </p>
-          </div>
-
-          <div class="flex shrink-0 items-center gap-1.5">
-            <kbd
-              class="hidden rounded-[5px] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-dim)] sm:inline-block"
-            >
-              Esc
-            </kbd>
-            <button
-              type="button"
-              aria-label="关闭快捷提问抽屉"
-              data-testid="quick-ask-close-btn"
+          <header class="flex items-center gap-3 px-5 py-4">
+            <h2 class="min-w-0 flex-1 truncate text-sm font-semibold" data-testid="quick-ask-context-banner">
+              {{ palette.quickAskContextLabel.value }}
+            </h2>
+            <a v-if="!isStreaming || streamStage.kind === 'completed'" :href="fullChatHref" data-testid="quick-ask-full-chat-link"
+              class="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs text-muted hover:bg-default hover:text-foreground"
+              @click.prevent="handleOpenFullChat">
+              <span>完整对话</span><MagpieIcon name="open" :size="12" />
+            </a>
+            <button type="button" aria-label="关闭快捷提问抽屉" data-testid="quick-ask-close-btn"
               class="button button--ghost button--icon-only button--sm !h-7 !w-7 !rounded-full text-muted hover:text-foreground cursor-pointer"
-              @click="palette.closeQuickAsk()"
-            >
+              @click="palette.closeQuickAsk()">
               <MagpieIcon name="close" :size="14" />
             </button>
-          </div>
-        </div>
-
-        <!-- Context Banner + Live Stage Pill -->
-        <div
-          class="flex flex-wrap items-center justify-between gap-2 bg-[var(--hud-sidebar)] px-5 py-2"
-        >
-          <div
-            class="inline-flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium text-[var(--hud-dim)]"
-            data-testid="quick-ask-context-banner"
-          >
-            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--hud-blue)]" aria-hidden="true" />
-            <span class="truncate">{{ palette.quickAskContextLabel.value }}</span>
-          </div>
-
+          </header>
           <div
             v-if="stagePill !== null"
             role="status"
             aria-live="polite"
+            class="px-5 pb-2"
             data-testid="quick-ask-stage-pill"
           >
             <HBadge :color="stagePill.color" size="sm" :dot="!stagePill.spinning">
@@ -462,37 +305,9 @@ onUnmounted(() => {
               <span>{{ stagePill.label }}</span>
             </HBadge>
           </div>
-        </div>
 
         <!-- Main Body -->
-        <div class="flex-1 overflow-y-auto bg-[var(--hud-bg)] px-5 py-4 space-y-4">
-          <!-- Unauthenticated Guard Card -->
-          <div
-            v-if="!auth.isAuthenticated.value"
-            data-testid="quick-ask-auth-guard"
-            class="rounded-2xl bg-surface p-4 space-y-3"
-          >
-            <div class="min-w-0 space-y-1">
-              <p class="text-[13px] font-semibold text-foreground">
-                请先完成同济统一身份认证
-              </p>
-              <p class="text-xs leading-relaxed text-muted">
-                快捷提问需要建立校园安全会话，以便只读查询您的课表作业并保存问答核验记录。当前不会发送未授权请求。
-              </p>
-            </div>
-
-            <HButton
-              variant="solid"
-              color="primary"
-              size="md"
-              full-width
-              data-testid="quick-ask-signin-btn"
-              @click="handleOpenAuth"
-            >
-              同济统一身份认证登录
-            </HButton>
-          </div>
-
+        <div :class="['overflow-y-auto px-5 space-y-4', messages.length ? 'flex-1 py-4' : 'order-last']">
           <!-- Inline Status Toast -->
           <div
             v-if="noticeBanner"
@@ -502,30 +317,16 @@ onUnmounted(() => {
             {{ noticeBanner }}
           </div>
 
-          <!-- Empty State Hints -->
-          <div
-            v-if="messages.length === 0"
-            class="rounded-[10px] bg-[var(--hud-card)] p-4 space-y-2.5"
-          >
-            <p class="text-xs font-semibold text-[var(--hud-ink)]">快捷提问示例</p>
-            <p class="text-xs leading-relaxed text-[var(--hud-dim)]">
-              可直接发送下方预填问题，或点击常见校园场景一键填入。每条结论均附原文出处或实时工具记录。
-            </p>
-            <div class="flex flex-wrap gap-1.5">
-              <button
-                v-for="sample in quickSuggestions"
-                :key="sample"
-                type="button"
-                class="rounded-full bg-[var(--hud-input)] px-3 py-1 text-xs text-[var(--hud-ink)] transition-colors hover:bg-[var(--hud-blue)]/14 hover:text-[var(--hud-blue)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/40 cursor-pointer"
-                @click="applySuggestion(sample)"
-              >
-                {{ sample }}
-              </button>
-            </div>
+          <div v-if="messages.length === 0 && !palette.quickAskDraft.value" class="space-y-1 pt-3">
+            <button v-for="sample in quickSuggestions" :key="sample" type="button"
+              class="flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left text-[13px] text-muted hover:bg-surface hover:text-foreground"
+              @click="applySuggestion(sample)">
+              <MagpieIcon name="search" :size="13" /> {{ sample }}
+            </button>
           </div>
 
           <!-- Answer Messages -->
-          <div v-else class="space-y-4">
+          <div v-else-if="messages.length" class="space-y-4">
             <AssistantMessageCard
               v-for="msg in messages"
               :key="msg.localId"
@@ -533,58 +334,14 @@ onUnmounted(() => {
               @feedback="handleFeedback"
               @open-correction="handleOpenCorrection"
               @submit-consultation="handleSubmitConsultation"
+              @retry="applySuggestion"
             />
           </div>
         </div>
 
-        <!-- Composer Footer -->
-        <div class="bg-[var(--hud-sidebar)] px-5 py-3.5 space-y-2.5">
-          <!-- tongji-cli Toggle Switch -->
-          <div class="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              role="switch"
-              :aria-checked="useTongjiCli"
-              data-testid="quick-ask-tongji-cli-toggle"
-              :class="[
-                'inline-flex items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hud-blue)]/40',
-                useTongjiCli
-                  ?'bg-[var(--hud-blue)]/14 text-[var(--hud-ink)]'
-                  :'bg-[var(--hud-card)] text-[var(--hud-dim)]',
-              ]"
-              @click="useTongjiCli = !useTongjiCli"
-            >
-              <MagpieIcon name="cmd" :size="13" class="text-accent" />
-              <span>联动 tongji-cli 实时工具</span>
-              <span
-                :class="[
-                  'inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors',
-                  useTongjiCli ? 'bg-[var(--hud-blue)]' : 'bg-[var(--hud-muted)]/50',
-                ]"
-              >
-                <span
-                  :class="[
-                    'h-3 w-3 rounded-full bg-white shadow-xs transition-transform',
-                    useTongjiCli ? 'translate-x-3' : 'translate-x-0',
-                  ]"
-                />
-              </span>
-            </button>
-
-            <a
-              :href="fullChatHref"
-              data-testid="quick-ask-full-chat-link"
-              class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-accent-soft-foreground transition-colors hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-              @click.prevent="handleOpenFullChat"
-            >
-              <span>在完整对话页打开</span>
-              <MagpieIcon name="open" :size="12" />
-            </a>
-          </div>
-
+        <div class="p-4">
           <!-- Question Form -->
-          <form class="space-y-2.5" data-testid="quick-ask-form" @submit.prevent="sendQuickAsk">
+          <form class="rounded-[18px] bg-surface-secondary p-3 space-y-1.5" data-testid="quick-ask-form" @submit.prevent="sendQuickAsk">
             <textarea
               ref="inputRef"
               v-model="palette.quickAskDraft.value"
@@ -592,28 +349,23 @@ onUnmounted(() => {
               maxlength="2000"
               aria-label="输入快捷提问内容"
               data-testid="quick-ask-input"
-              placeholder="输入校园问题，按 Enter 发送，Shift+Enter 换行..."
-              class="w-full resize-none rounded-[8px] bg-[var(--hud-input)] px-3 py-2 text-[13px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
+              :placeholder="messages.length ? '继续追问…' : '查校园信息…'"
+              class="w-full resize-none rounded-[8px] bg-transparent px-1.5 py-1.5 text-[14px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--hud-blue)]/25"
               @keydown="handleTextareaKeydown"
             />
 
             <div class="flex items-center justify-between gap-2">
-              <span class="inline-flex items-center gap-1.5 text-[11px] text-[var(--hud-muted)]">
-                <kbd
-                  class="rounded-[5px] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-dim)]"
-                >
-                  ↵
-                </kbd>
-                <span>发送</span>
-                <span aria-hidden="true">·</span>
-                <kbd
-                  class="rounded-[5px] bg-[var(--hud-card)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--hud-dim)]"
-                >
-                  ⌘K
-                </kbd>
-                <span>指令面板</span>
-              </span>
-
+              <button type="button" role="switch" :aria-checked="useTongjiCli"
+                data-testid="quick-ask-tongji-cli-toggle"
+                :class="['inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs hover:bg-default cursor-pointer', useTongjiCli ? 'text-accent-soft-foreground' : 'text-muted']"
+                @click="useTongjiCli = !useTongjiCli">
+                <MagpieIcon :name="useTongjiCli ? 'check' : 'plus'" :size="13" />
+                查询校园数据
+              </button>
+              <button type="button" class="mr-auto hidden cursor-pointer gap-1.5 rounded-full px-2 py-1 text-xs text-muted hover:bg-default sm:inline-flex"
+                aria-label="打开全局搜索" @click="palette.openPalette()">
+                <MagpieIcon name="search" :size="12" /><kbd>{{ commandShortcutLabel }}</kbd>
+              </button>
               <HButton
                 v-if="isStreaming"
                 variant="solid"
@@ -630,7 +382,7 @@ onUnmounted(() => {
                 variant="solid"
                 color="primary"
                 size="sm"
-                data-testid="quick-ask-auth-submit-btn"
+                data-testid="quick-ask-signin-btn"
                 @click="handleOpenAuth"
               >
                 登录后提问

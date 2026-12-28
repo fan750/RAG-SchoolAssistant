@@ -1,6 +1,9 @@
 import argparse
+import json
+import os
 import sys
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from tongji_cli.browser_session import CHANNEL
 from tongji_cli.campus import commands as campus
@@ -15,6 +18,7 @@ from tongji_cli.schedule import schedule_items, week_view
 from tongji_cli.session import run as session_run
 from tongji_cli.yourtj import commands as yourtj
 
+_BOARD_SITES = ("jw", "canvas", "card")
 _SITE_CHOICES = (
     "jw",
     "canvas",
@@ -35,19 +39,12 @@ def _signed_in_queries(args, now, handler):
 
 
 def _run_board_sync(args, now):
-    """Fetch jw timetable, canvas 7d assignments, and card balance in ONE browser session."""
-    import os
-    from playwright.sync_api import Error as PlaywrightError, sync_playwright
-    from tongji_cli.auth import visit
+    """Publish each completed source without waiting for slower sites or closing the browser."""
+    from playwright.sync_api import sync_playwright
     from tongji_cli.browser_session import PROFILE, open_session
-    from tongji_cli.campus import guides as campus_guides
-    from tongji_cli.canvas import api as canvas_api
-    from tongji_cli.jw.timetable import timetable_range
 
-    day = now.date()
-    monday = day - timedelta(days=day.weekday()) + timedelta(weeks=int(args.week == "next"))
-    week_days = [monday + timedelta(days=i) for i in range(7)]
-
+    progress_dir = os.environ.get("TONGJI_BOARD_PROGRESS_DIR")
+    sites = args.site or _BOARD_SITES
     os.umask(0o077)
     PROFILE.mkdir(parents=True, exist_ok=True, mode=0o700)
     results = {}
@@ -56,38 +53,42 @@ def _run_board_sync(args, now):
         context = open_session(engine, PROFILE, interactive=False, no_viewport=True)
         try:
             page = context.pages[0] if context.pages else context.new_page()
-            # Order fastest/lightest first (canvas -> card -> jw) so warm SSO cookies carry over.
-            for site in ("canvas", "card", "jw"):
-                try:
-                    state = visit(page, site, False)
-                    entry = {"status": state}
-                    if state == "authenticated":
-                        if site == "canvas":
-                            output = canvas_api.tasks(context, day, 7, None, False, "active")
-                        elif site == "card":
-                            output = campus_guides.card_balance(page)
-                        else:
-                            output = timetable_range(page, week_days)
-                        if isinstance(output, dict):
-                            entry.update(output)
-                        else:
-                            entry["items"] = output
-                    results[site] = entry
-                except (
-                    PlaywrightError,
-                    AssertionError,
-                    QueryUnavailable,
-                    OSError,
-                    ValueError,
-                    KeyError,
-                    TypeError,
-                ) as error:
-                    if page.is_closed():
-                        raise
-                    results[site] = failure(error)
+            for site in sites:
+                entry = _read_board_site(site, context, page, now.date(), args.week)
+                results[site] = entry
+                if progress_dir:
+                    # The parent polls the directory while stdout still holds the final response.
+                    path = Path(progress_dir) / f"{site}.json"
+                    pending = path.with_suffix(".tmp")
+                    pending.write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
+                    pending.replace(path)
         finally:
             context.close()
     return results
+
+
+def _read_board_site(site, context, page, day, week):
+    from playwright.sync_api import Error as PlaywrightError
+    from tongji_cli.auth import visit
+    from tongji_cli.campus.guides import card_balance
+    from tongji_cli.canvas.api import board_tasks
+    from tongji_cli.jw.timetable import timetable_data
+
+    try:
+        state = visit(page, site, False)
+        if state != "authenticated":
+            return {"status": state}
+        if site == "jw":
+            monday = day - timedelta(days=day.weekday()) + timedelta(weeks=int(week == "next"))
+            dates = [monday + timedelta(days=i) for i in range(7)]
+            return {"status": state, **timetable_data(page, dates)}
+        if site == "canvas":
+            return {"status": state, **board_tasks(context, day)}
+        return {"status": state, "items": card_balance(page)}
+    except (PlaywrightError, AssertionError, QueryUnavailable, OSError, ValueError, KeyError, TypeError) as error:
+        if page.is_closed():
+            raise
+        return failure(error)
 
 
 def arguments():
@@ -101,8 +102,9 @@ def arguments():
         cmd.add_argument("--site", choices=["all", *_SITE_CHOICES], help="默认检查教务和 Canvas；all 包括一网通办、图书馆、空间预约、一卡通、体育场馆、教学媒体平台和 YourTJ")
     for name, help_text in (("today", "今日课表、今日截止作业"), ("week", "未来七个上海日期的课表和作业")):
         commands.add_parser(name, help=help_text)
-    board_sync = commands.add_parser("board-sync", help="单浏览器会话并发同步本周/下周课表、Canvas 待办与一卡通余额")
+    board_sync = commands.add_parser("board-sync", help="单浏览器会话按顺序同步课表、Canvas 待办与一卡通余额")
     board_sync.add_argument("--week", choices=["this", "next"], default="this")
+    board_sync.add_argument("--site", choices=_BOARD_SITES, action="append", help="仅刷新指定来源，可重复指定")
     jw.configure(commands)
     media.configure(commands)
     canvas.configure(commands)

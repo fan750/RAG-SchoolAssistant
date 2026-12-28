@@ -514,6 +514,24 @@ def test_explore_courses_merges_yourtj_courses_and_pk_with_community_notice() ->
     assert pk_cmds == [("yourtj", "pk", "search", "--code", "100352", "--term", "120")]
 
 
+@pytest.mark.parametrize("status", ["unavailable", "partial"])
+def test_fetch_shuttle_info_reports_incomplete_metro_line(status: CampusServiceStatus) -> None:
+    def handler(cmd: tuple[str, ...], _timeout: float | None) -> CliRunResult:
+        if cmd[:2] == ("bus", "next"):
+            return _make_result(cmd, {"bus": {"items": [{"from": cmd[3], "to": cmd[5]}]}})
+        if cmd[-1] == "14":
+            return _make_result(cmd, None, status=status)
+        return _make_result(cmd, {"bus": {"items": [{"line": "11号线"}]}})
+
+    env = fetch_shuttle_info(RecordingStubRunner(handler))
+    assert env.status == "partial"
+    assert isinstance(env.data, dict)
+    assert "14 号线" in env.data["degraded_notice"]
+    assert "11 号线" not in env.data["degraded_notice"]
+    assert env.data["shuttle_lines"][0]["line"] == "11号线"
+    assert len(env.data["next_buses"]) == 2
+
+
 def test_fetch_shuttle_info_enforces_6s_timeout_and_graceful_fallback() -> None:
     def degraded_handler(cmd: tuple[str, ...], timeout: float | None) -> CliRunResult:
         if cmd[:2] == ("bus", "shuttle"):
@@ -622,6 +640,25 @@ def test_fetch_rooms_info_handles_public_search_and_building_list() -> None:
     assert len(env.data["buildings"]) == 1
     room_names = [r["room"] for r in env.data["rooms"]]
     assert room_names == ["南楼101", "南楼202", "南楼303"]
+
+
+def test_selected_room_probes_status_without_search(deep_client: TestClient) -> None:
+    item = {
+        "room": "南楼 201",
+        "status": "空闲",
+        "study_time": "剩余 40 分钟",
+        "observed_at": "2026年12月27号 12:00:00",
+    }
+    runner = RecordingStubRunner(
+        lambda cmd, _timeout: _make_result(cmd, {"rooms": {"status": "ok", "items": [item]}})
+    )
+    set_runner(runner)
+    response = deep_client.get("/api/v1/campus-services/life/rooms", params={"room": "南楼 201"})
+    assert response.status_code == 200
+    assert runner.calls == [(("rooms", "status", "南楼 201"), None)]
+    result = response.json()["data"]["rooms"][0]
+    assert item.items() <= result.items()
+    assert result["name"] == "南楼 201"
 
 
 def test_fetch_sports_info_hours_and_venues_fallback() -> None:

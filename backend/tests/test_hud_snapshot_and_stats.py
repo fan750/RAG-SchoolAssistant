@@ -421,7 +421,7 @@ def test_hud_snapshot_revoked_session_returns_200_unauthenticated(
 
 
 # ---------------------------------------------------------------------------
-# 3. /api/v1/hud/statistics across all 4 ranges + baseline vs live EvalRun
+# 3. /api/v1/hud/statistics across all 4 ranges + per-user data and live EvalRun
 # ---------------------------------------------------------------------------
 
 
@@ -443,12 +443,15 @@ def test_hud_statistics_all_ranges_baseline(
     assert body["semester_label"] == "2026-2027学年第一学期"
     assert 1 <= body["current_week"] <= 18
 
-    # 5 KPIs with exact ordered IDs & 12-float sparklines
+    # Each range has exactly one sample per time bucket, without interpolation.
+    expected_buckets = {"semester": 18, "today": 24, "7d": 7, "eval": 18}[stats_range]
     kpis = body["kpis"]
     assert [k["id"] for k in kpis] == list(KPI_IDS)
     for kpi in kpis:
         assert kpi["accent"] in ("ok", "warning", "critical", "turn", "peach")
-        assert len(kpi["sparkline"]) == 12
+        assert len(kpi["sparkline"]) == (
+            expected_buckets if kpi["id"] in {"events", "notices"} else 0
+        )
         assert all(isinstance(v, (int, float)) for v in kpi["sparkline"])
 
     # 126 heatmap cells covering 18 weeks x 7 weekdays with level in 0..4
@@ -459,7 +462,9 @@ def test_hud_statistics_all_ranges_baseline(
         assert 1 <= cell["week"] <= 18
         assert 1 <= cell["weekday"] <= 7
         assert 0 <= cell["level"] <= 4
-        assert cell["count"] >= 0
+        assert cell["count"] == cell["rag_qa"] + cell["notices"] + cell["events"]
+        assert cell["count"] == sum(h["rag_qa"] + h["notices"] + h["events"] for h in cell["hours"])
+        assert "deadlines" not in cell and "courses" not in cell
         assert cell["summary"]
         seen_coords.add((cell["week"], cell["weekday"]))
     assert len(seen_coords) == 126
@@ -471,26 +476,85 @@ def test_hud_statistics_all_ranges_baseline(
     assert summary["streak_days"] >= 0
     assert summary["peak_label"]
 
-    # 12..18 daily stacked bars
     bars = body["daily_bars"]
-    assert 12 <= len(bars) <= 18
+    assert len(bars) == expected_buckets
     for bar in bars:
         assert bar["label"]
-        assert bar["schedule"] >= 0
-        assert bar["homework"] >= 0
-        assert bar["rag_qa"] >= 0
-        assert bar["campus_life"] >= 0
+        assert "schedule" not in bar and "homework" not in bar
+        assert bar["rag_qa"] == 0
+        assert bar["events"] == 0
+        assert bar["notices"] >= 0
+    assert body["eval_comparison"] is None
 
-    # Baseline eval_comparison before any EvalRun is persisted
-    eval_comp = body["eval_comparison"]
-    assert eval_comp["source"] == "baseline_reference"
-    assert eval_comp["total_cases"] == 50
-    assert [m["mode"] for m in eval_comp["modes"]] == ["keyword", "vector", "hybrid"]
-
-    # 4..5 source_share items summing to ~100%
     shares = body["source_share"]
-    assert 4 <= len(shares) <= 5
-    assert sum(item["share_percent"] for item in shares) == pytest.approx(100.0, abs=0.2)
+    assert {s["id"]: s["count"] for s in shares} == {"guide": 2, "lecture": 1}
+    assert sum(item["share_percent"] for item in shares) == pytest.approx(100.0, abs=0.02)
+
+
+def test_hud_empty_stats_and_admin_without_runs(
+    hud_client: tuple[TestClient, StubHudTongjiRunner],
+) -> None:
+    client, _ = hud_client
+    _login_mock_user(client, roles="sys_admin")
+    body = client.get("/api/v1/hud/statistics?range=today").json()
+    assert body["source_share"] == []
+    assert body["heatmap_summary"]["peak_label"] == "暂无记录"
+    assert not any(c["count"] or c["hours"] for c in body["heatmap_cells"])
+    assert not any(b["rag_qa"] or b["events"] or b["notices"] for b in body["daily_bars"])
+    assert body["eval_comparison"]["source"] == "unavailable"
+    assert body["eval_comparison"]["modes"] == []
+    assert body["eval_comparison"]["total_cases"] == 0
+
+
+def test_hud_stats_isolate_users_and_bucket_by_shanghai_time(
+    hud_client: tuple[TestClient, StubHudTongjiRunner],
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _ = hud_client
+    monkeypatch.setattr("app.modules.hud.service._shanghai_today", lambda: dt.date(2026, 12, 27))
+    student = _login_mock_user(client, uid="stats-a", roles="user")
+    conv = QaConversation(owner_user_id=uuid.UUID(student["user_id"]))
+    db_session.add(conv)
+    db_session.flush()
+    for idx, received in enumerate(
+        (
+            dt.datetime(2026, 12, 20, 15, 59, tzinfo=dt.UTC),
+            dt.datetime(2026, 12, 20, 16, 0, tzinfo=dt.UTC),
+            dt.datetime(2026, 12, 26, 23, 15, tzinfo=dt.UTC),
+        ),
+        1,
+    ):
+        db_session.add(
+            QaTurn(
+                conversation_id=conv.id,
+                turn_index=idx,
+                sanitized_question="校车",
+                verification_status="completed",
+                received_at=received,
+            )
+        )
+    db_session.commit()
+    week = client.get("/api/v1/hud/statistics?range=7d").json()
+    assert week["eval_comparison"] is None
+    assert [b["rag_qa"] for b in week["daily_bars"]] == [1, 0, 0, 0, 0, 0, 1]
+    assert week["kpis"][0]["value"] == "2 轮"
+    day = client.get("/api/v1/hud/statistics?range=today").json()
+    assert [b["label"] for b in day["daily_bars"] if b["rag_qa"]] == ["07:00"]
+    sunday = next(c for c in day["heatmap_cells"] if c["date"] == "2026-12-27")
+    assert sunday["hours"] == [{"hour": 7, "rag_qa": 1, "notices": 0, "events": 0}]
+    conv.deleted_at = utcnow()
+    db_session.commit()
+    deleted = client.get("/api/v1/hud/statistics?range=7d").json()
+    assert deleted["kpis"][0]["value"] == "0 轮"
+    conv.deleted_at = None
+    db_session.commit()
+    restored = client.get("/api/v1/hud/statistics?range=7d").json()
+    assert restored["kpis"][0]["value"] == "2 轮"
+    _login_mock_user(client, uid="stats-b", roles="user")
+    other = client.get("/api/v1/hud/statistics?range=7d").json()
+    assert other["kpis"][0]["value"] == "0 轮"
+    assert all(c["count"] == 0 for c in other["heatmap_cells"])
 
 
 def test_hud_statistics_reads_live_eval_runs_and_db_entries(
@@ -540,6 +604,7 @@ def test_hud_statistics_reads_live_eval_runs_and_db_entries(
     assert eval_comp["total_cases"] == hyb_run["total_cases"]
 
     modes_by_name = {m["mode"]: m for m in eval_comp["modes"]}
+    assert set(modes_by_name) == {"keyword", "hybrid"}
     assert modes_by_name["keyword"]["hit_rate"] == pytest.approx(kw_run["hit_rate"], abs=1e-4)
     assert modes_by_name["hybrid"]["hit_rate"] == pytest.approx(hyb_run["hit_rate"], abs=1e-4)
     assert modes_by_name["hybrid"]["citation_accuracy"] == pytest.approx(
@@ -552,3 +617,60 @@ def test_hud_statistics_reads_live_eval_runs_and_db_entries(
     shares = body["source_share"]
     assert sum(item["share_percent"] for item in shares) == pytest.approx(100.0, abs=0.2)
     assert sum(item["count"] for item in shares) > 30
+    client.cookies.clear()
+    assert client.get("/api/v1/hud/statistics?range=eval").json()["eval_comparison"] is None
+
+
+def test_stats_count_an_event_once_and_do_not_expose_unverified_time(
+    hud_client: tuple[TestClient, StubHudTongjiRunner],
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _ = hud_client
+    monkeypatch.setattr("app.modules.hud.service._shanghai_today", lambda: dt.date(2026, 12, 27))
+    me = _login_mock_user(client, uid="stats-org", roles="user,organizer")
+    entry = KnowledgeEntry(
+        source_url="https://hud-test.tongji.edu.cn/event/1",
+        scene="lecture",
+        visibility="public",
+        publish_status="published",
+    )
+    db_session.add(entry)
+    db_session.flush()
+    version = EntryVersion(
+        entry_id=entry.id,
+        version_no=1,
+        content_fingerprint="f" * 64,
+        title="新年讲座",
+        review_status="approved",
+        index_status="indexed",
+        source_published_at=dt.datetime(2026, 12, 24, 1, tzinfo=dt.UTC),
+    )
+    db_session.add(version)
+    db_session.flush()
+    entry.current_version_id = version.id
+    db_session.add(
+        CampusEvent(
+            organizer_user_id=uuid.UUID(me["user_id"]),
+            knowledge_entry_id=entry.id,
+            title=version.title,
+            event_type="lecture",
+            starts_at=dt.datetime(2026, 12, 27, 5, 30, tzinfo=dt.UTC),
+            valid_until=dt.datetime(2026, 12, 27, 8, tzinfo=dt.UTC),
+            location_text="报告厅",
+        )
+    )
+    db_session.commit()
+    week = client.get("/api/v1/hud/statistics?range=7d").json()
+    assert sum(b["events"] for b in week["daily_bars"]) == 1
+    assert sum(b["notices"] for b in week["daily_bars"]) == 0
+    assert sum(c["count"] for c in week["heatmap_cells"]) == 1
+    entry.pending_fields = ["time"]
+    db_session.commit()
+    pending = client.get("/api/v1/hud/statistics?range=7d").json()
+    assert sum(b["events"] for b in pending["daily_bars"]) == 0
+    assert pending["kpis"][-1]["value"] == "1 条"
+    entry.visibility = "internal"
+    db_session.commit()
+    internal = client.get("/api/v1/hud/statistics?range=7d").json()
+    assert internal["source_share"] == []

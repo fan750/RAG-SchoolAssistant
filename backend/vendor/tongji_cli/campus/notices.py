@@ -1,14 +1,17 @@
 import os
 import re
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 from datetime import date
 from urllib.parse import urljoin, urlsplit
+from urllib.request import Request, urlopen
 
 from playwright.sync_api import Error, sync_playwright
 
+from tongji_cli.browser_session import launch_ephemeral_browser
 from tongji_cli.common import QueryUnavailable
 
 
@@ -80,21 +83,76 @@ def result(args):
     if args.operation == "search" and not keyword:
         raise QueryUnavailable("请输入通知标题关键词")
     sources = SOURCES if args.source == "all" else [args.source]
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="chrome")
-        context = browser.new_context()
-        context.set_default_timeout(12000)
-        return read_sources(context, sources, args.page, count, keyword)
+    return read_sources(sources, args.page, count, keyword)
 
 
-def read_sources(context, sources, start, count, keyword):
+def read_sources(sources, start, count, keyword):
+    # These departmental lists are static HTML. Fetch in parallel while Chromium
+    # starts, and let the existing DOM parser read the pages without images or scripts.
+    with ThreadPoolExecutor(max_workers=len(sources)) as pool:
+        first = {name: pool.submit(fetch_list, DIRECTORIES[name][1]) for name in sources}
+        with sync_playwright() as pw:
+            with launch_ephemeral_browser(pw) as browser:
+                context = browser.new_context(java_script_enabled=False)
+                context.route("**/*", lambda route: route.abort())
+                return collect_pages(context, pool, first, start, count, keyword)
+
+
+def fetch_list(url):
+    try:
+        with urlopen(Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=4) as response:
+            return response.read()
+    except OSError:
+        raise QueryUnavailable(f"校方通知列表加载失败：{url}") from None
+
+
+def collect_pages(context, pool, first, start, count, keyword):
     items = []
     states = {}
-    for source in sources:
-        state, rows = read_source(context, source, start, count, keyword)
-        states[source] = state
-        items.extend(rows)
+    archives = []
+    for source, landing in first.items():
+        url = DIRECTORIES[source][1]
+        state = states[source] = {"status": "ok", "pages": []}
+        try:
+            with context.new_page() as page:
+                open_list(page, url, landing.result())
+                if start == 1:
+                    items.extend(notice_rows(page, source, keyword))
+                    state["pages"].append(1)
+                try:
+                    total = page_count(page, source)
+                    state["total_pages"] = total
+                except (Error, QueryUnavailable):
+                    if count is None or start != 1 or count != 1:
+                        state["detail"] = f"后续页码待核实：{url}"
+                    continue
+            end = total if count is None else min(start + count - 1, total)
+            for number in range(max(start, 2), end + 1):
+                archive = archive_url(source, total, number)
+                archives.append((source, number, archive, pool.submit(fetch_list, archive)))
+        except (QueryUnavailable, Error) as exc:
+            state.update(status="unverified", detail=page_error(1, url, exc))
+    for source, number, url, request in archives:
+        state = states[source]
+        try:
+            with context.new_page() as page:
+                open_list(page, url, request.result())
+                items.extend(notice_rows(page, source, keyword))
+                state["pages"].append(number)
+        except (QueryUnavailable, Error) as exc:
+            message = page_error(number, url, exc)
+            state["detail"] = f"{state['detail']}；{message}" if "detail" in state else message
+    for state in states.values():
+        if "detail" in state:
+            state["status"] = "partial" if state["pages"] else "unverified"
     entry = {"status": "ok", "items": sorted(items, key=lambda r: r["date"], reverse=True), "sources": states}
+    if count is not None:
+        # Search can return no matches on a page even when later pages exist.
+        known = [state["total_pages"] for state in states.values() if "total_pages" in state]
+        if any(total >= start + count for total in known):
+            entry["has_next"] = True
+        elif len(known) == len(states):
+            entry["has_next"] = False
     errors = [f"{DIRECTORIES[key][0]}：{state['detail']}" for key, state in states.items() if "detail" in state]
     if errors:
         entry["status"] = "partial" if any(s["status"] != "unverified" for s in states.values()) else "unverified"
@@ -102,43 +160,14 @@ def read_sources(context, sources, start, count, keyword):
     return entry
 
 
-def read_source(context, source, start, count, keyword):
+def archive_url(source, total, number):
     first_url = DIRECTORIES[source][1]
-    state = {"status": "ok", "pages": []}
-    items = []
-    errors = []
-    total = 1
-    with context.new_page() as page:
-        try:
-            open_list(page, first_url)
-            if count is None or start + count - 1 > 1:
-                try:
-                    total = page_count(page, source)
-                except (Error, QueryUnavailable):
-                    errors.append(f"后续页码待核实：{first_url}")
-            if start == 1:
-                items.extend(notice_rows(page, source, keyword))
-                state["pages"].append(1)
-        except (QueryUnavailable, Error) as exc:
-            errors.append(page_error(1, first_url, exc))
-    for number in range(max(start, 2), (total if count is None else min(start + count - 1, total)) + 1):
-        if source in {"graduate", "graduate-forms"}:
-            archive = first_url.rsplit("/", 1)[-1].removesuffix(".htm")
-            url = urljoin(first_url, f"{archive}/{total - number + 1}.htm")
-        elif source in {"undergraduate", "jiading"}:
-            url = urljoin(first_url, f"list{number}.htm")
-        else:
-            url = f"{first_url}&page_11979={number}"
-        with context.new_page() as page:
-            try:
-                open_list(page, url)
-                items.extend(notice_rows(page, source, keyword))
-                state["pages"].append(number)
-            except (QueryUnavailable, Error) as exc:
-                errors.append(page_error(number, url, exc))
-    if errors:
-        state.update(status="partial" if state["pages"] else "unverified", detail="；".join(errors))
-    return state, items
+    if source in {"graduate", "graduate-forms"}:
+        archive = first_url.rsplit("/", 1)[-1].removesuffix(".htm")
+        return urljoin(first_url, f"{archive}/{total - number + 1}.htm")
+    if source in {"undergraduate", "jiading"}:
+        return urljoin(first_url, f"list{number}.htm")
+    return f"{first_url}&page_11979={number}"
 
 
 def page_error(number, url, exc):
@@ -173,7 +202,8 @@ def notice_rows(page, source, keyword):
     return items
 
 
-def open_list(page, url):
+def open_list(page, url, html):
+    page.route(url, lambda route: route.fulfill(body=html, content_type="text/html; charset=utf-8"))
     response = page.goto(url, wait_until="domcontentloaded")
     if not response or not response.ok:
         raise QueryUnavailable(f"校方通知列表加载失败：{url}")
@@ -184,11 +214,13 @@ def page_count(page, source):
         return 1
     if source in {"undergraduate", "jiading"}:
         pager = ".wp_paging" if source == "jiading" else "#wp_pager"
-        last = page.locator(pager).get_by_text("尾页", exact=True).locator("xpath=ancestor-or-self::a[1]").get_attribute("href")
+        link = page.locator(pager).get_by_text("尾页", exact=True).locator("xpath=ancestor-or-self::a[1]")
+        last = link.first.get_attribute("href") if link.count() else None
         match = re.search(r"list(\d+)\.htm$", last or "")
     else:
         selector = '[id^="fanye"]' if source in {"graduate", "graduate-forms"} else ".pager"
-        match = re.search(r"\b1\s*/\s*(\d+)", page.locator(selector).first.text_content())
+        pager = page.locator(selector)
+        match = re.search(r"\b1\s*/\s*(\d+)", pager.first.text_content() or "") if pager.count() else None
     if not match:
         raise QueryUnavailable(f"通知总页数待核实：{page.url}")
     return int(match[1])
@@ -204,7 +236,7 @@ def article_source(url):
 def show_notice(url):
     source = article_source(url)
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="chrome")
+        browser = launch_ephemeral_browser(pw)
         page = browser.new_page(java_script_enabled=False)
         # PDF 和图片有时构成整篇正文。仅读取通知 HTML，从其中提取文件地址。
         page.route("**/*", lambda route: route.abort())
@@ -280,21 +312,15 @@ def graduate_forms(args):
             if destination.exists() or not destination.parent.is_dir():
                 raise QueryUnavailable("请选择已有目录中的新文件路径")
             with sync_playwright() as pw:
-                browser = pw.chromium.launch(channel="chrome", headless=False)
+                browser = launch_ephemeral_browser(pw, headless=False)
                 try:
                     context = browser.new_context()
                     item = download_form(context, args.url, files[0], destination)
                 finally:
                     browser.close()
         return {"status": "ok", "items": [item]}
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="chrome")
-        try:
-            context = browser.new_context()
-            context.set_default_timeout(12000)
-            return read_sources(context, ["graduate-forms"], 1, None, args.keyword.strip().casefold())
-        finally:
-            browser.close()
+    return read_sources(["graduate-forms"], 1, None, args.keyword.strip().casefold())
+
 
 def download_form(context, source, attachment, destination):
     downloads = []

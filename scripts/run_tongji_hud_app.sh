@@ -19,7 +19,7 @@ for arg in "$@"; do
   esac
 done
 
-if [[ ! -f "${REPO_ROOT}/frontend/dist/index.html" ]]; then
+if [[ "${FORCE_REBUILD}" == "1" || ! -f "${REPO_ROOT}/frontend/dist/index.html" ]]; then
   if [[ ! -d "${REPO_ROOT}/frontend/node_modules" ]]; then
     npm --prefix "${REPO_ROOT}/frontend" ci
   fi

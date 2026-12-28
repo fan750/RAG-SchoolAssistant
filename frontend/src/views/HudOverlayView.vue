@@ -3,6 +3,7 @@ import { isRecord } from "../api/guards";
 import {
   type EdgeDockSide,
   type StudentBoardData,
+  type StudentBoardRefresh,
   createFallbackStudentBoard,
   fetchStudentBoard,
   useStudentPrefs,
@@ -12,93 +13,23 @@ import {
   STALE_BOARD_THRESHOLD_MS,
   resolveEdgeDockSide,
 } from "../components/hud/HudNotchIsland.vue";
-import { type HudAppearance, isHudAppearance } from "../composables/useHudTheme";
+import {
+  type HudAppearance,
+  type NativeHudMessage,
+  isHudAppearance,
+  postNativeHudMessage,
+  resolveNativeHudPoster,
+  useHudTheme,
+} from "../composables/useHudTheme";
+import {
+  DEFAULT_STUDENT_BOARD_POLL_MS,
+  useStudentBoardRefresh,
+} from "../composables/useStudentBoardRefresh";
+import { isSafeExternalUrl } from "../utils/campusFormat";
 
-export const DEFAULT_STUDENT_BOARD_POLL_MS = 45_000;
-
-export type NativeHudBridgeMessage =
-  | {
-      readonly action: "hudHoverChanged";
-      readonly expanded: boolean;
-    }
-  | {
-      readonly action: "startOverlayDrag";
-    }
-  | {
-      readonly action: "setKeyboardFocus";
-      readonly enabled: boolean;
-    }
-  | {
-      readonly action: "openRoute";
-      readonly path: string;
-    }
-  | {
-      readonly action: "openExternal";
-      readonly url: string;
-    }
-  | {
-      readonly action: "openTongjiAuth";
-    }
-  | {
-      readonly action: "openQuickAsk";
-      readonly question: string;
-      readonly contextLabel: string;
-    }
-  | {
-      readonly action: "setMode";
-      readonly mode: EdgeDockSide;
-    }
-  | {
-      readonly action: "resize";
-      readonly width: number;
-      readonly height: number;
-      readonly mode: HudSurfaceMode;
-    };
-
-export function resolveNativeHudPoster():
-  | ((message: NativeHudBridgeMessage) => void)
-  | null {
-  const win: unknown = typeof window === "undefined" ? null : window;
-  if (!isRecord(win)) {
-    return null;
-  }
-  const webkit = win["webkit"];
-  if (!isRecord(webkit)) {
-    return null;
-  }
-  const handlers = webkit["messageHandlers"];
-  if (!isRecord(handlers)) {
-    return null;
-  }
-  const tongjiHud = handlers["tongjiHud"];
-  if (!isRecord(tongjiHud)) {
-    return null;
-  }
-  const postMessage = tongjiHud["postMessage"];
-  if (typeof postMessage !== "function") {
-    return null;
-  }
-  return (message: NativeHudBridgeMessage) => {
-    Reflect.apply(postMessage, tongjiHud, [message]);
-  };
-}
-
-export function postNativeHudMessage(message: NativeHudBridgeMessage): boolean {
-  const poster = resolveNativeHudPoster();
-  if (poster === null) {
-    return false;
-  }
-  try {
-    poster(message);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function isSafeExternalUrl(url: string): boolean {
-  return url.startsWith("https://") || url.startsWith("http://");
-}
+export { DEFAULT_STUDENT_BOARD_POLL_MS };
+export type NativeHudBridgeMessage = NativeHudMessage;
+export { postNativeHudMessage, resolveNativeHudPoster };
 
 function readNativeHoverExpanded(event: Event): boolean | null {
   if (!("detail" in event)) {
@@ -140,14 +71,19 @@ const router = inject(routerKey, null);
 const auth = useAuthStore();
 const palette = useCommandPalette();
 const studentPrefs = useStudentPrefs();
+const { theme } = useHudTheme();
 
 const studentBoard = ref<StudentBoardData>(createFallbackStudentBoard());
 const boardLoadedFromServer = ref<boolean>(false);
 const edgeSide = ref<EdgeDockSide>(resolveInitialEdgeSide());
 const appearance = ref<HudAppearance>(resolveInitialTheme());
 
-let pollTimer: ReturnType<typeof setInterval> | null = null;
-let activeFetchController: AbortController | null = null;
+const controller = new AbortController();
+const { refresh, invalidate } = useStudentBoardRefresh({
+  board: studentBoard,
+  load: loadStudentBoard,
+  pollIntervalMs: props.pollIntervalMs,
+});
 let lastBoardFetchAt = 0;
 let previousHtmlBg = "";
 let previousBodyBg = "";
@@ -188,7 +124,7 @@ function resolveInitialTheme(): HudAppearance {
       // Ignore malformed location search.
     }
   }
-  return "dark";
+  return theme.value;
 }
 
 const containerAlignmentClass = computed<string>(() => {
@@ -204,18 +140,12 @@ const containerAlignmentClass = computed<string>(() => {
   }
 });
 
-async function refreshStudentBoard(): Promise<void> {
-  if (activeFetchController !== null) {
-    activeFetchController.abort();
-  }
-  const controller = new AbortController();
-  activeFetchController = controller;
-  lastBoardFetchAt = Date.now();
-
+async function loadStudentBoard(source?: StudentBoardRefresh): Promise<void> {
   const p = studentPrefs.prefs.value;
   const result = await fetchStudentBoard(
     {
       demo: p.demoMode,
+      ...(source ? { refresh: source } : {}),
       dormCampus: p.dormCampus,
       dormBuilding: p.dormBuilding,
       dormFloor: p.dormFloor,
@@ -238,7 +168,7 @@ function refreshStudentBoardIfStale(): void {
     !boardLoadedFromServer.value ||
     Date.now() - lastBoardFetchAt >= STALE_BOARD_THRESHOLD_MS
   ) {
-    void refreshStudentBoard();
+    void refresh();
   }
 }
 
@@ -280,7 +210,7 @@ function handleOpenAuth(): void {
     action: "openTongjiAuth",
   });
   if (!forwarded) {
-    auth.openAuthModal();
+    void auth.loginOrManage();
   }
 }
 
@@ -356,8 +286,18 @@ function handleCustomSetTheme(event: Event): void {
   }
 }
 
-function handleCustomRefresh(): void {
-  void refreshStudentBoard();
+function handleCustomRefresh(event: Event): void {
+  const detail: unknown = "detail" in event ? event.detail : null;
+  const source = isRecord(detail) ? detail["source"] : undefined;
+  if (source === "jw" || source === "canvas" || source === "card" || source === "dorm" || source === "yourtj") {
+    void refresh(source);
+    return;
+  }
+  void refresh("all");
+}
+
+function handleAuthSucceeded(): void {
+  void invalidate();
 }
 
 function handleNativeHover(event: Event): void {
@@ -365,6 +305,10 @@ function handleNativeHover(event: Event): void {
     refreshStudentBoardIfStale();
   }
 }
+
+watch(theme, (next) => {
+  appearance.value = next;
+});
 
 watch(
   () => studentPrefs.prefs.value.edgeSide,
@@ -384,7 +328,7 @@ watch(
     () => studentPrefs.prefs.value.dormRoom,
   ],
   () => {
-    void refreshStudentBoard();
+    void invalidate();
   },
 );
 
@@ -404,35 +348,19 @@ onMounted(() => {
     window.addEventListener("tongji-hud:mode-change", handleCustomModeChange);
     window.addEventListener("tongji-hud:set-theme", handleCustomSetTheme);
     window.addEventListener("tongji-hud:refresh", handleCustomRefresh);
-    window.addEventListener("tongji-hud:auth-succeeded", handleCustomRefresh);
+    window.addEventListener("tongji-hud:auth-succeeded", handleAuthSucceeded);
     window.addEventListener("tongji-hud:native-hover", handleNativeHover);
-  }
-
-  void refreshStudentBoard();
-
-  const interval = props.pollIntervalMs ?? DEFAULT_STUDENT_BOARD_POLL_MS;
-  if (interval > 0) {
-    pollTimer = setInterval(() => {
-      void refreshStudentBoard();
-    }, interval);
   }
 });
 
 onUnmounted(() => {
-  if (pollTimer !== null) {
-    clearInterval(pollTimer);
-    pollTimer = null;
-  }
-  if (activeFetchController !== null) {
-    activeFetchController.abort();
-    activeFetchController = null;
-  }
+  controller.abort();
   if (typeof window !== "undefined") {
     window.removeEventListener("tongji-hud:set-mode", handleCustomModeChange);
     window.removeEventListener("tongji-hud:mode-change", handleCustomModeChange);
     window.removeEventListener("tongji-hud:set-theme", handleCustomSetTheme);
     window.removeEventListener("tongji-hud:refresh", handleCustomRefresh);
-    window.removeEventListener("tongji-hud:auth-succeeded", handleCustomRefresh);
+    window.removeEventListener("tongji-hud:auth-succeeded", handleAuthSucceeded);
     window.removeEventListener("tongji-hud:native-hover", handleNativeHover);
   }
   if (appliedTransparentBody && typeof document !== "undefined") {
