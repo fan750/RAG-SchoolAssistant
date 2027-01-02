@@ -530,8 +530,10 @@ def test_synthesis_lru_cache_hit_under_1ms_and_monkeypatch_bypass(
         *,
         headers: dict[str, str],
         json: dict[str, Any],
+        timeout: httpx.Timeout,
     ) -> httpx.Response:
         nonlocal shared_calls
+        assert timeout.read == 4.5
         shared_calls += 1
         _ = (headers, json)
         return httpx.Response(

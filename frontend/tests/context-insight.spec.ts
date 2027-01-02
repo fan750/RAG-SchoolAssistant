@@ -43,6 +43,7 @@ describe("Canvas assignment requirements", () => {
     expect(panel.get("details").text()).toContain("三次握手");
     expect(panel.get("a").attributes("href")).toBe(url);
     expect(panel.text()).toContain("未交");
+    expect(panel.find('[data-testid="ai-checklist"]').exists()).toBe(false);
     const original = panel.get<HTMLDetailsElement>("details").element;
     original.open = true;
     await panel.setProps({ todo: { ...todo, submitted: true } });
@@ -52,7 +53,7 @@ describe("Canvas assignment requirements", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it("shows assignment metadata and source without a follow-up or model action", async () => {
+  it("only offers the checklist after loading the instruction, never calls a model on open", async () => {
     const fetcher = vi.fn(async () => Response.json({ ...detail, model_name: "campus-model" }));
     vi.stubGlobal("fetch", fetcher);
     const panel = mount(ContextInsight, { props: { todo: { ...todo, submissionKnown: false }, expanded: true } });
@@ -62,7 +63,8 @@ describe("Canvas assignment requirements", () => {
     expect(panel.get("dl").text()).toContain("提交待确认");
     expect(panel.get("dl").text()).toContain("仅限 PDF，最多五页");
     expect(panel.find("input").exists()).toBe(false);
-    expect(panel.findAll("button").map(button => button.attributes("aria-label"))).toEqual(["关闭详情"]);
+    expect(panel.get('[data-testid="ai-checklist"]').text()).toBe("AI 提交清单");
+    expect(panel.get('[data-testid="ai-checklist"]').attributes("title")).toContain("作业正文");
     expect(panel.text()).not.toContain("campus-model");
     await panel.get("summary").trigger("keydown", { key: "Escape" });
     expect(panel.emitted("close")).toHaveLength(1);
@@ -80,6 +82,7 @@ describe("Canvas assignment requirements", () => {
     expect(panel.text()).toContain("在线填写");
     expect(panel.text()).toContain("未读到作业正文");
     expect(panel.text()).not.toContain("追问原文");
+    expect(panel.find('[data-testid="ai-checklist"]').exists()).toBe(false);
     expect(panel.get("a").attributes("href")).toBe(url);
     await panel.get('[aria-label="关闭详情"]').trigger("click");
     expect(panel.emitted("close")).toHaveLength(1);
@@ -130,5 +133,82 @@ describe("Canvas assignment requirements", () => {
     await retry?.trigger("click");
     await flushPromises();
     expect(panel.text()).toContain("新要求");
+  });
+});
+
+describe("作业提交清单", () => {
+  const enabled = { ...detail, model_name: "configured" };
+  const response = { status: "ok", items: [
+    { text: "用 PDF 提交，最多五页", quote: "仅限 PDF，最多五页。" },
+    { text: "附上抓包截图", quote: "提交抓包截图。" },
+  ] };
+  const toggle = '[data-testid="ai-checklist"]';
+
+  it("sends only the current instructions, links the source, and keeps checks separate from submission", async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json(enabled))
+      .mockResolvedValueOnce(Response.json(response));
+    vi.stubGlobal("fetch", fetcher);
+    const panel = mount(ContextInsight, { props: { todo, expanded: true } });
+    await flushPromises();
+    await panel.get(toggle).trigger("click");
+    await flushPromises();
+    expect(fetcher.mock.calls[1]?.[0]).toBe("/api/v1/insights/checklist");
+    expect(JSON.parse(fetcher.mock.calls[1]?.[1].body)).toEqual({ excerpt: detail.original });
+    expect(panel.get("dl").text()).toContain("上传文件");
+    expect(panel.get("dl").text()).not.toContain("格式限制");
+    await panel.get('input[type="checkbox"]').setValue(true);
+    expect(panel.get('[role="status"]').text()).toBe("1/2 已核对");
+    expect(panel.get("dl").text()).toContain("未交");
+    await panel.get('button[aria-label="核对原句 · 用 PDF 提交，最多五页"]').trigger("click");
+    expect(panel.get("blockquote").text()).toBe(response.items[0]!.quote);
+    await panel.get(toggle).trigger("click");
+    expect(panel.get("dl").text()).toContain("格式限制");
+    await panel.get(toggle).trigger("click");
+    await panel.setProps({ todo: { ...todo, submitted: true } });
+    expect(panel.get('[role="status"]').text()).toBe("1/2 已核对");
+    expect(panel.get("dl").text()).toContain("已交");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores an old response after moving to another assignment", async () => {
+    let send!: (response: Response) => void;
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json(enabled))
+      .mockReturnValueOnce(new Promise<Response>(resolve => { send = resolve; }))
+      .mockResolvedValueOnce(Response.json({ ...enabled, original: "只交一张照片" }));
+    vi.stubGlobal("fetch", fetcher);
+    const panel = mount(ContextInsight, { props: { todo, expanded: true } });
+    await flushPromises();
+    await panel.get(toggle).trigger("click");
+    expect(panel.get(toggle).attributes("disabled")).toBeDefined();
+    await panel.setProps({ todo: { ...todo, id: "87" } });
+    expect(fetcher.mock.calls[1]?.[1].signal.aborted).toBe(true);
+    send(Response.json(response));
+    await flushPromises();
+    expect(panel.find('input[type=checkbox]').exists()).toBe(false);
+    expect(panel.get("details p").text()).toBe("只交一张照片");
+  });
+
+  it.each(["unavailable", "empty"])("keeps source facts and original visible on %s", async status => {
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json(enabled))
+      .mockResolvedValueOnce(Response.json({ status, items: [] }));
+    vi.stubGlobal("fetch", fetcher);
+    const panel = mount(ContextInsight, { props: { todo, expanded: true } });
+    await flushPromises();
+    await panel.get(toggle).trigger("click");
+    await flushPromises();
+    expect(panel.get('[role="status"]').text()).toContain(status === "empty" ? "没有明确" : "生成失败");
+    expect(panel.get("details p").text()).toBe(detail.original);
+    expect(panel.get("dl").text()).toContain("格式限制");
+    expect(panel.find("input").exists()).toBe(false);
+  });
+
+  it("does not send a partial excerpt if instructions exceed the limit", async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ ...enabled, original: "甲".repeat(12001) }));
+    vi.stubGlobal("fetch", fetcher);
+    const panel = mount(ContextInsight, { props: { todo, expanded: true } });
+    await flushPromises();
+    await panel.get(toggle).trigger("click");
+    expect(panel.text()).toContain("超过 12000 字");
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });

@@ -2,16 +2,21 @@
 
 import json
 import subprocess
+from collections.abc import Iterator
+from contextlib import contextmanager
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.external_gateways import llm_client
 from app.persistence.models import QaTurn
 
 ASSIGNMENT = "/api/v1/insights/canvas/301/52"
 NOTICE = "/api/v1/insights/notice"
+CHECKLIST = "/api/v1/insights/checklist"
 
 
 @pytest.fixture()
@@ -28,6 +33,7 @@ def signed_in(client: TestClient) -> TestClient:
 def test_insights_require_login(client: TestClient) -> None:
     assert client.get(ASSIGNMENT).status_code == 401
     assert client.post(NOTICE, json={"title": "招生", "text": "仅限毕业班"}).status_code == 401
+    assert client.post(CHECKLIST, json={"excerpt": "提交报告"}).status_code == 401
 
 
 def canvas_source(monkeypatch: pytest.MonkeyPatch, block: dict[str, object]) -> None:
@@ -152,24 +158,30 @@ def test_answering_about_an_excerpt_requires_a_session_and_a_configured_model(
     assert client.post(url, json=payload).json() == {"answer": None}
 
 
-def test_explicit_insight_ask_uses_only_redacted_excerpt_without_saving(
-    signed_in: TestClient, monkeypatch: pytest.MonkeyPatch, db_session: Session
-) -> None:
-    import httpx
-
-    from app.external_gateways import llm_client
-
+@contextmanager
+def model_reply(
+    monkeypatch: pytest.MonkeyPatch, content: str | None
+) -> Iterator[list[httpx.Request]]:
     calls: list[httpx.Request] = []
 
     def reply(request: httpx.Request) -> httpx.Response:
         calls.append(request)
-        return httpx.Response(200, json={"choices": [{"message": {"content": "最多五页。"}}]})
+        if content is None:
+            return httpx.Response(503)
+        return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
 
     monkeypatch.setenv("LLM_PROVIDER", "openai_compatible")
     monkeypatch.setenv("LLM_BASE_URL", "http://localhost:8321/v1")
-    payload = {"question": "最多多少页？", "excerpt": "编号 12345678，最多五页。"}
     with httpx.Client(transport=httpx.MockTransport(reply)) as gateway:
         monkeypatch.setattr(llm_client, "_SHARED_HTTPX_CLIENT", gateway)
+        yield calls
+
+
+def test_explicit_insight_ask_uses_only_redacted_excerpt_without_saving(
+    signed_in: TestClient, monkeypatch: pytest.MonkeyPatch, db_session: Session
+) -> None:
+    payload = {"question": "最多多少页？", "excerpt": "编号 12345678，最多五页。"}
+    with model_reply(monkeypatch, "最多五页。") as calls:
         info = signed_in.post(NOTICE, json={"title": "通知", "text": payload["excerpt"]})
         assert info.json()["model_name"] and not calls
         for _ in range(2):
@@ -179,3 +191,71 @@ def test_explicit_insight_ask_uses_only_redacted_excerpt_without_saving(
         prompt = json.loads(calls[0].content)["messages"][-1]["content"]
         assert "最多五页" in prompt and "12345678" not in prompt
     assert db_session.scalar(select(QaTurn)) is None
+
+
+def test_checklist_sends_only_one_redacted_source_and_keeps_verbatim_evidence(
+    signed_in: TestClient, monkeypatch: pytest.MonkeyPatch, db_session: Session
+) -> None:
+    evidence = "每组仅组长提交一份报告，个人选题除外。"
+    text = "编号 12345678。" + evidence
+    excerpt = text.ljust(11_999, "甲") + "尾"
+    item = {"text": "由组长提交小组报告，个人选题除外", "quote": evidence}
+    with model_reply(monkeypatch, json.dumps({"items": [item]})) as calls:
+        for _ in range(2):
+            result = signed_in.post(CHECKLIST, json={"excerpt": excerpt})
+            assert result.headers["cache-control"] == "private, no-store"
+            assert result.json() == {"status": "ok", "items": [item]}
+        assert len(calls) == 2
+        assert calls[0].extensions["timeout"]["read"] == llm_client.LLM_TIMEOUT_SECONDS
+        messages = json.loads(calls[0].content)["messages"]
+        assert [m["role"] for m in messages] == ["system", "user"]
+        assert messages[1]["content"] == excerpt.replace("12345678", "[REDACTED_ID]")
+    assert db_session.scalar(select(QaTurn)) is None
+
+
+def test_checklist_never_presents_unverified_steps_as_a_complete_list(
+    signed_in: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    items = [
+        {"text": "交报告", "quote": "交报告。"},
+        {"text": "用学号命名", "quote": "命名示例为 [REDACTED_ID]_Lab3.zip。"},
+    ]
+    excerpt = "交报告。命名示例为 12345678_Lab3.zip。"
+    with model_reply(monkeypatch, json.dumps({"items": items})):
+        result = signed_in.post(CHECKLIST, json={"excerpt": excerpt})
+        assert result.json() == {"status": "unavailable", "items": []}
+
+
+def test_checklist_rejects_metadata_and_never_truncates_input(
+    signed_in: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with model_reply(monkeypatch, None) as calls:
+        for payload in [{"excerpt": "甲" * 12_001}, {"excerpt": "交报告", "course_id": 301}]:
+            assert signed_in.post(CHECKLIST, json=payload).status_code == 422
+        assert signed_in.post(CHECKLIST, json={"excerpt": "   "}).json()["status"] == "empty"
+        monkeypatch.setenv("LLM_PROVIDER", "mock")
+        assert signed_in.post(CHECKLIST, json={"excerpt": "交报告"}).json() == {
+            "status": "unavailable",
+            "items": [],
+        }
+        assert not calls
+
+
+@pytest.mark.parametrize(
+    ("content", "status"),
+    [
+        ('{"items":[]}', "empty"),
+        (None, "unavailable"),
+        ("请交报告", "unavailable"),
+        ('{"items":[{"text":"交报告"}]}', "unavailable"),
+        ('{"items":[{"text":"交报告","quote":" "}]}', "unavailable"),
+        ('{"items":[{"text":"交报告","quote":"需交 PDF"}]}', "unavailable"),
+    ],
+)
+def test_checklist_distinguishes_no_requirements_from_unusable_model_output(
+    signed_in: TestClient, monkeypatch: pytest.MonkeyPatch, content: str | None, status: str
+) -> None:
+    with model_reply(monkeypatch, content) as calls:
+        result = signed_in.post(CHECKLIST, json={"excerpt": "参考材料见附件"})
+        assert len(calls) == 1
+        assert result.json() == {"status": status, "items": []}

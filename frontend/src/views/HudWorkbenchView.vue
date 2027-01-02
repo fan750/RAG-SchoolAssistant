@@ -1422,5 +1422,6 @@ function formatCourseRating(item: CourseExploreItem): string {
   .metric { padding-block: 7px; }
   .section-head { min-height: 39px; }
   .right-stack { gap: 8px; }
+  .right-stack:has(.checklist-trigger, .checklist-view) { grid-template-rows: minmax(0, 1fr) minmax(110px, 31%); }
 }
 </style>

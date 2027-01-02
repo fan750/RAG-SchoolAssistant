@@ -65,3 +65,15 @@ export function askSource(question: string, excerpt: string, signal: AbortSignal
     answer: p.optStr("answer"),
   }), { jsonBody: { question, excerpt }, signal });
 }
+
+const parseChecklist = p.object("SubmissionChecklist", {
+  status: p.enumOf("status", ["ok", "empty", "unavailable"]),
+  items: p.list("items", p.object("Requirement", {
+    text: p.reqStr("text"),
+    quote: p.reqStr("quote"),
+  })),
+});
+
+export function fetchSubmissionChecklist(excerpt: string, signal: AbortSignal) {
+  return requestJson("/api/v1/insights/checklist", parseChecklist, { jsonBody: { excerpt }, signal });
+}

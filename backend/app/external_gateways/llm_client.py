@@ -21,8 +21,9 @@ LLM_TIMEOUT_SECONDS = 12.0
 _SYNTHESIS_CACHE_MAXSIZE = 256
 
 _ORIG_HTTPX_POST = httpx.post
+_DEFAULT_TIMEOUT = httpx.Timeout(connect=1.0, read=4.5, write=2.0, pool=1.0)
 _SHARED_HTTPX_CLIENT = httpx.Client(
-    timeout=httpx.Timeout(connect=1.0, read=4.5, write=2.0, pool=1.0),
+    timeout=_DEFAULT_TIMEOUT,
     limits=httpx.Limits(max_keepalive_connections=16, max_connections=32),
 )
 _SYNTHESIS_CACHE_LOCK = threading.Lock()
@@ -88,9 +89,6 @@ def _build_grounded_request(
     evidence_snippets: list[str],
     tool_summaries: list[str],
 ) -> tuple[LlmRuntimeConfig, dict[str, str], dict[str, Any]] | None:
-    cfg = load_llm_config()
-    if cfg.provider != "openai_compatible":
-        return None
     if not evidence_snippets and not tool_summaries:
         return None
 
@@ -125,7 +123,15 @@ def _build_grounded_request(
         "3. 输出控制在 2 到 4 句以内，直接回答核心事实。"
     )
     user_prompt = f"用户问题：{question.strip()}\n\n" + "\n\n".join(context_blocks)
+    return _build_chat_request(system_prompt, user_prompt)
 
+
+def _build_chat_request(
+    system_prompt: str, user_prompt: str
+) -> tuple[LlmRuntimeConfig, dict[str, str], dict[str, Any]] | None:
+    cfg = load_llm_config()
+    if cfg.provider != "openai_compatible":
+        return None
     headers: dict[str, str] = {"Content-Type": "application/json"}
     if cfg.api_key:
         headers["Authorization"] = f"Bearer {cfg.api_key}"
@@ -139,6 +145,16 @@ def _build_grounded_request(
         ],
     }
     return cfg, headers, payload
+
+
+def complete_once(system_prompt: str, user_prompt: str) -> str | None:
+    """Perform a single completion without storing the prompt or response in the shared cache."""
+    request = _build_chat_request(system_prompt, user_prompt)
+    return (
+        _post_completion(*request, timeout=httpx.Timeout(LLM_TIMEOUT_SECONDS, connect=1.0))
+        if request
+        else None
+    )
 
 
 def synthesize_grounded_response(
@@ -158,7 +174,7 @@ def synthesize_grounded_response(
         return None
     cfg, headers, payload = req
 
-    use_shared_client = httpx.post is _ORIG_HTTPX_POST
+    use_cache = cache and is_using_default_httpx_post()
     cache_key = (
         cfg.provider,
         cfg.base_url,
@@ -167,19 +183,37 @@ def synthesize_grounded_response(
         tuple(evidence_snippets),
         tuple(tool_summaries),
     )
-    if cache and use_shared_client:
+    if use_cache:
         with _SYNTHESIS_CACHE_LOCK:
             cached = _SYNTHESIS_CACHE.get(cache_key)
             if cached is not None:
                 _SYNTHESIS_CACHE.move_to_end(cache_key)
                 return cached
 
+    answer = _post_completion(cfg, headers, payload)
+    if answer and use_cache:
+        with _SYNTHESIS_CACHE_LOCK:
+            _SYNTHESIS_CACHE[cache_key] = answer
+            _SYNTHESIS_CACHE.move_to_end(cache_key)
+            while len(_SYNTHESIS_CACHE) > _SYNTHESIS_CACHE_MAXSIZE:
+                _SYNTHESIS_CACHE.popitem(last=False)
+    return answer
+
+
+def _post_completion(
+    cfg: LlmRuntimeConfig,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+    *,
+    timeout: httpx.Timeout = _DEFAULT_TIMEOUT,
+) -> str | None:
     try:
-        if use_shared_client:
+        if is_using_default_httpx_post():
             response = _SHARED_HTTPX_CLIENT.post(
                 f"{cfg.base_url}/chat/completions",
                 headers=headers,
                 json=payload,
+                timeout=timeout,
             )
         else:
             response = httpx.post(
@@ -190,8 +224,8 @@ def synthesize_grounded_response(
             )
         response.raise_for_status()
         body = response.json()
-        choices = body.get("choices")
-        if not isinstance(choices, list) or not choices:
+        choices = body.get("choices") if isinstance(body, dict) else None
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
             return None
         message = choices[0].get("message")
         if not isinstance(message, dict):
@@ -199,14 +233,7 @@ def synthesize_grounded_response(
         content = message.get("content")
         if not isinstance(content, str):
             return None
-        cleaned = content.strip()
-        if cleaned and cache and use_shared_client:
-            with _SYNTHESIS_CACHE_LOCK:
-                _SYNTHESIS_CACHE[cache_key] = cleaned
-                _SYNTHESIS_CACHE.move_to_end(cache_key)
-                while len(_SYNTHESIS_CACHE) > _SYNTHESIS_CACHE_MAXSIZE:
-                    _SYNTHESIS_CACHE.popitem(last=False)
-        return cleaned or None
+        return content.strip() or None
     except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError):
         return None
 
