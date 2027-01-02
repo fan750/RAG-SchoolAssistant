@@ -259,3 +259,41 @@ def test_checklist_distinguishes_no_requirements_from_unusable_model_output(
         result = signed_in.post(CHECKLIST, json={"excerpt": "参考材料见附件"})
         assert len(calls) == 1
         assert result.json() == {"status": status, "items": []}
+
+
+def test_notice_keeps_deadline_when_the_same_sentence_names_the_audience(
+    signed_in: TestClient,
+) -> None:
+    text = "本科生请于 5 月 8 日前提交申请表。"
+    result = signed_in.post(NOTICE, json={"title": "申请", "text": text}).json()
+    assert {fact["label"]: fact["text"] for fact in result["facts"]} == {
+        "适用对象": text,
+        "截止时间": text,
+        "办理方式": text,
+        "所需材料": text,
+    }
+
+
+def test_digest_only_selects_original_sentences_on_explicit_request(
+    signed_in: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    quote = "申请人请到四平路校区，延期毕业者除外。"
+    text = "编号 12345678。" + quote
+    with model_reply(monkeypatch, '{"办理方式":[2]}') as calls:
+        signed_in.post(NOTICE, json={"title": "申请", "text": text})
+        assert not calls
+        result = signed_in.post(f"{NOTICE}/digest", json={"excerpt": text})
+        assert result.headers["cache-control"] == "private, no-store"
+        assert result.json() == {"facts": [{"label": "办理方式", "text": quote}]}
+        assert len(calls) == 1
+        prompt = json.loads(calls[0].content)["messages"][-1]["content"]
+        assert "12345678" not in prompt and quote in prompt
+
+
+@pytest.mark.parametrize("answer", [None, "错误", '{"截止时间":[1,2]}', '{"未知":[1]}'])
+def test_digest_never_shows_unsupported_quotes(
+    signed_in: TestClient, monkeypatch: pytest.MonkeyPatch, answer: str | None
+) -> None:
+    with model_reply(monkeypatch, answer):
+        response = signed_in.post(f"{NOTICE}/digest", json={"excerpt": "截至周五。"})
+        assert response.json() == {"facts": []}

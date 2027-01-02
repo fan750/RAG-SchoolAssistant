@@ -123,3 +123,69 @@ describe("选课", () => {
     expect(wrapper.find(".course-detail").exists()).toBe(false);
   });
 });
+
+describe("智能选课", () => {
+  it("matches the same teacher, time and campus, checks public reviews and preserves the original catalog", async () => {
+    const catalog = [
+      { id: 1, code: "GEN100", title: "通识一", teacher: "甲", rating_avg: 4.9 },
+      { id: 2, code: "GEN100", title: "通识一", teacher: "乙", rating_avg: 4.8 },
+      { id: 3, code: "GEN200", title: "通识二", teacher: "丙", rating_avg: 4.7 },
+      { id: 4, code: "GEN300", title: "通识三", teacher: "丁", rating_avg: 4.5 },
+    ];
+    const sections = [
+      { course_name: "GEN100", teachers: ["甲 (123)"], campus: "嘉定", arrangements: ["周三 1-2 节", "周五 5-6 节"] },
+      { course_name: "GEN100", teachers: ["甲 (123)"], campus: "四平", arrangements: ["周三 5-6 节"] },
+      { course_name: "GEN100", teachers: ["乙 (456)"], campus: "嘉定", arrangements: ["周三 第5-6节"] },
+      { course_name: "GEN200", teachers: ["丙"], campus: "嘉定", arrangements: ["周三 7-8 节"] },
+    ];
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (path: string) => {
+      calls.push(decodeURIComponent(path));
+      const url = new URL(path, "https://example.org");
+      const query = url.searchParams.get("q");
+      if (query === "数据结构") return Response.json(source);
+      if (query === "通识") return Response.json({ ...source, data: {
+        query, courses: catalog, pk_sections: [{ code: "GEN100", title: "通识一" }],
+      } });
+      if (query === "GEN300" || path.endsWith("/4/reviews")) throw new Error("offline");
+      if (url.searchParams.get("sections")) return Response.json({ ...source, data: {
+        query, courses: [], pk_sections: sections.filter(row => row.course_name === query),
+      } });
+      const reviews = path.endsWith("/3/reviews") ? ["期末有笔试"] : ["期末没有笔试。"];
+      return Response.json({ ...source, data: { reviews } });
+    });
+    const wrapper = mountCoursePanel();
+    await flushPromises();
+    await wrapper.get("input").setValue("周三下午 嘉定 高分 通识 不要笔试");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    const rows = wrapper.findAll('[data-testid="course-result-card"]');
+    expect(rows.map(row => row.get("strong").text())).toEqual(["通识一", "通识三"]);
+    expect(rows[0]?.text()).toContain("乙");
+    expect(rows[0]?.text()).toContain("周三 第5-6节");
+    expect(rows[1]?.text()).toContain("待确认");
+    expect(wrapper.get(".course-detail").text()).toContain("期末没有笔试");
+    expect(wrapper.get('[data-testid="pk-sections-panel"]').text()).toContain("通识一");
+    expect(calls.filter(path => path.endsWith("q=GEN100&sections=true"))).toHaveLength(1);
+    expect(calls.some(path => path.includes("不要笔试"))).toBe(false);
+  });
+
+  it("ranks the searched topic by community score and returns to plain keyword search", async () => {
+    const fetcher = vi.fn(async () => Response.json({
+      ...source, data: { ...source.data, courses: [...source.data.courses].reverse() },
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    const wrapper = mountCoursePanel();
+    await flushPromises();
+    await wrapper.get("input").setValue("推荐评分高的数据结构");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.get(".course-detail").text()).toContain("4.9 分");
+    expect(fetcher).toHaveBeenLastCalledWith("/api/v1/campus-services/courses/explore?q=" + encodeURIComponent("数据结构"), expect.anything());
+    await wrapper.get("input").setValue("高分子材料");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(fetcher).toHaveBeenLastCalledWith("/api/v1/campus-services/courses/explore?q=" + encodeURIComponent("高分子材料"), expect.anything());
+    expect(wrapper.get(".course-detail").text()).toContain("4.7 分");
+  });
+});

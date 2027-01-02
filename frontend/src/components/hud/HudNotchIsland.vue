@@ -164,7 +164,9 @@ function formatDormReadout(electricityText: string, waterText: string): string {
 </script>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import ContextInsight from "../ContextInsight.vue";
+import ScheduleInbox from "../workbench/ScheduleInbox.vue";
 import MagpieIcon from "../ui/MagpieIcon.vue";
 
 import {
@@ -269,6 +271,80 @@ const canvasItems = computed(() => {
   const unknown = items.filter(item => !item.submitted && item.submissionKnown === false);
   return [...pending, ...unknown];
 });
+
+type DropDraft =
+  | { kind: "choose"; files: File[] }
+  | { kind: "canvas" | "receipt"; files: File[]; chosen: StudentCanvasTodoItem }
+  | { kind: "schedule"; source: File | string; now: Date };
+
+const draft = ref<DropDraft>();
+watch([authStore.authVersion, () => board.value.authState.authenticated, () => studentPrefs.prefs.value.demoMode], () => {
+  draft.value = undefined;
+});
+const draggingOver = ref(false);
+const inbox = ref<InstanceType<typeof ScheduleInbox>>();
+
+function matchKey(text: string): string {
+  return text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+const rankedAssignments = computed(() => {
+  if (draft.value?.kind !== "choose") return [];
+  const names = draft.value.files.map(file => matchKey(file.name.replace(/\.[^.]+$/u, "")));
+  function score(item: StudentCanvasTodoItem): number {
+    const course = item.courseName.split(/\s+\d{5,}/u)[0] ?? item.courseName;
+    return [course, item.title].map(matchKey).filter(key => key && names.some(name => name.includes(key))).length;
+  }
+  return [...canvasItems.value].sort((a, b) => score(b) - score(a));
+});
+
+function handleDragEnter(): void {
+  clearHoverCloseTimer();
+  isHovered.value = true;
+  draggingOver.value = !draft.value;
+}
+
+function handleDragLeave(event: DragEvent): void {
+  if (event.currentTarget instanceof Node && event.relatedTarget instanceof Node
+    && event.currentTarget.contains(event.relatedTarget)) return;
+  draggingOver.value = false;
+  handleSurfaceMouseLeave();
+}
+
+async function handleDrop(event: DragEvent): Promise<void> {
+  draggingOver.value = false;
+  const data = event.dataTransfer;
+  if (!data) return;
+  const files = Array.from(data.files);
+  const source = files[0] ?? data.getData("text/plain");
+  if (!source) return;
+  clearHoverCloseTimer();
+  isHovered.value = true;
+  if (draft.value && draft.value.kind !== "schedule") {
+    if (draft.value.kind === "choose") draft.value.files.push(...files);
+    return;
+  }
+  if (typeof source === "string" || (files.length === 1 && (source.type.startsWith("image/") || source.type === "text/plain"))) {
+    draft.value = { kind: "schedule", source, now: new Date() };
+    await nextTick();
+    inbox.value?.acceptDrop(source);
+  } else {
+    draft.value = { kind: "choose", files };
+  }
+}
+
+function closeInsight(): void {
+  draft.value = draft.value?.kind === "canvas" ? { kind: "choose", files: draft.value.files } : undefined;
+}
+
+function handleSubmitted(): void {
+  if (draft.value?.kind === "canvas") draft.value.kind = "receipt";
+  if (props.studentBoard) {
+    window.dispatchEvent(new CustomEvent("tongji-hud:refresh", { detail: { source: "canvas" } }));
+  } else {
+    void loadInternalStudentBoard("canvas");
+  }
+}
 
 const urgentAssignment = computed(() => {
   if (classBanner.value.state !== "done_today") return;
@@ -447,7 +523,7 @@ function clearHoverCloseTimer(): void {
 }
 
 function scheduleHoverClose(): void {
-  if (detectDesktopApp()) {
+  if (detectDesktopApp() || draft.value) {
     return;
   }
   clearHoverCloseTimer();
@@ -508,6 +584,7 @@ function handlePillClick(): void {
 }
 
 function collapseImmediately(forceEmitHoverFalse: boolean): void {
+  draggingOver.value = false;
   clearHoverCloseTimer();
   isPointerInside.value = false;
   isHoveringDragGrip.value = false;
@@ -642,7 +719,7 @@ function handleYourtjItemClick(item: YourtjHotItem): void {
   handleOpenRoute("/workbench");
 }
 
-async function loadInternalStudentBoard(): Promise<void> {
+async function loadInternalStudentBoard(refresh?: "canvas"): Promise<void> {
   if (props.studentBoard !== undefined) {
     return;
   }
@@ -657,6 +734,7 @@ async function loadInternalStudentBoard(): Promise<void> {
   const result = await fetchStudentBoard(
     {
       demo: p.demoMode,
+      ...(refresh ? { refresh } : {}),
       dormCampus: p.dormCampus,
       dormBuilding: p.dormBuilding,
       dormFloor: p.dormFloor,
@@ -690,6 +768,7 @@ function refreshInternalBoardIfStale(): void {
 }
 
 function handleAuthSucceededEvent(): void {
+  draft.value = undefined;
   if (props.studentBoard === undefined) {
     void loadInternalStudentBoard();
   }
@@ -704,12 +783,14 @@ watch(
 
     if (previousExpanded !== undefined && expanded !== previousExpanded) {
       emitHoverChangeIfNeeded(expanded);
-      if (!expanded) {
-        setNativeKeyboardFocus(false);
-      }
     }
   },
   { immediate: true },
+);
+
+watch(
+  () => isExpanded.value && !!draft.value && draft.value.kind !== "receipt",
+  setNativeKeyboardFocus,
 );
 
 watch(
@@ -765,6 +846,10 @@ onUnmounted(() => {
     :style="[rootTransformStyle, { '--edge-accent': edgeAccent }]"
     :data-tone="tone"
     class="hud-edge-root text-foreground relative h-[448px] w-[560px] shrink-0 overflow-visible select-none pointer-events-none"
+    @dragenter.prevent="handleDragEnter"
+    @dragover.prevent
+    @dragleave="handleDragLeave"
+    @drop.prevent="handleDrop"
     @mouseleave="handleSurfaceMouseLeave"
     @keydown.escape="handleEscapeCollapse"
   >
@@ -900,7 +985,45 @@ onUnmounted(() => {
           : 'rounded-l-[16px] hud-origin-right'"
         @mouseenter="handlePanelMouseEnter"
       >
-        <div class="peek-content hud-tabular" :class="{ 'guest-view': signedOut }">
+        <div v-if="draggingOver" class="drop-hint grid h-full place-items-center text-sm">
+          松开以选择作业或识别日程
+        </div>
+        <div v-else-if="draft" class="drop-panel h-full overflow-y-auto p-3 select-text">
+          <template v-if="draft.kind === 'schedule'">
+            <button v-if="typeof draft.source !== 'string'" type="button" data-testid="hud-attach-file"
+              class="mb-2 cursor-pointer text-xs text-muted hover:text-foreground"
+              @click="draft = { kind: 'choose', files: [draft.source] }">用作作业附件</button>
+            <ScheduleInbox ref="inbox" :board="board" :now="draft.now" embedded
+              @source="draft.source = $event" @close="draft = undefined" />
+          </template>
+          <ContextInsight v-else-if="draft.kind !== 'choose'" :todo="draft.chosen" :initial-files="draft.files"
+            expanded :allow-delivery="!board.isDemoData" @close="closeInsight" @submitted="handleSubmitted" />
+          <template v-else>
+            <header class="mb-2 flex items-center justify-between">
+              <strong class="text-sm">选择 Canvas 作业</strong>
+              <button type="button" aria-label="取消选择作业" class="cursor-pointer p-1" @click="draft = undefined">
+                <MagpieIcon name="close" :size="15" />
+              </button>
+            </header>
+            <ul class="mb-3 flex flex-wrap gap-1 text-xs">
+              <li v-for="(file, index) in draft.files" :key="index"
+                class="truncate rounded-md bg-[var(--hud-pill)] px-2 py-1" :title="file.name">{{ file.name }}</li>
+            </ul>
+            <button v-for="todo in rankedAssignments" :key="todo.id" type="button"
+              data-testid="hud-drop-assignment" class="drop-row" @click="draft = { kind: 'canvas', files: draft.files, chosen: todo }">
+              <span class="min-w-0">
+                <span class="block truncate text-[13px] font-medium">{{ todo.title }}</span>
+                <span class="block truncate text-muted">{{ todo.courseName }}</span>
+              </span>
+              <span class="shrink-0 text-muted">{{ assignmentDue(todo) }}</span>
+            </button>
+            <div v-if="!rankedAssignments.length" class="py-8 text-center text-xs text-muted">
+              <button v-if="board.canvasTodos.status === 'login_required'" type="button" @click="handleOpenAuth">登录同步 Canvas 作业</button>
+              <span v-else>{{ canvasStatus || "近期无待交作业" }}</span>
+            </div>
+          </template>
+        </div>
+        <div v-else class="peek-content hud-tabular" :class="{ 'guest-view': signedOut }">
           <header data-testid="hud-state2-topbar" class="peek-lead">
             <button
               v-if="!signedOut"
@@ -1184,6 +1307,28 @@ onUnmounted(() => {
   opacity: 1;
   transition: opacity 135ms ease-out 265ms;
 }
+
+.drop-hint {
+  outline: 1px dashed var(--hud-dim);
+  outline-offset: -12px;
+  border-radius: 22px;
+  pointer-events: none;
+}
+[data-edge-side="edge-right"] .drop-panel { padding-right: 42px; }
+[data-edge-side="edge-left"] .drop-panel { padding-left: 42px; }
+.drop-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 12px;
+  cursor: pointer;
+}
+.drop-row:is(:hover, :focus-visible) { background: var(--hud-pill-hover); }
 
 .grip-mark {
   width: 13px;

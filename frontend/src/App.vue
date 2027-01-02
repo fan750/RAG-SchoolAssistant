@@ -339,7 +339,7 @@ onMounted(async () => {
   observeNavSize();
   syncNavIndicators(false);
 
-  if (!isChromelessHud.value) await auth.refreshStatus(false, controller.signal);
+  await auth.refreshStatus(false, controller.signal, isChromelessHud.value ? false : undefined);
 });
 
 onUnmounted(() => {

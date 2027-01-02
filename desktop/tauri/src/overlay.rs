@@ -20,6 +20,8 @@ pub enum Action {
     Toggle,
     Position(Edge),
     Drag,
+    Expanded(bool),
+    KeyboardFocus(bool),
     Ready,
     Collapse,
 }
@@ -88,13 +90,14 @@ fn hit_test(inset: f64, offset_y: f64, expanded: bool) -> Hit {
 #[derive(Default)]
 struct Hover {
     expanded: bool,
+    keyboard_focus: bool,
     pending_since: Option<Instant>,
 }
 
 impl Hover {
     fn update(&mut self, now: Instant, hit: &Hit) -> bool {
         let target = match hit {
-            Hit::Outside => false,
+            Hit::Outside => self.expanded && self.keyboard_focus,
             Hit::Content => true,
             Hit::Grip => self.expanded,
         };
@@ -141,6 +144,17 @@ fn run(win: &WebviewWindow, rx: Receiver<Action>) -> tauri::Result<()> {
                     }
                     Action::Drag => {
                         drag_start = Some(Instant::now());
+                        continue;
+                    }
+                    Action::Expanded(expanded) => {
+                        hover.expanded = expanded;
+                        hover.pending_since = None;
+                        last_cursor = None;
+                        continue;
+                    }
+                    Action::KeyboardFocus(enabled) => {
+                        hover.keyboard_focus = enabled;
+                        last_cursor = None;
                         continue;
                     }
                     Action::Ready => {
@@ -251,6 +265,24 @@ mod tests {
         }
         assert_eq!(hit_test(500.0, 180.0, true), Hit::Content);
         assert_eq!(hit_test(500.0, 180.0, false), Hit::Outside);
+    }
+
+    #[test]
+    fn leaving_the_card_while_choosing_files_waits_for_focus_release() {
+        let mut hover = Hover {
+            expanded: true,
+            keyboard_focus: true,
+            ..Default::default()
+        };
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        assert!(!hover.update(at(0), &Hit::Outside));
+        assert!(!hover.update(at(1000), &Hit::Outside));
+        assert!(hover.expanded);
+        hover.keyboard_focus = false;
+        assert!(!hover.update(at(1001), &Hit::Outside));
+        assert!(hover.update(at(1161), &Hit::Outside));
+        assert!(!hover.expanded);
     }
 
     #[test]

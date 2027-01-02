@@ -22,12 +22,15 @@ import {
 import ContextInsight from "../components/ContextInsight.vue";
 import HudMicroBars from "../components/ui/HudMicroBars.vue";
 import MagpieIcon from "../components/ui/MagpieIcon.vue";
+import ScheduleInbox from "../components/workbench/ScheduleInbox.vue";
+import { shareSearchBoard } from "../composables/useBoardSearch";
 import StudySpaceCards from "../components/workbench/StudySpaceCards.vue";
 import { useAuthStore } from "../composables/useAuthStore";
 import { postNativeHudMessage } from "../composables/useHudTheme";
 import { focusFirstInteractive, restoreFocusSafely, vSlidingPill } from "../composables/useSlidingIndicator";
 import { useStudentBoardRefresh } from "../composables/useStudentBoardRefresh";
 import { summarizeDeadlines, summarizeWeek } from "../utils/studyWeek";
+import { courseNameKey } from "../utils/tomorrowPack";
 import { TONGJI_SECTIONS, type TimetableSectionSlot } from "../utils/timetable";
 
 type CanvasFilterMode = "upcoming" | "overdue" | "submitted" | "unknown";
@@ -165,6 +168,16 @@ let assignmentTrigger: HTMLElement | null = null;
 const currentRefresh = ref<StudentBoardRefresh>();
 const { refresh, invalidate, now } = useStudentBoardRefresh({ board, load: loadStudentBoard });
 
+shareSearchBoard(board, initialLoad, boardError, buildClientDemoStudentBoard);
+const dropped = ref<{ id: string; files: File[] }>();
+watch(selectedAssignmentId, id => {
+  if (id !== dropped.value?.id) dropped.value = undefined;
+});
+watch([auth.authVersion, () => studentPrefs.prefs.value.demoMode], () => {
+  dropped.value = undefined;
+  closeDetail();
+});
+
 const activeWeek = computed(() => board.value.weekTimetable);
 const viewingThisWeek = computed(() => activeWeek.value.weekMode === "this");
 const selectedCourse = computed(() => activeWeek.value.weekMode === weekMode.value
@@ -211,9 +224,6 @@ const assignments = computed(() => {
     unknown: canvas.value.items.filter((item) => item.submissionKnown === false),
   };
 });
-function courseNameKey(name: string): string {
-  return name.trim().replace(/(?:\s+\d{6,}|\s*[（(]\d{6,}[）)])$/u, "");
-}
 
 const courseAssignments = computed(() => {
   if (!selectedCourse.value) return [];
@@ -325,6 +335,20 @@ function selectAssignment(todo: StudentCanvasTodoItem, event: MouseEvent, fromCo
   if (!fromCourse) selectedCourseId.value = null;
   selectedAssignmentId.value = todo.id;
   if (event.detail === 0) void nextTick(() => focusFirstInteractive(assignmentPane.value));
+}
+
+function dropAssignment(todo: StudentCanvasTodoItem, event: DragEvent) {
+  if (isDemoActive.value || !event.dataTransfer?.files.length) return;
+  dropped.value = { id: todo.id, files: Array.from(event.dataTransfer.files) };
+  selectAssignment(todo, event);
+}
+
+function dropSchedule(event: DragEvent) {
+  const data = event.dataTransfer;
+  const input = data?.files[0] ?? data?.getData("text/plain");
+  if (input && (typeof input === "string" || input.type === "text/plain" || input.type.startsWith("image/"))) {
+    window.dispatchEvent(new CustomEvent("hud-schedule-drop", { detail: input }));
+  }
 }
 
 function backFromDetail(): void {
@@ -551,7 +575,7 @@ function formatCourseRating(item: CourseExploreItem): string {
     <main
       data-testid="student-dashboard-pane"
       class="dashboard desk-view hud-bare-scroll min-w-0 flex-1 overflow-y-auto"
-      @keydown.esc="backFromDetail"
+      @keydown.esc="backFromDetail" @dragover.prevent @drop.prevent="dropSchedule"
     >
       <div class="board">
         <div
@@ -676,6 +700,7 @@ function formatCourseRating(item: CourseExploreItem): string {
             </span>
             <span v-if="activeWeek.courses.length" class="source-time truncate">{{ sourceTime('jw') }}</span>
             <div class="ml-auto flex items-center gap-1">
+              <ScheduleInbox :board="board" :now="now" />
               <div v-sliding-pill="weekMode" class="hud-seg-track" role="group" aria-label="课表教学周">
                 <button
                   v-for="week in (['this','next'] as const)" :key="week"
@@ -817,7 +842,8 @@ function formatCourseRating(item: CourseExploreItem): string {
                   data-testid="back-to-course" @click="backFromDetail">
                   <MagpieIcon name="chev-left" :size="12" />返回课程
                 </button>
-                <ContextInsight :todo="selectedAssignment" expanded @close="backFromDetail" />
+                <ContextInsight :todo="selectedAssignment" expanded :allow-delivery="!isDemoActive"
+                  :initial-files="dropped?.id === selectedAssignment.id ? dropped.files : []" @close="backFromDetail" @submitted="refresh('canvas')" />
               </div>
             </Transition>
             <div :inert="!!(selectedCourse || selectedAssignment)" class="canvas-content">
@@ -839,7 +865,8 @@ function formatCourseRating(item: CourseExploreItem): string {
               <Transition :name="canvasTransition" @before-leave="retirePane">
                 <TransitionGroup :key="canvasFilter" name="hud-list" tag="div" class="rows hud-bare-scroll" @before-leave="retirePane">
                   <p v-if="!filteredTodos.length" key="empty" data-testid="canvas-todos-empty" class="empty-status" role="status">{{ canvasEmpty }}</p>
-                  <div v-for="todo in filteredTodos" :key="todo.id" class="assignment-row hud-spring-card" data-testid="canvas-todo-item">
+                  <div v-for="todo in filteredTodos" :key="todo.id" class="assignment-row hud-spring-card" data-testid="canvas-todo-item"
+                    @dragover.prevent @drop.stop.prevent="dropAssignment(todo, $event)">
                     <button type="button" class="h-full min-w-0 flex-1 text-left" :title="todo.title"
                       :aria-label="`查看作业要求 · ${todo.title} · ${todo.courseName} · ${todo.dueLabel}`"
                       @click="selectAssignment(todo, $event)">
@@ -1261,6 +1288,7 @@ function formatCourseRating(item: CourseExploreItem): string {
   grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 10px;
 }
+.right-stack:has(.delivery.composing) { grid-template-rows: minmax(0, 1fr) minmax(110px, 29%); }
 .right-stack .panel { padding-bottom: 8px; }
 .panel.assignment-list {
   display: grid;

@@ -6,16 +6,21 @@ import type { StudentCanvasTodoItem } from "../api/studentBoard";
 import { useAuthStore } from "../composables/useAuthStore";
 import { postNativeHudMessage } from "../composables/useHudTheme";
 import { isSafeExternalUrl } from "../utils/campusFormat";
+import CanvasDelivery from "./workbench/CanvasDelivery.vue";
 import MagpieIcon from "./ui/MagpieIcon.vue";
 
 const props = defineProps<{
   todo: StudentCanvasTodoItem;
   expanded?: boolean;
+  allowDelivery?: boolean;
+  initialFiles?: readonly File[];
 }>();
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{ close: []; submitted: [] }>();
 const auth = useAuthStore();
+const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 const opened = ref(false);
 const visible = computed(() => props.expanded || opened.value);
+const confirmed = ref(false);
 const insight = ref<Insight | null>(null);
 const loading = ref(false);
 const retry = ref(0);
@@ -41,6 +46,7 @@ const due = computed(() => {
   }).format(date);
 });
 const submission = computed(() => {
+  if (confirmed.value) return "已交";
   if (props.todo.submissionKnown === false) return "提交待确认";
   return props.todo.submitted ? "已交" : "未交";
 });
@@ -51,6 +57,7 @@ let sourceSignal: AbortSignal;
 watch(
   [visible, () => props.todo.courseId, () => props.todo.id, auth.authVersion, retry],
   async (_, __, onCleanup) => {
+    confirmed.value = false;
     insight.value = null;
     checklist.value = [];
     checked.value = [];
@@ -140,6 +147,12 @@ function openSource(event: MouseEvent): void {
           <MagpieIcon name="close" :size="15" />
         </button>
       </header>
+      <CanvasDelivery
+        v-if="local && allowDelivery && todo.courseId && insight?.submissionTypes?.length"
+        :key="'deliver-' + todo.id" :todo="todo" :methods="insight.submissionTypes"
+        :initial-files="initialFiles ?? []" :original="insight.original"
+        @submitted="confirmed = true; emit('submitted')"
+      />
       <dl v-if="showList" class="flex flex-wrap gap-x-3 text-xs text-muted">
         <template v-if="due">
           <dt class="sr-only">截止时间</dt>

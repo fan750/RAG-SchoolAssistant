@@ -731,6 +731,22 @@ def explore_courses(
     )
 
 
+def fetch_course_reviews(cli: TongjiCliRunner, course_id: int) -> CampusServiceEnvelope:
+    if course_id < 1:
+        raise AppError(422, "INVALID_COURSE_ID", "请选择有效的评课条目")
+    result = cli.run(["yourtj", "course", "reviews", str(course_id), "--limit", "8"])
+    reviews = [
+        body
+        for row in _extract_items(result.payload, "yourtj")
+        if (body := _first_non_empty_str(row, ("body",)))
+    ]
+    return result.to_envelope(
+        f"{OFFICIAL_PORTAL_URLS['yourtj_courses']}/{course_id}",
+        data={"reviews": reviews},
+        notice_override=YOURTJ_COMMUNITY_NOTICE,
+    )
+
+
 def fetch_course_sections(
     cli: TongjiCliRunner, code: str, semester: str | None
 ) -> CampusServiceEnvelope:

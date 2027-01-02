@@ -14,6 +14,7 @@ import { isSafeExternalUrl } from "../../utils/campusFormat";
 import MagpieIcon from "../ui/MagpieIcon.vue";
 import HSkeleton from "../ui/HSkeleton.vue";
 import CampusSidebar from "./CampusSidebar.vue";
+import NoticeDigest from "./NoticeDigest.vue";
 import FeedPager from "../ui/FeedPager.vue";
 import { useListPages } from "../../composables/useListPages";
 
@@ -345,6 +346,8 @@ onUnmounted(() => { terminate.abort(); deptRequest?.abort(); });
           <HSkeleton v-if="detailBusy" :lines="6"/>
           <p v-else-if="detailError" class="pt-muted">{{ detailError }} <button class="pt-action" @click="readNotice(selected)">重试</button></p>
           <template v-else-if="detail">
+            <NoticeDigest v-if="detail.body" :key="selected.id" :current="detail"
+              :others="schoolItems.filter(item => item.id !== selected?.id)" />
             <p class="reader-body">{{ detail.body || "无正文文本" }}</p>
             <a v-for="link in detail.links" :key="link.url" class="pt-action mt-3 block" :href="link.url" target="_blank"
               rel="noopener noreferrer" @click="external($event,link.url)">{{ link.title }} ↗</a>

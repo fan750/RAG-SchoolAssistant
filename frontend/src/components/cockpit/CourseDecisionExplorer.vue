@@ -10,6 +10,7 @@ import {
 } from "../../api/campus_deep";
 import { postNativeHudMessage } from "../../composables/useHudTheme";
 import { isSafeExternalUrl } from "../../utils/campusFormat";
+import { parseCoursePreferences, recommendCourses } from "../../utils/courseRecommendations";
 import HButton from "../ui/HButton.vue";
 import HSkeleton from "../ui/HSkeleton.vue";
 import MagpieIcon from "../ui/MagpieIcon.vue";
@@ -31,7 +32,10 @@ const partial = ref(false);
 const list = ref<HTMLElement | null>(null);
 let request: AbortController | undefined;
 
-const selected = computed(() => data.value?.courses[selectedIndex.value]);
+const recommendations = ref<Awaited<ReturnType<typeof recommendCourses>> | null>(null);
+const courses = computed(() => recommendations.value?.ranked.map(row => row.course) ?? data.value?.courses ?? []);
+const selected = computed(() => courses.value[selectedIndex.value]);
+const match = computed(() => recommendations.value?.ranked[selectedIndex.value]);
 const scheduleList = ref<HTMLElement | null>(null);
 const detail = ref<{
   code: string;
@@ -51,11 +55,11 @@ const filtered = computed(() => {
 const otherTeachers = computed(() => {
   const current = selected.value;
   if (!current) return [];
-  return data.value?.courses.flatMap((course, index) => {
+  return courses.value.flatMap((course, index) => {
     if (index === selectedIndex.value || !course.teacher || course.teacher === current.teacher) return [];
     if (course.title !== current.title || (course.code && current.code && course.code !== current.code)) return [];
     return [{ course, index }];
-  }) ?? [];
+  });
 });
 
 async function search(term = query.value): Promise<void> {
@@ -70,12 +74,17 @@ async function search(term = query.value): Promise<void> {
   loading.value = true;
   error.value = "";
   try {
-    const result = await exploreCampusCourses(text, { signal: controller.signal });
+    const prefs = parseCoursePreferences(text);
+    const keyword = prefs ? prefs.keyword || data.value?.query || "通识" : text;
+    const result = await exploreCampusCourses(keyword, { signal: controller.signal });
     if (controller.signal.aborted) return;
     if (!result.ok || !result.value.data || !["ok", "partial"].includes(result.value.status)) {
       error.value = "暂时无法读取 YourTJ 课程";
       return;
     }
+    const ranked = prefs ? await recommendCourses(result.value.data, prefs, controller.signal) : null;
+    if (controller.signal.aborted) return;
+    recommendations.value = ranked;
     data.value = result.value.data;
     partial.value = result.value.status === "partial";
     campus.value = "";
@@ -141,8 +150,8 @@ onUnmounted(() => {
   <div class="pt-split course-grid" data-testid="course-panel">
     <section class="pt-panel">
       <header class="pt-head">
-        <h2>课程口碑</h2>
-        <span v-if="data && !error && !loading" class="pt-muted">{{ data.courses.length }} 门</span>
+        <h2>{{ recommendations ? "智能选课" : "课程口碑" }}</h2>
+        <span v-if="data && !error && !loading" class="pt-muted">{{ courses.length }} 门</span>
         <a class="pt-muted ml-auto inline-flex items-center gap-1 hover:text-foreground" data-testid="yourtj-community-notice"
           href="https://f.yourtj.de/courses" target="_blank" rel="noopener noreferrer"
           :title="data?.communityNotice ?? DEFAULT_YOURTJ_COMMUNITY_NOTICE"
@@ -151,14 +160,18 @@ onUnmounted(() => {
         </a>
       </header>
       <form class="flex items-center gap-2" role="search" @submit.prevent="search()">
-        <input v-model="query" type="search" aria-label="检索课程名称、教师或排课关键词" maxlength="100"
-          data-testid="course-explorer-input" placeholder="输入课程名、教师或课号" class="pt-input min-w-0 flex-1" />
-        <HButton type="submit" color="default" class="course-submit" data-testid="course-explorer-submit" :disabled="!query.trim()" :loading="loading">检索</HButton>
+        <input v-model="query" type="search" aria-label="检索课程名称、教师或选课偏好" maxlength="100"
+          data-testid="course-explorer-input" placeholder="课程名、教师或偏好，如周三下午的高分通识课" class="pt-input min-w-0 flex-1" />
+        <HButton type="submit" color="default" class="course-submit" data-testid="course-explorer-submit" :disabled="!query.trim()" :loading="loading">{{ parseCoursePreferences(query) ? "推荐" : "检索" }}</HButton>
       </form>
       <div class="topic-strip">
         <button v-for="topic in topics" :key="topic" type="button" data-testid="course-topic-chip"
           :aria-pressed="searched === topic" @click="search(topic)">{{ topic }}</button>
+        <button type="button" @click="search('周三下午 嘉定 高分 通识 不要笔试')">周三下午 · 嘉定高分通识 · 免笔试</button>
       </div>
+      <p v-if="recommendations && !error && !loading" class="pt-muted mb-2">
+        {{ recommendations.labels }}
+      </p>
       <div v-if="error" role="alert" class="pt-empty gap-3">
         {{ error }}<button type="button" class="pt-action" @click="search(searched)">重试</button>
       </div>
@@ -166,13 +179,14 @@ onUnmounted(() => {
       <p v-else-if="!data?.courses.length" class="pt-empty">
         {{ !searched ? "选择主题或输入课程名" : partial ? "课程评价暂未返回" : "未找到匹配的评课" }}
       </p>
+      <p v-else-if="!courses.length" class="pt-empty">本次比较的课程中没有匹配项</p>
       <template v-else>
         <div class="course-columns column-head pt-muted">
           <span>课程 · 教师</span><span>评分</span><span>评价数</span>
         </div>
         <div class="row-window">
           <div ref="list" class="pt-scroll row-list course-list" :aria-busy="loading">
-            <button v-for="(course, idx) in data.courses" :key="course.id" type="button"
+            <button v-for="(course, idx) in courses" :key="course.id" type="button"
               class="course-columns course-row" data-testid="course-result-card"
               :aria-pressed="selectedIndex === idx" :disabled="loading" @click="select(idx)">
               <span class="grid min-w-0 gap-1">
@@ -181,6 +195,7 @@ onUnmounted(() => {
                   <span v-if="course.teacher || course.department" class="truncate">{{ course.teacher || course.department }}</span>
                   <span v-if="course.code" class="shrink-0">{{ course.code }}</span>
                 </span>
+                <span v-if="recommendations?.ranked[idx]?.details" class="truncate pt-muted">{{ recommendations.ranked[idx]?.details }}</span>
               </span>
               <span class="score">{{ course.ratingLabel ?? "—" }}</span>
               <span class="pt-muted">{{ course.reviewCount ?? "—" }}</span>
@@ -209,6 +224,8 @@ onUnmounted(() => {
             <span v-if="selected.credits !== null">{{ selected.credits }} 学分</span>
             <span>{{ selected.campuses?.join("、") }}</span>
           </div>
+          <p v-if="match?.details" class="mb-2 text-[13px]">{{ match.details }}</p>
+          <p v-if="match?.excerpt" class="pt-muted mb-2">YourTJ 评语「{{ match.excerpt }}」</p>
           <p v-if="selected.summary" class="mb-2 text-[13px] leading-5">{{ selected.summary }}</p>
           <p v-if="selected.tags.length" class="pt-muted mb-2">{{ selected.tags.join(" · ") }}</p>
           <p v-if="selected.recentTerms?.length" class="pt-muted mb-2">近期学期　{{ selected.recentTerms.slice(0, 3).join("、") }}</p>

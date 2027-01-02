@@ -8,6 +8,7 @@ export interface NoticeSource {
 }
 
 export interface Insight {
+  readonly submissionTypes?: readonly string[];
   readonly modelName?: string | null;
   readonly status: "ok" | "empty" | "login_required" | "unavailable";
   readonly title: string;
@@ -18,13 +19,16 @@ export interface Insight {
   readonly notice: string | null;
 }
 
+const parseFact = p.object("Fact", { label: p.reqStr("label"), text: p.reqStr("text") });
+
 const parseInsight: Parser<Insight> = p.object("Insight", {
+  submissionTypes: p.strList("submission_types"),
   modelName: p.optStr("model_name"),
   status: p.enumOf("status", ["ok", "empty", "login_required", "unavailable"]),
   title: p.str("title"),
   sourceUrl: p.optStr("source_url"),
   original: p.str("original"),
-  facts: p.list("facts", p.object("Fact", { label: p.reqStr("label"), text: p.reqStr("text") })),
+  facts: p.list("facts", parseFact),
   dueAt: p.optStr("due_at"),
   notice: p.optStr("notice"),
 });
@@ -58,6 +62,12 @@ export function fetchAssignmentInsight(courseId: string, assignmentId: string, o
 export function fetchNoticeInsight(source: NoticeSource, options: FetchOptions = {}) {
   const { title, text, url } = source;
   return readInsight("/api/v1/insights/notice", options, { title, text, url: url || null });
+}
+
+export function fetchNoticeDigest(excerpt: string, signal: AbortSignal) {
+  return requestJson("/api/v1/insights/notice/digest", p.object("NoticeDigest", {
+    facts: p.list("facts", parseFact),
+  }), { jsonBody: { excerpt }, signal });
 }
 
 export function askSource(question: string, excerpt: string, signal: AbortSignal) {

@@ -24,6 +24,7 @@ export type NativeHudMessage =
   | { readonly action: "setKeyboardFocus"; readonly enabled: boolean }
   | { readonly action: "openRoute"; readonly path: string }
   | { readonly action: "openExternal"; readonly url: string }
+  | { readonly action: "saveCalendar"; readonly content: string }
   | { readonly action: "openTongjiAuth" }
   | { readonly action: "openQuickAsk"; readonly question: string; readonly contextLabel: string }
   | { readonly action: "bridgeReady" }

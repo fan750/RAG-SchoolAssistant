@@ -674,6 +674,17 @@ export function fetchWeekDigest(
   });
 }
 
+export function fetchCourseReviews(
+  id: string,
+  options: FetchOptions = {},
+): Promise<ParseResult<CampusServiceEnvelope<readonly string[]>>> {
+  return fetchCampusEnvelope(
+    `/api/v1/campus-services/courses/${encodeURIComponent(id)}/reviews`,
+    raw => isRecord(raw) ? readStringArray(raw, "reviews") : fail("Invalid course reviews"),
+    { ...options, defaultPortalUrl: "https://f.yourtj.de/courses" },
+  );
+}
+
 export function exploreCampusCourses(
   query: string,
   options: ExploreCoursesOptions = {},

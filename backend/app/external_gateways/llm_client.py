@@ -127,7 +127,7 @@ def _build_grounded_request(
 
 
 def _build_chat_request(
-    system_prompt: str, user_prompt: str
+    system_prompt: str, user_prompt: str | list[dict[str, object]]
 ) -> tuple[LlmRuntimeConfig, dict[str, str], dict[str, Any]] | None:
     cfg = load_llm_config()
     if cfg.provider != "openai_compatible":
@@ -147,13 +147,18 @@ def _build_chat_request(
     return cfg, headers, payload
 
 
-def complete_once(system_prompt: str, user_prompt: str) -> str | None:
+def complete_once(
+    system_prompt: str, user_prompt: str | list[dict[str, object]], *, extract_only: bool = False
+) -> str | None:
     """Perform a single completion without storing the prompt or response in the shared cache."""
     request = _build_chat_request(system_prompt, user_prompt)
-    return (
-        _post_completion(*request, timeout=httpx.Timeout(LLM_TIMEOUT_SECONDS, connect=1.0))
-        if request
-        else None
+    if not request:
+        return None
+    cfg, headers, payload = request
+    if extract_only and cfg.base_url == DEFAULT_LLM_BASE_URL and cfg.model == DEFAULT_LLM_MODEL:
+        payload["reasoning_effort"] = "none"
+    return _post_completion(
+        cfg, headers, payload, timeout=httpx.Timeout(LLM_TIMEOUT_SECONDS, connect=1.0)
     )
 
 

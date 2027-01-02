@@ -26,6 +26,7 @@ from app.modules.campus_adapter import (
 )
 from app.modules.campus_adapter.deep_queries import route_deep_tongji_tools
 from app.modules.campus_adapter.deep_router import router as campus_deep_router
+from app.modules.campus_adapter.delivery import router as delivery_router
 from app.modules.campus_adapter.prefetch import (
     start_background_warmup,
     stop_background_warmup,
@@ -38,7 +39,9 @@ from app.modules.knowledge.ingest import router as ingest_router
 from app.modules.knowledge.publish import router as publish_router
 from app.modules.ops.router import router as ops_router
 from app.modules.public_portal.router import router as public_portal_router
+from app.modules.qa.community_digest import router as community_digest_router
 from app.modules.qa.feedback_support import router as feedback_support_router
+from app.modules.qa.file_checks import router as file_checks_router
 from app.modules.qa.insights import router as insights_router
 from app.modules.qa.orchestrator.router import router as conversations_router
 from app.modules.qa.orchestrator.turns import (
@@ -47,6 +50,7 @@ from app.modules.qa.orchestrator.turns import (
 from app.modules.qa.orchestrator.turns import (
     set_campus_tool_runner,
 )
+from app.modules.qa.schedule import router as schedule_router
 from app.persistence.database import get_db
 
 _TOOL_ALIAS_GROUP: dict[str, str] = {
@@ -151,6 +155,10 @@ def create_app(*, enable_campus_tools: bool = True) -> FastAPI:
     app.include_router(ops_router)
     app.include_router(hud_router)
     app.include_router(insights_router)
+    app.include_router(delivery_router)
+    app.include_router(schedule_router)
+    app.include_router(community_digest_router)
+    app.include_router(file_checks_router)
     mount_spa_static(app)
     return app
 

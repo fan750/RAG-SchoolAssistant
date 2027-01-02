@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import QuartzCore
+import UniformTypeIdentifiers
 import WebKit
 
 // MARK: - Constants & Shared Types
@@ -988,6 +989,7 @@ protocol HudBridgeDelegate: AnyObject {
     func handleOpenRoute(path: String)
     func handleOpenExternal(urlString: String)
     func handleOpenTongjiAuth()
+    func handleSaveCalendar(content: String)
     func handleBridgeReady(in sender: WKWebView)
     func handleHudVisibility(_ visible: Bool?)
     func handleSetMode(mode: HudSurfaceMode)
@@ -1052,6 +1054,11 @@ final class HudScriptBridge: NSObject, WKScriptMessageHandler {
                 delegate?.handleOpenExternal(urlString: urlString)
             }
 
+        case "saveCalendar":
+            if let content = payload["content"] as? String {
+                delegate?.handleSaveCalendar(content: content)
+            }
+
         case "openTongjiAuth":
             delegate?.handleOpenTongjiAuth()
 
@@ -1104,7 +1111,7 @@ final class HudScriptBridge: NSObject, WKScriptMessageHandler {
 // MARK: - StatusBarMenu & Application Delegate
 
 final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
-    WKNavigationDelegate, HudBridgeDelegate
+    WKNavigationDelegate, WKUIDelegate, HudBridgeDelegate
 {
     private let engine = LocalEngineManager()
     private var hudMode: HudSurfaceMode = .edgeRight
@@ -1305,7 +1312,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         keyDownMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.keyDown]
         ) { [weak self] event in
-            guard let self else { return event }
+            guard let self, NSApp.modalWindow == nil else { return event }
             let modifiers = event.modifierFlags
                 .intersection(.deviceIndependentFlagsMask)
                 .subtracting([.capsLock, .numericPad, .function])
@@ -1385,6 +1392,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         syncOverlayMousePassThrough(panel: panel, mouse: mouse)
 
         guard engineReady,
+            NSApp.modalWindow == nil,
             !overlayDragging,
             overlayDragMonitor == nil
         else {
@@ -1495,7 +1503,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     private func handlePointerClickOutsideCheck() {
-        guard isHudExpanded, let panel = overlayPanel else {
+        guard NSApp.modalWindow == nil, isHudExpanded, let panel = overlayPanel else {
             return
         }
         let mouse = NSEvent.mouseLocation
@@ -1644,6 +1652,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         )
         webView.autoresizingMask = [.width, .height]
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         webView.setValue(false, forKey: "drawsBackground")
 
         window.contentView = webView
@@ -1666,6 +1675,7 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         )
         webView.autoresizingMask = [.width, .height]
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         webView.setValue(false, forKey: "drawsBackground")
         webView.wantsLayer = true
         webView.layer?.backgroundColor = NSColor.clear.cgColor
@@ -2052,6 +2062,18 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         NSWorkspace.shared.open(url)
     }
 
+    func handleSaveCalendar(content: String) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "校园日程.ics"
+        panel.allowedContentTypes = [UTType(filenameExtension: "ics") ?? .calendarEvent]
+        guard runFilePanel(panel) == .OK, let url = panel.url else { return }
+        do {
+            try content.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            NSApp.presentError(error)
+        }
+    }
+
     func handleOpenTongjiAuth() {
         sendToWorkbench("open-auth")
     }
@@ -2227,6 +2249,24 @@ final class TongjiAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
                 return event
             }
         }
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runOpenPanelWith parameters: WKOpenPanelParameters,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor ([URL]?) -> Void
+    ) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        completionHandler(runFilePanel(panel) == .OK ? panel.urls : nil)
+    }
+
+    private func runFilePanel(_ panel: NSSavePanel) -> NSApplication.ModalResponse {
+        cancelOverlayHoverTimers()
+        NSApp.activate(ignoringOtherApps: true)
+        return panel.runModal()
     }
 
     // MARK: WKNavigationDelegate

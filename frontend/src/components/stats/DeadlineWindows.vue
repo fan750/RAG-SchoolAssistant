@@ -1,20 +1,29 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 
+import type { SemesterWorkload } from "../../api/campusStats";
 import type { StudentBoardData } from "../../api/studentBoard";
 import { useListPages } from "../../composables/useListPages";
 import { vSlidingPill } from "../../composables/useSlidingIndicator";
+import { studyPlan } from "../../utils/studyPlan";
 import { summarizeStudyPressure, type StudyGap } from "../../utils/studyPressure";
 import FeedPager from "../ui/FeedPager.vue";
 import MagpieIcon from "../ui/MagpieIcon.vue";
+import TomorrowPack from "./TomorrowPack.vue";
 
-const props = defineProps<{ current: StudentBoardData; next: StudentBoardData | null; now: Date }>();
+const props = defineProps<{
+  current: StudentBoardData;
+  next: StudentBoardData | null;
+  now: Date;
+  workload: SemesterWorkload | null;
+}>();
 const options = [{ value: 45, label: "45 分钟" }, { value: 90, label: "90 分钟" }, { value: 120, label: "2 小时" }];
 const blocks = ["上午", "下午", "晚上"];
 const threshold = ref(90);
 const taskId = ref<string>();
 const chosenGap = ref<string>();
 const pressure = computed(() => summarizeStudyPressure(props.current, props.next, props.now, threshold.value));
+const plan = computed(() => studyPlan(pressure.value, props.workload?.weeks.flatMap(week => week.events) ?? [], threshold.value));
 const canvas = computed(() => props.current.canvasTodos);
 const pending = computed(() => pressure.value.assignments);
 const activeTask = computed(() => pending.value.find(row => row.item.id === taskId.value));
@@ -77,11 +86,13 @@ function duration(minutes: number) {
   return (hours ? hours + " 小时" : "") + (rest ? (hours ? " " : "") + rest + " 分钟" : "");
 }
 
-function deadlineLabel(value: string) {
-  const timestamp = Date.parse(value);
+function dayLabel(timestamp: number) {
   const date = calendarDay.format(timestamp);
-  const label = date === firstDate.value ? "今天" : date === pressure.value.days[1]!.date ? "明天" : shortDate.format(timestamp);
-  return label + " " + clock.format(timestamp);
+  return date === firstDate.value ? "今天" : date === pressure.value.days[1]!.date ? "明天" : shortDate.format(timestamp);
+}
+
+function deadlineLabel(timestamp: number) {
+  return dayLabel(timestamp) + " " + clock.format(timestamp);
 }
 </script>
 
@@ -99,7 +110,7 @@ function deadlineLabel(value: string) {
           <button type="button" data-testid="stats-plan-task" :aria-pressed="row === activeTask" :title="row.item.title"
             @click="taskId = row === activeTask ? undefined : row.item.id">
             <span class="task-name">{{ row.item.title }}</span>
-            <time :class="{ urgent: row.item.urgency === 'critical' }" :datetime="row.dueAt">{{ deadlineLabel(row.dueAt) }}</time>
+            <time :class="{ urgent: row.item.urgency === 'critical' }" :datetime="row.dueAt">{{ deadlineLabel(Date.parse(row.dueAt)) }}</time>
             <small>{{ row.item.courseName }}</small>
             <small class="supply">{{ row.incomplete && !row.gaps.length ? "待同步" :
               row.gaps.length ? (row.incomplete ? "至少 " : "") + row.gaps.length + " 段空档" : "无匹配空档" }}</small>
@@ -170,6 +181,26 @@ function deadlineLabel(value: string) {
         <RouterLink to="/portal?tab=library" class="fallback">查余座 <MagpieIcon name="chev-right" :size="11" /></RouterLink>
       </footer>
     </section>
+
+    <TomorrowPack :board="current" :next="next" :now="now" />
+    <section class="desk-panel study-plan" aria-label="建议安排">
+      <header>
+        <h2>建议安排</h2>
+        <span class="scope">每项 {{ duration(threshold) }}</span>
+        <span v-if="workload?.sources.exams !== 'ok' || workload.undatedExamCourses" class="scope">考试时间未齐</span>
+      </header>
+      <div v-if="plan.length" class="sessions">
+        <RouterLink v-for="(task, index) in plan" :key="index" class="session"
+          :to="task.assignment ? { path: '/workbench', query: { assignment: task.assignment } } : '/portal?tab=curriculum'">
+          <span v-if="task.slot" class="period">{{ deadlineLabel(task.slot.start) }}–{{ clock.format(task.slot.end) }}</span>
+          <span v-else class="scope">{{ pressure.incomplete ? "未找到已确认空档" : "没有合适的空档" }}</span>
+          <span class="task-name" :title="task.title">{{ task.title }}</span>
+          <span class="scope">{{ task.assignment ? deadlineLabel(task.deadline) + " 截止" : dayLabel(task.deadline) + " 考试" }}</span>
+          <MagpieIcon name="chev-right" :size="12" />
+        </RouterLink>
+      </div>
+      <p v-else class="empty">暂无可安排的作业或考试复习</p>
+    </section>
   </div>
 </template>
 
@@ -179,10 +210,22 @@ function deadlineLabel(value: string) {
   min-width: 0;
   min-height: 0;
   grid-template-columns: minmax(0, 38fr) minmax(0, 62fr);
-  grid-template-rows: minmax(0, 1fr);
+  grid-row: span 2;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
   gap: 10px;
   container: plan / inline-size;
 }
+.sessions { overflow: auto; margin: 5px -6px 0; }
+.session {
+  display: grid;
+  grid-template-columns: 10em minmax(0, 1fr) auto 12px;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 6px;
+  border-radius: 7px;
+}
+.session:hover { background: var(--hud-pill); }
+.period { font-size: 12px; color: var(--accent-soft-foreground); }
 .desk-panel {
   padding: var(--pad, 16px);
   display: flex;
@@ -274,7 +317,12 @@ footer { flex: none; gap: 9px; min-height: 21px; margin-top: 7px; white-space: n
   .selected-gap strong, .band button { font-size: 11px; }
 }
 @container plan (width < 680px) {
-  .deadlines, .windows { grid-column: 1/-1; min-height: 230px; }
+  .desk-panel { grid-column: 1/-1; height: 230px; }
+}
+@container (width < 480px) {
+  .session { grid-template-columns: 1fr auto 12px; gap: 3px 6px; }
+  .session .task-name { grid-column: 1/-1; grid-row: 1; }
+  .study-plan header { flex-wrap: wrap; }
 }
 @container (width < 420px) { .windows .scope { display: none; } }
 @media (prefers-reduced-motion: reduce) { .band button, .task { transition: none; transform: none; } }

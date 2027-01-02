@@ -22,7 +22,7 @@ INPUTS = {
 }
 
 
-def submit(context, page, selector, assignment_id, paths, preview, *, text=None, url=None):
+def submit(context, page, selector, assignment_id, paths, preview, *, text=None, url=None, before_click=None):
     course = canvas_api.select_course(canvas_api.courses(context), selector)
     base = f"courses/{course['id']}/assignments/{assignment_id}"
     task, _ = canvas_api.request(context, canvas_api.endpoint(base, {}))
@@ -47,6 +47,8 @@ def submit(context, page, selector, assignment_id, paths, preview, *, text=None,
         expect(button).to_be_enabled(timeout=90000)
     except (BrowserError, AssertionError) as error:
         raise QueryUnavailable("页面未提供可用的作业输入框或提交按钮，请在作业页面核对要求") from error
+    if before_click:
+        before_click(previous)
     try:
         button.click(timeout=15000)
         receipt = wait_for_receipt(page, context, receipt_url, previous, summary)

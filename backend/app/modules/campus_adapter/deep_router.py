@@ -8,6 +8,7 @@ from app.modules.auth.guard import AuthenticatedActor, require_authenticated_act
 from app.modules.campus_adapter.deep_queries import (
     build_week_digest,
     explore_courses,
+    fetch_course_reviews,
     fetch_course_sections,
     fetch_room_status,
     fetch_rooms_info,
@@ -38,6 +39,13 @@ def campus_services_courses_explore(
     if sections:
         return fetch_course_sections(get_runner(), q, semester)
     return explore_courses(get_runner(), query=q, semester=semester)
+
+
+@router.get(
+    "/api/v1/campus-services/courses/{course_id}/reviews", response_model=CampusServiceEnvelope
+)
+def campus_services_course_reviews(course_id: int) -> CampusServiceEnvelope:
+    return fetch_course_reviews(get_runner(), course_id)
 
 
 @router.get("/api/v1/campus-services/life/shuttle", response_model=CampusServiceEnvelope)

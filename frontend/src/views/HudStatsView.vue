@@ -68,12 +68,12 @@ async function loadPersonal(source?: StudentBoardRefresh) {
     tab.value = "overview";
     return;
   }
-  if (overview) {
+  if (overview || (tab.value === "gaps" && (source === "all" || !workload.value))) {
     const report = await fetchSemesterWorkload(current.value.isDemoData, source === "all", { signal }).catch(() => null);
     if (!isCurrent()) return;
     workloadFailed.value = !report?.ok;
     if (report?.ok) workload.value = report.value;
-    return;
+    if (overview) return;
   }
   // The next timetable shares the same Canvas feed. Refresh only its teaching source.
   const following = await fetchStudentBoard({ week: "next", demo, ...(source && { refresh: "jw" }) }, { signal });
@@ -158,7 +158,7 @@ onUnmounted(() => controller.abort());
           </div>
         </section>
         <KeepAlive>
-          <DeadlineWindows v-if="tab === 'gaps'" :current="current" :next="next" :now="now" />
+          <DeadlineWindows v-if="tab === 'gaps'" :current="current" :next="next" :now="now" :workload="workload" />
         </KeepAlive>
       </template>
       <div v-else class="desk-panel line sign-in">
@@ -171,8 +171,8 @@ onUnmounted(() => controller.abort());
         </button>
         <span v-else role="status">正在读取课表和作业</span>
       </div>
-      <CommunityPulse v-if="trends" :windows="trends.windows" :fetched-at="trends.fetchedAt" :stale="communityFailed" />
-      <section v-else class="desk-panel stats-state" aria-label="YourTJ 热议" role="status">
+      <CommunityPulse v-if="trends" v-show="tab !== 'gaps'" :windows="trends.windows" :fetched-at="trends.fetchedAt" :stale="communityFailed" />
+      <section v-else v-show="tab !== 'gaps'" class="desk-panel stats-state" aria-label="YourTJ 热议" role="status">
         <h2>YourTJ 热议</h2>
         <div class="line">
           {{ communityBusy ? "正在统计社区话题" : communityFailed ? "暂时无法获取社区趋势" : "暂无社区趋势" }}

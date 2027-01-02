@@ -111,7 +111,9 @@ enum HudMessage {
     SetKeyboardFocus {
         enabled: bool,
     },
-    HudHoverChanged,
+    HudHoverChanged {
+        expanded: bool,
+    },
     Resize,
 }
 
@@ -153,13 +155,14 @@ fn hud_message(app: AppHandle, window: WebviewWindow, payload: HudMessage) -> ta
             }
         }
         HudMessage::SetKeyboardFocus { enabled } => {
+            overlay::send(&app, Action::KeyboardFocus(enabled));
             window.set_focusable(enabled)?;
             if enabled {
                 window.set_focus()?;
             }
         }
-        // Native hit testing owns both the fixed stage size and the hover state.
-        HudMessage::Resize | HudMessage::HudHoverChanged => {}
+        HudMessage::HudHoverChanged { expanded } => overlay::send(&app, Action::Expanded(expanded)),
+        HudMessage::Resize => {}
     }
     Ok(())
 }
@@ -305,6 +308,21 @@ mod tests {
     }
 
     #[test]
+    fn workbench_and_hud_let_webview2_deliver_file_drops_to_the_dom() {
+        let config: tauri::Config =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        for label in ["main", "hud"] {
+            let window = config
+                .app
+                .windows
+                .iter()
+                .find(|w| w.label == label)
+                .unwrap();
+            assert!(!window.drag_drop_enabled, "{label} intercepts file drops");
+        }
+    }
+
+    #[test]
     fn vue_bridge_accepts_the_native_wire_format() {
         for payload in [
             json!({"action":"bridgeReady"}),
@@ -312,6 +330,7 @@ mod tests {
             json!({"action":"openQuickAsk","question":"选课","contextLabel":"校园公告"}),
             json!({"action":"setMode","mode":"edge-left"}),
             json!({"action":"openExternal","url":"https://canvas.tongji.edu.cn/"}),
+            json!({"action":"hudHoverChanged","expanded":true}),
             json!({"action":"hudHoverChanged","expanded":false}),
         ] {
             serde_json::from_value::<HudMessage>(payload).unwrap();

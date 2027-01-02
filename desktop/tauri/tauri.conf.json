@@ -12,6 +12,7 @@
     "windows": [
       {
         "create": false,
+        "dragDropEnabled": false,
         "label": "main",
         "title": "同济校园 HUD",
         "url": "http://127.0.0.1:8765/workbench",
@@ -25,6 +26,7 @@
       },
       {
         "create": false,
+        "dragDropEnabled": false,
         "label": "hud",
         "title": "同济校园速览",
         "url": "http://127.0.0.1:8765/hud",

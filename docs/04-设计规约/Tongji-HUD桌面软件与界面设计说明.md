@@ -85,9 +85,15 @@ Windows x64 使用 Tauri v2。窗口通过 `hud_message` 接收命令，主窗�
 - 学生服务按本机单人使用设计。切换和注销时清理应用缓存，内置查询工具仍依赖浏览器本地资料，不能将一个共享主机当成多用户隔离的校园服务。
 - 复测入口为 `test_hud_refresh.py`、`test_student_timetable_dates.py`、`test_canvas_student_board.py`、`student-board-refresh.spec.ts`、`hud-workbench.spec.ts`、`hud-island.spec.ts`、`hud-stats.spec.ts`、`semester-workload.spec.ts`、`community-pulse.spec.ts`、`test_semester_workload.py`、`test_semester_sources.py`、`test_community_history.py`、`test_community_trends.py`、`study-week.spec.ts` 和 `portal-pagination.spec.ts`。真实登录耗时须与本地缓存和模拟上游分开报告。
 
+## 本地试用分支的交件和 AI 功能
+
+使用入口和数据范围见[桌面客户端说明](../../desktop/README.md)。本次变更尚未并入 SRS。只读工具白名单不变。新增 [Canvas 交件路由](../../backend/app/modules/campus_adapter/delivery.py) 单独接受同济 IAM 本机会话。入口是 `POST /api/v1/insights/canvas/{course_id}/{assignment_id}/` 下的 `preview`、`discard`、`submit`、`receipt`。预览接收用户选择的材料，其余操作以票据定位同一会话、课程和作业。交件前再次核对 Canvas 用户及尝试次数。屏幕边缘的文件匹配仅供用户选择。AI 与通用查询工具没有写入口。
+
+作业要求、公告和热议按需调用模型，结果返回前校验原句或标题。搜索和学习时段计算使用已获取的课程、作业与考试记录。日程草稿须用户保存，导出日历由用户决定。联调使用隔离浏览器中的模拟 Canvas 站点，不代表已验证校方生产环境。
+
 ## AI 使用声明
 
-Codex 协助实现桌面三态、数据同步、校园统计、公告分页、作业详情、平台构建及自动化测试，维护本说明。
+Codex 协助实现交件及回执、日程、轻量 AI 功能、桌面三态、数据同步、校园统计、公告分页、作业详情、平台构建及自动化测试，维护本说明。
 
 - 工具与用途：Antigravity 辅助完成自包含 SPA 静态托管模块 [spa_static.py](../../backend/app/core/spa_static.py)、安全回归测试 [test_spa_static.py](../../backend/tests/test_spa_static.py)、桌面端安全巡检扩展 [audit_pii_and_security.py](../../scripts/audit_pii_and_security.py) 及本设计说明文档编写。
 - 人工审定人：待项目负责人审阅签字，并在合并前核对各桌面构建产物的本地运行表现。

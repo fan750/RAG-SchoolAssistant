@@ -2,6 +2,7 @@
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { routerKey } from "vue-router";
 
+import { useBoardSearch } from "../composables/useBoardSearch";
 import { useCommandPalette } from "../composables/useCommandPalette";
 import { captureActiveElement, restoreFocusSafely } from "../composables/useSlidingIndicator";
 import { commandShortcutLabel } from "../composables/useHudTheme";
@@ -26,6 +27,7 @@ const auth = useAuthStore();
 const router = inject(routerKey, null);
 
 const searchQuery = ref("");
+const answer = useBoardSearch(searchQuery, palette.isPaletteOpen, auth.authVersion);
 const activeIndex = ref(0);
 const searchInputRef = ref<HTMLInputElement | null>(null);
 let teardownShortcut: (() => void) | null = null;
@@ -107,14 +109,24 @@ const groupedCommands = computed(() => {
     return [item.title, item.subtitle, item.path, ...item.keywords].some(text => text.toLowerCase().includes(query));
   }
 
-  let flatIndex = 0;
-  return [
+  const groups = [
     { label: "页面", items: pages },
     { label: "校园百宝箱", items: campus },
-  ].map(group => ({
+  ].map(group => ({ label: group.label, items: group.items.filter(matches) }))
+    .filter(group => group.items.length > 0);
+  if (answer.value?.items.length) {
+    groups.push({
+      label: answer.value.label,
+      items: answer.value.items.map((item, index) => ({
+        ...item, id: `board-${index}`, icon: item.path.includes("canvas=") || item.path.includes("assignment=") ? "doc" : "clock", keywords: [],
+      })),
+    });
+  }
+  let flatIndex = 0;
+  return groups.map(group => ({
     label: group.label,
-    items: group.items.filter(matches).map(item => ({ ...item, flatIndex: flatIndex++ })),
-  })).filter(group => group.items.length > 0);
+    items: group.items.map(item => ({ ...item, flatIndex: flatIndex++ })),
+  }));
 });
 
 const flatCommands = computed<readonly PaletteCommandItem[]>(() =>
@@ -259,7 +271,7 @@ onUnmounted(() => {
             :aria-activedescendant="activeOptionId"
             aria-label="搜索页面与校园服务"
             data-testid="command-palette-input"
-            placeholder="搜索页面与校园服务…"
+            placeholder="搜索页面、校园服务，或问「明天有什么课」"
             class="w-full bg-transparent text-[15px] text-[var(--hud-ink)] placeholder:text-[var(--hud-muted)] focus:outline-none"
           />
           <button
@@ -278,7 +290,7 @@ onUnmounted(() => {
           </kbd>
         </div>
 
-        <p v-if="!groupedCommands.length" role="status" class="px-5 py-4 text-sm text-muted">未找到匹配的功能</p>
+        <p v-if="!groupedCommands.length" role="status" class="px-5 py-4 text-sm text-muted">{{ answer?.label ?? "未找到匹配的功能" }}</p>
         <div
           id="command-palette-listbox"
           role="listbox"
@@ -317,7 +329,7 @@ onUnmounted(() => {
               <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
                 {{ item.title }}
               </span>
-              <span v-if="item.subtitle" class="hidden shrink-0 text-xs text-muted sm:block">
+              <span v-if="item.subtitle" class="max-w-[62%] truncate text-xs text-muted" :class="{ 'hidden sm:block': item.id.startsWith('nav-') }">
                 {{ item.subtitle }}
               </span>
               <MagpieIcon v-if="activeIndex === item.flatIndex" name="chev-right" :size="12" class="text-accent" />
